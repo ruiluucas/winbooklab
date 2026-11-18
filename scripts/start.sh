@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Sobe o stack do winbooklab via Docker Compose:
+#
+#   mt5 (VNC :3000 + RPyC :8001) -> core (WebSocket :8765) -> db (TimescaleDB)
+#   depois abre o app Electron no host (precisa de display nativo).
+#
+# O core espera o MT5 ficar healthy (healthcheck em 8001) e sobe mesmo com o
+# banco fora: o Postgres e arquivo morto, nao esta no caminho do sinal.
+#
+# Uso:
+#   ./scripts/start.sh            sobe mt5+db+core e abre o app
+#   ./scripts/start.sh --status   so mostra o estado
+#   ./scripts/start.sh --no-app   sobe o stack, sem Electron
+set -uo pipefail
+
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$RAIZ" || exit 1
+DIR_LOG="$RAIZ/logs"
+WS_PORT="${WBL_WS_PORT:-8765}"
+SO_APP=1
+MODO_STATUS=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --status) MODO_STATUS=1; SO_APP=0 ;;
+    --no-app) SO_APP=0 ;;
+    -h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "arg desconhecido: $arg"; exit 2 ;;
+  esac
+done
+
+ok()    { printf '  \033[32m[ok]\033[0m %s\n' "$*"; }
+falha() { printf '  \033[31m[!!]\033[0m %s\n' "$*"; }
+info()  { printf '  \033[36m[..]\033[0m %s\n' "$*"; }
+
+porta_escutando() { ss -lnt 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1$"; }
+
+estado() {
+  echo
+  echo "=== winbooklab ==="
+  local saida
+  saida="$(docker compose ps -a --format '{{.Service}} {{.State}} {{.Status}}' 2>/dev/null)"
+  if [ -z "$saida" ]; then
+    falha "nenhum servico do compose no ar"
+  else
+    local s st resto
+    while read -r s st resto; do
+      [ -n "$s" ] || continue
+      if [ "$st" = "running" ]; then ok "$s ($resto)"; else falha "$s ($st $resto)"; fi
+    done <<<"$saida"
+  fi
+  if porta_escutando "$WS_PORT"; then ok "WebSocket do core no host :$WS_PORT (ws://127.0.0.1:$WS_PORT)"; else falha "WebSocket :$WS_PORT nao publicado"; fi
+  if pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then ok "Electron"; else info "Electron nao esta aberto"; fi
+  echo
+}
+
+if [ "$MODO_STATUS" = 1 ]; then estado; exit 0; fi
+
+# --- pre-condicoes ------------------------------------------------------
+command -v docker >/dev/null 2>&1 || { falha "docker nao encontrado"; exit 1; }
+docker compose version >/dev/null 2>&1 || { falha "docker compose (plugin v2) nao encontrado"; exit 1; }
+
+if [ ! -f "$RAIZ/.env" ]; then
+  falha ".env nao existe"
+  info "cp .env.example .env && chmod 600 .env   (e preencha MT5_PASSWORD/DB_PASSWORD)"
+  exit 1
+fi
+
+# o compose valida variaveis obrigatorias antes de puxar imagem nenhuma
+if ! docker compose config --quiet 2>/tmp/wbl-compose.err; then
+  falha "docker-compose.yml invalido ou variavel faltando no .env:"
+  sed 's/^/     /' /tmp/wbl-compose.err
+  exit 1
+fi
+
+# Porta ocupada: distinguir "terceiro rodando" de "core do compose ja no ar".
+# A pergunta certa e feita ao compose — se o core dele esta Running, a porta e nossa.
+CORE_NO_AR=0
+docker compose ps --status running --format '{{.Service}}' 2>/dev/null | grep -qx core && CORE_NO_AR=1
+if porta_escutando "$WS_PORT" && [ "$CORE_NO_AR" = 0 ]; then
+  falha "porta $WS_PORT ja esta ocupada por outro processo (nao e o core do compose)"
+  ss -lntp 2>/dev/null | awk -v p=":$WS_PORT$" '$4 ~ p' | sed 's/^/     /'
+  info "ajuste WBL_WS_PORT no .env e o endereco do app"
+  exit 1
+fi
+
+mkdir -p "$DIR_LOG"
+echo
+echo "=== subindo winbooklab (docker compose) ==="
+info "docker compose up -d (mt5, db, core)"
+if ! docker compose up -d 2>&1 | sed 's/^/     /'; then
+  falha "docker compose up falhou"
+  exit 1
+fi
+
+# --- espera o healthcheck do core --------------------------------------
+# O core depende do mt5 healthy (start_period 90s), entao o prazo total e generoso.
+info "aguardando o core ficar healthy (ate 180s; o MT5 em container demora na primeira vez)"
+LIMITE=180
+for i in $(seq 1 "$LIMITE"); do
+  SAUDE="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}sem-healthcheck{{end}}' wbl-core 2>/dev/null || echo ausente)"
+  case "$SAUDE" in
+    healthy|sem-healthcheck) break ;;
+    unhealthy)
+      falha "core reportou unhealthy"
+      docker compose logs --tail=30 core | sed 's/^/     /'
+      exit 1 ;;
+    ausente)
+      falha "container wbl-core nao esta rodando"
+      docker compose ps | sed 's/^/     /'
+      docker compose logs --tail=30 core 2>/dev/null | sed 's/^/     /'
+      exit 1 ;;
+  esac
+  [ "$i" -eq 1 ] && info "…"
+  sleep 1
+done
+[ "$SAUDE" = "healthy" ] || [ "$SAUDE" = "sem-healthcheck" ] || { falha "core nao ficou healthy em ${LIMITE}s"; exit 1; }
+ok "core healthy"
+
+if ! porta_escutando "$WS_PORT"; then
+  falha "core subiu mas o WebSocket :$WS_PORT nao esta publicado"
+  docker compose logs --tail=20 core | sed 's/^/     /'
+  exit 1
+fi
+ok "WebSocket em ws://127.0.0.1:$WS_PORT"
+
+# --- app no host --------------------------------------------------------
+if [ "$SO_APP" = 0 ]; then
+  info "--no-app: Electron nao sera aberto"
+elif pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
+  ok "Electron ja esta rodando"
+elif [ ! -f "$RAIZ/app/package.json" ]; then
+  falha "app/package.json nao existe (o agente do app ainda nao entregou)"
+else
+  info "abrindo Electron no host"
+  ( cd "$RAIZ/app" && nohup npm start >>"$DIR_LOG/app.log" 2>&1 & )
+  sleep 2
+  ok "Electron iniciado (log: logs/app.log)"
+fi
+
+estado
+echo "Painel do MT5 (VNC):  http://127.0.0.1:${VNC_PORT:-3000}"
+echo "Para derrubar:        ./scripts/stop.sh"
