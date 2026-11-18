@@ -17,6 +17,10 @@ PONTO DE ATENÇÃO — CONSTRUTOR DO GRAVADOR
     `book_seg`). Isso antes vazava para o coletor; agora a tradução do
     `AgregadoSegundo` fica AQUI, no adaptador — que é onde o formato de banco
     deve morar.
+
+    A agregação que produz esses valores é do caso de uso
+    (`aplicacao/coletar_snapshot._agrega_snapshot` e `_agrega_tick`), não
+    deste módulo. AQUI NÃO HÁ CÁLCULO — só tradução de nome e de forma.
 """
 from __future__ import annotations
 
@@ -29,6 +33,11 @@ def _gravador_base():
 
 
 def _agregado_como_dict(a: AgregadoSegundo) -> dict:
+    """`AgregadoSegundo` -> as colunas de `book_seg` que o Gravador espera.
+
+    Tradução pura: nenhuma regra de negócio mora aqui. A semântica dos campos
+    é decidida na agregação (`aplicacao/coletar_snapshot._agrega_snapshot`).
+    """
     return {
         "ts": a.ts, "bid": a.bid, "ask": a.ask, "mid": a.mid,
         "nivel_bid": a.nivel_bid, "nivel_ask": a.nivel_ask,

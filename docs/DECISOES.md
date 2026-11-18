@@ -132,3 +132,38 @@ segue. A posição continua sendo gerenciada.
 **Consequência.** Falha de ordem aparece no painel (campo `erro`) em vez de
 matar o processo. Em troca, um erro persistente é silencioso para quem só olha
 o log do container — por isso o campo vai no contrato do WS.
+
+---
+
+## ADR-0009 — DDL de `trade` com autor único: o schema canônico
+
+**Contexto.** A tabela `trade` tinha **duas autorias divergentes**:
+`banco.py:70` criava `(ts, evento, pnl, borda_integer)` e
+`core/sql/01-schema.sql` criava `(aberto_em, fechado_em, alvo, liq,
+duracao_s)`. O `INSERT` do gravador escrevia no formato do schema, a DDL que
+rodava no container era a do `banco.py`. O bug ficava invisível porque todo
+banco nasce passando pelo initdb (`01-schema.sql`); só um banco criado
+exclusivamente pelo DDL do `banco.py` falharia — e aí **todo** lote com
+decisão quebrava.
+
+Pior: o `except` do `_grava` envolvia os INSERTs de book/tick/agregado **e** o
+laço de decisões. Uma decisão recusada abortava a transação e levava junto as
+linhas de arquivo do mesmo lote, que não voltam ao buffer (`_corta()` já as
+consumiu). O dado caro caía por causa do dado acessório.
+
+**Decisão.** (1) A DDL de `trade` no `banco.py` passa a ser **idêntica** à do
+`01-schema.sql` — mesmas colunas, tipos e NOT NULL. (2) Cada decisão roda em
+`SAVEPOINT` próprio: se o banco recusar, rola para o savepoint, registra
+`ultimo_erro` e o lote de book segue. (3) `self._aberto = None` só depois do
+INSERT dar certo, para uma saída recusada não perder o round trip.
+
+**Consequência.** As duas autorias continuam existindo (o `.sql` é o init do
+compose, o `banco.py` é o DDL idempotente do que já existe), mas agora
+**andam juntas por teste**: `test_ddl_de_trade_casa_com_o_schema_canonico` e
+`test_insert_de_trade_casa_com_a_ddl_do_banco` quebram se alguém mexer em uma
+só. A duplicação de autoria em si (**dívida D1** em `AGENTS.md` §7) permanece:
+consolidar exige carregar o `.sql` como recurso do pacote — decisão adiada de
+propósito, porque não é o que causa o bug.
+
+**Não muda:** nenhum contrato do WS, nenhum parâmetro do A9, nenhuma coluna
+consumida pelo app.

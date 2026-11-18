@@ -53,6 +53,7 @@ core/
       publicar_estado.py      monta o dict do contrato do WS
       tratar_comando.py       ligar/parar + AUTORIZAÇÃO de modo real
     adaptadores/              implementam as portas (é onde o mundo real entra)
+      coletor.py              Coletor + ThreadBook/ThreadTick (execução, 2 threads)
       mt5.py                  FonteMT5, ExecutorMT5 (RPyC)
       postgres.py             GravadorPostgres, LeitorPostgres
       websocket.py            PublicadorWS
@@ -60,7 +61,8 @@ core/
       config.py               Config.do_ambiente()
       wiring.py               montar() — único lugar que conhece tudo junto
     compat/                   fachadas com os nomes antigos (ver §5)
-    banco.py, coletor.py, servidor_ws.py, mt5_cliente.py,
+    coletor.py                shim: só reexporta de compat/ (nada de lógica)
+    banco.py, servidor_ws.py, mt5_cliente.py,
     estrategia.py             ← CÓDIGO ORIGINAL, ainda na raiz do pacote (ver §7)
   tests/                      ver §4
   sql/01-schema.sql           schema TimescaleDB
@@ -101,7 +103,7 @@ vermelho, **não "conserte o teste"** — leia o porquê.
 
 ```bash
 cd core
-python -m pytest tests -q          # 103 passam; os de ponte real pulam
+python -m pytest tests -q          # 118 passam; os de ponte real pulam
 ```
 
 Ambiente reprodutível sem mexer no Python do sistema:
@@ -121,6 +123,7 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python \
 | `test_pipeline.py` | coletor → estratégia → WS → banco, com ponte falsa RPyC | — |
 | `test_boot.py` | `main.py` sobe de verdade e serve o WS **com o banco fora** | nada |
 | `test_shutdown.py` | SIGTERM encerra limpo (o drain não pode virar laço) | nada |
+| `test_gravador.py` | DDL de `trade` ⇄ schema canônico; decisão recusada **não** derruba o book do lote | nada (SQLite) |
 | `test_integracao.py` | ponte RPyC **real** + Postgres real | MT5 aberto |
 
 App (renderer puro, roda no Node):
@@ -177,19 +180,34 @@ lógica lá** — se precisar de comportamento, ele pertence à camada real.
   adiantado em relação à sessão da B3.
 - **Banco fora no start NÃO impede subir.** O gravador acumula/descarta. Mas o
   drain final não pode re-enfileirar (era laço infinito — corrigido, tem teste).
+- **Uma decisão ruim não pode levar o book junto.** `_grava` roda book/tick/
+  agregado e as decisões na MESMA transação; cada decisão vai em `SAVEPOINT`
+  próprio. Sem isso, uma coluna errada em `trade` derrubava as linhas de
+  arquivo do lote — e essas não voltam ao buffer (`_corta()` já as consumiu).
+  Foi exatamente o que aconteceu: ver ADR-0009 e `test_gravador.py`.
 
 ---
 
 ## 7. Dívida conhecida (não é surpresa)
 
-- **O código antigo ainda está na raiz do pacote** (`banco.py`, `coletor.py`,
+- **O código antigo ainda está na raiz do pacote** (`banco.py`,
   `servidor_ws.py`, `mt5_cliente.py`, `estrategia.py`). Os `adaptadores/` e
   `compat/` delegam para eles. A remoção é um passo separado, depois que a
   fachada provar estabilidade — ver `docs/AUDITORIA.md` §4.
+  `coletor.py` **já foi removido** (era cópia morta de `compat/coletor.py`);
+  `winbookcore/coletor.py` hoje é shim de 3 reexports.
+- **D1 — `trade` tem duas autorias** (`banco.py::DDL_COMANDOS` e
+  `core/sql/01-schema.sql`). Elas foram **alinhadas** e agora andam juntas por
+  teste (`test_gravador.py`), mas continuam sendo dois arquivos que descrevem
+  a mesma tabela. Consolidar exige carregar o `.sql` como recurso do pacote —
+  ver ADR-0009.
+- **D2 — `PublicadorDeEstado` não é honrada pelo adaptador.** A porta declara
+  `iniciar()`/`parar()` síncronos; `PublicadorWS` implementa
+  `iniciar_async()`/`parar_async()` e levanta se alguém chamar o nome da
+  porta. Ninguém chama (`publicar()` não é usado). É contrato que mente: ou a
+  porta vira async, ou o adaptador satisfaz o nome.
 - **`config` por `getenv`** ainda ocorre dentro de `servidor_ws.py` e
   `mt5_cliente.py` (herança). `infra/config.py` é o caminho novo.
-- **`trade` tem duas definições** divergentes (`banco.py` vs `01-schema.sql`).
-  Ver `docs/AUDITORIA.md` §V10.
 - **Healthcheck do compose** só prova que a porta abriu, não que há dado
   chegando (`docs/ARQUITETURA.md` §8).
 
