@@ -78,12 +78,9 @@ class Core:
         if app.gravador is not None:
             app.gravador.iniciar()
 
-        # coletor: uma thread para book, outra para tick (RPyC serializa)
-        from winbookcore.compat.coletor import Coletor
-        self.coletor = Coletor(self.config.simbolo,
-                               fonte_book=app.fonte_book,
-                               fonte_tick=app.fonte_tick,
-                               coletar=app.coletar, sessao=app.sessao)
+        # coletor: uma thread para book, outra para tick (RPyC serializa).
+        # Ele é construído pelo wiring; aqui só ligamos e desligamos.
+        self.coletor = app.coletor
         await asyncio.to_thread(self.coletor.prepara)
         self.coletor.iniciar()
 

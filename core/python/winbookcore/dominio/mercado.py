@@ -46,6 +46,15 @@ class Snapshot:
         """
         return bool(self.ladder) and 0 < self.bid < self.ask
 
+    def ladder_por_nivel(self) -> dict[tuple[Lado, int], int]:
+        """O book como `{(lado, preço): volume}` — o formato que o Estado usa.
+
+        `ladder` é a tupla ordenada (contrato de desenho); esta vista é a
+        consulta indexada por nível, para casar livro e fita sem laço linear
+        a cada snapshot.
+        """
+        return {(lado, preco): vol for lado, preco, vol in self.ladder}
+
     def por_lado(self) -> list[tuple[Lado, int, int]]:
         """Níveis ordenados para desenho: bid do melhor ao pior, ask idem."""
         bids = sorted((x for x in self.ladder if x[0] == Lado.BID),

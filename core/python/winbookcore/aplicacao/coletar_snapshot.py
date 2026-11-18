@@ -34,6 +34,7 @@ class EstadoDeMercado:
         self.simbolo = simbolo
         self.lock = threading.RLock()
         self.snapshot: Snapshot | None = None
+        self.ladder: dict[tuple, int] = {}     # {(lado, preco): volume}
         self.mids: list[float] = []            # espelho p/ diagnóstico
         self.ticks: list[Tick] = []
         self.agregado: dict[int, AgregadoSegundo] = {}
@@ -80,6 +81,7 @@ class ColetarSnapshot:
             return False
         with self.estado.lock:
             self.estado.snapshot = snap
+            self.estado.ladder = snap.ladder_por_nivel()
             self.estado.n_snap += 1
             self.estado.mids.append(snap.mid)
             if len(self.estado.mids) > JAN_MEMORIA:

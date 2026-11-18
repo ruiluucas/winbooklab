@@ -49,6 +49,9 @@ class Aplicacao:
     publicador: PublicadorDeEstado | None = None
     leitor: LeitorDeHistorico | None = None
     executor: ExecutorDeOrdem | None = None
+    # Dono das threads de leitura. Construído AQUI: o entrypoint não monta
+    # peças, só liga e desliga (era `from compat.coletor import Coletor`).
+    coletor: object | None = None
 
     # ---------------------------------------------------------- commandos
     def tratar_cmd(self, msg: dict) -> dict:
@@ -114,6 +117,7 @@ class Aplicacao:
 def montar(config: Config, *, com_banco: bool = True,
            com_websocket: bool = True) -> Aplicacao:
     """Composition root. Não conecta em nada — só constrói."""
+    from ..adaptadores.coletor import Coletor
     from ..adaptadores.mt5 import ExecutorMT5, FonteMT5
     from ..adaptadores.postgres import GravadorPostgres, LeitorPostgres
     from ..adaptadores.websocket import PublicadorWS
@@ -127,15 +131,19 @@ def montar(config: Config, *, com_banco: bool = True,
                     coletar=coletar, decidir=decidir,
                     comandos=TratarComando(sessao))
 
-    if not com_banco:
-        app.provedor_estado = app.snapshot_estado
-        return app
-
     # Duas conexões, duas threads: RPyC serializa request/response por conexão.
     app.fonte_book = FonteMT5(config.mt5_host, config.mt5_port, config.simbolo,
                               com_book=True)
     app.fonte_tick = FonteMT5(config.mt5_host, config.mt5_port, config.simbolo,
                               com_book=False)
+    app.coletor = Coletor(config.simbolo, fonte_book=app.fonte_book,
+                          fonte_tick=app.fonte_tick, coletar=coletar,
+                          sessao=sessao)
+
+    if not com_banco:
+        app.provedor_estado = app.snapshot_estado
+        return app
+
     app.decidir.executor = ExecutorMT5(app.fonte_tick)
     gravador = GravadorPostgres(config.simbolo, dsn_url=config.dsn)
     app.gravador = gravador          # porta RepositorioDeBook

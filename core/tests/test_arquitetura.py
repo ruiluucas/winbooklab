@@ -142,3 +142,79 @@ def test_dominio_nao_tem_classe_com_io_nos_metodos():
     arvore = ast.parse(open(os.path.join(DOMINIO, "a9.py"), encoding="utf-8").read())
     classes = [n.name for n in arvore.body if isinstance(n, ast.ClassDef)]
     assert classes == [], f"a9.py virou classe: {classes} — o A9 é função pura"
+
+
+# --------------------------------------------------------------- a raiz
+# O código legado vive na raiz do pacote (`banco.py`, `servidor_ws.py`,
+# `mt5_cliente.py`). Antes, nenhum teste olhava para lá: `_camada_de()` já
+# devolvia "raiz", mas nada a inspecionava. Resultado: `os.getenv` no import
+# (V9 da auditoria) e o entrypoint importando `compat/` passavam verdes.
+
+RAIZ_MODULOS_LEGADOS = ("banco.py", "servidor_ws.py", "mt5_cliente.py")
+
+
+def test_coletor_legado_nao_voltou_a_existir():
+    """Havia duas cópias de `ThreadBook`/`ThreadTick`; uma delas era morta.
+
+    `coletor.py` na raiz virou um shim de 20 linhas que só reexporta. Se
+    alguém reintroduzir a implementação ali, a segunda cópia volta — e com
+    ela, a chance de um conserto ser aplicado só em uma das duas.
+    """
+    caminho = os.path.join(PKG, "coletor.py")
+    if not os.path.exists(caminho):
+        return
+    arvore = ast.parse(open(caminho, encoding="utf-8").read())
+    classes = [n.name for n in arvore.body if isinstance(n, ast.ClassDef)]
+    assert classes == [], (
+        f"coletor.py voltou a definir {classes}; a implementação mora em "
+        "adaptadores/coletor.py")
+
+
+def test_entrypoint_nao_monta_pecas_nem_usa_fachada():
+    """`main.py` orquestra o ritmo; quem constrói é `infra/wiring.montar()`.
+
+    Foi assim que o composition root vazou para o entrypoint: `main` fazia
+    `from winbookcore.compat.coletor import Coletor` e construía o coletor
+    na mão, passando pelo módulo de compatibilidade para isso.
+    """
+    arvore = ast.parse(open(os.path.join(AQUI, "..", "main.py"),
+                            encoding="utf-8").read())
+    achados = []
+    for node in ast.walk(arvore):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            if "compat" in node.module:
+                achados.append(f"importa {node.module}")
+        elif isinstance(node, ast.Call):
+            nome = getattr(node.func, "id", "") or getattr(node.func, "attr", "")
+            if nome in ("Coletor", "FonteMT5", "ExecutorMT5", "GravadorPostgres",
+                        "PublicadorWS", "Gravador"):
+                achados.append(f"constrói {nome}()")
+    assert not achados, f"main.py: {achados} — monte no wiring"
+
+
+def test_raiz_legada_checklist_da_divida():
+    """Congela a dívida da raiz: cada item declarado tem de ser verdadeiro.
+
+    Não é para permanecer verde para sempre — é para que a dívida não cresça
+    sem alguém perceber. Se um item foi pago, atualize esta lista no mesmo
+    commit (AGENTS.md §7).
+
+    Detecta `os.getenv(...)` por chamada (o módulo faz `import os`), não por
+    `from os import getenv`.
+    """
+    dívida = {  # arquivo -> nomes chamados que configuram a dívida
+        "banco.py": "getenv",
+        "servidor_ws.py": "getenv",
+        "mt5_cliente.py": "getenv",
+    }
+    for arquivo, chamada in dívida.items():
+        arvore = ast.parse(open(os.path.join(PKG, arquivo),
+                                encoding="utf-8").read())
+        usos = [n for n in ast.walk(arvore)
+                if isinstance(n, ast.Call)
+                and (getattr(n.func, "id", "") == chamada
+                     or getattr(n.func, "attr", "") == chamada)]
+        assert usos, (
+            f"{arquivo}: esperava `{chamada}` (dívida registrada em "
+            "AGENTS.md §7), não achou. Se a dívida foi paga, atualize o "
+            "AGENTS.md e esta lista no mesmo commit.")

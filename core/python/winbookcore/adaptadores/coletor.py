@@ -1,0 +1,214 @@
+"""Adaptador de coleta: as duas threads que puxam mercado da fonte.
+
+POR QUE ELAS MORAM AQUI E NÃO EM `compat/`
+    Thread é detalhe de execução, não de regra nem de compatibilidade. O
+    `main` antes fazia `from winbookcore.compat.coletor import Coletor` e
+    construía o coletor na mão — ou seja, o composition root construía uma
+    peça que o `wiring.montar()` deveria esconder, e passava pelo módulo de
+    compatibilidade para isso. Agora o `wiring` monta o coletor e o entrypoint
+    só chama `iniciar()`/`parar()`.
+
+DUAS THREADS, DUAS CONEXÕES
+    RPyC clássico serializa request/response por conexão. Compartilhar uma
+    conexão entre book e tick transforma polling de 100 ms em fila. Por isso
+    `FonteMT5` não é thread-safe de propósito: uma instância por thread.
+
+O QUE ESTE MÓDULO NÃO FAZ
+    Não decide nada e não interpreta mercado: só lê a porta
+    `FonteDeMercado` e entrega ao caso de uso `ColetarSnapshot`.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+
+from ..aplicacao.coletar_snapshot import ColetarSnapshot, EstadoDeMercado
+from ..aplicacao.sessao import SessaoA9
+from ..portas.fonte_mercado import ErroDeFonte
+
+log = logging.getLogger("core.coletor")
+
+INTERVALO_MS = 100          # alvo de polling do book (~10 snap/s)
+INTERVALO_TICK_S = 0.05     # polling do tick (20 Hz)
+FALHAS_PARA_RECONECTAR = 3
+PRAZO_PARADA_S = 5.0
+
+
+class _Leitor(threading.Thread):
+    """Base das duas threads de leitura. Para por Event, não por daemon.
+
+    Não-daemon de propósito: `parar()` sinaliza, faz `join` com prazo e o
+    processo termina limpo. PID 1 ignorando SIGTERM faz `docker stop` esperar
+    10 s para matar na marra.
+    """
+
+    def __init__(self, nome, aplica, fonte, parar: threading.Event):
+        super().__init__(name=nome, daemon=False)
+        self.aplica = aplica
+        self.fonte = fonte
+        self.parar_ev = parar
+        self.falhas = 0
+
+    def _reconectar(self):
+        log.warning("[%s] %d falhas seguidas, reconectando", self.name, self.falhas)
+        ok = getattr(self.fonte, "reconectar", None)
+        if ok is None or not ok(parar=self.parar_ev):
+            raise ErroDeFonte(f"{self.name}: reconexao esgotada")
+        self.falhas = 0
+
+    def _trata_falha(self, rotulo: str, e: Exception) -> bool:
+        """Conta a falha e decide se continua. False = encerra a thread."""
+        self.falhas += 1
+        self.aplica.estado.erros.append(f"{rotulo}: {str(e)[:120]}")
+        if self.falhas < FALHAS_PARA_RECONECTAR:
+            self.parar_ev.wait(0.5)
+            return True
+        try:
+            self._reconectar()
+        except ErroDeFonte as e2:
+            self.aplica.estado.erros.append(str(e2)[:200])
+            self.parar_ev.set()
+            return False
+        return True
+
+    def _espera(self, inicio_ns: int, periodo_s: float) -> None:
+        resto = periodo_s - (time.time_ns() - inicio_ns) / 1e9
+        if resto > 0:
+            self.parar_ev.wait(resto)
+
+
+class ThreadBook(_Leitor):
+    """Lê o book a ~10 Hz e alimenta o estado de mercado."""
+
+    def run(self):
+        while not self.parar_ev.is_set():
+            t0 = time.time_ns()
+            try:
+                snap = self.fonte.ler_book()
+                t1 = time.time_ns()
+                if snap is None:
+                    # book vazio logo após market_book_add é normal: não é falha
+                    self.parar_ev.wait(INTERVALO_MS / 1000)
+                    continue
+                self.falhas = 0
+                self.aplica.aplicar_snapshot(snap)
+                self.aplica.estado.latencias_ms.append((t1 - t0) / 1e6)
+                if len(self.aplica.estado.latencias_ms) > 500:
+                    del self.aplica.estado.latencias_ms[0]
+            except ErroDeFonte as e:
+                if not self._trata_falha("book", e):
+                    return
+                continue
+            except Exception as e:  # noqa: BLE001
+                log.exception("[book] erro inesperado")
+                self.aplica.estado.erros.append(f"book inesperado: {str(e)[:120]}")
+                self.parar_ev.wait(1.0)
+                continue
+            self._espera(t0, INTERVALO_MS / 1000)
+
+
+class ThreadTick(_Leitor):
+    """Lê a fita a 20 Hz, descartando tick repetido do mesmo `time_msc`."""
+
+    def run(self):
+        ant = None
+        while not self.parar_ev.is_set():
+            t0 = time.time_ns()
+            try:
+                t = self.fonte.ler_tick()
+                self.falhas = 0
+                if t is None:
+                    self.parar_ev.wait(INTERVALO_TICK_S)
+                    continue
+                if t.time_msc == ant:
+                    self.parar_ev.wait(0.02)
+                    continue
+                ant = t.time_msc
+                self.aplica.aplicar_tick(t)
+            except ErroDeFonte as e:
+                if not self._trata_falha("tick", e):
+                    return
+                ant = None
+                continue
+            except Exception:  # noqa: BLE001
+                log.exception("[tick] erro inesperado")
+                self.parar_ev.wait(1.0)
+                continue
+            self._espera(t0, INTERVALO_TICK_S)
+
+
+class Coletor:
+    """Dono das duas threads. `prepara()`/`iniciar()`/`parar()` idempotentes.
+
+    Recebe as FONTES já construídas (porta `FonteDeMercado`) quando o wiring as
+    injeta; aceita `host`/`port` só para o caminho legado (testes de integração
+    que conectam na ponte real de um MT5 aberto).
+    """
+
+    def __init__(self, simbolo, host=None, port=None, *,
+                 fonte_book=None, fonte_tick=None, coletar=None, sessao=None):
+        self.simbolo = simbolo
+        self.host, self.port = host, port
+        self.sessao = sessao or SessaoA9(simbolo)
+        self.estado = EstadoDeMercado(simbolo)
+        self.coletar = coletar or ColetarSnapshot(self.estado, self.sessao)
+        self.parar_ev = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self.erro: str | None = None
+        self._fonte_book = fonte_book
+        self._fonte_tick = fonte_tick
+
+    def _constroi_fontes(self):
+        if self._fonte_book is None or self._fonte_tick is None:
+            from .mt5 import FonteMT5
+            if self._fonte_book is None:
+                self._fonte_book = FonteMT5(self.host, self.port, self.simbolo,
+                                            com_book=True)
+            if self._fonte_tick is None:
+                self._fonte_tick = FonteMT5(self.host, self.port, self.simbolo,
+                                            com_book=False)
+
+    def prepara(self):
+        """Conexões + market_book_add. Levanta ErroDeFonte se não responde."""
+        self._constroi_fontes()
+        self._fonte_book.abrir()
+        # market_book_get devolve 0 logo depois do add
+        time.sleep(1.0)
+        self._fonte_tick.abrir()
+        return self
+
+    def iniciar(self):
+        if self._threads:
+            return self
+        self._constroi_fontes()
+        self.parar_ev.clear()
+        self._threads = [
+            ThreadBook("book", self.coletar, self._fonte_book, self.parar_ev),
+            ThreadTick("tick", self.coletar, self._fonte_tick, self.parar_ev),
+        ]
+        for t in self._threads:
+            t.start()
+        log.info("coletor ativo: %s", self.simbolo)
+        return self
+
+    def saudavel(self) -> bool:
+        return self.coletar.saudavel()
+
+    def parar(self, prazo: float = PRAZO_PARADA_S):
+        self.parar_ev.set()
+        for t in self._threads:
+            t.join(timeout=prazo)
+            if t.is_alive():
+                log.error("thread %s nao terminou em %.1fs", t.name, prazo)
+        self._threads = []
+        for f in (self._fonte_book, self._fonte_tick):
+            if f is not None:
+                try:
+                    f.fechar()
+                except Exception:  # noqa: BLE001
+                    pass
+        log.info("coletor parado: %s", self.estado.stats())
+
+
+__all__ = ["Coletor", "ThreadBook", "ThreadTick"]
