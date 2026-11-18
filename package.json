@@ -1,0 +1,23 @@
+{
+  "name": "winbooklab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Laboratorio de microestrutura do WIN (mini-indice B3): MT5 em container -> core em memoria -> estrategia -> WebSocket -> Electron, com TimescaleDB como arquivo morto",
+  "license": "MIT",
+  "author": "ruiluucas",
+  "workspaces": [
+    "app"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "up": "./scripts/start.sh",
+    "down": "./scripts/stop.sh",
+    "status": "./scripts/start.sh --status",
+    "stack": "docker compose up -d",
+    "stack:down": "docker compose down",
+    "stack:logs": "docker compose logs -f --tail=100",
+    "check": "docker compose config --quiet"
+  }
+}

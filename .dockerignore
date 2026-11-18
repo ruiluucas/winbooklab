@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/__pycache__
+**/*.pyc
+.venv
+venv
+.env
+.env.*
+!.env.example
+*.csv
+*.parquet
+*.log
+logs
+out
+.run

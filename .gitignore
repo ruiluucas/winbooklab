@@ -1,0 +1,64 @@
+# ---- Segredos / config local (PRIMEIRO: nada de .env versionado) ----
+.env
+.env.*
+!.env.example
+vm.env
+*.pem
+*.key
+
+# ---- Node / Electron ----
+# sem barra final: pega tambem symlink (app/node_modules -> repo antigo)
+node_modules
+dist/
+build/
+out/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+
+# ---- Python (core, venvs) ----
+.venv
+venv
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Docker ----
+# volumes nomeados vivem no daemon, mas mounts locais e dumps ficam aqui
+.data/
+pgdata/
+mt5_config/
+docker-compose.override.yml
+*.dockerignore.bak
+
+# ---- Dados (nunca versionar: uma sessao inteira e ~800 MB) ----
+*.csv
+*.parquet
+*.feather
+*.h5
+*.hdf5
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+data/
+dados/
+
+# ---- Runtime ----
+logs/
+*.log
+*.pid
+.run/
+.tmp/
+
+# ---- Sistema / editor ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
