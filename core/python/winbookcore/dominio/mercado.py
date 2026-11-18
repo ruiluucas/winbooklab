@@ -1,0 +1,107 @@
+"""Objetos de valor de mercado: Snapshot (book) e Tick (negócio).
+
+IMUTÁVEIS. Os adaptadores criam, o domínio consome. Nenhum método aqui abre
+socket, lê relógio ou fala com banco — `ts` vem sempre de fora, já resolvido.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .lado import Lado
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """Um retrato do livro em um instante.
+
+    `ladder` é uma tupla de `(Lado, preço_int, volume_int)`, ordenada
+    bid do melhor para o pior e depois ask do melhor para o pior. Essa ordem
+    é o contrato que o bookmap do app desenha de cima para baixo.
+
+    `ts` é o instante local do recebimento; `t_recv_ns` é monotônico de
+    recebimento e serve para deduplicar e medir latência.
+    """
+
+    ts: datetime
+    t_recv_ns: int
+    bid: float
+    ask: float
+    ladder: tuple[tuple[Lado, int, int], ...] = ()
+
+    @property
+    def mid(self) -> float:
+        return (self.bid + self.ask) / 2.0
+
+    @property
+    def spread(self) -> float:
+        return self.ask - self.bid
+
+    @property
+    def valido(self) -> bool:
+        """Book utilizável: tem os dois lados e não está cruzado.
+
+        `bid >= ask` é dado inválido (mercado travado ou leitura rasgada).
+        Mid negativo não pode entrar em zona, então também é inválido.
+        """
+        return bool(self.ladder) and 0 < self.bid < self.ask
+
+    def por_lado(self) -> list[tuple[Lado, int, int]]:
+        """Níveis ordenados para desenho: bid do melhor ao pior, ask idem."""
+        bids = sorted((x for x in self.ladder if x[0] == Lado.BID),
+                      key=lambda t: -t[1])
+        asks = sorted((x for x in self.ladder if x[0] == Lado.ASK),
+                      key=lambda t: t[1])
+        return bids + asks
+
+
+@dataclass(frozen=True, slots=True)
+class Tick:
+    """Um negócio da fita, com o book do mesmo instante.
+
+    `lado` é a inferência de `lado_inferido()`; 0 significa "não dá para
+    saber" e é descartado do cálculo de agressão.
+    """
+
+    ts: datetime
+    symbol: str
+    time_msc: int
+    bid: float
+    ask: float
+    last: float
+    volume: float
+    lado: int
+    t_recv_ns: int = 0
+
+    @property
+    def agressivo(self) -> bool:
+        return self.lado != 0
+
+
+@dataclass(frozen=True, slots=True)
+class AgregadoSegundo:
+    """Resumo de um segundo de book/tick — o que vai para a tabela `book_seg`.
+
+    Existe para o replay não precisar reprocessar 10 snapshots por segundo.
+    `nivel_bid`/`nivel_ask` são o preço MÉDIO ponderado por volume de cada
+    lado; `vol_bid`/`vol_ask` são volume agressivo do segundo.
+    """
+
+    ts: int
+    bid: float
+    ask: float
+    mid: float
+    nivel_bid: float = 0.0
+    nivel_ask: float = 0.0
+    vol_bid: int = 0
+    vol_ask: int = 0
+    n_snap: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoOrdem:
+    """O que voltou do executor. Nunca levanta: falha é dado, não exceção."""
+
+    etapa: str
+    ok: bool
+    detalhe: str | None = field(default=None)
