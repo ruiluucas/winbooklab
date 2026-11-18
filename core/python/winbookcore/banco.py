@@ -1,0 +1,387 @@
+"""Gravador em lote — o ULTIMO passo, fora do caminho critico.
+
+Regra do desenho (docs/ARQUITETURA.md §4): o banco e arquivo, nao barramento.
+Nada aqui bloqueia o produtor. Se o banco cair, a sessao continua e o buffer
+tem teto; o que estoura e descartado com registro, nunca segurado para sempre.
+
+DUAS FILAS, POLITICAS DIFERENTES
+    - `arquivo` (book, tick): perder amostra e aceitavel -> descarta o MAIS
+      ANTIGO quando o buffer enche (o recente e o que interessa para replay).
+    - `decisao` (trades): perder linha de ordem executada NAO e aceitavel ->
+      fila sem descarte, e falha de escrita e reportada como erro de verdade.
+
+LOTE: a cada 1 s OU 500 linhas acumuladas, o que vier primeiro. `commit` unico
+por lote; erro faz `rollback` e reconecta na proxima volta.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+from collections import deque
+from datetime import datetime
+
+log = logging.getLogger("core.banco")
+
+DSN_PADRAO = "postgresql://postgres:senha@db:5432/mercado"
+LOTE_SEG = 1.0
+LOTE_MAX = 500
+TETO_LINHAS = 200_000          # ~ teto de memoria: ~40 MB de tuplas
+
+SCHEMA = {
+    "book": "INSERT INTO book (ts,symbol,lado,nivel,preco,volume) VALUES %s",
+    "tick": ("INSERT INTO tick (ts,symbol,time_msc,bid,ask,last,volume,"
+             "lado_inferido) VALUES %s"),
+    "agregado": ("INSERT INTO book_seg (ts,symbol,bid,ask,mid,nivel_bid,nivel_ask,"
+                 "vol_bid,vol_ask,n_snap) VALUES %s"),
+}
+
+# DDL idempotente: o compose monta core/sql/ no initdb, mas banco que ja existia
+# (caso do mercado-db em 5434) nao passa pelo init. Criar aqui evita "relation
+# does not exist" no primeiro segundo de uma sessao ao vivo.
+#
+# CADA COMANDO EM SEU PROPRIO SAVEPOINT. O `mercado-db` em 5434 guarda `book` e
+# `tick` como HYPERTABLES do TimescaleDB (4 chunks cada). Um `CREATE INDEX IF
+# NOT EXISTS` sobre hypertable existente pode falhar ao tocarem os chunks, e
+# isso ABORTA A TRANSACAO inteira — os CREATE seguintes morrem com "current
+# transaction is aborted". Rodando um a um, o que falha nao leva o resto junto.
+DDL_COMANDOS = [
+    """CREATE TABLE IF NOT EXISTS book (
+         ts timestamptz NOT NULL, symbol text NOT NULL, lado smallint NOT NULL,
+         nivel smallint NOT NULL, preco integer, volume integer)""",
+    "CREATE INDEX IF NOT EXISTS book_ts_idx ON book (ts DESC)",
+    "CREATE INDEX IF NOT EXISTS book_sym_ts_idx ON book (symbol, ts DESC)",
+    """CREATE TABLE IF NOT EXISTS tick (
+         ts timestamptz NOT NULL, symbol text NOT NULL, time_msc bigint,
+         bid double precision, ask double precision, last double precision,
+         volume double precision, lado_inferido smallint)""",
+    "CREATE INDEX IF NOT EXISTS tick_ts_idx ON tick (ts DESC)",
+    "CREATE INDEX IF NOT EXISTS tick_sym_ts_idx ON tick (symbol, ts DESC)",
+    # NOME PROPRIO: `book_1s` ja existe no mercado-db como VIEW do projeto
+    # antigo (colunas segundo/melhor_bid/vol_bid/depth) — escrever nela e
+    # impossivel e `CREATE TABLE IF NOT EXISTS` a deixa como esta.
+    """CREATE TABLE IF NOT EXISTS book_seg (
+         ts timestamptz NOT NULL, symbol text NOT NULL, bid double precision,
+         ask double precision, mid double precision, nivel_bid double precision,
+         nivel_ask double precision, vol_bid integer, vol_ask integer,
+         n_snap integer)""",
+    "CREATE INDEX IF NOT EXISTS book_seg_sym_ts_idx ON book_seg (symbol, ts DESC)",
+    """CREATE TABLE IF NOT EXISTS trade (
+         ts timestamptz NOT NULL, symbol text NOT NULL, evento text NOT NULL,
+         direcao smallint, entrada double precision, saida double precision,
+         bruto double precision, pnl double precision, motivo text,
+         modo text, borda_integer integer)""",
+]
+
+DDL = ";\n".join(DDL_COMANDOS) + ";"
+
+
+def dsn() -> str:
+    """DATABASE_URL tem precedencia; `DSN` e o nome que o compose usa."""
+    return (os.getenv("DATABASE_URL") or os.getenv("DSN") or DSN_PADRAO).strip()
+
+
+def _sqlite(d):
+    """O DSN estilo libpq (`host=db port=...`) e o formato do compose/psycopg2."""
+    return str(d)
+
+
+class Gravador:
+    def __init__(self, simbolo, dsn_url=None, lote_seg=LOTE_SEG, lote_max=LOTE_MAX,
+                 teto=TETO_LINHAS):
+        self.simbolo = simbolo
+        self.dsn = dsn_url or dsn()
+        self.lote_seg = lote_seg
+        self.lote_max = lote_max
+        self.teto = teto
+        self.arquivo = deque()
+        self.decisao = deque()
+        self.lock = threading.Lock()
+        self.parar_ev = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.conn = None
+        self.descartados = 0
+        self.gravados = {"book": 0, "tick": 0, "agregado": 0, "decisao": 0}
+        self.ultimo_erro: str | None = None
+        self.ultimo_commit_ns = 0
+        self._avisou_cheio = 0.0
+        self._aberto = None   # round trip pendente (entrada sem saida)
+
+    # ------------------------------------------------------------ produtor
+    def empurra_book(self, snap, simbolo=None):
+        """10 linhas por snapshot: (ts,sym,lado,nivel,preco,volume)."""
+        sym = simbolo or self.simbolo
+        linhas = [(snap.ts, sym, l, i, p, v)
+                  for i, (l, p, v) in enumerate(snap.ladder)]
+        self._empurra_arquivo(linhas)
+
+    def empurra_tick(self, tk):
+        self._empurra_arquivo([
+            (tk.ts, tk.sym, tk.time_msc, tk.bid, tk.ask, tk.last, tk.volume, tk.lado)
+        ])
+
+    def empurra_agregado(self, a):
+        self._empurra_arquivo([
+            (datetime.fromtimestamp(a["ts"]), self.simbolo, a["bid"], a["ask"],
+             a["mid"], a["nivel_bid"], a["nivel_ask"], a["vol_bid"], a["vol_ask"],
+             a["n_snap"])
+        ])
+
+    def empurra_decisao(self, ev):
+        """Evento de estrategia. Sem teto: ordem executada nao se descarta.
+
+        Grava em `trade` com o schema de core/sql/01-schema.sql: a linha so e
+        escrita na SAIDA (entrada tem `saida`/`liq` nulos e `fechado_em` nulo),
+        porque a tabela representa um round trip, nao um evento solto.
+        """
+        with self.lock:
+            self.decisao.append(ev)
+
+    def _empurra_arquivo(self, linhas):
+        with self.lock:
+            self.arquivo.extend(linhas)
+            excesso = len(self.arquivo) - self.teto
+            if excesso > 0:
+                for _ in range(excesso):
+                    self.arquivo.popleft()
+                self.descartados += excesso
+                agora = time.time()
+                if agora - self._avisou_cheio > 30:
+                    self._avisou_cheio = agora
+                    log.warning("buffer cheio: descartadas %d linhas (total %d)",
+                                excesso, self.descartados)
+
+    def tamanho(self):
+        with self.lock:
+            return len(self.arquivo), len(self.decisao)
+
+    # ------------------------------------------------------------- conexao
+    def _conecta(self):
+        import psycopg2
+
+        self.conn = psycopg2.connect(_sqlite(self.dsn))
+        self.conn.autocommit = False
+        cur = self.conn.cursor()
+        falhas = []
+        try:
+            for i, cmd in enumerate(DDL_COMANDOS):
+                try:
+                    cur.execute("SAVEPOINT ddl")
+                    cur.execute(cmd)
+                    cur.execute("RELEASE SAVEPOINT ddl")
+                except Exception as e:  # noqa: BLE001
+                    falhas.append((i, str(e).splitlines()[0][:90]))
+                    try:
+                        cur.execute("ROLLBACK TO SAVEPOINT ddl")
+                    except Exception:  # noqa: BLE001
+                        self.conn.rollback()
+                        break
+            self.conn.commit()
+        finally:
+            cur.close()
+        if falhas:
+            # tabela/index que ja existe em hypertable e ruido: so avisa
+            log.info("DDL: %d comando(s) ignorado(s): %s", len(falhas),
+                     "; ".join(f"[{i}] {m}" for i, m in falhas[:3]))
+        log.info("banco conectado: %s", _sem_senha(self.dsn))
+        return self.conn
+
+    def _derruba(self):
+        try:
+            if self.conn is not None:
+                self.conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self.conn = None
+
+    # ---------------------------------------------------------------- lote
+    def _corta(self):
+        """Saca ate lote_max linhas, preservando ordem e os dois canais."""
+        with self.lock:
+            n = min(len(self.arquivo), self.lote_max)
+            arq = [self.arquivo.popleft() for _ in range(n)]
+            decs = list(self.decisao)
+            self.decisao.clear()
+            pendente = len(self.arquivo)
+        return arq, decs, pendente
+
+    def _grava(self, arq, decs):
+        from psycopg2.extras import execute_values
+
+        if not arq and not decs:
+            return 0
+        if self.conn is None:
+            try:
+                self._conecta()
+            except Exception as e:  # noqa: BLE001
+                self.ultimo_erro = str(e)[:200]
+                # banco fora: devolve e tenta no proximo lote; a thread nao morre
+                if decs:
+                    with self.lock:
+                        self.decisao.extendleft(reversed(decs))
+                if arq:
+                    self._empurra_arquivo(arq)
+                return 0
+        conn = self.conn
+        if conn is None:
+            raise RuntimeError("sem conexao com o banco")
+        livros = [r for r in arq if len(r) == 6]
+        ticks = [r for r in arq if len(r) == 8]
+        ags = [r for r in arq if len(r) == 10]
+        cur = conn.cursor()
+        try:
+            if livros:
+                execute_values(cur, SCHEMA["book"], livros, page_size=3000)
+            if ticks:
+                execute_values(cur, SCHEMA["tick"], ticks, page_size=3000)
+            if ags:
+                execute_values(cur, SCHEMA["agregado"], ags, page_size=3000)
+            for ev in decs:
+                # schema de core/sql/01-schema.sql: `trade` e um ROUND TRIP.
+                # A abertura fica pendente em memoria ate a saida chegar.
+                if ev.get("evento") == "entrada":
+                    self._aberto = {
+                        "aberto_em": datetime.fromtimestamp(ev.get("ts") or time.time()),
+                        "direcao": ev.get("direcao"),
+                        "entrada": ev.get("entrada"),
+                        "alvo": ev.get("alvo"),
+                        "stop": ev.get("stop"),
+                        "modo": ev.get("modo"),
+                    }
+                    continue
+                a = self._aberto or {}
+                cur.execute(
+                    "INSERT INTO trade (aberto_em,fechado_em,symbol,modo,direcao,"
+                    "entrada,saida,alvo,stop,bruto,liq,motivo,duracao_s) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (a.get("aberto_em") or datetime.fromtimestamp(ev.get("ts") or time.time()),
+                     datetime.fromtimestamp(ev.get("ts") or time.time()),
+                     self.simbolo, ev.get("modo") or a.get("modo") or "paper",
+                     ev.get("direcao") if ev.get("direcao") is not None else a.get("direcao"),
+                     ev.get("entrada") if ev.get("entrada") is not None else a.get("entrada"),
+                     ev.get("saida"), a.get("alvo"), a.get("stop"),
+                     ev.get("bruto"), ev.get("pnl"), ev.get("motivo"),
+                     ev.get("dur")))
+                self._aberto = None
+            conn.commit()
+            self.ultimo_commit_ns = time.time_ns()
+            self.gravados["book"] += len(livros)
+            self.gravados["tick"] += len(ticks)
+            self.gravados["agregado"] += len(ags)
+            self.gravados["decisao"] += len(decs)
+            self.ultimo_erro = None
+            return len(arq) + len(decs)
+        except Exception as e:  # noqa: BLE001
+            self.ultimo_erro = str(e)[:300]
+            log.error("gravar falhou: %s", self.ultimo_erro)
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                self._derruba()
+            # devolve ao buffer (o arquivo respeita o teto; decisao nunca perde)
+            if decs:
+                with self.lock:
+                    self.decisao.extendleft(reversed(decs))
+            if arq:
+                self._empurra_arquivo(arq)
+            return 0
+        finally:
+            cur.close()
+
+    # --------------------------------------------------------------- ciclo
+    def _loop(self):
+        ult = time.time()
+        while not self.parar_ev.is_set():
+            self.parar_ev.wait(0.05)
+            agora = time.time()
+            arq, decs, pendente = self._corta()
+            tem_lote = (arq or decs) and (agora - ult >= self.lote_seg
+                                          or len(arq) + len(decs) >= self.lote_max)
+            if tem_lote:
+                self._grava(arq, decs)
+                ult = time.time()
+            elif not arq and not decs and self.conn is None:
+                # banco fora e nada a gravar: tenta de tempos em tempos
+                if agora - ult >= 15:
+                    ult = agora
+                    try:
+                        self._conecta()
+                    except Exception as e:  # noqa: BLE001
+                        self.ultimo_erro = str(e)[:200]
+        # drain final no shutdown
+        while True:
+            arq, decs, _ = self._corta()
+            if not arq and not decs:
+                break
+            self._grava(arq, decs)
+
+    def iniciar(self):
+        if self._thread is not None:
+            return self
+        try:
+            self._conecta()
+        except Exception as e:  # noqa: BLE001
+            # banco fora NAO impede o sinal: segue em buffer
+            self.ultimo_erro = str(e)[:200]
+            log.warning("banco indisponivel no start (segue em buffer): %s",
+                        self.ultimo_erro)
+        self.parar_ev.clear()
+        self._thread = threading.Thread(target=self._loop, name="gravador", daemon=False)
+        self._thread.start()
+        return self
+
+    def parar(self, prazo=5.0):
+        self.parar_ev.set()
+        if self._thread is not None:
+            self._thread.join(timeout=prazo)
+            if self._thread.is_alive():
+                log.error("gravador nao terminou em %.1fs", prazo)
+        self._thread = None
+        self._derruba()
+
+    def stats(self):
+        arq, dec = self.tamanho()
+        return {
+            "buffer": arq,
+            "decisoes": dec,
+            "descartados": self.descartados,
+            "gravados": dict(self.gravados),
+            "erro": self.ultimo_erro,
+            "conectado": self.conn is not None,
+        }
+
+
+def _sem_senha(d):
+    import re
+    return re.sub(r"password=\S+", "password=***", re.sub(r"://[^:/]+:[^@]+@", "://***@", d))
+
+
+def ler_mids_do_dia(dsn_url=None, simbolo=None, limite=200_000):
+    """SELECT unico no start para o zigzag ter base. FORA do loop de decisao.
+
+    Mesma query do aquecimento do estrategia.js; aqui ela roda uma vez.
+    Devolve [] quando o banco esta fora — o core sobe sem ele.
+    """
+    try:
+        import psycopg2
+        conn = psycopg2.connect(dsn_url or dsn())
+        try:
+            with conn.cursor() as cur:
+                sql = """
+                  WITH s AS (
+                    SELECT ts, max(CASE WHEN lado=2 THEN preco END) bid,
+                               min(CASE WHEN lado=1 THEN preco END) ask
+                    FROM book WHERE ts >= current_date GROUP BY ts
+                  )
+                  SELECT (bid+ask)/2.0 FROM s
+                  WHERE bid IS NOT NULL AND ask IS NOT NULL ORDER BY ts DESC LIMIT %s
+                """
+                cur.execute(sql, (limite,))
+                mids = [float(r[0]) for r in cur.fetchall() if r[0] is not None]
+            return list(reversed(mids))
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001
+        log.warning("sem historico para aquecer: %s", str(e)[:150])
+        return []

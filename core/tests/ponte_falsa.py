@@ -1,0 +1,171 @@
+"""Ponte MT5 falsa, servida por RPyC, para rodar o core sem o MT5 aberto.
+
+POR QUE ISTO EXISTE
+    O core fala com o MT5 por `rpyc.classic`: ele acessa `conn.modules["MetaTrader5"]`.
+    Um servidor RPyC que exponha um modulo com a MESMA API (initialize,
+    symbol_select, market_book_add, market_book_get, symbol_info_tick) exercita
+    o caminho de codigo real do coletor — serializacao RPyC, socket, as duas
+    threads, o Estado, a estrategia e o WebSocket. O que NAO e testado e o MT5
+    em si (isso so a ponte real prova).
+
+    E o que permite rodar este repositorio em CI sem Windows, Wine nem MT5.
+
+Uso (pelo teste de integracao):
+    servidor = PonteFalsa(porta=18813).iniciar()
+    ... ClienteMT5("127.0.0.1", 18813) ...
+    servidor.parar()
+"""
+from __future__ import annotations
+
+import math
+import threading
+import time
+from collections import namedtuple
+
+import rpyc
+from rpyc.utils.server import ThreadedServer
+
+LADO_ASK = 1
+LADO_BID = 2
+
+BookInfo = namedtuple("BookInfo", "type price volume name")
+Tick = namedtuple("Tick", "time bid ask last volume time_msc flags volume_real")
+
+
+class Mt5Falso:
+    """API minima do MetaTrader5, com preco que anda (random walk limitado)."""
+
+    def __init__(self, simbolo="WINZ26", preco=172_000.0, passo=5.0, seed=1):
+        self.simbolo = simbolo
+        self.preco = preco
+        self.passo = passo
+        self._rng = _Rng(seed)
+        self._book_add = False
+        self._t0 = time.time()
+        self._tick_ant = 0
+
+    def initialize(self, *a, **k):
+        return True
+
+    def last_error(self):
+        return (0, "ok")
+
+    def symbol_select(self, s, enable=True):
+        return s == self.simbolo
+
+    def market_book_add(self, s):
+        self._book_add = True
+        return True
+
+    def market_book_release(self, s):
+        self._book_add = False
+        return True
+
+    def _anda(self):
+        self.preco += self._rng.escolhe()
+        self.preco = max(160_000.0, min(185_000.0, self.preco))
+        return self.preco
+
+    def market_book_get(self, s):
+        if not self._book_add:
+            return None
+        m = int(self._anda())
+        # bid: PIOR preco primeiro (descendente); ask: PIOR primeiro (ascendente).
+        # Essa e a ordem crua que o coletor v5 documentou — o ClienteMT5 ordena.
+        niveis = []
+        for i in range(5, 0, -1):
+            niveis.append(BookInfo(LADO_BID, float(m - i * 5), float(50 + i * 7), ""))
+        for i in range(5, 0, -1):
+            niveis.append(BookInfo(LADO_ASK, float(m + i * 5), float(40 + i * 3), ""))
+        return niveis
+
+    def symbol_info_tick(self, s):
+        m = self._anda()
+        self._tick_ant = int(time.time() * 1000)
+        bid = m - 2.5
+        ask = m + 2.5
+        # um a cada 3 ticks e agressivo
+        r = self._rng.inteiro(3)
+        last = ask if r == 0 else (bid if r == 1 else m)
+        return Tick(0, bid, ask, last, 1.0, self._tick_ant, 0, float(self._rng.inteiro(20) + 1))
+
+    def order_send(self, req):
+        return {"retcode": 10009, "order": 1, "request": req}
+
+    def version(self):
+        return (5000, 600000, "falsa")
+
+
+class _Rng:
+    def __init__(self, seed):
+        self.s = seed or 1
+
+    def inteiro(self, n):
+        self.s = (self.s * 1103515245 + 12345) % (2 ** 31)
+        return self.s % max(1, n)
+
+    def escolhe(self):
+        return self.inteiro(5) - 2      # -2..+2 passos de 5 pts
+
+
+class _Servico(rpyc.utils.classic.SlaveService):
+    """SlaveService: o que `rpyc.classic.connect` espera do lado servidor.
+
+    Fornece `getmodule`, `eval`, `execute` — exatamente o que o `mt5server.exe`
+    real expoe e o que `conn.modules['MetaTrader5']` usa. O servico apenas
+    instala o modulo falso em `sys.modules` ANTES de o cliente perguntar.
+    """
+
+    def __init__(self, modulo):
+        super().__init__()
+        self._modulo = modulo
+
+    def on_connect(self, conn):
+        import sys
+        sys.modules["MetaTrader5"] = self._modulo
+        conn._config["sync_request_timeout"] = 60
+
+    def on_disconnect(self, conn):
+        pass
+
+
+class PonteFalsa:
+    """Sobe um RPyC ThreadedServer cujo `modules['MetaTrader5']` e `Mt5Falso`."""
+
+    def __init__(self, porta=18813, **kw):
+        self.porta = porta
+        self.mt5 = Mt5Falso(**kw)
+        self._servidor = None
+        self._thread = None
+
+    def iniciar(self):
+        servico = _Servico(self.mt5)
+        self._servidor = ThreadedServer(servico, port=self.porta,
+                                        protocol_config={"allow_all_attrs": True,
+                                                         "allow_public_attrs": True,
+                                                         "allow_pickle": True})
+        self._thread = threading.Thread(target=self._servidor.start,
+                                        name="ponte-falsa", daemon=True)
+        self._thread.start()
+        _espera_porta(self.porta, 5.0)
+        return self
+
+    def parar(self):
+        if self._servidor is not None:
+            self._servidor.close()
+            self._servidor = None
+        if self._thread is not None:
+            self._thread.join(timeout=3)
+            self._thread = None
+
+
+def _espera_porta(porta, prazo):
+    import socket
+    fim = time.time() + prazo
+    while time.time() < fim:
+        try:
+            with socket.create_connection(("127.0.0.1", porta), 0.2):
+                return
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError(f"porta {porta} nao abriu em {prazo}s")

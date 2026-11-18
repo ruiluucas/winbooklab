@@ -15,6 +15,7 @@ Invariavel que nao se dobra:
 """
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 
@@ -51,8 +52,24 @@ def pct(arr, p):
 def zigzag(mid, limiar=FILTRO_ZIG):
     """Amplitudes de pernada: |pivo - pivo anterior|.
 
-    Porte linha a linha de zigzag() do estrategia.js. O `tend` alterna 1/-1
-    quando o preco recua/avanca `limiar` a partir do extremo corrente.
+    PORTE LITERAL de zigzag() do estrategia.js, INCLUSIVE UM DEFEITO CONHECIDO.
+    Nao "conserte" isso sem medir: o A9 (04-HIPOTESES, 05-RESULTADOS) foi
+    validado com ESTE comportamento, e trocar muda o historico de pernadas de
+    forma silenciosa.
+
+    O defeito, medido em 18/11/2026 sobre os 83 mil snapshots do dia:
+      - `tend` comeca em 0 e 0 satisfaz `>= 0` E `<= 0`, entao as duas secoes
+        rodam na mesma barra. Enquanto `tend == 0`, o ramo de baixa executa
+        `ext = v` em toda barra de ALTA, rebaixando o extremo: o preco sobe e
+        `ext` o acompanha, a distancia nunca chega a `limiar`;
+      - por isso a primeira perna so e detectada depois que um movimento forte
+        o bastante vence o rebaixamento (nos dados de hoje: indice 19202);
+      - o pivo que fecha a reversao e registrado como o FUNDO ja rebaixado,
+        nao como o topo real.
+    Efeito medido: 245 pernadas contra 339 de um zigzag de direcao explicita
+    (-28%), mas p60/p30/mediana IDENTICOS (100/70/90). Como o A9 so usa os
+    percentis, a decisao nao muda com o dado de hoje — e por isso o porte e
+    fiel, com o defeito registrado em vez de corrigido as escondidas.
     """
     n = len(mid)
     if n < 3:
@@ -84,17 +101,39 @@ def zigzag(mid, limiar=FILTRO_ZIG):
     return amps
 
 
+def arredonda_tick(v):
+    """`Math.round(v/TICK)*TICK` do JS — half-up, nao banker's.
+
+    `round()` do Python arredonda .5 para o par: round(2.5)=2, enquanto
+    Math.round(2.5)=3. No WIN o spread costuma ser impar, entao o mid cai em
+    .5 quase sempre: medido em 18/11, 80.708 de 83.114 mids (97,1%) terminam
+    em .5. Com `round()` do Python, 2 das 5 zonas do dia sumiam.
+    """
+    q = v / TICK
+    return int(math.floor(q + 0.5)) * TICK
+
+
 def zonas_de(mids):
     """Zonas por densidade de tempo: precos onde o mid passou > 1.5x a media.
 
-    Porte de zonasDe() do estrategia.js. Contiguidade: precos separados por no
-    maximo 2 ticks ficam na mesma zona; zona com largura < 2 ticks e descartada.
+    PORTE LITERAL de zonasDe() do estrategia.js. Dois comportamentos do
+    original que parecem bug mas estao fixados por teste (dado real de 18/11
+    produz 5 zonas coerentes, entao funcionam na pratica):
+
+    1. O limiar e `n > media * 1.5`, onde a media inclui TODOS os precos
+       visitados. Se a distribuicao for uniforme, nenhum preco passa e nao ha
+       zona nenhuma — e o esperado.
+    2. Nao ha limite superior de largura. Todos os precos "fortes" do dia viram
+       uma unica zona de `min` a `max`, mesmo com centenas de pontos entre
+       eles. Preco denso em 172.300 e 172.800 (500 pts distantes) gera UMA
+       zona [172300, 172800], e a estrategia trata as duas bordas como se
+       fossem do mesmo acumulo. Isso e o original; mudar altera o A9.
     """
     if not mids:
         return []
     cont = {}
     for m in mids:
-        p = int(round(m / TICK)) * TICK
+        p = arredonda_tick(m)
         cont[p] = cont.get(p, 0) + 1
     if not cont:
         return []

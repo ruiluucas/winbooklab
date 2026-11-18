@@ -1,5 +1,22 @@
 # Dependencias do core (coletor + estrategia + gravador + WebSocket).
-# Versoes alinhadas com o coletor v5 que ja rodava em producao.
-rpyc>=6.0,<7
-psycopg2-binary>=2.9,<3
-websockets>=13,<16
+#
+# VERSOES PINADAS: o container e imutavel por build, mas o core roda dado de
+# mercado em tempo real — biblioteca que muda de comportamento no meio de uma
+# sessao e bug que aparece como "estrategia estranha". Se precisar atualizar,
+# atualize aqui e rode `python -m pytest tests -q` antes de soltar.
+
+# RPyC: transporte ate a ponte MT5. 6.x e o que o mt5server.exe espera.
+rpyc==6.0.2
+
+# psycopg2-binary dispensa libpq-dev/gcc na imagem slim.
+# O core so ESCREVE (batch); nao ha ORM, nao ha SQLAlchemy.
+psycopg2-binary==2.9.13
+
+# websockets 17 usa a API nova (websockets.serve async, sem legacy).
+# Fixamos <18: a 18 pode trocar a assinatura de connect/serve de novo.
+websockets==17.4
+
+# numpy nao e importado hoje (o sigma usa math puro, ~0.3 us por leitura).
+# Fica pinado porque o ambiente de pesquisa (quant-lab) tem e a migracao de
+# calculo do A10/EGARCH vai precisar. Se nao for usar, remova esta linha.
+numpy==2.5.3
