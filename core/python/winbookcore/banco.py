@@ -314,10 +314,28 @@ class Gravador:
                     except Exception as e:  # noqa: BLE001
                         self.ultimo_erro = str(e)[:200]
         # drain final no shutdown
-        while True:
-            arq, decs, _ = self._corta()
-            if not arq and not decs:
-                break
+        #
+        # UMA TENTATIVA POR LOTE, NAO UM REPIQUE INFINITO.
+        # `_corta()` saca as linhas antes de `_grava()`; com o banco fora,
+        # `_grava()` devolve tudo ao buffer e o `while True` encontra as mesmas
+        # linhas outra vez — laco infinito, `parar()` estoura o prazo e o
+        # processo so morre no SIGKILL. Medido em 18/11/2026: `parar()` levava
+        # 10 s (prazo) e ainda assim "nao terminava".
+        # Com o banco fora, o arquivo nao tem para onde ir: desiste e registra.
+        # A fila de DECISAO continua sem descarte (politica do arquivo).
+        arq, decs, _ = self._corta()
+        if arq or decs:
+            if self.conn is None:
+                try:
+                    self._conecta()
+                except Exception as e:  # noqa: BLE001
+                    self.ultimo_erro = str(e)[:200]
+                    log.warning("drain final sem banco: %d linha(s) de arquivo "
+                                "nao gravada(s)", len(arq))
+                    if decs:
+                        with self.lock:
+                            self.decisao.extendleft(reversed(decs))
+                    return
             self._grava(arq, decs)
 
     def iniciar(self):

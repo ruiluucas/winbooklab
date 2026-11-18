@@ -1,0 +1,139 @@
+"""Dublês das portas — para provar que a regra roda sem MT5, banco ou socket.
+
+Nenhum destes objetos abre socket, conecta em Postgres ou importa `rpyc`.
+É esse o ponto: se um teste de caso de uso precisar de infraestrutura,
+a camada está errada.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from winbookcore.dominio.lado import LADO_ASK, LADO_BID, lado_inferido
+from winbookcore.dominio.mercado import AgregadoSegundo, ResultadoOrdem, Snapshot, Tick
+
+BRT = timezone.utc
+
+
+def snapshot(mid: float, ts: float = 1_700_000_000.0, spread: int = 5,
+             niveis: int = 5, t_recv_ns: int = 0) -> Snapshot:
+    """Book sintético simétrico em torno de `mid`, 5 níveis por lado."""
+    meio = int(mid)
+    ladder = []
+    for i in range(niveis):
+        ladder.append((LADO_BID, meio - spread // 2 - i * 5, 100 + i))
+    for i in range(niveis):
+        ladder.append((LADO_ASK, meio + spread // 2 + i * 5, 90 + i))
+    bid = meio - spread // 2
+    ask = meio + spread // 2
+    return Snapshot(ts=datetime.fromtimestamp(ts, BRT), t_recv_ns=t_recv_ns,
+                    bid=float(bid), ask=float(ask), ladder=tuple(ladder))
+
+
+def tick(ts: float, bid: float, ask: float, last: float, volume: float = 1.0,
+         time_msc: int | None = None) -> Tick:
+    return Tick(ts=datetime.fromtimestamp(ts, BRT), symbol="WINZ26",
+                time_msc=time_msc if time_msc is not None else int(ts * 1000),
+                bid=bid, ask=ask, last=last, volume=volume,
+                lado=lado_inferido(last, bid, ask))
+
+
+class FonteFalsa:
+    """`FonteDeMercado` em memória: entrega a lista de leituras e para."""
+
+    def __init__(self, books=None, ticks=None):
+        self._books = list(books or [])
+        self._ticks = list(ticks or [])
+        self.aberto = False
+        self.fechado = False
+        self.reconexoes = 0
+
+    def abrir(self):
+        self.aberto = True
+
+    def fechar(self):
+        self.fechado = True
+
+    def ler_book(self):
+        return self._books.pop(0) if self._books else None
+
+    def ler_tick(self):
+        return self._ticks.pop(0) if self._ticks else None
+
+    def reconectar(self, parar=None):
+        self.reconexoes += 1
+        return True
+
+
+class ExecutorFalso:
+    """`ExecutorDeOrdem` que só anota o que recebeu. Nunca falha por padrão."""
+
+    def __init__(self, falhar=False):
+        self.chamadas: list[tuple] = []
+        self.falhar = falhar
+
+    def enviar(self, etapa, direcao, volume, preco, symbol):
+        self.chamadas.append((etapa, direcao, volume, preco, symbol))
+        if self.falhar:
+            raise RuntimeError("ponte caiu")
+        return ResultadoOrdem(etapa, True)
+
+
+class GravadorFalso:
+    """`RepositorioDeBook` + `RepositorioDeTrades`: guarda em listas."""
+
+    def __init__(self):
+        self.books: list[Snapshot] = []
+        self.ticks: list[Tick] = []
+        self.agregados: list[AgregadoSegundo] = []
+        self.eventos: list[dict] = []
+        self.iniciado = False
+        self.parado = False
+
+    def gravar_book(self, snap, symbol=None):
+        self.books.append(snap)
+
+    def gravar_tick(self, t):
+        self.ticks.append(t)
+
+    def gravar_agregado(self, a):
+        self.agregados.append(a)
+
+    def gravar_evento(self, ev):
+        self.eventos.append(ev)
+
+    def iniciar(self):
+        self.iniciado = True
+
+    def parar(self):
+        self.parado = True
+
+    def estatisticas(self):
+        return {"buffer": 0, "decisoes": len(self.eventos), "descartados": 0,
+                "gravados": {}, "erro": None, "conectado": True}
+
+
+class LeitorFalso:
+    """`LeitorDeHistorico` que devolve o que foi semeado."""
+
+    def __init__(self, mids=None):
+        self._mids = list(mids or [])
+
+    def mids_do_dia(self, symbol, limite=200_000):
+        return list(self._mids[-limite:])
+
+
+class PublicadorFalso:
+    """`PublicadorDeEstado` que guarda os dicts publicados."""
+
+    def __init__(self):
+        self.publicados: list[dict] = []
+        self.iniciado = False
+
+    def iniciar(self):
+        self.iniciado = True
+
+    def parar(self):
+        pass
+
+    def publicar(self, dados):
+        self.publicados.append(dados)

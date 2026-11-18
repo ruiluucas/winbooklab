@@ -1,0 +1,152 @@
+"""Wiring — monta adaptadores concretos e injeta nas portas da aplicação.
+
+ESTE É O ÚNICO ARQUIVO QUE SABE "MT5", "POSTGRES" E "WEBSOCKET" AO MESMO TEMPO.
+Se um dia o projeto trocar de corretora, é aqui que muda a peça — a regra e
+os casos de uso não são tocados.
+
+MONTAGEM
+    FonteMT5 ──┐
+               ├─> ColetarSnapshot ──> EstadoDeMercado + SessaoA9
+    EstadoDeMercado ─┘                    │
+                                          ├─> DecidirEntrada(executor=ExecutorMT5)
+                                          ├─> TratarComando
+                                          └─> PublicadorWS(montar_estado)
+    GravadorPostgres <- book/tick/agregado/decisões
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from ..aplicacao.coletar_snapshot import ColetarSnapshot, EstadoDeMercado
+from ..aplicacao.decidir_entrada import DecidirEntrada
+from ..aplicacao.publicar_estado import montar_estado
+from ..aplicacao.sessao import SessaoA9
+from ..aplicacao.tratar_comando import TratarComando
+from ..portas.fonte_mercado import FonteDeMercado
+from ..portas.persistencia import (
+    LeitorDeHistorico, RepositorioDeBook, RepositorioDeTrades,
+)
+from ..portas.saidas import ExecutorDeOrdem, PublicadorDeEstado
+from .config import Config
+
+
+@dataclass
+class Aplicacao:
+    """Tudo montado e pronto para o loop. Nenhum I/O aconteceu ainda."""
+
+    config: Config
+    estado: EstadoDeMercado
+    sessao: SessaoA9
+    coletar: ColetarSnapshot
+    decidir: DecidirEntrada
+    comandos: TratarComando
+    provedor_estado: object = field(default=None)
+    gravador: RepositorioDeBook | None = None
+    gravador_decisoes: RepositorioDeTrades | None = None
+    fonte_book: FonteDeMercado | None = None
+    fonte_tick: FonteDeMercado | None = None
+    publicador: PublicadorDeEstado | None = None
+    leitor: LeitorDeHistorico | None = None
+    executor: ExecutorDeOrdem | None = None
+
+    # ---------------------------------------------------------- commandos
+    def tratar_cmd(self, msg: dict) -> dict:
+        """Ponto único de comando do app (o servidor WS chama isto)."""
+        return self.comandos.executar(msg)
+
+    # ------------------------------------------------------------ estado
+    def snapshot_estado(self) -> dict:
+        """Dict do contrato do WS. Lê memória; nunca toca banco nem ponte."""
+        with self.estado.lock:
+            snap = self.estado.snapshot
+        e = self.sessao.estado()
+        return montar_estado(
+            snap, e, self.sessao.agressao(),
+            self.estado.stats(),
+            self.gravador.estatisticas() if self.gravador is not None else {},
+            ciclo_ms=self._ciclo_ms,
+            ciclos=self._ciclos,
+        )
+
+    _ciclo_ms: float = 0.0
+    _ciclos: int = 0
+
+    # ------------------------------------------------------------- ciclo
+    def ciclo(self) -> dict | None:
+        """Um passo: memória -> sessão -> (real) ordem -> arquivo.
+
+        Custo dominante é o zigzag sobre o dia; nada aqui bloqueia em I/O.
+        """
+        ini = time.perf_counter()
+        self.coletar.repoe_agressao()
+        evento = self.decidir.executar()
+        if evento is not None:
+            self._arquiva_decisao(evento)
+        self._ciclo_ms = (time.perf_counter() - ini) * 1000
+        self._ciclos += 1
+        return evento
+
+    def _arquiva_decisao(self, evento: dict) -> None:
+        if self.gravador_decisoes is not None:
+            self.gravador_decisoes.gravar_evento(evento)
+
+    def arquiva(self) -> None:
+        """Empurra o que acabou de ser lido para o gravador. Último passo."""
+        if self.gravador is None:
+            return
+        snap = self.estado.snapshot
+        if snap is not None and snap.t_recv_ns != getattr(self, "_ultimo_arquivado", None):
+            self._ultimo_arquivado = snap.t_recv_ns
+            self.gravador.gravar_book(snap)
+        with self.estado.lock:
+            ticks = list(self.estado.ticks)
+        for tk in ticks:
+            chave = (tk.time_msc, tk.t_recv_ns)
+            if chave <= getattr(self, "_ultimo_tick_arq", (-1, -1)):
+                continue
+            self._ultimo_tick_arq = chave
+            self.gravador.gravar_tick(tk)
+        for a in self.coletar.drenar_agregados(int(time.time()) - 2):
+            self.gravador.gravar_agregado(a)
+
+
+def montar(config: Config, *, com_banco: bool = True,
+           com_websocket: bool = True) -> Aplicacao:
+    """Composition root. Não conecta em nada — só constrói."""
+    from ..adaptadores.mt5 import ExecutorMT5, FonteMT5
+    from ..adaptadores.postgres import GravadorPostgres, LeitorPostgres
+    from ..adaptadores.websocket import PublicadorWS
+
+    estado = EstadoDeMercado(config.simbolo)
+    sessao = SessaoA9(config.simbolo, modo="paper")
+    coletar = ColetarSnapshot(estado, sessao)
+    decidir = DecidirEntrada(sessao)
+
+    app = Aplicacao(config=config, estado=estado, sessao=sessao,
+                    coletar=coletar, decidir=decidir,
+                    comandos=TratarComando(sessao))
+
+    if not com_banco:
+        app.provedor_estado = app.snapshot_estado
+        return app
+
+    # Duas conexões, duas threads: RPyC serializa request/response por conexão.
+    app.fonte_book = FonteMT5(config.mt5_host, config.mt5_port, config.simbolo,
+                              com_book=True)
+    app.fonte_tick = FonteMT5(config.mt5_host, config.mt5_port, config.simbolo,
+                              com_book=False)
+    app.decidir.executor = ExecutorMT5(app.fonte_tick)
+    gravador = GravadorPostgres(config.simbolo, dsn_url=config.dsn)
+    app.gravador = gravador          # porta RepositorioDeBook
+    app.gravador_decisoes = gravador  # porta RepositorioDeTrades
+    app.leitor = LeitorPostgres(config.dsn)
+    app.provedor_estado = app.snapshot_estado
+
+    if com_websocket:
+        app.publicador = PublicadorWS(app.snapshot_estado, app.tratar_cmd,
+                                      host=config.ws_host, porta=config.ws_port)
+    return app
+
+
+__all__ = ["Aplicacao", "montar"]

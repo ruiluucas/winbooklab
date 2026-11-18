@@ -31,20 +31,32 @@ from winbookcore.estrategia import MotorA9  # noqa: E402
 from winbookcore.servidor_ws import ServidorWS, valida_modo  # noqa: E402
 
 SIMB = "WINZ26"
-PORTA_FAKE = 18814
-PORTA_WS = 8798
+
+
+def _porta_livre():
+    """Porta efemera: portas fixas colidiam entre arquivos de teste em paralelo
+    e com execucoes anteriores que ainda nao morreram (OSError: Address in use)."""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 @pytest.fixture(scope="module")
-def ponte():
-    p = PonteFalsa(porta=PORTA_FAKE, preco=172_000.0).iniciar()
+def porta_fake():
+    return _porta_livre()
+
+
+@pytest.fixture(scope="module")
+def ponte(porta_fake):
+    p = PonteFalsa(porta=porta_fake, preco=172_000.0).iniciar()
     yield p
     p.parar()
 
 
 @pytest.fixture
-def coletor(ponte):
-    c = Coletor(SIMB, "127.0.0.1", PORTA_FAKE)
+def coletor(ponte, porta_fake):
+    c = Coletor(SIMB, "127.0.0.1", porta_fake)
     c.prepara()
     c.iniciar()
     yield c
@@ -133,11 +145,12 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
                 return {"ok": False, "msg": motivo}
             return motor.ligar(modo, msg.get("confirmacao")) if msg.get("cmd") == "ligar" else motor.parar()
 
-        srv = ServidorWS(provedor, cmd, host="127.0.0.1", porta=PORTA_WS)
+        porta = _porta_livre()
+        srv = ServidorWS(provedor, cmd, host="127.0.0.1", porta=porta)
         await srv.iniciar()
         try:
             out = {"estados": [], "acks": []}
-            async with websockets.connect(f"ws://127.0.0.1:{PORTA_WS}") as ws:
+            async with websockets.connect(f"ws://127.0.0.1:{porta}") as ws:
                 for _ in range(4):
                     m = json.loads(await asyncio.wait_for(ws.recv(), 5))
                     if m.get("tipo") == "estado":
@@ -179,11 +192,12 @@ def test_ws_push_tem_cadencia_de_100ms(coletor):
                     "stop": None, "posicao": None, "trades": [], "stats": {},
                     "sigma": None}
 
-        srv = ServidorWS(provedor, lambda m: {"ok": True}, host="127.0.0.1", porta=PORTA_WS + 1)
+        porta = _porta_livre()
+        srv = ServidorWS(provedor, lambda m: {"ok": True}, host="127.0.0.1", porta=porta)
         await srv.iniciar()
         try:
             stamps = []
-            async with websockets.connect(f"ws://127.0.0.1:{PORTA_WS+1}") as ws:
+            async with websockets.connect(f"ws://127.0.0.1:{porta}") as ws:
                 t0 = time.time()
                 while time.time() - t0 < 1.0:
                     await asyncio.wait_for(ws.recv(), 2)
