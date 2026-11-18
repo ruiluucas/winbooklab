@@ -1,0 +1,408 @@
+:root{
+  --bg:#0b0e14; --panel:#121722; --panel2:#161c29; --border:#222b3d;
+  --txt:#e6ebf5; --dim:#8894ab; --accent:#4f8cff;
+  --ok:#2fbf71; --warn:#f0b429; --bad:#e5484d;
+  --bid:#2fbf71; --ask:#e5484d;
+  --mono:'JetBrains Mono','Fira Code',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--txt);
+  font-family:'Inter',system-ui,sans-serif; font-size:14px;
+  -webkit-font-smoothing:antialiased; overflow-y:auto;
+}
+main{padding:18px 24px 40px}
+
+/* ================= TITLEBAR ================= */
+.titlebar{
+  position:sticky; top:0; z-index:50;
+  display:flex; align-items:center; gap:16px;
+  height:44px; padding:0 8px 0 18px;
+  background:rgba(11,14,20,.92); backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border);
+  -webkit-app-region:drag; user-select:none;
+}
+.tb-left{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:9px;height:9px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 10px var(--accent);flex:none}
+.tb-title{font-size:13px;font-weight:600;letter-spacing:-.1px;white-space:nowrap}
+.tb-path{color:var(--dim);font-size:10px;font-family:var(--mono);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.65}
+.tb-right{display:flex;gap:2px;-webkit-app-region:no-drag;margin-left:auto}
+
+
+.wbtn{
+  width:36px;height:32px;display:grid;place-items:center;
+  background:transparent;border:0;border-radius:6px;cursor:pointer;
+  color:var(--dim);transition:.12s;
+}
+.wbtn svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.2;
+  stroke-linecap:round}
+.wbtn:hover{background:var(--panel2);color:var(--txt)}
+.wbtn.close:hover{background:var(--bad);color:#fff}
+
+
+/* ================= ICONE DE INFORMACAO ================= */
+/* Vive fora da secao de tooltips de proposito: quando as regras do ::after
+   foram removidas, este bloco foi junto e os 15 icones sumiram da tela. */
+.info{
+  display:inline-grid; place-items:center;
+  width:13px; height:13px; flex:none;
+  border:1px solid #3a465e; border-radius:50%;
+  color:var(--dim); font-size:9px; font-style:italic; font-weight:600;
+  line-height:1; vertical-align:middle; margin-left:4px;
+  cursor:help; transition:.15s; user-select:none;
+}
+.info:hover{border-color:var(--accent); color:var(--accent);
+  background:rgba(79,140,255,.12)}
+
+/* ================= CARDS ================= */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:12px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:13px 15px;transition:border-color .25s}
+.card.on{border-color:#2a3f63}
+.card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;gap:8px}
+.lbl{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--dim);
+  display:flex;align-items:center}
+.st{font-size:9px;text-transform:uppercase;letter-spacing:.5px;
+  padding:2px 7px;border-radius:5px;flex:none}
+.st.ok-on{background:rgba(47,191,113,.14);color:var(--ok)}
+.st.ok-off{background:rgba(229,72,77,.12);color:var(--bad)}
+.card-val{font-size:18px;font-weight:600;letter-spacing:-.3px}
+.card-hint{font-size:10px;color:var(--dim);margin-top:4px;font-family:var(--mono)}
+
+/* ================= TOOLBAR / BOTOES ================= */
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.toolbar.tight{margin-bottom:12px}
+.iconbtn{
+  display:inline-flex;align-items:center;gap:7px;
+  background:var(--panel2);color:var(--txt);
+  border:1px solid var(--border);border-radius:7px;
+  padding:8px 14px;font-size:12px;font-weight:500;cursor:pointer;
+  transition:.14s;font-family:inherit;
+}
+.iconbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;
+  stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.iconbtn:hover:not(:disabled){background:#1d2537;border-color:#2e3a52}
+.iconbtn:disabled{opacity:.35;cursor:not-allowed}
+.iconbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.iconbtn.primary:hover:not(:disabled){background:#3d7bf0}
+.iconbtn.danger{color:var(--bad);border-color:#4a2227}
+.iconbtn.danger:hover:not(:disabled){background:#2a1417}
+.iconbtn.sm{padding:5px 9px;gap:0}
+.msg{font-size:11px;color:var(--dim);font-family:var(--mono)}
+.msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+
+/* ================= MERCADO: grafico + book ================= */
+.market{display:grid;grid-template-columns:1fr 320px;gap:14px;margin-bottom:14px;align-items:stretch}
+@media (max-width:1150px){.market{grid-template-columns:1fr}}
+
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:14px 16px;margin-bottom:14px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;
+  gap:12px;margin-bottom:12px;flex-wrap:wrap}
+h2{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;
+  display:flex;align-items:center}
+
+.chart-panel{display:flex;flex-direction:column;margin-bottom:0}
+.chart{flex:1;min-height:300px;width:100%}
+
+.seg{display:flex;gap:2px;background:var(--bg);border:1px solid var(--border);
+  border-radius:7px;padding:2px}
+.seg button{background:transparent;border:0;color:var(--dim);font-size:11px;
+  font-family:inherit;padding:4px 11px;border-radius:5px;cursor:pointer;
+  transition:.12s;font-weight:500}
+.seg button:hover{color:var(--txt);background:rgba(255,255,255,.05)}
+/* ativo tem que ser OBVIO: antes era panel2 sobre panel, quase invisivel,
+   e o usuario achava que o clique nao pegava */
+.seg button.on{
+  background:var(--accent); color:#fff; font-weight:600;
+  box-shadow:0 2px 10px rgba(79,140,255,.45);
+}
+.seg button.on:hover{background:#3d7bf0}
+
+/* book ladder */
+.book-panel{display:flex;flex-direction:column;margin-bottom:0}
+.spread{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.book{display:flex;flex-direction:column;gap:1px;font-family:var(--mono);font-size:11.5px}
+.bl{display:grid;grid-template-columns:1fr auto;gap:8px;padding:3px 8px;
+  border-radius:4px;position:relative;overflow:hidden}
+.bl .bar{position:absolute;right:0;top:0;bottom:0;border-radius:3px;opacity:.18;z-index:0}
+.bl span{position:relative;z-index:1}
+.bl .vol{color:var(--dim);text-align:right}
+.bl .pr{text-align:right;font-weight:500}
+.asks .pr{color:var(--ask)}
+.bids .pr{color:var(--bid)}
+.colhead{font-size:9px;text-transform:uppercase;letter-spacing:.7px;
+  color:var(--dim);padding:4px 8px 2px}
+.colhead span:last-child{text-align:right}
+
+.midline{display:flex;align-items:center;justify-content:space-between;
+  padding:9px 8px;margin:6px 0;border-top:1px solid var(--border);
+  border-bottom:1px solid var(--border)}
+.mid-price{font-family:var(--mono);font-size:17px;font-weight:600;letter-spacing:-.4px}
+.obi-wrap{display:flex;align-items:center;gap:6px}
+.obi-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim)}
+.obi-val{font-family:var(--mono);font-size:12px;font-weight:600}
+.obi-val.pos{color:var(--bid)} .obi-val.neg{color:var(--ask)}
+
+/* ================= METRICAS ================= */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+  gap:1px;background:var(--border);border:1px solid var(--border);
+  border-radius:10px;overflow:visible;margin-bottom:14px}
+.metric{background:var(--panel);padding:11px 14px;display:flex;flex-direction:column;gap:4px}
+.m-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);
+  display:flex;align-items:center}
+.m-val{font-size:16px;font-weight:600;font-family:var(--mono);letter-spacing:-.5px}
+
+/* ================= FORM / OUT ================= */
+.form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:10px;
+  color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+.form input[type=number],.form input:not([type]){
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  color:var(--txt);padding:6px 10px;font-size:12px;font-family:var(--mono);width:150px}
+.form input:focus{outline:none;border-color:var(--accent)}
+.form label.chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;
+  font-size:11px;letter-spacing:0;align-self:flex-end;padding-bottom:6px;cursor:pointer}
+
+.out{background:var(--bg);border:1px solid var(--border);border-radius:7px;
+  padding:12px;font-family:var(--mono);font-size:11.5px;line-height:1.55;
+  color:#b8c4d9;white-space:pre;overflow:auto;max-height:300px;min-height:54px}
+.out.log{max-height:300px;font-size:10.5px;color:#8b97ad}
+.out:empty::before{content:'— sem saída —';color:var(--dim)}
+
+.grid2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+.grid2 .panel{margin-bottom:0}
+@media (max-width:1150px){.grid2{grid-template-columns:1fr}}
+
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2a3245;border-radius:5px}
+::-webkit-scrollbar-thumb:hover{background:#39445c}
+
+/* rotulo do timeframe ativo, ao lado do titulo do grafico */
+.tf-atual{
+  font-size:10px;font-weight:600;letter-spacing:.4px;
+  color:var(--accent);background:rgba(79,140,255,.13);
+  border:1px solid rgba(79,140,255,.35);border-radius:5px;
+  padding:1px 7px;margin-left:8px;font-family:var(--mono);
+}
+
+/* ================= ACOES NO HEADER ================= */
+.abtn{
+  width:34px;height:30px;display:grid;place-items:center;
+  background:var(--panel);border:1px solid var(--border);border-radius:7px;
+  cursor:pointer;color:var(--dim);transition:.13s;flex:none;
+  -webkit-app-region:no-drag;
+}
+.abtn svg{width:14px;height:14px}
+.abtn svg{fill:none;stroke:currentColor;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.abtn:hover:not(:disabled){background:var(--panel2);color:var(--txt);border-color:var(--border)}
+.abtn:disabled{opacity:.28;cursor:not-allowed}
+.abtn.primary{color:var(--ok)}
+.abtn.primary:hover:not(:disabled){background:rgba(47,191,113,.14);border-color:rgba(47,191,113,.35)}
+.abtn.danger{color:var(--bad)}
+.abtn.danger:hover:not(:disabled){background:rgba(229,72,77,.13);border-color:rgba(229,72,77,.35)}
+
+.tb-sep{width:1px;height:18px;background:var(--border);margin:0 4px;flex:none}
+
+/* mensagem curta no header; nao empurra os botoes */
+.ctl-msg{
+  font-size:10px;font-family:var(--mono);color:var(--dim);
+  max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  -webkit-app-region:no-drag;margin-right:2px;
+}
+.ctl-msg.ok{color:var(--ok)} .ctl-msg.bad{color:var(--bad)}
+
+/* tooltip do header abre para baixo e fica centrado no botao */
+
+/* ================= MODAL DE CONFIGURACOES ================= */
+.modal-fundo{
+  position:fixed; inset:0; z-index:400; display:none;
+  background:rgba(5,8,13,.72); backdrop-filter:blur(3px);
+  align-items:center; justify-content:center; padding:24px;
+}
+.modal-fundo.aberto{display:flex}
+
+.modal{
+  width:min(560px,100%); max-height:calc(100vh - 80px); overflow:auto;
+  background:var(--panel); border:1px solid var(--border); border-radius:12px;
+  box-shadow:0 24px 70px rgba(0,0,0,.65);
+  animation:sobe .16s ease-out;
+}
+@keyframes sobe{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+
+.modal-head{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 18px; border-bottom:1px solid var(--border);
+  position:sticky; top:0; background:var(--panel); border-radius:12px 12px 0 0;
+}
+.modal-head h3{font-size:13px;text-transform:uppercase;letter-spacing:.7px;font-weight:600}
+.modal-body{padding:16px 18px}
+.modal-foot{
+  display:flex; justify-content:flex-end; gap:8px;
+  padding:14px 18px; border-top:1px solid var(--border);
+  position:sticky; bottom:0; background:var(--panel); border-radius:0 0 12px 12px;
+}
+
+.campo{display:grid;grid-template-columns:1fr 170px;gap:10px;align-items:center;
+  padding:9px 0;border-bottom:1px solid rgba(34,43,61,.55)}
+.campo:last-child{border-bottom:0}
+.campo-lbl{font-size:12px;color:var(--txt)}
+.campo-dica{font-size:10px;color:var(--dim);margin-top:2px;font-family:var(--mono)}
+.campo select,.campo input[type=number]{
+  background:var(--bg);border:1px solid var(--border);border-radius:6px;
+  color:var(--txt);padding:6px 9px;font-size:12px;font-family:var(--mono);width:100%;
+}
+.campo select:focus,.campo input:focus{outline:none;border-color:var(--accent)}
+.secao-titulo{
+  font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);
+  margin:16px 0 6px;
+}
+.secao-titulo:first-child{margin-top:0}
+
+.btn-modal{
+  border:1px solid var(--border);background:var(--panel2);color:var(--txt);
+  border-radius:7px;padding:8px 16px;font-size:12px;font-family:inherit;cursor:pointer;
+  transition:.13s;
+}
+.btn-modal:hover{background:#1d2537}
+.btn-modal.prim{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-modal.prim:hover{background:#3d7bf0}
+
+.aviso-config{
+  font-size:11px;color:var(--warn);background:rgba(240,180,41,.09);
+  border:1px solid rgba(240,180,41,.28);border-radius:7px;
+  padding:9px 11px;margin-top:12px;line-height:1.5;
+}
+
+/* ================= TOOLTIP FLUTUANTE ================= */
+/* Elemento unico posicionado por JS. A versao com ::after vazava da tela: nao
+   dava para medir, e o clamp so cobria o lado direito — o card "snapshots hoje"
+   fica colado na esquerda e o texto era cortado. */
+#tt{
+  position:fixed; left:0; top:0; z-index:600;
+  background:#1c2434; color:var(--txt);
+  border:1px solid #2e3a52; border-radius:7px;
+  padding:8px 11px; font-size:11px; font-weight:400; line-height:1.5;
+  letter-spacing:0; text-transform:none;
+  max-width:300px; width:max-content;
+  box-shadow:0 8px 24px rgba(0,0,0,.55);
+  pointer-events:none; opacity:0; transition:opacity .1s;
+}
+#tt.on{opacity:1}
+
+/* ================= PILULAS DE STATUS NO HEADER ================= */
+/* Substituem os 4 cards (103 px de altura). Detalhe vai no tooltip. */
+.pill{
+  display:flex; align-items:center; gap:6px;
+  font-size:10px; color:var(--dim);
+  background:var(--panel); border:1px solid var(--border);
+  border-radius:20px; padding:3px 10px;
+  transition:.25s; white-space:nowrap;
+  cursor:help; -webkit-app-region:no-drag; user-select:none;
+}
+.pill i{width:6px;height:6px;border-radius:50%;background:#3a4256;transition:.25s;flex:none}
+.pill.on i{background:var(--ok); box-shadow:0 0 7px var(--ok)}
+.pill.on{color:var(--txt); border-color:#2a3f63}
+.pill:hover{background:var(--panel2); border-color:#2e3a52}
+.tb-center{display:flex; gap:6px; margin-left:auto; align-items:center}
+
+/* ================= TOOLTIP RICO ================= */
+/* primeira linha = titulo, segunda = subtitulo mono, resto = detalhes */
+#tt{white-space:normal; display:block}
+#tt .tt-titulo{
+  font-size:12px; font-weight:600; color:var(--txt);
+  margin-bottom:3px; line-height:1.3;
+}
+#tt .tt-sub{
+  font-size:10px; color:var(--accent); font-family:var(--mono);
+  margin-bottom:6px; padding-bottom:6px;
+  border-bottom:1px solid rgba(46,58,82,.7);
+}
+#tt .tt-linha{
+  font-size:10.5px; color:var(--dim); line-height:1.5;
+}
+
+/* ================= FONTE DOS DADOS ================= */
+/* campos da VM so aparecem quando a fonte e 'vm' */
+.cfg-vm{display:none}
+.cfg-vm.on{display:block}
+.cfg-estado{
+  font-family:var(--mono); font-size:10.5px; line-height:1.5;
+  color:var(--dim); padding:7px 10px; margin-top:2px;
+  border:1px solid var(--border); border-radius:7px;
+  background:rgba(10,14,22,.45); white-space:pre-wrap;
+}
+.cfg-estado.ok{ color:var(--ok);  border-color:#1e4a34 }
+.cfg-estado.err{ color:var(--err); border-color:#4a2029 }
+input[type=text], .modal input:not([type=number]){
+  background:var(--panel); border:1px solid var(--border); color:var(--txt);
+  border-radius:7px; padding:5px 9px; font-size:11.5px; font-family:var(--mono);
+  width:170px;
+}
+.modal input:focus{outline:none; border-color:var(--accent)}
+
+/* ================= BOOKMAP (heatmap de profundidade) ================= */
+.bookmap-panel{display:flex;flex-direction:column;margin-bottom:14px}
+.bm-wrap{position:relative;flex:1;min-height:360px;padding:0 0 6px 0}
+.bookmap-canvas{width:100%;height:520px;display:block;border-radius:8px;
+  background:#0d1117;border:1px solid var(--border)}
+.bm-status{color:var(--dim);font-size:10px;font-family:var(--mono);
+  margin-left:auto;padding-right:4px}
+.bm-legend{display:none}
+@media (max-width:1150px){.bookmap-canvas{height:300px}}
+
+/* ---- toggle da estrategia (paper <-> real) ---- */
+.est-toggle{display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+  padding:0 6px;height:26px;border-radius:6px;border:1px solid var(--border);
+  background:var(--panel2);user-select:none;font-size:11px}
+.est-toggle:hover{border-color:var(--accent)}
+.est-toggle input{position:absolute;opacity:0;width:0;height:0}
+.est-trilho{position:relative;width:30px;height:16px;border-radius:9px;
+  background:#2a3346;transition:background .18s;flex:none}
+.est-bola{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:var(--dim);transition:transform .18s,background .18s}
+.est-toggle input:checked + .est-trilho{background:rgba(47,191,113,.28)}
+.est-toggle input:checked + .est-trilho .est-bola{transform:translateX(14px);
+  background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.est-modo{font-family:var(--mono);color:var(--dim);min-width:34px;text-transform:uppercase;
+  letter-spacing:.04em}
+.est-toggle input:checked ~ .est-modo{color:var(--ok)}
+.est-toggle.real .est-trilho{background:rgba(229,72,77,.3)}
+.est-toggle.real input:checked + .est-trilho .est-bola{background:var(--bad);
+  box-shadow:0 0 8px var(--bad)}
+.est-toggle.real input:checked ~ .est-modo{color:var(--bad)}
+
+/* ================= AVISO DE CONEXAO ================= */
+/* Faixa discreta abaixo da titlebar. So aparece quando o WS cai; enquanto esta
+   tudo bem ela nao ocupa espaco (hidden). */
+.aviso-ws{
+  display:flex; align-items:center; gap:8px;
+  padding:6px 24px; font-size:11px; font-family:var(--mono);
+  color:var(--bad); background:rgba(229,72,77,.10);
+  border-bottom:1px solid rgba(229,72,77,.28);
+}
+.aviso-ws[hidden]{display:none}
+.aviso-ws.tentando{color:var(--warn); background:rgba(240,180,41,.08);
+  border-bottom-color:rgba(240,180,41,.25)}
+.aviso-bola{width:7px;height:7px;border-radius:50%;background:var(--bad);flex:none;
+  box-shadow:0 0 8px var(--bad); animation:pisca 1.2s infinite}
+.aviso-ws.tentando .aviso-bola{background:var(--warn); box-shadow:0 0 8px var(--warn)}
+@keyframes pisca{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* pilula do WS: conectando pisca, desconectado fica vermelho */
+.pill[data-k="ws"].on i{background:var(--ok); box-shadow:0 0 7px var(--ok)}
+body[data-conexao="desconectado"] .pill[data-k="ws"]{color:var(--bad); border-color:#4a2227}
+body[data-conexao="desconectado"] .pill[data-k="ws"] i{background:var(--bad)}
+body[data-conexao="conectando"] .pill[data-k="ws"] i{background:var(--warn)}
+
+/* valores compostos nos cards de metrica (posicao, alvo/stop) */
+.m-val.m-sm{font-size:12.5px; letter-spacing:-.2px}
+
+/* o input do endereco do WS precisa caber a URL inteira */
+#cfg-ws{width:100%; font-size:11px}
