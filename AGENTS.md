@@ -68,6 +68,13 @@ core/
   sql/01-schema.sql           schema TimescaleDB
 app/                          Electron no host: renderer/nucleo/* é PURO e testado
   renderer/nucleo/contrato.js O CONTRATO do WS mora aqui (normaliza o push)
+research/                     HARNESS DE PESQUISA — reusa o A9 do core (não copia)
+  README.md                   como rodar, o que cada garantia custa
+  wbl_research/mercado/       replay cronológico sem lookahead + carga do banco
+  wbl_research/execucao/      simulador com latência, fila e parcial
+  wbl_research/avaliacao/     Monte Carlo por blocos + portão que REPROVA
+  wbl_research/*_incremental  zigzag/zonas/desvio O(1): 38x, equivalência exata
+  testes/                     80 testes; os de equivalência exigem igualdade exata
 docs/                         ARQUITETURA (fluxo/latência) · AUDITORIA · GLOSSARIO · DECISOES
 bridge/                       legado (ponte RPyC do host). NÃO é usado.
 ```
@@ -126,6 +133,16 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python \
 | `test_gravador.py` | DDL de `trade` ⇄ schema canônico; decisão recusada **não** derruba o book do lote | nada (SQLite) |
 | `test_integracao.py` | ponte RPyC **real** + Postgres real | MT5 aberto |
 
+Research (harness de pesquisa — não precisa de Docker para testar):
+
+```bash
+cd research && ../.venv/bin/python -m pytest testes -q     # 80 passam
+WBL_RESEARCH_DSN=postgresql://... ../.venv/bin/python -m wbl_research.relatorio
+```
+
+Protocolo completo em `docs/RESEARCH.md`. **O core não importa `research/`;
+o research importa o core** por `dominio_compat.py` (caminho explícito).
+
 App (renderer puro, roda no Node):
 
 ```bash
@@ -173,8 +190,12 @@ lógica lá** — se precisar de comportamento, ele pertence à camada real.
   direto. Não troque sem ler `mt5_cliente.py`.
 - **RPyC serializa request/response por conexão.** Daí duas conexões/threads
   (book e tick). Compartilhar uma conexão transforma 10 Hz em fila.
-- **2 conexões + 1 janela de 83 mil pontos**: o zigzag sobre o dia roda a cada
-  passo. É o custo dominante (medido < 1 ms). Não mova para thread sem medir.
+- **O recálculo do A9 é QUADRÁTICO, não "< 1 ms".** `_recalcula()` refaz
+  `zonas_de` + `zigzag` + `_desvio` sobre `mids_dia` a cada mid novo, e a
+  janela cresce o dia todo. Medido (18/11, sessão real): 0,2 ms no início,
+  ~10 ms no fim, 165 s por sessão. `zonas_de` é 5,9x mais caro que o zigzag.
+  O `research/` tem versões incrementais **provadas equivalentes** (38x). Se
+  for otimizar o core, meça também o fim do dia — a medição do começo engana.
 - **`book_1s` já existe** no banco antigo como VIEW. Usamos `book_seg`.
 - **`ts` local**: `TZ=America/Sao_Paulo` no compose. Sem isso o `ts` sai 3 h
   adiantado em relação à sessão da B3.
