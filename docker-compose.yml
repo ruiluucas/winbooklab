@@ -1,0 +1,110 @@
+# Stack do WIN Book Lab.
+#
+# Sobe: mt5 (MetaTrader 5 em container) -> core (coletor + estrategia + WebSocket) -> db (arquivo).
+# O app Electron NAO esta aqui: precisa de display nativo e roda no host,
+# conectando em ws://127.0.0.1:8765.
+#
+#   cp .env.example .env    # preencher senhas
+#   docker compose up -d
+#
+# Validar sem subir: docker compose config
+#
+# PORTAS NO HOST: `docker compose up -d` sobe mt5, db e core. Conferidas contra
+# o que ja roda nesta maquina (18/11/2026) — 5434 estava tomada pelo container
+# `mercado-db` e 8765 pelo `whatsapp-bridge`, entao o host publica em outras
+# portas e o contrato com o app Electron fica em WBL_WS_PORT (default 8765).
+
+name: winbooklab
+
+services:
+  # ---------------------------------------------------------------- MT5 ----
+  # MT5 completo (Wine + Xvfb + KasmVNC) dentro do container.
+  #   3000 -> VNC no navegador (http://127.0.0.1:3000)
+  #   8001 -> RPyC, usado pelo core
+  # Por que container: elimina o acoplamento com o Wine do host (GE-Proton vs
+  # Lutris, wineserver/PROTONPATH divergentes, XAUTHORITY). Ver docs/ARQUITETURA.md §3.
+  mt5:
+    image: gmag11/metatrader5_vnc:latest
+    container_name: wbl-mt5
+    restart: unless-stopped
+    ports:
+      - "${VNC_PORT:-3000}:3000"
+      - "8001:8001"
+    volumes:
+      - mt5_config:/config
+    environment:
+      CUSTOM_USER: ${MT5_USER:-trader}
+      PASSWORD: ${MT5_PASSWORD:?defina MT5_PASSWORD no .env}
+    healthcheck:
+      # a ponte RPyC tem que aceitar conexao; o VNC (3000) abre antes disso
+      test:
+        - CMD-SHELL
+        - "python3 -c \"import socket; s=socket.create_connection(('127.0.0.1',8001),3); s.close()\" || exit 1"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  # --------------------------------------------------------------- CORE ----
+  # Cliente RPyC + estado do book em memoria + estrategia + WebSocket :8765.
+  # O banco entra aqui apenas como arquivo: gravacao em lote, fora do caminho
+  # critico. Se o db cair, o sinal continua.
+  core:
+    build:
+      context: ./core
+      dockerfile: Dockerfile
+    container_name: wbl-core
+    restart: unless-stopped
+    working_dir: /app
+    command: ["python", "main.py"]
+    depends_on:
+      mt5:
+        condition: service_healthy
+      db:
+        # o core sobe mesmo com o banco fora (arquivo morto); condicao fraca de proposito
+        condition: service_started
+    ports:
+      - "${WBL_WS_PORT:-8765}:8765"
+    volumes:
+      - ./core:/app
+    environment:
+      MT5_HOST: ${MT5_HOST:-mt5}
+      MT5_PORT: ${MT5_PORT:-8001}
+      DSN: ${DSN:-host=db port=5432 dbname=mercado user=postgres password=${DB_PASSWORD}}
+      TZ: America/Sao_Paulo
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "python3 -c \"import socket; s=socket.create_connection(('127.0.0.1',8765),3); s.close()\" || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  # ----------------------------------------------------------------- DB ----
+  # TimescaleDB: arquivo morto (tick, book, book_delta_v2). NAO esta no caminho
+  # de decisao. Porta publicada em WBL_DB_PORT (default 5434) para psql/backtest.
+  db:
+    image: timescale/timescaledb:latest-pg16
+    container_name: wbl-db
+    restart: unless-stopped
+    ports:
+      - "${WBL_DB_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./core/sql:/docker-entrypoint-initdb.d:ro
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      POSTGRES_DB: ${DB_NAME:-mercado}
+      TZ: America/Sao_Paulo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${DB_NAME:-mercado}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  mt5_config:
+  pgdata:

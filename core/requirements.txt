@@ -1,0 +1,5 @@
+# Dependencias do core (coletor + estrategia + gravador + WebSocket).
+# Versoes alinhadas com o coletor v5 que ja rodava em producao.
+rpyc>=6.0,<7
+psycopg2-binary>=2.9,<3
+websockets>=13,<16
