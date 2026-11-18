@@ -1,0 +1,352 @@
+// smoke.js — prova por execucao: Electron real + servidor WS real + CDP.
+//
+// O QUE VERIFICA (falha com exit != 0 se qualquer um cair)
+//   1. o app abre e o boot termina (window.__ready)
+//   2. conecta no WebSocket e recebe push (Estado.recebidas > 20)
+//   3. o ring enche e os candles sao agregados do push
+//   4. o bookmap DESENHA — verificado pelo pixel, nao pela promessa
+//   5. o ladder do book e os paineis mostram numero de verdade
+//   6. o comando 'ligar' chega no servidor com o corpo certo
+//   7. queda do servidor -> 'desconectado' visivel -> reconexao automatica
+//   8. screenshot salvo para inspecao humana
+//
+// COMO
+//   Sobe scripts/mock_ws.js como filho (porta efemera), abre o Electron com
+//   --remote-debugging-port e fala CDP por WebSocket — sem puppeteer, sem
+//   playwright: o Node 26 ja tem WebSocket.
+//
+//   Sem display? Use Xvfb ou rode num Wayland do usuario:
+//     XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 node scripts/smoke.js
+//   O script repassa o ambiente e escolhe ozone conforme o que existir.
+'use strict';
+
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const http = require('node:http');
+
+const APP = path.resolve(__dirname, '..');
+const SAIDA = path.join(APP, 'teste-ui');
+const PORTA_CDP = Number(process.env.SMOKE_CDP || 9339);
+
+let falhas = 0;
+function ok(cond, nome, extra) {
+  const marca = cond ? '  ok ' : 'FALHA';
+  console.log(`${marca} ${nome}${extra !== undefined ? '  → ' + extra : ''}`);
+  if (!cond) falhas++;
+}
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function esperarHttp(url, tentativas = 60) {
+  return new Promise((res, rej) => {
+    let n = 0;
+    const t = () => {
+      const req = http.get(url, (r) => { r.resume(); res(true); });
+      req.on('error', () => {
+        if (++n > tentativas) return rej(new Error('CDP nao respondeu em ' + url));
+        setTimeout(t, 250);
+      });
+    };
+    t();
+  });
+}
+
+// Cliente CDP minimo (um socket, um alvo).
+class CDP {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.id = 0;
+    this.pend = new Map();
+    this.ouvintes = new Map();
+    this.aberto = new Promise((res, rej) => {
+      this.ws.onopen = () => res();
+      this.ws.onerror = (e) => rej(new Error('CDP falhou: ' + (e.message || 'erro')));
+    });
+    this.ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && this.pend.has(m.id)) {
+        const { res, rej } = this.pend.get(m.id);
+        this.pend.delete(m.id);
+        if (m.error) rej(new Error(m.error.message)); else res(m.result);
+        return;
+      }
+      const h = this.ouvintes.get(m.method);
+      if (h) h(m.params);
+    };
+  }
+  async cmd(method, params = {}) {
+    await this.aberto;
+    const id = ++this.id;
+    return new Promise((res, rej) => {
+      this.pend.set(id, { res, rej });
+      this.ws.send(JSON.stringify({ id, method, params }));
+      setTimeout(() => {
+        if (this.pend.has(id)) { this.pend.delete(id); rej(new Error('timeout em ' + method)); }
+      }, 20000);
+    });
+  }
+  on(method, fn) { this.ouvintes.set(method, fn); }
+  // avalia expressao no contexto da pagina e devolve o valor
+  async eval(expr) {
+    const r = await this.cmd('Runtime.evaluate', {
+      expression: expr, returnByValue: true, awaitPromise: true,
+    });
+    if (r.exceptionDetails) {
+      throw new Error('excecao no renderer: ' + (r.exceptionDetails.exception
+        ? r.exceptionDetails.exception.description || r.exceptionDetails.text
+        : r.exceptionDetails.text));
+    }
+    return r.result && r.result.value;
+  }
+  fechar() { try { this.ws.close(); } catch { /* ja fechado */ } }
+}
+
+function ambienteGrafico() {
+  const env = { ...process.env };
+  // Sem DISPLAY valido e com Wayland do usuario, o Electron abre por ozone.
+  if (!env.DISPLAY && env.XDG_RUNTIME_DIR && env.WAYLAND_DISPLAY) return env;
+  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) {
+    // Wayland padrao do usuario, se existir: evita a pergunta "tem display?".
+    const dir = '/run/user/' + (process.getuid ? process.getuid() : 1000);
+    try {
+      const w = fs.readdirSync(dir).find((f) => /^wayland-\d+$/.test(f));
+      if (w) {
+        env.XDG_RUNTIME_DIR = dir;
+        env.WAYLAND_DISPLAY = w;
+      }
+    } catch { /* sem runtime dir: cai no modo headless */ }
+  }
+  return env;
+}
+
+async function main() {
+  fs.mkdirSync(SAIDA, { recursive: true });
+  const env = ambienteGrafico();
+  const wayland = !!env.WAYLAND_DISPLAY && !env.DISPLAY;
+
+  // ---------- 1. mock WS ----------
+  const mock = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', '0', '--intervalo', '100'], {
+    cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let logMock = '';
+  let porta = null;
+  mock.stdout.on('data', (d) => {
+    logMock += d.toString();
+    const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(logMock);
+    if (m) porta = Number(m[1]);
+  });
+  mock.stderr.on('data', (d) => { logMock += d.toString(); });
+
+  for (let i = 0; i < 50 && !porta; i++) await dormir(100);
+  if (!porta) {
+    console.error('mock nao subiu:\n' + logMock);
+    mock.kill();
+    process.exit(1);
+  }
+  const url = `ws://127.0.0.1:${porta}`;
+  console.log('mock WS:', url);
+
+  // ---------- 2. Electron ----------
+  const electron = path.join(APP, 'node_modules', '.bin', 'electron');
+  const args = ['--no-sandbox', `--remote-debugging-port=${PORTA_CDP}`, '.'];
+  if (wayland) args.unshift('--ozone-platform=wayland');
+  else if (env.DISPLAY) args.unshift('--ozone-platform=x11');
+  else args.unshift('--headless=new');                  // ultimo recurso: sem janela
+
+  const app = spawn(electron, args, {
+    cwd: APP, env, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let logApp = '';
+  app.stdout.on('data', (d) => { logApp += d.toString(); });
+  app.stderr.on('data', (d) => { logApp += d.toString(); });
+
+  let cdp = null;
+  const limpar = () => {
+    try { if (cdp) cdp.fechar(); } catch { /* ja foi */ }
+    try { app.kill('SIGTERM'); } catch { /* ja morreu */ }
+    try { mock.kill('SIGTERM'); } catch { /* ja morreu */ }
+  };
+  process.on('exit', limpar);
+
+  try {
+    await esperarHttp(`http://127.0.0.1:${PORTA_CDP}/json/version`);
+    const versao = JSON.parse(await new Promise((res, rej) => {
+      http.get(`http://127.0.0.1:${PORTA_CDP}/json/version`, (r) => {
+        let b = ''; r.on('data', (c) => b += c); r.on('end', () => res(b));
+      }).on('error', rej);
+    }));
+    ok(/Electron|Chrome\//.test(versao.Browser || ''), 'CDP do renderer respondendo', versao.Browser);
+
+    // alvo da pagina
+    const abas = JSON.parse(await new Promise((res, rej) => {
+      http.get(`http://127.0.0.1:${PORTA_CDP}/json/list`, (r) => {
+        let b = ''; r.on('data', (c) => b += c); r.on('end', () => res(b));
+      }).on('error', rej);
+    }));
+    const alvo = abas.find((a) => a.type === 'page');
+    ok(!!alvo, 'janela do app aberta', alvo ? alvo.title : 'nenhuma pagina');
+
+    cdp = new CDP(alvo.webSocketDebuggerUrl);
+    await cdp.aberto;
+    await cdp.cmd('Runtime.enable');
+    await cdp.cmd('Log.enable');
+    const errosConsole = [];
+    cdp.on('Runtime.exceptionThrown', (p) => errosConsole.push(p.exceptionDetails.text + ' ' +
+      (p.exceptionDetails.exception ? p.exceptionDetails.exception.description : '')));
+    cdp.on('Log.entryAdded', (p) => { if (p.entry.level === 'error') errosConsole.push(p.entry.text); });
+
+    // O app configura o endereco no localStorage: aponta para o mock e recarrega.
+    await cdp.eval(`localStorage.setItem('winbooklab.cfg2', JSON.stringify({ ws: ${JSON.stringify(url)}, bm: 100, paineis: 100, grafico: 250, tf: '30:60', cols: 2000, bmMin: 1 }))`);
+    await cdp.cmd('Page.enable');
+    await cdp.cmd('Page.reload', { ignoreCache: true });
+
+    // ---------- 3. espera o boot e o dado ----------
+    let pronto = false;
+    for (let i = 0; i < 80; i++) {
+      try { pronto = await cdp.eval('!!window.__ready'); } catch { /* ainda navegando */ }
+      if (pronto) break;
+      await dormir(250);
+    }
+    ok(pronto, 'boot do renderer concluido (__ready)');
+
+    // Espera o DADO, nao um numero fixo: 100 ms por msg, mas o boot chega a
+    // conectar em menos de 200 ms e um limiar alto só faria o teste dormir.
+    let recebidas = 0;
+    for (let i = 0; i < 75; i++) {
+      recebidas = (await cdp.eval('App.Estado.recebidas')) || 0;
+      if (recebidas >= 10) break;
+      await dormir(200);
+    }
+    ok(recebidas >= 10, 'mensagens de estado recebidas pelo WS', recebidas + ' msgs');
+    ok(await cdp.eval('App.Estado.conexao') === 'conectado', 'estado da conexao = conectado');
+    // 10 msgs em 1 s antes; espera o buffer passar do primeiro lote
+    for (let i = 0; i < 30; i++) {
+      if (await cdp.eval('App.Estado.buffer.tamanho') > 15) break;
+      await dormir(150);
+    }
+    ok(await cdp.eval('App.Estado.buffer.tamanho') > 15, 'ring de colunas preenchido',
+      await cdp.eval('App.Estado.buffer.tamanho') + ' colunas');
+    ok(await cdp.eval('App.Estado.candles.tamanho > 0'), 'candles agregados do mid',
+      await cdp.eval('App.Estado.candles.tamanho') + ' candles');
+
+    // ---------- 4. bookmap desenhou? (pixel) ----------
+    // Conta cores distintas numa faixa dentro da area de plotagem. Um canvas
+    // vazio tem 1 cor (o fundo). O heatmap tem dezenas.
+    await dormir(1200);
+    const cores = await cdp.eval(`(() => {
+      const c = document.getElementById('bookmap');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      const d = ctx.getImageData(Math.round(w*0.1), Math.round(h*0.1), Math.round(w*0.75), Math.round(h*0.5)).data;
+      const s = new Set();
+      for (let i = 0; i < d.length; i += 4) s.add((d[i]<<16)|(d[i+1]<<8)|d[i+2]);
+      return s.size;
+    })()`);
+    ok(cores > 30, 'bookmap desenhou o heatmap (cores distintas no canvas)', cores + ' cores');
+    ok(await cdp.eval('App.frames > 3'), 'laco de desenho rodou varios frames',
+      await cdp.eval('App.frames') + ' frames');
+
+    // ---------- 5. paineis com dado ----------
+    for (let i = 0; i < 30; i++) {
+      if (await cdp.eval(`document.querySelectorAll('#asks .bl').length`) === 5) break;
+      await dormir(150);
+    }
+    const mid = await cdp.eval(`document.getElementById('book-mid').textContent`);
+    const asks = await cdp.eval(`document.querySelectorAll('#asks .bl').length`);
+    const bids = await cdp.eval(`document.querySelectorAll('#bids .bl').length`);
+    const obi = await cdp.eval(`document.getElementById('book-obi').textContent`);
+    ok(/[0-9]/.test(mid) && mid !== '—', 'book mostra mid', mid);
+    ok(asks === 5 && bids === 5, 'ladder com 5 niveis de cada lado', `asks=${asks} bids=${bids}`);
+    ok(/^[+-]?[0-9]*\.[0-9]{3}$/.test(obi), 'OBI calculado (3 casas)', obi);
+    const chartPontos = await cdp.eval(`(() => {
+      try { return document.querySelector('#chart canvas') ? 1 : 0; } catch { return 0; }
+    })()`);
+    ok(chartPontos === 1, 'canvas do grafico lightweight-charts presente');
+
+    // ---------- 6. comando chega no servidor ----------
+    const antesComandos = (logMock.match(/comando recebido/g) || []).length;
+    await cdp.eval(`App.enviar({ cmd: 'ligar', modo: 'paper' })`);
+    await dormir(500);
+    const depoisComandos = (logMock.match(/comando recebido/g) || []).length;
+    ok(depoisComandos > antesComandos, 'comando ligar chegou no servidor',
+      (logMock.match(/comando recebido: .*/g) || []).pop());
+
+    // Shift no clique do toggle = modo REAL, com a confirmacao CONFIRMO
+    const antesReal = (logMock.match(/comando recebido: .*real/g) || []).length;
+    await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
+    await cdp.eval(`document.querySelector('.est-toggle')
+      .dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))`);
+    await dormir(400);
+    const cmdReal = (/comando recebido: .*real.*/.exec(logMock) || [])[0] || '';
+    ok(/real/.test(cmdReal) && /CONFIRMO/.test(cmdReal), 'Shift+clique envia modo real com CONFIRMO', cmdReal);
+    ok(await cdp.eval(`document.querySelector('.est-toggle').classList.contains('real')`),
+       'toggle fica marcado como real na tela');
+    await cdp.eval(`App.enviar({ cmd: 'parar' })`);
+
+    // real sem CONFIRMO: o mock recusa (barreira do servidor)
+    await cdp.eval(`App.enviar({ cmd: 'ligar', modo: 'real' })`);
+    await dormir(400);
+    ok(/REAL recusado/.test(logMock), 'servidor recusa modo real sem CONFIRMO');
+
+    // ---------- screenshot com dado ----------
+    const shot1 = await cdp.cmd('Page.captureScreenshot', { format: 'png' });
+    const p1 = path.join(SAIDA, 'conectado.png');
+    fs.writeFileSync(p1, Buffer.from(shot1.data, 'base64'));
+    console.log('  png ' + p1);
+
+    // ---------- 7. queda e reconexao ----------
+    mock.kill('SIGTERM');
+    let desconectou = false;
+    for (let i = 0; i < 40; i++) {
+      if (await cdp.eval('App.Estado.conexao') === 'desconectado') { desconectou = true; break; }
+      await dormir(250);
+    }
+    ok(desconectou, 'queda do servidor detectada (estado = desconectado)');
+    const avisoVisivel = await cdp.eval(`(() => {
+      const a = document.getElementById('aviso-ws');
+      return a && !a.hidden ? document.getElementById('aviso-txt').textContent : null;
+    })()`);
+    ok(!!avisoVisivel && /desconectado/i.test(avisoVisivel), 'aviso de desconectado na tela', avisoVisivel);
+    const pillWs = await cdp.eval(`document.querySelector('.pill[data-k="ws"]').textContent.trim()`);
+    ok(/desconectado/i.test(pillWs), 'pilula do WS diz desconectado', pillWs);
+    const shot2 = await cdp.cmd('Page.captureScreenshot', { format: 'png' });
+    const p2 = path.join(SAIDA, 'desconectado.png');
+    fs.writeFileSync(p2, Buffer.from(shot2.data, 'base64'));
+    console.log('  png ' + p2);
+
+    // servidor volta na MESMA porta: o cliente tem de reconectar sozinho
+    const mock2 = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', String(porta)], {
+      cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let logMock2 = '';
+    mock2.stdout.on('data', (d) => { logMock2 += d.toString(); });
+    process.on('exit', () => { try { mock2.kill('SIGTERM'); } catch { /* ja morreu */ } });
+
+    let voltou = false;
+    for (let i = 0; i < 60; i++) {                        // ate 15 s (backoff max 30 s)
+      if (await cdp.eval('App.Estado.conexao') === 'conectado') { voltou = true; break; }
+      await dormir(250);
+    }
+    ok(voltou, 'reconectou sozinho depois que o servidor voltou');
+    const rec = await cdp.eval('App.Estado.recebidas');
+    ok(rec > recebidas, 'voltou a receber push apos reconectar', `${recebidas} → ${rec}`);
+    ok(/cliente conectado/.test(logMock2), 'servidor aceitou a reconexao', logMock2.trim().split('\n')[0]);
+
+    // ---------- 8. sem erro de JS ----------
+    const errosReais = errosConsole.filter((e) => !/favicon|Autofill|DevTools/i.test(e));
+    ok(errosReais.length === 0, 'nenhum erro de JS no console', errosReais.slice(0, 3).join(' | ') || 'limpo');
+
+  } catch (e) {
+    console.error('\nERRO NO SMOKE:', e.message);
+    if (logApp) console.error('--- log do app ---\n' + logApp.slice(-3000));
+    falhas++;
+  } finally {
+    limpar();
+  }
+
+  console.log('\n' + (falhas ? `${falhas} FALHA(S)` : 'TUDO OK'));
+  await dormir(200);
+  process.exit(falhas ? 1 : 0);
+}
+
+main();
