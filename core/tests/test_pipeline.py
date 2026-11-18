@@ -278,3 +278,38 @@ def test_buffer_respeita_teto():
     arq, _ = g.tamanho()
     assert arq == 50, arq
     assert g.descartados == 150, g.descartados
+
+
+# ------------------------------------------------- regressao: lote perdido
+def test_lote_unico_nao_e_perdido(dsn):
+    """REGRESSAO: `_corta()` sacava o lote antes de decidir gravar.
+
+    Com uma unica linha e intervalo de lote ainda nao vencido, `tem_lote` era
+    False e a linha ja tinha saido do buffer — sumia sem erro, sem descarte.
+    Medido antes do fix: 1 linha enviada, buffer 0, gravados 0, banco 0.
+    """
+    import psycopg2
+    from datetime import datetime
+
+    marca = f"REG_LOTE_{int(time.time()*1000)}"
+    g = Gravador(marca, dsn_url=dsn, lote_seg=0.5)
+    g.iniciar()
+    try:
+        g.empurra_agregado({"ts": int(time.time()) - 5, "bid": 1.0, "ask": 2.0,
+                            "mid": 1.5, "nivel_bid": 3.0, "nivel_ask": 4.0,
+                            "vol_bid": 5, "vol_ask": 6, "n_snap": 7})
+        time.sleep(1.5)
+        assert g.stats()["gravados"]["agregado"] == 1, g.stats()
+    finally:
+        g.parar()
+
+    conn = psycopg2.connect(dsn)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM book_seg WHERE symbol=%s", (marca,))
+            n = cur.fetchone()[0]
+            cur.execute("DELETE FROM book_seg WHERE symbol=%s", (marca,))
+        conn.commit()
+    finally:
+        conn.close()
+    assert n == 1, f"linha unica sumiu: {n} no banco"

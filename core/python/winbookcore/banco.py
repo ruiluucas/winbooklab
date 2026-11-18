@@ -295,13 +295,17 @@ class Gravador:
         while not self.parar_ev.is_set():
             self.parar_ev.wait(0.05)
             agora = time.time()
-            arq, decs, pendente = self._corta()
-            tem_lote = (arq or decs) and (agora - ult >= self.lote_seg
-                                          or len(arq) + len(decs) >= self.lote_max)
+            with self.lock:
+                n_arq, n_dec = len(self.arquivo), len(self.decisao)
+            tem_lote = (n_arq or n_dec) and (agora - ult >= self.lote_seg
+                                             or n_arq + n_dec >= self.lote_max)
+            # _corta() SACa as linhas: chamar antes de decidir apagava o lote
+            # quando `tem_lote` era False (1 linha nao passava do intervalo).
             if tem_lote:
+                arq, decs, _ = self._corta()
                 self._grava(arq, decs)
                 ult = time.time()
-            elif not arq and not decs and self.conn is None:
+            elif not n_arq and not n_dec and self.conn is None:
                 # banco fora e nada a gravar: tenta de tempos em tempos
                 if agora - ult >= 15:
                     ult = agora
