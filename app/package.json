@@ -1,0 +1,21 @@
+{
+  "name": "winbooklab-client",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Cliente do core winbooklab: visualiza bookmap, candles e book por WebSocket",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "mock": "node scripts/mock_ws.js",
+    "test": "node --test tests/",
+    "smoke": "node scripts/smoke.js"
+  },
+  "author": "ruiluucas",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.3.2"
+  },
+  "dependencies": {
+    "lightweight-charts": "^5.3.0"
+  }
+}
