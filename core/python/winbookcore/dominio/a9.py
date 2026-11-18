@@ -43,50 +43,41 @@ def pct(arr, p):
 def zigzag(mid, limiar=FILTRO_ZIG):
     """Amplitudes de pernada: |pivo - pivo anterior|.
 
-    CORRIGIDO em 18/11/2026, com autorização do dono.
+    PORTE LITERAL de `zigzag()` do estrategia.js, INCLUSIVE UM DEFEITO CONHECIDO.
+    Não "conserte" isso sem medir: o A9 (04-HIPOTESES, 05-RESULTADOS) foi
+    validado com ESTE comportamento, e trocar muda o histórico de pernadas de
+    forma silenciosa.
 
-    O porte inicial de `zigzag()` do estrategia.js era LITERAL e carregava um
-    defeito: `tend` começava em 0, e 0 satisfaz `>= 0` E `<= 0`, então as duas
-    seções rodavam na mesma barra. Enquanto tend==0, o ramo de baixa executava
-    `ext = v` em toda barra de ALTA, rebaixando o extremo: o preço subia e ext
-    o acompanhava, a distância nunca chegava a `limiar`. A primeira perna só
-    aparecia depois de um movimento forte o bastante (nos dados de 18/11:
-    índice 19202), e o pivô que fechava a reversão era o FUNDO rebaixado, não
-    o topo real.
-
-    Efeito medido sobre os 83.114 mids de 18/11:
-      * zigzag defeituoso: 245 pernadas
-      * zigzag correto:    339 pernadas   (+38%)
-      * p60/p30/mediana:   IDÊNTICOS (100/70/90)
-
-    Como o A9 só consome os percentis, a decisão não mudava — por isso o porte
-    fiel era defensável. A correção é feita agora porque:
-      1. o defeito contaminaria qualquer análise futura que use as amplitudes
-         individualmente (e não só os percentis);
-      2. a remedição (scripts/auditoria) confirma que p60/p30 não mudam, então
-         as duas sessões que validaram o A9 continuam válidas.
-
-    Direção agora é explícita (+1 alta, -1 baixa) e as seções são exclusivas.
+    O defeito, medido em 18/11/2026 sobre os 83 mil snapshots do dia:
+      - `tend` começa em 0 e 0 satisfaz `>= 0` E `<= 0`, então as duas seções
+        rodam na mesma barra. Enquanto `tend == 0`, o ramo de baixa executa
+        `ext = v` em toda barra de ALTA, rebaixando o extremo: o preço sobe e
+        `ext` o acompanha, a distância nunca chega a `limiar`;
+      - por isso a primeira perna só é detectada depois que um movimento forte
+        o bastante vence o rebaixamento (nos dados de hoje: índice 19202);
+      - o pivo que fecha a reversão é registrado como o FUNDO já rebaixado,
+        não como o topo real.
+    Efeito medido: 245 pernadas contra 339 de um zigzag de direção explícita
+    (-28%), mas p60/p30/mediana IDÊNTICOS (100/70/90). Como o A9 só usa os
+    percentis, a decisão não muda com o dado de hoje — e por isso o porte é
+    fiel, com o defeito registrado em vez de corrigido às escondidas.
     """
     n = len(mid)
     if n < 3:
         return []
     pivos = []
-    # Direção explícita (+1 alta, -1 baixa). NÃO usar 0 com dois `if`: era o
-    # defeito do porte anterior — 0 satisfazia `>=0` e `<=0`, rodando as duas
-    # seções na mesma barra e rebaixando o extremo de alta.
-    tend = 1
+    tend = 0
     ext = mid[0]
     for i in range(1, n):
         v = mid[i]
-        if tend > 0:
+        if tend >= 0:
             if v > ext:
                 ext = v
             elif ext - v >= limiar:
                 pivos.append(ext)
                 tend = -1
                 ext = v
-        else:
+        if tend <= 0:
             if v < ext:
                 ext = v
             elif v - ext >= limiar:
