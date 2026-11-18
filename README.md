@@ -34,9 +34,13 @@ O banco é **arquivo morto**: guarda a sessão para backtest e auditoria, e nunc
 fica entre o dado e a decisão. Detalhes, latências por salto e justificativa em
 [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
 
-> **Estado (18/11/2026): fundação.** Estrutura, compose e documentação.
-> `core/`, `app/` e `bridge/` são preenchidos em etapas separadas.
-> **Nenhum edge foi demonstrado.**
+> **Estado (18/11/2026): núcleo funcionando.** Coletor, estratégia A9, WebSocket
+> e gravador em operação; `core/` reorganizado em camadas explícitas
+> (`dominio/ → portas/ → aplicacao/ → adaptadores/ → infra/`).
+> **Nenhum edge foi demonstrado** — o A9 não tem resultado validado em diante.
+>
+> Se você é uma IA ou um dev chegando agora: leia ** [`AGENTS.md`](AGENTS.md) **
+> primeiro. Ele diz onde fica o quê, como testar e o que nunca quebrar.
 
 ---
 
@@ -44,11 +48,12 @@ fica entre o dado e a decisão. Detalhes, latências por salto e justificativa e
 
 | pasta | papel |
 |---|---|
-| `core/` | cliente RPyC, estado do book em memória, estratégia, gravador em lote, WebSocket (`main.py`) |
+| `core/` | serviço do compose: coletor RPyC, estado do book em memória, estratégia A9, gravador em lote, WebSocket. Internamente em camadas: `dominio/ → portas/ → aplicacao/ → adaptadores/ → infra/` |
 | `app/` | Electron: renderer + WebSocket, sem acesso ao banco. Roda no **host** |
 | `bridge/` | legado: ponte RPyC do MT5 no Wine do host. Substituído pelo container `mt5` |
 | `scripts/` | `start.sh` / `stop.sh` — ciclo de vida via `docker compose` |
-| `docs/` | arquitetura e decisões |
+| `docs/` | `ARQUITETURA` (fluxo, latência) · `AUDITORIA` · `GLOSSARIO` · `DECISOES` (ADRs) |
+| `AGENTS.md` | mapa do repo para IA/dev: onde fica o quê, como testar, invariantes |
 
 ## Requisitos
 
@@ -100,7 +105,11 @@ sinal segue e o gravador acumula/descarta conforme a política de buffer.
 
 ## Documentação
 
+- [`AGENTS.md`](AGENTS.md) — **comece aqui**: mapa, como rodar/testar, invariantes
 - [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — fluxo, latências por salto, MT5 em container, por que o banco é arquivo morto
+- [`docs/AUDITORIA.md`](docs/AUDITORIA.md) — diagnóstico que antecedeu a refatoração
+- [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) — pernada, zona, absorção, OBI, PFD… com número
+- [`docs/DECISOES.md`](docs/DECISOES.md) — ADRs curtos com o porquê
 - metodologia, hipóteses e medições vivem em `win-estrategia/docs/` (repo de pesquisa, separado)
 
 ## Licença

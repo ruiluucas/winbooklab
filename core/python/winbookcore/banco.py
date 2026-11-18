@@ -67,11 +67,22 @@ DDL_COMANDOS = [
          nivel_ask double precision, vol_bid integer, vol_ask integer,
          n_snap integer)""",
     "CREATE INDEX IF NOT EXISTS book_seg_sym_ts_idx ON book_seg (symbol, ts DESC)",
+    # A DDL de `trade` abaixo e a MESMA de core/sql/01-schema.sql (colunas,
+    # tipos e NOT NULL). Havia duas definicoes divergentes: esta criava
+    # (ts, evento, pnl, borda_integer) enquanto o INSERT de `_grava` escrevia
+    # (aberto_em, fechado_em, alvo, liq, duracao_s). Num banco criado por
+    # initdb (01-schema.sql) o INSERT funcionava e a divergencia era invisivel;
+    # num banco que so passou pelo DDL daqui, TODO lote com decisao falhava.
+    # `idem sonans` de proposito: duas autorias da mesma tabela e a origem do
+    # bug. Mexa nas duas juntas (AGENTS.md §5.4).
     """CREATE TABLE IF NOT EXISTS trade (
-         ts timestamptz NOT NULL, symbol text NOT NULL, evento text NOT NULL,
-         direcao smallint, entrada double precision, saida double precision,
-         bruto double precision, pnl double precision, motivo text,
-         modo text, borda_integer integer)""",
+         id bigserial PRIMARY KEY,
+         aberto_em timestamptz NOT NULL, fechado_em timestamptz,
+         symbol text NOT NULL, modo text NOT NULL DEFAULT 'paper',
+         direcao smallint NOT NULL, entrada double precision NOT NULL,
+         saida double precision, alvo double precision, stop double precision,
+         bruto double precision, liq double precision, motivo text,
+         ticket bigint, duracao_s double precision)""",
 ]
 
 DDL = ";\n".join(DDL_COMANDOS) + ";"
@@ -237,33 +248,21 @@ class Gravador:
                 execute_values(cur, SCHEMA["tick"], ticks, page_size=3000)
             if ags:
                 execute_values(cur, SCHEMA["agregado"], ags, page_size=3000)
+            # DECISAO EM SAVEPOINT PROPRIO. Sem isto, uma decisao malformada
+            # abortava a transacao inteira e levava junto os INSERTs de
+            # book/tick/agregado do mesmo lote (que NAO sao devolvidos ao
+            # buffer no rollback: `arq` ja foi consumido por `_corta()`).
+            # O dado de arquivo e o dado caro; a decisao nao pode derrubar ele.
             for ev in decs:
-                # schema de core/sql/01-schema.sql: `trade` e um ROUND TRIP.
-                # A abertura fica pendente em memoria ate a saida chegar.
-                if ev.get("evento") == "entrada":
-                    self._aberto = {
-                        "aberto_em": datetime.fromtimestamp(ev.get("ts") or time.time()),
-                        "direcao": ev.get("direcao"),
-                        "entrada": ev.get("entrada"),
-                        "alvo": ev.get("alvo"),
-                        "stop": ev.get("stop"),
-                        "modo": ev.get("modo"),
-                    }
-                    continue
-                a = self._aberto or {}
-                cur.execute(
-                    "INSERT INTO trade (aberto_em,fechado_em,symbol,modo,direcao,"
-                    "entrada,saida,alvo,stop,bruto,liq,motivo,duracao_s) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (a.get("aberto_em") or datetime.fromtimestamp(ev.get("ts") or time.time()),
-                     datetime.fromtimestamp(ev.get("ts") or time.time()),
-                     self.simbolo, ev.get("modo") or a.get("modo") or "paper",
-                     ev.get("direcao") if ev.get("direcao") is not None else a.get("direcao"),
-                     ev.get("entrada") if ev.get("entrada") is not None else a.get("entrada"),
-                     ev.get("saida"), a.get("alvo"), a.get("stop"),
-                     ev.get("bruto"), ev.get("pnl"), ev.get("motivo"),
-                     ev.get("dur")))
-                self._aberto = None
+                cur.execute("SAVEPOINT decisao")
+                try:
+                    self._grava_decisao(cur, ev)
+                    cur.execute("RELEASE SAVEPOINT decisao")
+                except Exception as e:  # noqa: BLE001
+                    cur.execute("ROLLBACK TO SAVEPOINT decisao")
+                    self.ultimo_erro = f"decisao descartada: {str(e)[:250]}"
+                    log.error("decisao nao gravada (%s): %s",
+                              ev.get("evento"), str(e)[:200])
             conn.commit()
             self.ultimo_commit_ns = time.time_ns()
             self.gravados["book"] += len(livros)
@@ -289,19 +288,58 @@ class Gravador:
         finally:
             cur.close()
 
+    def _grava_decisao(self, cur, ev):
+        """Uma decisao. Roda dentro de savepoint chamado por `_grava`.
+
+        `trade` e um ROUND TRIP (schema de core/sql/01-schema.sql): a abertura
+        fica pendente em memoria em `self._aberto` ate a saida chegar, e so a
+        saida escreve a linha.
+
+        Ordem importa: `self._aberto` so e limpo DEPOIS do INSERT dar certo.
+        Se a saida falhar, a abertura continua pendente para a proxima.
+        """
+        if ev.get("evento") == "entrada":
+            self._aberto = {
+                "aberto_em": datetime.fromtimestamp(ev.get("ts") or time.time()),
+                "direcao": ev.get("direcao"),
+                "entrada": ev.get("entrada"),
+                "alvo": ev.get("alvo"),
+                "stop": ev.get("stop"),
+                "modo": ev.get("modo"),
+            }
+            return
+        a = self._aberto or {}
+        agora = datetime.fromtimestamp(ev.get("ts") or time.time())
+        cur.execute(
+            "INSERT INTO trade (aberto_em,fechado_em,symbol,modo,direcao,"
+            "entrada,saida,alvo,stop,bruto,liq,motivo,duracao_s) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (a.get("aberto_em") or agora, agora,
+             self.simbolo, ev.get("modo") or a.get("modo") or "paper",
+             ev.get("direcao") if ev.get("direcao") is not None else a.get("direcao"),
+             ev.get("entrada") if ev.get("entrada") is not None else a.get("entrada"),
+             ev.get("saida"), a.get("alvo"), a.get("stop"),
+             ev.get("bruto"), ev.get("pnl"), ev.get("motivo"),
+             ev.get("dur")))
+        self._aberto = None
+
     # --------------------------------------------------------------- ciclo
     def _loop(self):
         ult = time.time()
         while not self.parar_ev.is_set():
             self.parar_ev.wait(0.05)
             agora = time.time()
-            arq, decs, pendente = self._corta()
-            tem_lote = (arq or decs) and (agora - ult >= self.lote_seg
-                                          or len(arq) + len(decs) >= self.lote_max)
+            with self.lock:
+                n_arq, n_dec = len(self.arquivo), len(self.decisao)
+            tem_lote = (n_arq or n_dec) and (agora - ult >= self.lote_seg
+                                             or n_arq + n_dec >= self.lote_max)
+            # _corta() SACa as linhas: chamar antes de decidir apagava o lote
+            # quando `tem_lote` era False (1 linha nao passava do intervalo).
             if tem_lote:
+                arq, decs, _ = self._corta()
                 self._grava(arq, decs)
                 ult = time.time()
-            elif not arq and not decs and self.conn is None:
+            elif not n_arq and not n_dec and self.conn is None:
                 # banco fora e nada a gravar: tenta de tempos em tempos
                 if agora - ult >= 15:
                     ult = agora
@@ -310,10 +348,28 @@ class Gravador:
                     except Exception as e:  # noqa: BLE001
                         self.ultimo_erro = str(e)[:200]
         # drain final no shutdown
-        while True:
-            arq, decs, _ = self._corta()
-            if not arq and not decs:
-                break
+        #
+        # UMA TENTATIVA POR LOTE, NAO UM REPIQUE INFINITO.
+        # `_corta()` saca as linhas antes de `_grava()`; com o banco fora,
+        # `_grava()` devolve tudo ao buffer e o `while True` encontra as mesmas
+        # linhas outra vez — laco infinito, `parar()` estoura o prazo e o
+        # processo so morre no SIGKILL. Medido em 18/11/2026: `parar()` levava
+        # 10 s (prazo) e ainda assim "nao terminava".
+        # Com o banco fora, o arquivo nao tem para onde ir: desiste e registra.
+        # A fila de DECISAO continua sem descarte (politica do arquivo).
+        arq, decs, _ = self._corta()
+        if arq or decs:
+            if self.conn is None:
+                try:
+                    self._conecta()
+                except Exception as e:  # noqa: BLE001
+                    self.ultimo_erro = str(e)[:200]
+                    log.warning("drain final sem banco: %d linha(s) de arquivo "
+                                "nao gravada(s)", len(arq))
+                    if decs:
+                        with self.lock:
+                            self.decisao.extendleft(reversed(decs))
+                    return
             self._grava(arq, decs)
 
     def iniciar(self):

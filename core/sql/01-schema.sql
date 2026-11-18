@@ -124,6 +124,35 @@ CREATE TABLE IF NOT EXISTS zona (
 
 CREATE INDEX IF NOT EXISTS zona_sessao_idx ON zona (sessao DESC, symbol);
 
+-- ------------------------------------------------------------- book_seg ---
+-- Agregado de um segundo de book. É o que o core grava em lote.
+--
+-- NOME: `book_seg`, não `book_1s`. O nome `book_1s` já existia no banco legado
+-- como VIEW do projeto antigo, e reaproveitá-lo criaria duas coisas diferentes
+-- com o mesmo nome (uma view lá, uma tabela aqui). `book_seg` evita a colisão.
+--
+-- Por que existe: o app pergunta "como estava o book no segundo X" milhares de
+-- vezes. Ler de `book` (10 linhas por snapshot × 8,5 snap/s) responde em
+-- segundos; ler daqui responde em milissegundos.
+CREATE TABLE IF NOT EXISTS book_seg (
+    ts        timestamptz      NOT NULL,
+    symbol    text             NOT NULL,
+    bid       double precision NOT NULL,
+    ask       double precision NOT NULL,
+    mid       double precision NOT NULL,
+    nivel_bid smallint,
+    nivel_ask smallint,
+    vol_bid   double precision,
+    vol_ask   double precision,
+    obi       double precision
+);
+
+SELECT create_hypertable('book_seg', 'ts', if_not_exists => TRUE,
+                         chunk_time_interval => INTERVAL '1 day');
+
+CREATE INDEX IF NOT EXISTS book_seg_sym_ts_idx ON book_seg (symbol, ts DESC);
+
 COMMENT ON TABLE  book      IS 'Snapshot do livro (5 bids + 5 asks). lado 2=bid, lado 1=ask.';
+COMMENT ON TABLE  book_seg  IS 'Agregado de 1s. Nome distinto de book_1s (view legada) para evitar colisão.';
 COMMENT ON TABLE  tick      IS 'Negócios. lado_inferido é inferência nossa, não flag do MT5.';
 COMMENT ON COLUMN book_delta_v2.evento IS 'vol_down não distingue execução de cancelamento.';
