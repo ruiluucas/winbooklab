@@ -26,8 +26,13 @@ sys.path.insert(0, os.path.normpath(CORE))
 
 from winbookcore import estrategia as est  # noqa: E402
 
-DB = dict(host="127.0.0.1", port=5435, user="postgres", dbname="mercado",
-          password="SENHA_LOCAL_REMOVIDA")
+DB = dict(host=os.getenv("WIN_DB_HOST", "127.0.0.1"),
+          port=int(os.getenv("WIN_DB_PORT", "5435")),
+          user=os.getenv("WIN_DB_USER", "postgres"),
+          dbname=os.getenv("WIN_DB_NAME", "mercado"),
+          # Senha NUNCA no código: ela estava hardcoded aqui e foi removida do
+          # histórico do git. Exporte WIN_DB_PASS (ou PGPASSWORD) antes de rodar.
+          password=os.getenv("WIN_DB_PASS") or os.getenv("PGPASSWORD"))
 
 
 def conexao():

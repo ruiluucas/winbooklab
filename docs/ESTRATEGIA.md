@@ -105,9 +105,9 @@ alteração**, apenas apontados para a porta nova:
 
 ```bash
 cd /home/rui/Projetos/win-estrategia/scripts
-WIN_DB_PORT=5435 WIN_DB_PASS=SENHA_LOCAL_REMOVIDA \
+WIN_DB_PORT=5435 WIN_DB_PASS="$WIN_DB_PASS" \
   /home/rui/Projetos/quant-lab/.venv/bin/python grade_frequencia.py 2026-11-16
-WIN_DB_PORT=5435 WIN_DB_PASS=SENHA_LOCAL_REMOVIDA \
+WIN_DB_PORT=5435 WIN_DB_PASS="$WIN_DB_PASS" \
   /home/rui/Projetos/quant-lab/.venv/bin/python grade_frequencia.py 2026-11-18
 ```
 
@@ -363,7 +363,7 @@ a decomposição (§4.3) mostra que com zona de referência e entrada do core sa
 ```bash
 # 1. referência (já validada neste banco)
 cd /home/rui/Projetos/win-estrategia/scripts
-WIN_DB_PORT=5435 WIN_DB_PASS=SENHA_LOCAL_REMOVIDA \
+WIN_DB_PORT=5435 WIN_DB_PASS="$WIN_DB_PASS" \
   /home/rui/Projetos/quant-lab/.venv/bin/python grade_frequencia.py 2026-11-16
 # esperado: alvo p60 / stop p30 → +1595 pts | acerto 53% | n=91 | mediana +52.5
 
