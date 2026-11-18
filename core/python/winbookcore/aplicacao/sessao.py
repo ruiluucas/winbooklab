@@ -138,7 +138,13 @@ class SessaoA9:
 
     # ------------------------------------------------------------ recálculo
     def _recalcula(self) -> None:
-        self.zonas = a9.zonas_de(list(self.mids))
+        # Zonas no DIA, nao na janela curta. Medido (custo_filtro_core.py):
+        # com janela curta de 6000 snaps a mediana dos trades vira -70 pts e o
+        # total cai pela metade; com o dia inteiro a mediana e +74,5. A janela
+        # curta reflete so a ultima meia hora, entao no fim do pregao as zonas
+        # ficam para tras enquanto o preco ja saiu delas.
+        # O zigzag ja usava mids_dia (linha abaixo) — as zonas eram a excecao.
+        self.zonas = a9.zonas_de(list(self.mids_dia))
         self.pernadas = a9.zigzag(list(self.mids_dia), FILTRO_ZIG)
         if len(self.pernadas) >= PERNADAS_MIN:
             self.alvo = a9.pct(self.pernadas, ALVO_PCT)

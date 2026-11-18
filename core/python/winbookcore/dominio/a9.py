@@ -66,18 +66,26 @@ def zigzag(mid, limiar=FILTRO_ZIG):
     if n < 3:
         return []
     pivos = []
-    tend = 0
+    # Direção EXPLÍCITA (+1 alta, -1 baixa). NÃO usar 0 com dois `if`: era o
+    # defeito do porte original — 0 satisfazia `>=0` e `<=0`, rodando as duas
+    # seções na mesma barra. Enquanto tend==0, o ramo de baixa fazia `ext = v`
+    # em toda barra de ALTA, rebaixando o extremo, e o preço subia sem nunca
+    # abrir a distância `limiar`.
+    #
+    # Medido: 246 pernadas com o defeito contra 340 corrigido em 18/11 (-28%).
+    # O gate tests/test_referencia_a9.py falha se o defeito voltar.
+    tend = 1
     ext = mid[0]
     for i in range(1, n):
         v = mid[i]
-        if tend >= 0:
+        if tend > 0:
             if v > ext:
                 ext = v
             elif ext - v >= limiar:
                 pivos.append(ext)
                 tend = -1
                 ext = v
-        if tend <= 0:
+        else:
             if v < ext:
                 ext = v
             elif v - ext >= limiar:
