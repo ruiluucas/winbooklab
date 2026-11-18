@@ -5,10 +5,15 @@ estratégia A9 **no mesmo processo** e publica o estado por WebSocket. O
 Postgres grava em lote, por último, e não está no caminho da decisão.
 
 ```
-MT5 --RPyC--> coletor (2 threads) --> Estado em memória --> MotorA9 --> WebSocket :8765 --> Electron
-                                            |
-                                            +--> Gravador (lote de 1 s) --> Postgres
+MT5 --RPyC--> ColetarSnapshot --> EstadoDeMercado + SessaoA9 --> WebSocket :8765 --> Electron
+                                          |                 |
+                                          |                 +--> DecidirEntrada (real) --> ordem
+                                          +--> Gravador (lote de 1 s) --> Postgres
 ```
+
+As camadas estão descritas em **`AGENTS.md` (raiz do repo)**; aqui é o serviço.
+`dominio/` (regra) · `portas/` (interfaces) · `aplicacao/` (casos de uso) ·
+`adaptadores/` (MT5, Postgres, WS) · `infra/` (config + wiring).
 
 **A regra que define o desenho:** a estratégia lê a memória, nunca o banco. No
 desenho antigo (`win-book-lab`) o `estrategia.js` fazia `SELECT` no Postgres a
@@ -101,8 +106,7 @@ asyncio.run(main())
 
 ```bash
 cd core
-pip install pytest            # se ainda não tiver
-python -m pytest tests -q     # 102 passam; os da ponte real pulam sem MT5
+python -m pytest tests -q     # 103 passam; os da ponte real pulam sem MT5
 ```
 
 | arquivo | o que cobre | precisa de |
@@ -112,6 +116,9 @@ python -m pytest tests -q     # 102 passam; os da ponte real pulam sem MT5
 | `test_pipeline.py` | coletor → estratégia → WS → banco, com ponte falsa | — (banco opcional) |
 | `test_integracao.py` | ponte RPyC **real** e Postgres real | MT5 aberto |
 | `test_arquitetura.py` | regra de dependência entre camadas (AST) | nada |
+| `test_aplicacao.py` | **um teste por caso de uso**, com dublês das portas | nada |
+| `test_boot.py` | `main.py` sobe de verdade e serve o WS **com o banco fora** | nada |
+| `test_shutdown.py` | SIGTERM encerra limpo (drain não pode virar laço) | nada |
 
 Com banco, exporte o DSN para os testes de persistência não pularem:
 
