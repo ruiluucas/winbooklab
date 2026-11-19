@@ -51,7 +51,16 @@ body[data-conexao='desconectado'] {
   user-select: none;
 }
 
-/* Qualquer controle dentro dela precisa dizer que NÃO é alça. */
-.nao-arrasta {
+/* Qualquer controle dentro dela precisa dizer que NÃO é alça.
+   Cinto e suspensório: além da classe, todo elemento interativo herda no-drag.
+   Sem isso, um <button> esquecido dentro da titlebar fica "colado" na janela e
+   o clique vira arrasto — o sintoma é "nada funciona" com tudo visível. */
+.nao-arrasta,
+.arrasta button,
+.arrasta input,
+.arrasta select,
+.arrasta textarea,
+.arrasta a,
+.arrasta [role='button'] {
   -webkit-app-region: no-drag;
 }

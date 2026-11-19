@@ -433,6 +433,35 @@ async function main() {
     ok(rec > recebidas, 'voltou a receber push apos reconectar', `${recebidas} → ${rec}`);
     ok(/cliente conectado/.test(logMock2), 'servidor aceitou a reconexao', logMock2.trim().split('\n')[0]);
 
+    // ---------- 7b. tooltip aparece e fica dentro da janela ----------
+    // Regressao: o balao era `absolute` DENTRO do header com `app-region: drag`.
+    // O contexto de empilhamento cortava o balao e ele nao aparecia. Agora vai
+    // por portal para o body: tem de existir, ser visivel e caber no viewport.
+    const tt = await cdp.eval(`(() => {
+      const alvo = document.querySelector('[data-testid=book-spread]')
+        || document.querySelector('h2 [aria-label=informação]');
+      const info = document.querySelector('[aria-label=informação]');
+      const el = info || alvo;
+      if (!el) return { erro: 'sem alvo' };
+      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+      return { ok: true };
+    })()`);
+    await dormir(400);
+    const balao = await cdp.eval(`(() => {
+      const b = document.querySelector('[role=tooltip]');
+      if (!b) return { achou: false };
+      const r = b.getBoundingClientRect();
+      const pai = b.parentElement === document.body;
+      return { achou: true, paiBody: pai, w: Math.round(r.width), h: Math.round(r.height),
+               dentro: r.left >= -1 && r.top >= -1 &&
+                       r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1,
+               visivel: r.width > 0 && r.height > 0 };
+    })()`);
+    ok(balao.achou && balao.visivel, 'tooltip abre no hover', JSON.stringify(balao));
+    ok(balao.paiBody === true, 'tooltip vai por portal para o <body> (nao fica preso no header)');
+    ok(balao.dentro === true, 'tooltip cabe dentro da janela', `${balao.w}x${balao.h}`);
+
     // ---------- 8. sem erro de JS ----------
     // `ERR_CONNECTION_REFUSED` no WebSocket e ESPERADO aqui: o teste derruba o
     // mock de proposito na etapa de reconexao, e o navegador loga cada tentativa

@@ -65,7 +65,7 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
           aria-label="Configurações"
           title="Configurações — endereço do WebSocket, cadência da tela e timeframe padrão"
           onClick={onConfig}
-          className="grid h-8 w-8 place-items-center rounded-md text-panel-dim transition-colors hover:bg-panel2 hover:text-panel-txt"
+          className="nao-arrasta grid h-8 w-8 place-items-center rounded-md text-panel-dim transition-colors hover:bg-panel2 hover:text-panel-txt"
         >
           <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.2]">
             <circle cx="8" cy="8" r="2.2" />

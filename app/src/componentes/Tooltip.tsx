@@ -1,61 +1,10 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
-
-/**
- * Tooltip de CSS puro. `texto` aceita quebras de linha — 1ª linha vira título,
- * 2ª subtítulo e o resto detalhe, a mesma convenção do mostraTip() do app.js.
- * Abre em hover e em foco de teclado. Posiciona a partir da direita do alvo e
- * ancora em left-1/2, então um alvo colado na borda esquerda ainda enxerga.
- */
-export function Tooltip({
-  texto,
-  children,
-  className = '',
-}: {
-  texto: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  const id = useId();
-  const [aberto, setAberto] = useState(false);
-  const fechar = useCallback(() => setAberto(false), []);
-  const linhas = texto.split('\n').map((l) => l.trim()).filter(Boolean);
-  const classe = (i: number) =>
-    i === 0
-      ? 'mb-[3px] text-[12px] font-semibold text-panel-txt'
-      : i === 1
-        ? 'mb-1.5 border-b border-[#2e3a52]/70 pb-1.5 font-mono text-[10px] text-accent'
-        : 'text-[10.5px] leading-normal text-panel-dim';
-
-  return (
-    <span
-      className={`relative inline-flex ${className}`}
-      tabIndex={0}
-      aria-describedby={aberto ? id : undefined}
-      onMouseEnter={() => setAberto(true)}
-      onMouseLeave={fechar}
-      onFocus={() => setAberto(true)}
-      onBlur={fechar}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') fechar();
-      }}
-    >
-      {children}
-      {aberto && (
-        <span
-          id={id}
-          role="tooltip"
-          className="pointer-events-none absolute left-1/2 top-full z-[600] mt-2 block w-max max-w-[300px] -translate-x-1/2 whitespace-normal rounded-[7px] border border-[#2e3a52] bg-[#1c2434] px-[11px] py-2 text-left text-[11px] leading-normal shadow-[0_8px_24px_rgba(0,0,0,.55)]"
-        >
-          {linhas.map((l, i) => (
-            <span key={i} className={`block ${classe(i)}`}>
-              {l}
-            </span>
-          ))}
-        </span>
-      )}
-    </span>
-  );
-}
+// Tooltip.tsx — API pública do tooltip e as cascas de painel.
+//
+// O balão (portal + medição + clamp no viewport) vive em `Tooltip.balao.tsx`
+// para caber na régua de 120 linhas. O porquê do portal está lá.
+export { Tooltip, posicionar, MARGEM } from './Tooltip.balao';
+import { Tooltip } from './Tooltip.balao';
+import { useRef, type ReactNode } from 'react';
 
 /** O `<span class="info" data-tip="…">i</span>` do original. */
 export function Info({ texto, className = 'ml-1' }: { texto: string; className?: string }) {
@@ -83,7 +32,6 @@ export function CabecalhoPainel({ titulo, children }: { titulo: ReactNode; child
   );
 }
 
-/** O `.panel` do original: caixa com borda sobre o fundo escuro. */
 /**
  * Casca de painel. Repassa props extras do <section> — sem isso um
  * `data-testid` passado pelo pai era silenciosamente descartado e o teste E2E
