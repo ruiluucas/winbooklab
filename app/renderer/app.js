@@ -8,6 +8,11 @@
 //   so muda dado, e `sujo` marca o que precisa repintar. Cada painel tem sua
 //   cadencia (3 frames/s no bookmap por padrao) — e o que mantem a interface
 //   fluida com 10 msg/s chegando.
+//
+//   OPERACAO E UM SO BOTAO. Ligar a leitura do MT5 e ligar a estrategia eram
+//   dois controles (e nem juntos bastavam: ponta ligada sem regra nao decide
+//   nada). Agora o core publica `ponte` + `ativo` e o botao desenha isso via
+//   nucleo/operacao.js — a tela repete o core, nao decide nada.
 'use strict';
 
 (function (raiz) {
@@ -15,6 +20,7 @@
   const Estado = raiz.Estado;
   const Bookmap = raiz.Bookmap;
   const { ClienteWS, PoliticaReconexao } = N.reconexao;
+  const Operacao = N.operacao;
 
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => (n === undefined || n === null || !Number.isFinite(n)) ? '—'
@@ -132,6 +138,19 @@
     const c = Estado.conexao;
     const ligado = c === 'conectado';
     const conectando = c === 'conectando';
+    // DUAS COISAS DIFERENTES, antes confundidas numa só:
+    //   `conexao` = o app fala com o core (este WebSocket)
+    //   `ponte`   = o core fala com o MT5 (estado que o core publica)
+    // Com o core no ar e a ponte fora, a faixa dizia "desconectado" e
+    // escondia o fato de que o core está vivo e respondendo.
+    const coreOk = c === 'conectado';
+    // A leitura abre em DOIS tempos: `ponte` (conexões) e `ativo` (regra
+    // autorizada, que espera o dia aquecer). "Ligando" não é erro.
+    // (string explícita: com `ponte` booleano, `false || 'ligada'` vira `'ligada'`)
+    let leitura = 'desconhecida';
+    if (Estado.atual) {
+      leitura = Estado.atual.ponte ? 'ligada' : (Estado.atual.ativo ? 'ligando' : 'desligada');
+    }
     raiz.document.body.dataset.conexao = c;
     $('ws-endereco').textContent = Estado.url;
     $('ws-endereco').title = Estado.url;
@@ -147,21 +166,37 @@
     const desligado = !ligado;
     const aviso = $('aviso-ws');
     if (aviso) {
-      aviso.hidden = !desligado;
+      // A faixa aparece quando QUALQUER elo cai — mas diz QUAL caiu.
+      // `ponte=true` no contrato = LEITURA ABERTA (equivalente a ponte=ligada;
+      // o core publica assim quando `ativo` também está em pé). Aceitar os
+      // dois evita a faixa de "sem leitura" com tudo funcionando.
+      const ponteRuim = coreOk && leitura !== 'ligada';
+      aviso.hidden = !(desligado || ponteRuim);
       if (desligado) {
         aviso.classList.toggle('tentando', conectando);
         $('aviso-txt').textContent = conectando
-          ? `conectando em ${Estado.url}…`
-          : `desconectado — ${Estado.url} · reconectando a cada 2 s`;
+          ? `core: conectando em ${Estado.url}…`
+          : `core: desconectado — ${Estado.url} · reconectando a cada 2 s`;
+      } else if (ponteRuim) {
+        aviso.classList.toggle('tentando', leitura === 'ligando');
+        // `Estado.atual` é o frame normalizado: `ponteErro`, não `ponte_erro`.
+        const erro = Estado.atual && Estado.atual.ponteErro;
+        $('aviso-txt').textContent = leitura === 'ligando'
+          ? 'MT5: ligando a leitura…'
+          : `MT5: sem leitura${erro ? ' — ' + erro.split(':').slice(0, 2).join(':').slice(0, 70) : ''}`
+            + ' · o core tenta de novo a cada 2 s';
       }
     }
 
-    // Comando sem conexao nao vai a lugar nenhum: desabilita.
-    $('btn-start').disabled = !ligado;
-    $('btn-stop').disabled = !ligado;
-    // O input NAO e desabilitado: um input disabled engole o click e o handler
-    // do label nunca roda. O gate de conexao e explicito, dentro do clique.
-    $('chk-estrategia').disabled = false;
+    // Comando sem conexao nao vai a lugar nenhum: desabilita o botao de
+    // operacao (e diz por que, em vez de o clique nao fazer nada).
+    $('btn-operacao').disabled = !ligado;
+    if (!ligado) {
+      Estado.operacao = {
+        estado: 'desconhecido', rotulo: '—', erro: null,
+      };
+    }
+    pintaOperacao();
 
     const el = $('cfg-ws-estado');
     if (el) {
@@ -181,10 +216,20 @@
     cliente = new ClienteWS(cfg.ws, {
       politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
       onMensagem: (frame) => {
+        const leituraAntes = Estado.atual && Estado.atual.ponte;
+        const ativoAntes = Estado.atual && Estado.atual.ativo;
+        const erroAntes = Estado.atual && Estado.atual.ponteErro;
         const r = Estado.aplicar(frame);
         if (!r) return;
-        // Primeira mensagem apos queda/ boot: o painel volta a viver sozinho.
-        if (Estado.conexao !== 'conectado') { Estado.conexao = 'conectado'; pintaConexao(); }
+        // Repinta a faixa/pílulas quando o ESTADO DA LEITURA muda (não só o
+        // WebSocket): senão a faixa de aviso fica com o texto do passado.
+        if (Estado.conexao !== 'conectado'
+            || leituraAntes !== Estado.atual.ponte
+            || ativoAntes !== Estado.atual.ativo
+            || erroAntes !== Estado.atual.ponteErro) {
+          Estado.conexao = 'conectado';
+          pintaConexao();
+        }
       },
       onEstado: (e) => {
         if (e === 'desconectado') Estado.quedas++;
@@ -284,6 +329,8 @@
       $('trades-status').textContent =
         `${s.n} trades · mediana ${fmt(s.mediana)} pts · σ ${e.sigma == null ? '—' : e.sigma}`;
     }
+
+    pintaOperacao();
 
     // pilula de sessao: o que o core esta fazendo
     const ligada = !!pos || (s.n > 0 || (e.pernadas > 0 && Estado.sessao === 'ligada'));
@@ -481,29 +528,57 @@
     return ok;
   }
 
-  let estRodando = false;
+  // ---- operacao: um botao, um estado, vindo do core ----
+  // `Estado.operacao` guarda o ultimo retrato (estado/rotulo/erro) e a
+  // memoria do nucleo evita o botao voltar a "parado" no meio do clique
+  // (o push que chega logo depois do envio ainda e o de antes).
+  const memoriaOperacao = { estado: null, rotulo: null, erro: null, em: 0 };
 
-  function marcaEstrategia(modo) {
-    document.querySelector('.est-toggle').classList.toggle('real', modo === 'real');
-    const modoEl = $('est-modo');
-    if (modoEl) modoEl.textContent = modo;
+  function pintaOperacao() {
+    const btn = $('btn-operacao');
+    if (!btn) return;
+    const e = Estado.atual;
+    if (Estado.conexao !== 'conectado' || !e) {
+      btn.dataset.estado = 'parado';
+      btn.classList.remove('real');
+      btn.title = '';
+      btn.setAttribute('data-tip', Estado.conexao === 'conectado'
+        ? 'Aguardando o primeiro estado do core'
+        : 'Sem conexão com o core — nada de ligar sem ver o que está acontecendo');
+      if (btn.disabled) $('op-txt').textContent = '—';
+      return;
+    }
+    const op = Operacao.derivar(e, Date.now(), memoriaOperacao);
+    Estado.operacao = op;
+    btn.dataset.estado = op.estado;
+    btn.classList.toggle('real', op.estado === 'ligado' && e.modo === 'real');
+    const modo = op.estado === 'ligado' ? (e.modo || 'paper') : 'paper';
+    $('op-modo').textContent = modo;
+    if (op.estado === 'ligado') $('op-txt').textContent = 'ligado';
+    else if (op.estado === 'ligando') $('op-txt').textContent = 'ligando';
+    else if (op.estado === 'falhou') $('op-txt').textContent = 'falhou';
+    else $('op-txt').textContent = 'ligar';
+
+    const tip = op.estado === 'ligado'
+      ? [`Operação ligada em ${modo}`, 'Ponta: lendo o MT5. Regra: autorizada a decidir.',
+         'Clique para parar (fecha as conexões com o MT5).']
+      : op.estado === 'ligando'
+        ? ['Ligando: abrindo as conexões com o MT5', 'O botão vira "ligado" quando o core confirmar.']
+        : op.estado === 'falhou'
+          ? ['A ponte não ligou', op.erro || 'motivo não informado',
+             'O MT5 está no ar? Clique para tentar de novo.']
+          : ['Ligar: abre a leitura do MT5 e autoriza a estratégia (paper)',
+             'Shift+clique liga em modo REAL (pede CONFIRMO)'];
+    btn.setAttribute('data-tip', tip.join('\n'));
+    btn.setAttribute('aria-label',
+      op.estado === 'ligado' ? 'Parar a operação' : 'Ligar a operação');
+    // quando falhou, o motivo também aparece na area de mensagem do header
+    if (op.estado === 'falhou' && op.erro) msg('ponte: ' + op.erro, 'bad');
   }
 
   // Clique normal = PAPER. Modo REAL so com Shift no clique E a palavra CONFIRMO:
   // um acidente de mouse nao pode virar ordem em conta real. O servidor tambem
   // recusa 'real' sem confirmacao — a barreira existe nos dois lados.
-  function ligar(modo, confirmacao) {
-    return enviar({ cmd: 'ligar', modo, confirmacao });
-  }
-
-  const chk = $('chk-estrategia');
-  // O toggle e um <label> com <input type=checkbox> escondido. `click` no input
-  // tem o estado invertido pelo navegador ANTES do handler (e um click sintetico
-  // num input 'disabled' nem chega ao handler), o que tornava o Shift impossivel
-  // de observar. Solucao: decidir no `click` do LABEL, onde o Shift chega intacto,
-  // e nunca deixar o input mudar sozinho.
-  const toggleEl = document.querySelector('.est-toggle');
-
   function ligarInterativo(querReal) {
     let modo = 'paper', confirmacao;
     if (querReal) {
@@ -515,41 +590,35 @@
       modo = 'real';
       confirmacao = 'CONFIRMO';
     }
-    if (!ligar(modo, confirmacao)) return false;
-    estRodando = true;
-    chk.checked = true;
-    marcaEstrategia(modo);
+    if (!enviar({ cmd: 'ligar', modo, confirmacao })) return false;
+    // Otimista SO na tela, e por no maximo VALIDADE_MS: o estado real chega
+    // no proximo push (o core leva ~1 s para abrir as duas conexoes).
+    memoriaOperacao.estado = 'ligando';
+    memoriaOperacao.rotulo = 'ligando';
+    memoriaOperacao.erro = null;
+    memoriaOperacao.em = Date.now();
     msg(`ligando em ${modo}…`, modo === 'real' ? 'bad' : 'ok');
+    pintaOperacao();
     return true;
   }
 
   function desligarInterativo() {
     if (!enviar({ cmd: 'parar' })) return false;
-    estRodando = false;
-    chk.checked = false;
-    marcaEstrategia('paper');
+    memoriaOperacao.estado = null;
+    memoriaOperacao.em = 0;
     msg('parando…', 'ok');
     return true;
   }
 
-  if (toggleEl) {
-    toggleEl.addEventListener('click', (ev) => {
-      // o click no input ja teria mudado o checked; restaura e decide aqui
-      ev.preventDefault();
-      if (Estado.conexao !== 'conectado') { msg('sem conexão com o core', 'bad'); return; }
-      if (chk.checked) desligarInterativo();
-      else ligarInterativo(!!ev.shiftKey);
-    });
-  }
-
-  $('btn-start').onclick = (ev) => {
-    if (chk.checked) return;
-    ligarInterativo(!!ev.shiftKey);
-  };
-
-  $('btn-stop').onclick = () => {
-    if (!chk.checked) { enviar({ cmd: 'parar' }); msg('pedido de parada enviado', 'ok'); return; }
-    desligarInterativo();
+  $('btn-operacao').onclick = (ev) => {
+    if (Estado.conexao !== 'conectado') { msg('sem conexão com o core', 'bad'); return; }
+    const estado = (Estado.operacao && Estado.operacao.estado) || 'parado';
+    const acao = Operacao.acao(estado, !!ev.shiftKey);
+    // Shift no clique quer REAL mesmo com a operação ligada: é a forma de
+    // trocar paper -> real num clique (o comando antigo do toggle). Sem Shift,
+    // ligado = parar.
+    if (acao.cmd === 'parar') desligarInterativo();
+    else ligarInterativo(acao.modo === 'real');
   };
 
   $('btn-limpar-log').onclick = () => { linhasLog.length = 0; $('log-out').textContent = ''; };
@@ -649,6 +718,7 @@
 
   // Superficie de teste/diagnostico: o smoke test usa isso via CDP.
   raiz.App = {
+    get operacao() { return Estado.operacao; },
     Estado, Bookmap,
     get cliente() { return cliente; },
     get frames() { return Bookmap.frames; },

@@ -27,23 +27,27 @@
   </div>
 
   <div class="tb-right">
-    <!-- Comandos. Quem liga e desliga a estratégia é o CORE; o app só pede. -->
-    <button class="abtn primary" id="btn-start" data-tip="Ligar a estratégia no core (modo paper)
-Shift+clique = modo REAL, pede a confirmação CONFIRMO" aria-label="Ligar estratégia">
-      <svg viewBox="0 0 16 16"><path d="M4 2.5l9 5.5-9 5.5z" fill="currentColor" stroke="none"/></svg>
+    <!-- UM controle de operação. Antes eram três: botão ▶ (ligar a estratégia),
+         botão ■ (parar) e um toggle paper/real. Ligar o MT5 e ligar a regra
+         eram coisas separadas — e nenhuma delas sozinha deixava o sistema
+         operando. Agora o botão abre a ponta (conexões com o MT5) E autoriza a
+         regra; quem manda no desenho é o `ponte`/`ativo` que o CORE publica.
+
+         Clique: liga em paper (ou para, se já estiver ligado).
+         Shift+clique: liga em REAL, com a palavra CONFIRMO — a barreira
+         existe aqui e no servidor. -->
+    <button class="op-btn" id="btn-operacao" data-estado="parado"
+            data-tip="Ligar: abre a leitura do MT5 e autoriza a estratégia (paper). Parar: fecha as duas.
+Shift+clique liga em modo REAL (pede CONFIRMO)"
+            aria-label="Ligar a operação">
+      <span class="op-led"></span>
+      <span class="op-icone" aria-hidden="true">
+        <svg class="op-play" viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z" fill="currentColor" stroke="none"/></svg>
+        <svg class="op-stop" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" stroke="none"/></svg>
+      </span>
+      <span class="op-txt" id="op-txt">ligar</span>
+      <span class="op-modo" id="op-modo">paper</span>
     </button>
-    <button class="abtn danger" id="btn-stop" data-tip="Parar a estratégia no core" aria-label="Parar estratégia">
-      <svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" stroke="none"/></svg>
-    </button>
-    <!-- Toggle da estratégia: paper <-> real. Clique = paper; Shift+clique = real
-         com a palavra CONFIRMO. A barreira existe nos dois lados: aqui antes de
-         enviar e no servidor antes de executar. -->
-    <label class="est-toggle" data-tip="Ligar o robô da estratégia (paper = simula, real = envia ordem de verdade)
-Shift+clique liga em modo REAL (pede CONFIRMO)">
-      <input type="checkbox" id="chk-estrategia">
-      <span class="est-trilho"><span class="est-bola"></span></span>
-      <span class="est-modo" id="est-modo">paper</span>
-    </label>
     <span class="ctl-msg" id="ctl-msg"></span>
     <button class="abtn" id="btn-config" data-tip="Configurações — endereço do WebSocket, cadência da tela e timeframe padrão" aria-label="Configurações">
       <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"/></svg>
@@ -309,6 +313,7 @@ Trocar aqui reconecta na hora."></span>
 <script src="nucleo/buffer.js"></script>
 <script src="nucleo/candles.js"></script>
 <script src="nucleo/reconexao.js"></script>
+<script src="nucleo/operacao.js"></script>
 <script src="estado.js"></script>
 <script src="bookmap.js"></script>
 <script src="app.js"></script>

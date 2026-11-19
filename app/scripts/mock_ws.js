@@ -42,9 +42,19 @@ function criarGerador(semente = 42) {
 }
 
 class Simulador {
-  constructor({ semente = 42, parado = false, intervalo = 100 } = {}) {
+  constructor({ semente = 42, parado = false, intervalo = 100, ponteOff = false } = {}) {
+    // `ponteOff`: o core está no ar mas não alcança o MT5 — o estado servido
+    // é `ponte=desligada` + `ponte_erro`. É o estado real de hoje, e o app tem
+    // de dizer "MT5: sem leitura", não "core desconectado".
+    this.ponteOff = ponteOff;
+    this.ponteErro = 'conexao host.docker.internal:18812: timed out';
     this.rnd = criarGerador(semente);
+    // `parado` aqui = sem posicao/trades (a estrategia de brinquedo nao abre).
+    // A OPERACAO (botao do app) e outra coisa: `ligada` + `modo` — desligados
+    // no inicio, como um core que acabou de subir e espera o operador.
     this.parado = parado;
+    this.ligada = false;
+    this.modo = 'paper';
     this.intervalo = intervalo;
     this.t0 = Date.now();
     this.mid = PRECO_BASE;
@@ -175,6 +185,11 @@ class Simulador {
         trades: this.trades.slice(-50),
         stats: this.stats(),
         sigma: Math.round((8 + this.rnd() * 8) * 10) / 10,
+        // Estado da operacao: o botao unico do app desenha ISTO.
+        ativo: this.ligada,
+        modo: this.modo,
+        ponte: this.ponteOff ? false : this.ligada,
+        ponte_erro: this.ponteOff ? this.ponteErro : null,
         // Extensao opcional: o contrato nao manda volume agressivo; se o core
         // passar a mandar, o app ja aproveita. Sem isso as barras ficam zero.
         volAgressivo: vol,
@@ -233,10 +248,11 @@ function main() {
   const cair = parseFloat(arg('cair', '0')) || 0;
   const intervalo = parseInt(arg('intervalo', '100'), 10);
   const parado = argv.includes('--parado');
+  const ponteOff = argv.includes('--ponte-fora');
   const eco = argv.includes('--eco');
   const semente = parseInt(arg('semente', '42'), 10);
 
-  const sim = new Simulador({ semente, parado, intervalo });
+  const sim = new Simulador({ semente, parado, intervalo, ponteOff });
   const clientes = new Set();
   let conexoes = 0;
 
@@ -279,8 +295,14 @@ function main() {
           console.log('[mock] REAL recusado: falta CONFIRMO');
           continue;
         }
-        if (cmd.cmd === 'ligar') sim.parado = false;
-        if (cmd.cmd === 'parar') sim.parado = true;
+        if (cmd.cmd === 'ligar') {
+          sim.parado = false;        // a estrategia de brinquedo volta a abrir
+          sim.ligada = true;
+          // um core que conseguiu abrir a ponte deixa de ter erro
+          sim.ponteOff = false;
+          sim.modo = cmd.modo === 'real' ? 'real' : 'paper';
+        }
+        if (cmd.cmd === 'parar') { sim.ligada = false; sim.parado = true; }
       }
     });
     const saiu = () => {

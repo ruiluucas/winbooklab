@@ -125,7 +125,7 @@ async function main() {
   const wayland = !!env.WAYLAND_DISPLAY && !env.DISPLAY;
 
   // ---------- 1. mock WS ----------
-  const mock = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', '0', '--intervalo', '100'], {
+  const mock = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', '0', '--intervalo', '100', '--ponte-fora'], {
     cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let logMock = '';
@@ -263,30 +263,117 @@ async function main() {
     })()`);
     ok(chartPontos === 1, 'canvas do grafico lightweight-charts presente');
 
-    // ---------- 6. comando chega no servidor ----------
-    const antesComandos = (logMock.match(/comando recebido/g) || []).length;
-    await cdp.eval(`App.enviar({ cmd: 'ligar', modo: 'paper' })`);
-    await dormir(500);
-    const depoisComandos = (logMock.match(/comando recebido/g) || []).length;
-    ok(depoisComandos > antesComandos, 'comando ligar chegou no servidor',
-      (logMock.match(/comando recebido: .*/g) || []).pop());
+    // ---------- 6. a faixa de aviso sabe QUAL elo caiu ----------
+    // (o mock serve ponte=desligada + ponte_erro: core no ar, MT5 fora)
+    const faixa = `(() => {
+      const a = document.getElementById('aviso-ws');
+      return { oculta: a.hidden, texto: document.getElementById('aviso-txt').textContent };
+    })()`;
+    let f = await cdp.eval(faixa);
+    ok(f.oculta === false && /^MT5: sem leitura/.test(f.texto) && /core (tenta|desconectado|conectando)/.test(f.texto),
+       'faixa diz "MT5: sem leitura" (nao "core desconectado")', JSON.stringify(f)
+         + ' atual=' + JSON.stringify(await cdp.eval(`App.Estado.atual && { p: App.Estado.atual.ponte, e: App.Estado.atual.ponteErro }`)));
+    ok(await cdp.eval(`document.body.dataset.conexao`) === 'conectado',
+       'core continua "conectado" com a ponte fora');
 
-    // Shift no clique do toggle = modo REAL, com a confirmacao CONFIRMO
-    const antesReal = (logMock.match(/comando recebido: .*real/g) || []).length;
-    await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
-    await cdp.eval(`document.querySelector('.est-toggle')
-      .dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))`);
+    // ---------- 6b. um botao de operacao ----------
+    // Antes havia tres controles (ligar, parar, toggle paper/real). Agora o
+    // botao desenha o que o CORE publica (`ponte` + `ativo`): clique em
+    // #btn-operacao liga em paper; Shift+clique liga em REAL com CONFIRMO.
+    const botaoAtivo = `(() => {
+      const b = document.getElementById('btn-operacao');
+      return b.disabled ? 'desabilitado' : b.dataset.estado;
+    })()`;
+    const estadoBotao = await cdp.eval(botaoAtivo);
+    // com a ponte fora o core publica desligada + motivo: o botao ja diz "falhou"
+    ok(estadoBotao === 'falhou', 'botao mostra "falhou" com a ponte fora', estadoBotao);
+
+    // Lido no fim do pop de transicao (transition do CSS leva 150 ms).
+    await dormir(250);
+    const larguraParado = await cdp.eval(`document.getElementById('btn-operacao').getBoundingClientRect().width`);
+    const antesComandos = (logMock.match(/comando recebido/g) || []).length;
+    await cdp.eval(`document.getElementById('btn-operacao')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+    await dormir(600);
+    const depoisComandos = (logMock.match(/comando recebido/g) || []).length;
+    ok(depoisComandos > antesComandos, 'clique no botao manda "ligar" ao servidor',
+      (logMock.match(/comando recebido: .*/g) || []).pop());
+    for (let i = 0; i < 30; i++) {
+      if (await cdp.eval(botaoAtivo) === 'ligado') break;
+      await dormir(100);
+    }
+    ok(await cdp.eval(botaoAtivo) === 'ligado', 'botao vira "ligado" com o estado do core');
+    {
+      // A faixa tem de SAIR quando a leitura liga. Espera o MODELO primeiro:
+      // a faixa so é repintada quando `pintaConexao` roda, e ele roda no
+      // onMensagem do próximo push — medir o DOM antes disso mede o passado.
+      for (let i = 0; i < 40; i++) {
+        if (await cdp.eval(`App.Estado.atual.ponte === true && App.Estado.atual.ativo === true`)) break;
+        await dormir(100);
+      }
+      let f2 = await cdp.eval(faixa);
+      for (let i = 0; i < 30 && !f2.oculta; i++) { await dormir(100); f2 = await cdp.eval(faixa); }
+      ok(f2.oculta, 'faixa some quando o MT5 volta a ser lido', JSON.stringify(f2));
+      // e o botao diz "ligado", nao "ligar"
+      ok(await cdp.eval(`document.getElementById('op-txt').textContent`) === 'ligado',
+         'rotulo do botao fica "ligado"');
+      {
+        // O caso que enganou hoje: core no ar, leitura aberta e o app
+        // mostrando "MT5: sem leitura". Ligado = sem faixa.
+        const d = await cdp.eval(`({
+          ponte: App.Estado.atual.ponte, ativo: App.Estado.atual.ativo,
+          faixaOculta: document.getElementById('aviso-ws').hidden,
+          texto: document.getElementById('aviso-txt').textContent })`);
+        ok(d.ponte === true && d.ativo === true && d.faixaOculta === true,
+           'leitura aberta (ligada+ativo) NAO acende a faixa', JSON.stringify(d));
+      }
+    }
+
+    // parar pelo mesmo botao (nao existe mais botao separado)
+    await cdp.eval(`document.getElementById('btn-operacao')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
     await dormir(400);
+    ok(/comando recebido: .*"parar"/.test(logMock), 'segundo clique manda "parar"');
+
+    // Shift+clique = modo REAL, com a palavra CONFIRMO
+    await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
+    await cdp.eval(`document.getElementById('btn-operacao')
+      .dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))`);
+    await dormir(500);
     const cmdReal = (/comando recebido: .*real.*/.exec(logMock) || [])[0] || '';
     ok(/real/.test(cmdReal) && /CONFIRMO/.test(cmdReal), 'Shift+clique envia modo real com CONFIRMO', cmdReal);
-    ok(await cdp.eval(`document.querySelector('.est-toggle').classList.contains('real')`),
-       'toggle fica marcado como real na tela');
-    await cdp.eval(`App.enviar({ cmd: 'parar' })`);
+    // A classe `real` SO aparece quando o core confirma: ponta + regra ligadas
+    // E modo=real no push. Antes o app marcava "real" no clique, mentindo até
+    // o estado chegar.
+    const botaoReal = `document.getElementById('btn-operacao').classList.contains('real')`;
+    for (let i = 0; i < 40; i++) {
+      if (await cdp.eval(botaoReal)) break;
+      await dormir(100);
+    }
+    ok(await cdp.eval(botaoReal), 'botao fica marcado como real na tela (estado do core)');
 
-    // real sem CONFIRMO: o mock recusa (barreira do servidor)
+    // O botao cabe na titlebar e nao e cortado (um botao gordo empurra a
+    // janela do sistema para fora). Mede depois de o texto final entrar.
+    const geo = await cdp.eval(`(() => {
+      const b = document.getElementById('btn-operacao');
+      const r = b.getBoundingClientRect();
+      const tb = document.querySelector('.titlebar').getBoundingClientRect();
+      return { l: r.left, r: r.right, w: r.width, tbw: tb.right,
+               txt: document.getElementById('op-txt').textContent,
+               modo: document.getElementById('op-modo').textContent };
+    })()`);
+    ok(geo.w > 60 && geo.r <= geo.tbw && geo.l >= 0 && Math.abs(geo.w - larguraParado) < 24,
+       'botao de operacao cabe na titlebar e nao muda de largura ao ligar',
+       JSON.stringify({ ...geo, parado: larguraParado }));
+    ok(geo.txt === 'ligado' && geo.modo === 'real', 'rotulo do botao = ligado/real', JSON.stringify(geo));
+
+    // real sem CONFIRMO: o mock recusa (barreira do servidor). Aqui vai pelo
+    // App.enviar porque a barreira de tela ja e o prompt.
     await cdp.eval(`App.enviar({ cmd: 'ligar', modo: 'real' })`);
     await dormir(400);
     ok(/REAL recusado/.test(logMock), 'servidor recusa modo real sem CONFIRMO');
+    await cdp.eval(`App.enviar({ cmd: 'parar' })`);
+    await dormir(300);
 
     // ---------- screenshot com dado ----------
     const shot1 = await cdp.cmd('Page.captureScreenshot', { format: 'png' });

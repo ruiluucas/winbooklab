@@ -357,26 +357,56 @@ input[type=text], .modal input:not([type=number]){
 .bm-legend{display:none}
 @media (max-width:1150px){.bookmap-canvas{height:300px}}
 
-/* ---- toggle da estrategia (paper <-> real) ---- */
-.est-toggle{display:inline-flex;align-items:center;gap:7px;cursor:pointer;
-  padding:0 6px;height:26px;border-radius:6px;border:1px solid var(--border);
-  background:var(--panel2);user-select:none;font-size:11px}
-.est-toggle:hover{border-color:var(--accent)}
-.est-toggle input{position:absolute;opacity:0;width:0;height:0}
-.est-trilho{position:relative;width:30px;height:16px;border-radius:9px;
-  background:#2a3346;transition:background .18s;flex:none}
-.est-bola{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
-  background:var(--dim);transition:transform .18s,background .18s}
-.est-toggle input:checked + .est-trilho{background:rgba(47,191,113,.28)}
-.est-toggle input:checked + .est-trilho .est-bola{transform:translateX(14px);
-  background:var(--ok);box-shadow:0 0 8px var(--ok)}
-.est-modo{font-family:var(--mono);color:var(--dim);min-width:34px;text-transform:uppercase;
-  letter-spacing:.04em}
-.est-toggle input:checked ~ .est-modo{color:var(--ok)}
-.est-toggle.real .est-trilho{background:rgba(229,72,77,.3)}
-.est-toggle.real input:checked + .est-trilho .est-bola{background:var(--bad);
-  box-shadow:0 0 8px var(--bad)}
-.est-toggle.real input:checked ~ .est-modo{color:var(--bad)}
+/* ---- botao unico de operacao: liga/para a ponta + estrategia ---- */
+/* O estado NAO vem do app: vem de data-estado, que app.js escreve a partir do
+   `ponte`/`ativo` que o core publica no push. Os quatro estados possiveis:
+   parado (neutro) · ligando (ambar, pulsando) · ligado (verde) · falhou (vermelho) */
+.op-btn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 10px;
+  border:1px solid var(--border);border-radius:7px;background:var(--panel);
+  color:var(--txt);cursor:pointer;flex:none;font-size:11px;
+  transition:background .15s,border-color .15s,color .15s;
+  -webkit-app-region:no-drag}
+.op-btn:hover:not(:disabled){border-color:var(--accent);background:var(--panel2)}
+.op-btn:disabled{opacity:.32;cursor:not-allowed}
+.op-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.op-led{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none;
+  transition:background .15s,box-shadow .15s}
+.op-icone{display:grid;place-items:center;width:13px;height:13px;flex:none}
+.op-icone svg{width:12px;height:12px}
+.op-stop{display:none}
+.op-btn[data-estado="ligado"] .op-play,
+.op-btn[data-estado="ligando"] .op-play{display:none}
+.op-btn[data-estado="ligado"] .op-stop,
+.op-btn[data-estado="ligando"] .op-stop{display:block}
+/* largura fixa no rotulo E no chip de modo: o botao nao muda de tamanho ao
+   trocar parado -> ligando -> ligado (um botao que cresce empurra a titlebar) */
+.op-txt{font-family:var(--mono);letter-spacing:.02em;min-width:52px;text-align:left;
+  white-space:nowrap}
+.op-modo{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--dim);border:1px solid var(--border);border-radius:4px;padding:0 4px;
+  min-width:38px;text-align:center}
+/* desligado o modo nao vale nada: o chip fica invisivel mas ocupa o espaco,
+   para o botao nao mudar de largura entre parado e ligado */
+.op-btn[data-estado="parado"] .op-modo,
+.op-btn[data-estado="falhou"] .op-modo{visibility:hidden}
+
+.op-btn[data-estado="ligado"]{border-color:rgba(47,191,113,.45);background:rgba(47,191,113,.10)}
+.op-btn[data-estado="ligado"] .op-led{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.op-btn[data-estado="ligado"] .op-txt{color:var(--ok)}
+.op-btn[data-estado="ligado"] .op-modo{color:var(--ok);border-color:rgba(47,191,113,.45)}
+.op-btn[data-estado="ligado"].real{border-color:rgba(229,72,77,.55);background:rgba(229,72,77,.12)}
+.op-btn[data-estado="ligado"].real .op-led{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.op-btn[data-estado="ligado"].real .op-txt,
+.op-btn[data-estado="ligado"].real .op-modo{color:var(--bad)}
+.op-btn[data-estado="ligado"].real .op-modo{border-color:rgba(229,72,77,.55)}
+
+.op-btn[data-estado="ligando"]{border-color:rgba(240,180,41,.45)}
+.op-btn[data-estado="ligando"] .op-led{background:var(--warn);box-shadow:0 0 8px var(--warn);
+  animation:pisca 1.2s infinite}
+.op-btn[data-estado="ligando"] .op-txt{color:var(--warn)}
+
+.op-btn[data-estado="falhou"]{border-color:rgba(229,72,77,.45);color:var(--bad)}
+.op-btn[data-estado="falhou"] .op-led{background:var(--bad)}
 
 /* ================= AVISO DE CONEXAO ================= */
 /* Faixa discreta abaixo da titlebar. So aparece quando o WS cai; enquanto esta

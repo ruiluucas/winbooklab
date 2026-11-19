@@ -48,6 +48,22 @@
     return saida;
   }
 
+  // Texto opcional: '' e ausente viram `padrao`; nunca vira 'undefined'.
+  function texto(v, padrao = null) {
+    if (v === null || v === undefined) return padrao;
+    const t = String(v).trim();
+    return t === '' ? padrao : t;
+  }
+
+  // ponte pode vir como boolean (contrato atual), texto (legado) ou ausente.
+  // Retorna booleano; `false` = não está lendo.
+  function ponte(v, estado) {
+    if (v === true) return true;
+    if (v === false) return false;
+    const t = texto(estado != null ? estado : (typeof v === 'string' ? v : null), null);
+    return t === 'ligada' || t === 'ligando';
+  }
+
   function zonas(bruto) {
     if (!Array.isArray(bruto)) return [];
     const saida = [];
@@ -125,6 +141,14 @@
       trades: Array.isArray(d.trades) ? d.trades.map(trade).filter(Boolean) : [],
       stats: stats(d.stats),
       sigma: num(d.sigma),
+      // Estado da operação. `ativo` = regra autorizada a decidir; `ponte` =
+      // LIGA/DESLIGA a leitura do MT5 (o core publica boolean; versões antigas
+      // publicavam texto). `ponte_estado` traz o detalhe quando existe.
+      // O botão do app só mostra "ligado" quando os dois concordam.
+      ativo: d.ativo === true,
+      modo: texto(d.modo, 'paper').toLowerCase(),
+      ponte: ponte(d.ponte, d.ponte_estado),
+      ponteErro: texto(d.ponte_erro, null),
       // extensao opcional: o contrato base nao manda volume agressivo
       volAgressivo: d.volAgressivo && typeof d.volAgressivo === 'object'
         ? { compra: num(d.volAgressivo.compra, 0), venda: num(d.volAgressivo.venda, 0) }
@@ -147,6 +171,7 @@
   }
 
   _N._publica('contrato', {
-    num, lado, ladder, zonas, trade, stats, posicao, mids, estado, envelope, LADO_ASK, LADO_BID,
+    num, texto, ponte, lado, ladder, zonas, trade, stats, posicao, mids, estado, envelope,
+    LADO_ASK, LADO_BID,
   });
 })();

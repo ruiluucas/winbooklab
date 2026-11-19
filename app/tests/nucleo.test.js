@@ -11,6 +11,7 @@ const contrato = N.contrato;
 const { BufferColunas } = N.buffer;
 const { AgregadorCandles } = N.candles;
 const { PoliticaReconexao, ClienteWS } = N.reconexao;
+const Operacao = N.operacao;
 
 // ---------- contrato ----------
 test('contrato: mensagem completa do contrato e normalizada', () => {
@@ -56,6 +57,68 @@ test('contrato: envelope aceita string, rejeita tipo desconhecido e lixo', () =>
   assert.equal(contrato.envelope('{"tipo":"log"}'), null);
   assert.equal(contrato.envelope('nao e json'), null);
   assert.equal(contrato.envelope({ tipo: 'estado', dados: {} }), null);
+});
+
+// ---------- contrato: estado da operacao ----------
+test('contrato: ativo/ponte/ponte_erro fazem parte do contrato', () => {
+  const e = contrato.estado({ ts: 1, ativo: true, ponte: true, ponte_erro: null });
+  assert.equal(e.ativo, true);
+  assert.equal(e.ponte, true);
+  assert.equal(e.ponteErro, null);
+});
+
+test('contrato: modo sai normalizado em minusculo e paper por padrao', () => {
+  assert.equal(contrato.estado({ ts: 1, modo: 'REAL' }).modo, 'real');
+  assert.equal(contrato.estado({ ts: 1 }).modo, 'paper');
+});
+
+test('contrato: ativo so vira true com booleano; ponte ausente/vazia = fora', () => {
+  const e = contrato.estado({ ts: 1, ativo: 'sim', ponte: '' });
+  assert.equal(e.ativo, false);
+  assert.equal(e.ponte, false);       // '' e ausente: nunca "ligada" por engano
+});
+
+// ---------- operacao: um botao, um estado ----------
+test('operacao: ligado so quando leitura e regra concordam', () => {
+  assert.equal(Operacao.derivar({ ponte: true, ativo: true }).estado, 'ligado');
+  assert.equal(Operacao.derivar({ ponte: true, ativo: false }).estado, 'ligando');
+  assert.equal(Operacao.derivar({ ponte: false, ativo: false }).estado, 'parado');
+});
+
+test('operacao: leitura fora com motivo vira falhou e mostra o motivo', () => {
+  const op = Operacao.derivar({ ponte: false, ativo: false, ponteErro: 'initialize recusado' });
+  assert.equal(op.estado, 'falhou');
+  assert.equal(op.erro, 'initialize recusado');
+});
+
+test('operacao: sem leitura o estado nunca e "ligado"', () => {
+  // sem frame: desconhecido; frame vazio: parado (a leitura esta fechada)
+  assert.equal(Operacao.derivar(null).estado, 'desconhecido');
+  assert.equal(Operacao.derivar({}).estado, 'parado');
+});
+
+test('operacao: parado nao volta no meio do clique (memoria curta)', () => {
+  const mem = {};
+  const t = 1_000_000;
+  assert.equal(Operacao.derivar({ ponte: false, ativo: false }, t, mem).estado, 'parado');
+  // o push que chega logo depois do envio de "ligar" ainda e o de antes
+  assert.equal(Operacao.derivar({ ponte: false, ativo: false }, t + 300, mem).estado, 'parado');
+  mem.estado = 'ligando'; mem.em = t + 300;          // o app enviou o comando
+  assert.equal(Operacao.derivar({ ponte: false, ativo: false }, t + 600, mem).estado, 'ligando');
+  // passado o prazo, a verdade do core vale de novo
+  assert.equal(Operacao.derivar({ ponte: false, ativo: false }, t + 300 + Operacao.VALIDADE_MS + 1, mem).estado, 'parado');
+});
+
+test('operacao: acao do clique — parado liga, ligado para, Shift pede real', () => {
+  assert.deepEqual(Operacao.acao('parado', false), { cmd: 'ligar', modo: 'paper' });
+  assert.deepEqual(Operacao.acao('falhou', false), { cmd: 'ligar', modo: 'paper' });
+  assert.deepEqual(Operacao.acao('ligado', false), { cmd: 'parar' });
+  assert.deepEqual(Operacao.acao('ligando', false), { cmd: 'parar' });
+  const real = Operacao.acao('parado', true);
+  assert.equal(real.cmd, 'ligar');
+  assert.equal(real.modo, 'real');
+  // Shift com a operacao ligada em paper = trocar para real, nao parar
+  assert.deepEqual(Operacao.acao('ligado', true), { cmd: 'ligar', modo: 'real', shifts: true });
 });
 
 test('contrato: ladder tolera linha quebrada sem derrubar o resto', () => {

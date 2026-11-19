@@ -46,6 +46,7 @@
     sigma: null,
     sessao: 'desconhecida',       // ligada | parada | desconhecida
     modo: 'paper',
+    operacao: null,               // {estado, rotulo, erro} — derivado do push (nucleo/operacao.js)
 
     // ---- pintura ----
     sujo: { bm: true, book: true, chart: true, painel: true, status: true },
@@ -94,7 +95,10 @@
       this.stop = e.stop;
       this.sigma = e.sigma;
       if (Array.isArray(e.trades) && e.trades.length) this.trades = e.trades;
-      this.sessao = e.posicao ? 'ligada' : (this.sessao === 'desconhecida' ? 'ligada' : this.sessao);
+      // O estado da sessão é o que o CORE diz (ponte + ativo), não dedução do
+      // app: ponta ligada sem regra autorizada não é sessão ligada.
+      this.modo = e.modo || this.modo;
+      this.sessao = (e.ponte === 'ligada' && e.ativo) ? 'ligada' : 'parada';
 
       this.sujo.bm = true;
       this.sujo.book = true;

@@ -13,7 +13,7 @@ const path = require('node:path');
 globalThis.Nucleo = globalThis.Nucleo || {};
 if (typeof globalThis.Nucleo._le !== 'function') require('./nucleo/ponte.js');
 
-const ORDEM = ['contrato', 'buffer', 'candles', 'reconexao'];
+const ORDEM = ['contrato', 'buffer', 'candles', 'reconexao', 'operacao'];
 
 for (const nome of ORDEM) {
   const arq = path.join(__dirname, 'nucleo', nome + '.js');
