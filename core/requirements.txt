@@ -16,7 +16,12 @@ psycopg2-binary==2.9.13
 # Fixamos <18: a 18 pode trocar a assinatura de connect/serve de novo.
 websockets==17.4
 
-# numpy nao e importado hoje (o sigma usa math puro, ~0.3 us por leitura).
-# Fica pinado porque o ambiente de pesquisa (quant-lab) tem e a migracao de
-# calculo do A10/EGARCH vai precisar. Se nao for usar, remova esta linha.
-numpy==2.5.3
+# pydantic-settings: le a configuracao do ambiente com coerção e validação.
+# Trocou `infra/config.do_ambiente()` (12 e.get() + int()/float()/=="1" na mao).
+# pydantic vem junto como dependencia.
+pydantic-settings==2.16.3
+
+# numpy FOI REMOVIDO. Zero imports no codigo (conferido com search_files):
+# o sigma usa math puro. Ficava pinado por causa do ambiente de pesquisa
+# (quant-lab), que tem o proprio venv — nao precisa estar na imagem do core.
+# Recuperavel do git se o A10/EGARCH migrar para ca.

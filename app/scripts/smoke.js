@@ -557,36 +557,41 @@ async function main() {
     // frames ele existe com geometria provisória (medido: top=-245). Esperar
     // só "w>0" lia esse estado intermediário e o teste falhava de forma
     // intermitente — sem defeito nenhum no componente.
-    let balaoInicial = null;
-    for (let i = 0; i < 40; i++) {
-      balaoInicial = await cdp.eval(`(() => {
+    // UMA LEITURA SÓ, JÁ ESTÁVEL.
+    // Antes eram DUAS: a primeira esperava `dentro`, a segunda relia para as
+    // outras asserções. Entre elas o layout muda — o mock fecha trade e o
+    // PainelTrades cresce, empurrando a página — e o balão relido podia estar
+    // fora. Era essa a causa do flaky que sobreviveu ao fix anterior.
+    // Aqui a espera e a medição acontecem no MESMO eval: o que foi validado é
+    // exatamente o que é afirmado.
+    const balao = await cdp.eval(`(async () => {
+      const espera = (ms) => new Promise(r => setTimeout(r, ms));
+      for (let i = 0; i < 40; i++) {
         const b = document.querySelector('[role=tooltip]');
-        if (!b) return null;
-        const r = b.getBoundingClientRect();
-        const dentro = r.left >= -1 && r.top >= -1 &&
-                       r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
-        return { w: Math.round(r.width), h: Math.round(r.height), dentro };
-      })()`);
-      if (balaoInicial && balaoInicial.w > 0 && balaoInicial.dentro) break;
-      await dormir(100);
-    }
-    const balao = await cdp.eval(`(() => {
+        if (b) {
+          const r = b.getBoundingClientRect();
+          const dentro = r.left >= -1 && r.top >= -1 &&
+                         r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1;
+          if (r.width > 0 && dentro) {
+            const noHeader = !!b.closest('header');
+            let preso = null;
+            for (let el = b.parentElement; el && el !== document.body; el = el.parentElement) {
+              const cs = getComputedStyle(el);
+              if (cs.overflow !== 'visible' || cs.webkitAppRegion === 'drag') {
+                preso = el.tagName.toLowerCase(); break;
+              }
+            }
+            return { achou: true, noHeader, preso,
+                     w: Math.round(r.width), h: Math.round(r.height),
+                     dentro, visivel: true };
+          }
+        }
+        await espera(100);
+      }
       const b = document.querySelector('[role=tooltip]');
       if (!b) return { achou: false };
       const r = b.getBoundingClientRect();
-      // A INTENCAO DO TESTE e "nao esta preso no header".
-      // O Radix embrulha o balao num <div> do Portal, entao exigir
-      // \`parentElement === document.body\` mede a implementacao, nao a
-      // propriedade. O que importa: o balao NAO esta dentro do <header>
-      // (onde \`-webkit-app-region: drag\` cortava o balao) e nao tem nenhum
-      // ancestral com overflow escondido entre ele e o body.
-      const noHeader = !!b.closest('header');
-      let preso = null;
-      for (let el = b.parentElement; el && el !== document.body; el = el.parentElement) {
-        const cs = getComputedStyle(el);
-        if (cs.overflow !== 'visible' || cs.webkitAppRegion === 'drag') { preso = el.tagName.toLowerCase(); break; }
-      }
-      return { achou: true, noHeader, preso, w: Math.round(r.width), h: Math.round(r.height),
+      return { achou: true, estabilizou: false, w: Math.round(r.width), h: Math.round(r.height),
                dentro: r.left >= -1 && r.top >= -1 &&
                        r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1,
                visivel: r.width > 0 && r.height > 0 };
