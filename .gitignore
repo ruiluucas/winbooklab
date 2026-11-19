@@ -65,3 +65,9 @@ Thumbs.db
 
 # ---- Vitest cache ----
 .vitest/
+
+# ---- perfil descartavel do smoke E2E ----
+# O smoke roda com --user-data-dir proprio para NAO escrever no perfil real do
+# app (~/.config/winbooklab-client). Sem isso ele gravava a porta efemera do
+# mock no localStorage do usuario e o app abria conectando em porta morta.
+.smoke-perfil/

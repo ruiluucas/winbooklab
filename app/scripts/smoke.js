@@ -148,7 +148,16 @@ async function main() {
 
   // ---------- 2. Electron ----------
   const electron = path.join(APP, 'node_modules', '.bin', 'electron');
-  const args = ['--no-sandbox', `--remote-debugging-port=${PORTA_CDP}`, '.'];
+  // PERFIL PRÓPRIO. Sem `--user-data-dir` o Electron usa ~/.config/winbooklab-client,
+  // que é o MESMO perfil do app real: cada smoke gravava a porta efêmera do mock
+  // no localStorage e o app do usuário passava a abrir conectando em porta morta.
+  // Medido antes da correção: 57 portas efêmeras acumuladas no perfil real.
+  const PERFIL = path.join(APP, '.smoke-perfil');
+  fs.mkdirSync(PERFIL, { recursive: true });
+  const args = [
+    '--no-sandbox', `--remote-debugging-port=${PORTA_CDP}`,
+    `--user-data-dir=${PERFIL}`, '.',
+  ];
   if (wayland) args.unshift('--ozone-platform=wayland');
   else if (env.DISPLAY) args.unshift('--ozone-platform=x11');
   else args.unshift('--headless=new');                  // ultimo recurso: sem janela

@@ -77,6 +77,13 @@ export default function App() {
     trocarBucket(tf.bucket);
   }, [tf.bucket]);
 
+  // Descarta o que está salvo e volta ao padrão. É o escape de QUALQUER URL
+  // morta no localStorage — sem adivinhar qual porta é a certa.
+  const restaurarPadrao = useCallback(() => {
+    try { localStorage.removeItem(CHAVE); } catch { /* sem storage */ }
+    setConfig({ ...CONFIG_PADRAO });
+  }, []);
+
   const salvar = useCallback((novo: ConfigApp) => {
     setConfig(novo);
     try { localStorage.setItem(CHAVE, JSON.stringify(novo)); } catch { /* sem storage */ }
@@ -89,7 +96,10 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <Titlebar onConfig={() => setModal(true)} />
-      <FaixaAviso onConfig={() => setModal(true)} />
+      <FaixaAviso
+        onConfig={() => setModal(true)}
+        onRestaurar={restaurarPadrao}
+      />
       <Layout config={config} />
       <ModalConfig
         aberto={modal}

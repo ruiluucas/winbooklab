@@ -48,7 +48,11 @@ const selPonte = (s: MercadoState) => ({
   erro: s.atual ? s.atual.ponteErro : null,
 });
 
-export function FaixaAviso({ onConfig }: { onConfig: () => void }) {
+export function FaixaAviso({ onConfig, onRestaurar }: {
+  onConfig: () => void;
+  /** Descarta a URL salva e volta ao padrão. */
+  onRestaurar: () => void;
+}) {
   const conexao = useConexao((s) => s.estado);
   const url = useConexao((s) => s.url);
   const { ponte, erro } = useMercado('status', selPonte);
@@ -68,13 +72,26 @@ export function FaixaAviso({ onConfig }: { onConfig: () => void }) {
       <span className={`h-1.5 w-1.5 flex-none rounded-full ${a.ruim ? 'bg-bad' : 'bg-warn'}`} />
       <span id="aviso-txt">{a.texto}</span>
       {semCore && (
-        <button
-          type="button"
-          onClick={onConfig}
-          className="ml-auto rounded border border-current/40 px-2 py-[1px] text-[10.5px] font-semibold uppercase tracking-[.4px] hover:bg-white/10"
-        >
-          trocar endereço
-        </button>
+        <span className="ml-auto flex items-center gap-1.5">
+          {/* Um clique: esquece a URL salva e volta para o padrão (8765). É o
+              caminho de saída para QUALQUER endereço morto — inclusive os que o
+              teste gravou no perfil antes de o smoke ganhar --user-data-dir
+              próprio. Não adivinha: só descarta a configuração persistida. */}
+          <button
+            type="button"
+            onClick={onRestaurar}
+            className="rounded border border-current/40 px-2 py-[1px] text-[10.5px] font-semibold uppercase tracking-[.4px] hover:bg-white/10"
+          >
+            usar 8765
+          </button>
+          <button
+            type="button"
+            onClick={onConfig}
+            className="rounded border border-current/40 px-2 py-[1px] text-[10.5px] font-semibold uppercase tracking-[.4px] hover:bg-white/10"
+          >
+            trocar endereço
+          </button>
+        </span>
       )}
     </div>
   );
