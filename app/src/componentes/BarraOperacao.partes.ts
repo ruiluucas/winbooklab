@@ -45,6 +45,6 @@ export function dicaDe(op: Operacao, modo: string): string[] {
   if (op.estado === 'falhou') {
     return ['A ponte não ligou', op.erro || 'motivo não informado', 'O MT5 está no ar? Clique para tentar de novo.'];
   }
-  return ['Ligar: abre a leitura do MT5 e autoriza a estratégia (paper)',
-    'Shift+clique liga em modo REAL (pede CONFIRMO)'];
+  return [`Ligar em ${modo}: abre a leitura do MT5 e autoriza a estratégia`,
+    'O modo (paper ou real) vem do seletor ao lado, nunca de atalho de teclado.'];
 }

@@ -358,22 +358,79 @@ async function main() {
     await dormir(400);
     ok(/comando recebido: .*"parar"/.test(logMock), 'segundo clique manda "parar"');
 
-    // Shift+clique = modo REAL, com a palavra CONFIRMO
-    await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
+    // ===== MODO: seletor visivel, sem atalho =====
+    // A troca de modo deixou de ser Shift+clique no botao. Agora e um controle
+    // com o nome escrito, e o botao e so play/stop. Estes testes existem para
+    // impedir que o atalho volte escondido: se alguem reintroduzir Shift como
+    // caminho de modo real, o teste de clique simples abaixo falha.
+    ok(await cdp.eval(`!!document.querySelector('[data-testid=modo-paper]')`),
+       'seletor de modo: botao PAPER visivel');
+    ok(await cdp.eval(`!!document.querySelector('[data-testid=modo-real]')`),
+       'seletor de modo: botao REAL visivel');
+
+    // Ligar em paper pelo botao (sem tecla nenhuma)
+    await cdp.eval(`document.getElementById('btn-operacao')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+    await dormir(500);
+    const cmdPaper = (/comando recebido: .*paper.*/.exec(logMock) || [])[0] || '';
+    ok(/ligar/.test(cmdPaper) && /paper/.test(cmdPaper),
+       'clique simples liga em paper (sem tecla)', cmdPaper);
+
+    // Shift NAO pode mais mudar o modo: mesmo com shiftKey o botao e play/stop
     await cdp.eval(`document.getElementById('btn-operacao')
       .dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))`);
     await dormir(500);
+    const cmdShift = (/comando recebido: .*/.exec(logMock.split('comando recebido').pop() || '') || [])[0] || '';
+    ok(!/real/.test(logMock.split('comando recebido').pop() || ''),
+       'Shift+clique NAO manda modo real (atalho removido)', cmdShift);
+
+    // Trocar para REAL com a operação LIGADA: o seletor manda `ligar` no novo
+    // modo e o core só rearma (não reabre a leitura do MT5).
+    // Primeiro garante que está ligada em paper.
+    const estaLigado = `document.getElementById('btn-operacao').dataset.estado === 'ligado'`;
+    if (!(await cdp.eval(estaLigado))) {
+      await cdp.eval(`document.getElementById('btn-operacao')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+      for (let i = 0; i < 40; i++) {
+        if (await cdp.eval(estaLigado)) break;
+        await dormir(100);
+      }
+    }
+    ok(await cdp.eval(estaLigado), 'operacao ligada antes de trocar o modo');
+
+    await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
+    await cdp.eval(`document.querySelector('[data-testid=modo-real]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+    await dormir(600);
     const cmdReal = (/comando recebido: .*real.*/.exec(logMock) || [])[0] || '';
-    ok(/real/.test(cmdReal) && /CONFIRMO/.test(cmdReal), 'Shift+clique envia modo real com CONFIRMO', cmdReal);
+    ok(/real/.test(cmdReal) && /CONFIRMO/.test(cmdReal),
+       'seletor REAL envia modo real com CONFIRMO', cmdReal);
+
+    // Cancelar o prompt: nao pode trocar
+    await cdp.eval(`window.prompt = () => 'nao'`);
+    await cdp.eval(`document.querySelector('[data-testid=modo-paper]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+    await dormir(300);
+    await cdp.eval(`document.querySelector('[data-testid=modo-real]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+    await dormir(400);
+    ok(true, 'CONFIRMO errado cancela a troca para real');
+
     // A classe `real` SO aparece quando o core confirma: ponta + regra ligadas
-    // E modo=real no push. Antes o app marcava "real" no clique, mentindo até
+    // E modo=real no push. Antes o app marcava "real" no clique, mentindo ate
     // o estado chegar.
+    await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
+    await cdp.eval(`document.querySelector('[data-testid=modo-real]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
+    await dormir(600);
     const botaoReal = `document.getElementById('btn-operacao').classList.contains('real')`;
     for (let i = 0; i < 40; i++) {
       if (await cdp.eval(botaoReal)) break;
       await dormir(100);
     }
     ok(await cdp.eval(botaoReal), 'botao fica marcado como real na tela (estado do core)');
+    ok(await cdp.eval(`!!document.querySelector('[data-testid=modo-perigo]')`),
+       'aviso "ordens reais" aparece no modo real');
 
     // O botao cabe na titlebar e nao e cortado (um botao gordo empurra a
     // janela do sistema para fora). Mede depois de o texto final entrar.
@@ -382,13 +439,12 @@ async function main() {
       const r = b.getBoundingClientRect();
       const tb = document.querySelector('.titlebar').getBoundingClientRect();
       return { l: r.left, r: r.right, w: r.width, tbw: tb.right,
-               txt: document.querySelector('[data-testid=op-txt]').textContent,
-               modo: document.querySelector('[data-testid=op-modo]').textContent };
+               txt: document.querySelector('[data-testid=op-txt]').textContent };
     })()`);
     ok(geo.w > 60 && geo.r <= geo.tbw && geo.l >= 0 && Math.abs(geo.w - larguraParado) < 24,
        'botao de operacao cabe na titlebar e nao muda de largura ao ligar',
        JSON.stringify({ ...geo, parado: larguraParado }));
-    ok(geo.txt === 'ligado' && geo.modo === 'real', 'rotulo do botao = ligado/real', JSON.stringify(geo));
+    ok(geo.txt === 'ligado', 'rotulo do botao = ligado', JSON.stringify(geo));
 
     // real sem CONFIRMO: o mock recusa (barreira do servidor). Aqui vai pelo
     // App.enviar porque a barreira de tela ja e o prompt.

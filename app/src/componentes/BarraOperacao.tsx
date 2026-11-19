@@ -1,15 +1,20 @@
-// BarraOperacao.tsx — UM botão de operação, desenhado a partir do core.
+// BarraOperacao.tsx — UM botão de ligar/parar + um seletor de modo, visível.
 //
 // A tela não decide nada: `derivar` (nucleo/operacao.ts) lê `ponte` + `ativo` do
-// push e diz o estado. `acao` diz o que o clique faz. Clique normal liga em
-// PAPER; Shift+clique liga em REAL e exige a palavra CONFIRMO — acidente de
-// mouse não pode virar ordem em conta real. O servidor também recusa.
+// push e diz o estado. Aqui só há duas ações separadas:
+//   - o BOTÃO liga e para (play/stop);
+//   - o SELETOR escolhe paper ou real, com o nome escrito.
+//
+// SEM ATALHO DE TECLADO. A troca de modo era Shift+clique no mesmo botão, o que
+// punha "parar" e "mudar para dinheiro real" como vizinhos do mesmo alvo. Agora
+// são controles distintos e o REAL pede CONFIRMO (o core também recusa).
 import { useRef, useState } from 'react';
 import { Tooltip } from './Tooltip';
-import { derivar, acao, type MemoriaOperacao, type EstadoOperacao } from '../nucleo/operacao';
+import { derivar, type MemoriaOperacao, type EstadoOperacao } from '../nucleo/operacao';
 import { useMercado } from '../hooks/useMercado';
 import { useConexao, enviar } from '../store/conexao';
 import { COR, TEXTO, dicaDe, selOperacao, type Aviso } from './BarraOperacao.partes';
+import { SeletorModo, type Modo } from './SeletorModo';
 
 export function BarraOperacao() {
   const estadoConexao = useConexao((s) => s.estado);
@@ -30,19 +35,20 @@ export function BarraOperacao() {
     ? derivar({ ponte: dados.ponte, ativo: dados.ativo, ponteErro: dados.ponteErro }, Date.now(), memoria.current)
     : { estado: 'desconhecido' as EstadoOperacao, rotulo: '—', erro: null };
 
-  const modo = op.estado === 'ligado' ? (dados.modo || 'paper') : 'paper';
-  const real = op.estado === 'ligado' && dados.modo === 'real';
+  // O modo mostrado: ligado, vem do CORE (fonte da verdade do que está rodando);
+  // parado, vem da preferência do operador — senão trocar para real com a
+  // operação parada não sobreviveria ao próximo play.
+  const [preferido, setPreferido] = useState<Modo>('paper');
+  const modo: Modo = op.estado === 'ligado' ? ((dados.modo === 'real') ? 'real' : 'paper') : preferido;
+  const real = modo === 'real';
 
-  const aoClicar = (ev: React.MouseEvent<HTMLButtonElement>) => {
+  const aoClicar = () => {
     if (!ligado) { avisar('sem conexão com o core', true); return; }
-    const a = acao(op.estado, ev.shiftKey);
-    let confirmacao: 'CONFIRMO' | undefined;
-    if (a.cmd === 'ligar' && a.modo === 'real') {
-      const txt = window.prompt('MODO REAL: o robô vai enviar ordens de verdade.\nDigite CONFIRMO para continuar:');
-      if ((txt || '').trim().toUpperCase() !== 'CONFIRMO') { avisar('modo real cancelado', true); return; }
-      confirmacao = 'CONFIRMO';
-    }
-    if (!enviar({ ...a, ...(confirmacao ? { confirmacao } : {}) })) {
+    // O botão é só play/stop. O modo vem do seletor, nunca de tecla apertada.
+    const a = { cmd: op.estado === 'ligado' || op.estado === 'ligando' ? 'parar' as const : 'ligar' as const };
+    if (!enviar(a.cmd === 'ligar'
+      ? { cmd: 'ligar', modo, ...(modo === 'real' ? { confirmacao: 'CONFIRMO' as const } : {}) }
+      : { cmd: 'parar' })) {
       avisar('sem conexão com o core', true);
       return;
     }
@@ -50,7 +56,7 @@ export function BarraOperacao() {
       // Otimista SÓ na tela e por no máximo VALIDADE_MS: o push que chega logo
       // depois do envio ainda é o de antes do clique.
       Object.assign(memoria.current, { estado: 'ligando', rotulo: 'ligando', erro: null, em: Date.now() });
-      avisar(`ligando em ${a.modo}…`, a.modo === 'real');
+      avisar(`ligando em ${modo}…`, real);
     } else {
       Object.assign(memoria.current, { estado: 'parado', em: 0 });
       avisar('parando…');
@@ -66,6 +72,13 @@ export function BarraOperacao() {
       {aviso && (
         <span className={`nao-arrasta text-[10.5px] ${aviso.ruim ? 'text-bad' : 'text-ok'}`}>{aviso.texto}</span>
       )}
+      <SeletorModo
+        modo={modo}
+        ligado={op.estado === 'ligado'}
+        desabilitado={!ligado}
+        onAviso={avisar}
+        aoEscolher={setPreferido}
+      />
       <Tooltip texto={dicaDe(op, modo).join('\n')} className="nao-arrasta">
         <button
           type="button"
@@ -83,7 +96,6 @@ export function BarraOperacao() {
               : <path d="M5 3l8 5-8 5z" />}
           </svg>
           <span data-testid="op-txt">{TEXTO[op.estado]}</span>
-          <span data-testid="op-modo" className="font-mono text-[9.5px] font-normal text-panel-dim">{modo}</span>
         </button>
       </Tooltip>
     </span>
