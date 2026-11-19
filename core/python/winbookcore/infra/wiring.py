@@ -191,7 +191,7 @@ def montar(config: Config, *, com_banco: bool = True,
     # zigzag da regra; o gráfico não tinha como pedir o histórico. Agora o app
     # manda `{"cmd":"historico"}` e recebe candles prontos, sem nunca abrir
     # conexão com o Postgres (a regra "app não fala com banco" continua valendo).
-    from ..aplicacao.ler_historico import LeitorHistorico
+    from ..adaptadores.historico import LeitorHistorico
     app.comandos.historico = LeitorHistorico(config.dsn)
     app.provedor_estado = app.snapshot_estado
 

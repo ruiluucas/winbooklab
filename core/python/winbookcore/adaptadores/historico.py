@@ -1,10 +1,17 @@
-"""Caso de uso: servir HISTÓRICO do banco para o app.
+"""ADAPTADOR: ler histórico do banco para o app.
 
 POR QUE ESTE ARQUIVO EXISTE
     O app é cliente puro: ele nunca abre conexão com o Postgres. Ao vivo, o
     dado vem do MT5 pela ponte e é empurrado pelo WebSocket. Ao abrir, porém,
     a tela nascia vazia — o operador tinha 3,3 milhões de linhas de book
     gravadas e via só o instante do boot.
+
+    LOCALIZAÇÃO: este arquivo é ADAPTADOR, não caso de uso. A regra de
+    arquitetura do projeto (`tests/test_arquitetura.py`) proíbe `aplicacao/` de
+    importar biblioteca de I/O — e este módulo importa `psycopg2`. Ele chegou a
+    ficar em `aplicacao/` e quebrou dois testes; a correção foi mover para
+    `adaptadores/`, que é onde psycopg2 mora. O caso de uso (`tratar_comando`)
+    recebe o leitor por injeção e nunca importa o driver.
 
     A divisão fica assim, e ela respeita a regra do projeto:
         AO VIVO  = ponte -> core -> WebSocket
