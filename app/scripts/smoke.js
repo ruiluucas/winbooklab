@@ -259,7 +259,7 @@ async function main() {
     ok(asks === 5 && bids === 5, 'ladder com 5 niveis de cada lado', `asks=${asks} bids=${bids}`);
     ok(/^[+-]?[0-9]*\.[0-9]{3}$/.test(obi), 'OBI calculado (3 casas)', obi);
     const chartPontos = await cdp.eval(`(() => {
-      try { return document.querySelector('#chart canvas') ? 1 : 0; } catch { return 0; }
+      try { return document.querySelector('[data-testid=painel-preco] canvas') ? 1 : 0; } catch { return 0; }
     })()`);
     ok(chartPontos === 1, 'canvas do grafico lightweight-charts presente');
 
@@ -315,7 +315,7 @@ async function main() {
       for (let i = 0; i < 30 && !f2.oculta; i++) { await dormir(100); f2 = await cdp.eval(faixa); }
       ok(f2.oculta, 'faixa some quando o MT5 volta a ser lido', JSON.stringify(f2));
       // e o botao diz "ligado", nao "ligar"
-      ok(await cdp.eval(`document.getElementById('op-txt').textContent`) === 'ligado',
+      ok(await cdp.eval(`document.querySelector('[data-testid=op-txt]').textContent`) === 'ligado',
          'rotulo do botao fica "ligado"');
       {
         // O caso que enganou hoje: core no ar, leitura aberta e o app
@@ -359,8 +359,8 @@ async function main() {
       const r = b.getBoundingClientRect();
       const tb = document.querySelector('.titlebar').getBoundingClientRect();
       return { l: r.left, r: r.right, w: r.width, tbw: tb.right,
-               txt: document.getElementById('op-txt').textContent,
-               modo: document.getElementById('op-modo').textContent };
+               txt: document.querySelector('[data-testid=op-txt]').textContent,
+               modo: document.querySelector('[data-testid=op-modo]').textContent };
     })()`);
     ok(geo.w > 60 && geo.r <= geo.tbw && geo.l >= 0 && Math.abs(geo.w - larguraParado) < 24,
        'botao de operacao cabe na titlebar e nao muda de largura ao ligar',
@@ -394,7 +394,7 @@ async function main() {
       return a && !a.hidden ? document.getElementById('aviso-txt').textContent : null;
     })()`);
     ok(!!avisoVisivel && /desconectado/i.test(avisoVisivel), 'aviso de desconectado na tela', avisoVisivel);
-    const pillWs = await cdp.eval(`document.querySelector('.pill[data-k="ws"]').textContent.trim()`);
+    const pillWs = await cdp.eval(`document.querySelector('.pill[data-k="ws"], [data-k="ws"]').textContent.trim()`);
     ok(/desconectado/i.test(pillWs), 'pilula do WS diz desconectado', pillWs);
     const shot2 = await cdp.cmd('Page.captureScreenshot', { format: 'png' });
     const p2 = path.join(SAIDA, 'desconectado.png');

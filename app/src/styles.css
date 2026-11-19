@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+/* Design tokens migrados do :root do style.css vanilla.
+   Tailwind v4 lê @theme e gera as utilities (bg-panel, text-panel-dim, …);
+   os tokens que os componentes dos colegas referenciam estão todos aqui. */
+@theme {
+  --color-bg: #0b0e14;
+  --color-panel: #121722;
+  --color-panel2: #161c29;
+  --color-panel-border: #222b3d;
+  --color-panel-txt: #e6ebf5;
+  --color-panel-dim: #8894ab;
+  --color-accent: #4f8cff;
+  --color-ok: #2fbf71;
+  --color-warn: #f0b429;
+  --color-bad: #e5484d;
+  --color-bid: #2fbf71;
+  --color-ask: #e5484d;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-panel-txt);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow-y: auto;
+}
+
+body[data-conexao='desconectado'] {
+  --estado-cor: var(--color-bad);
+}
+
+/* A titlebar é a alça de arrastar da janela frameless. */
+.arrasta {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+/* Qualquer controle dentro dela precisa dizer que NÃO é alça. */
+.nao-arrasta {
+  -webkit-app-region: no-drag;
+}

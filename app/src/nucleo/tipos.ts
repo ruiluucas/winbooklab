@@ -1,0 +1,87 @@
+// tipos.ts — o contrato do WebSocket como tipo (ver docs/CONTRATO-UI.md §1).
+//
+// POR QUE ISTO EXISTE
+//   O renderer nao pode confiar no formato do servidor: campo faltando, null no
+//   lugar do objeto, numero como string (JSON do Python serializa Decimal assim)
+//   sao todos plausiveis. Por isso o PRIMEIRO tipo aqui e o `Bruto` — o que chega
+//   de fora, com tudo opcional e possivelmente errado. Os tipos internos
+//   (`EstadoWS` e cia) so existem DEPOIS de `contrato.ts` normalizar; escrever o
+//   app contra eles evita que um campo faltante vire bug de tela.
+//
+// QUAL LADO E QUAL
+//   MT5 numera 1 = ASK (venda) e 2 = BID (compra). Inverter troca compra por
+//   venda no bookmap inteiro — a constante esta aqui para ninguem "arrumar".
+
+export const LADO_ASK = 1 as const;
+export const LADO_BID = 2 as const;
+
+// [lado, preco, volume] — 1 = ask, 2 = bid.
+export type LadoMT5 = typeof LADO_ASK | typeof LADO_BID;
+export type Celula = [lado: LadoMT5, preco: number, volume: number];
+export type Ladder = Celula[];
+
+// [lo, hi] — semantica de FAIXA (lo <= hi). Nao e [preco, preco].
+export type Zona = [lo: number, hi: number];
+
+export interface Trade {
+  entrada: number | null;
+  saida: number | null;
+  pnl: number | null;
+  motivo: string;
+  dur: number | null;
+}
+
+export interface Stats {
+  n: number;
+  total: number;
+  mediana: number;
+  acerto: number;
+}
+
+export interface Posicao {
+  entrada: number;
+  direcao: number;
+  alvoPreco: number | null;
+  stopPreco: number | null;
+}
+
+export interface VolAgressivo {
+  compra: number;
+  venda: number;
+}
+
+// `ponte` e boolean depois do contrato (o servidor antigo mandava texto); false
+// = nao esta lendo o MT5. `ativo` = a regra esta autorizada a decidir. O botao
+// so fica "ligado" quando os dois concordam (AGENTS.md §3).
+export interface EstadoWS {
+  ts: number; // segundos (hora do servidor MT5, GMT-3)
+  mid: number | null;
+  ladder: Ladder;
+  zonas: Zona[];
+  pernadas: number;
+  alvo: number | null;
+  stop: number | null;
+  posicao: Posicao | null;
+  trades: Trade[];
+  stats: Stats;
+  sigma: number | null;
+  ativo: boolean;
+  modo: string; // 'paper' | 'real' — normalizado em minusculo
+  ponte: boolean;
+  ponteErro: string | null;
+  volAgressivo: VolAgressivo | null;
+}
+
+export interface EnvelopeWS {
+  tipo: 'estado'
+  dados: EstadoWS
+  // Payload normalizado. `modo` e `trades` (e o resto do que volta com padrao)
+  // ganham valor mesmo quando o servidor NAO mandou o campo — por isso o
+  // envelope carrega o bruto junto: `'modo' in envelope.bruto` diz se o campo
+  // veio de verdade ou se e padrao do normalizador.
+  bruto?: Record<string, unknown>
+}
+
+// O que chega de fora, ainda nao confiavel. `numero` aceita string/Decimal.
+export type Bruto = Record<string, unknown> | null | undefined;
+export type NumeroBruto = number | string | null | undefined;

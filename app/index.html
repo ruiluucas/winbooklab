@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<!-- Mesma CSP da versão vanilla. `connect-src ws: wss:` é o que permite o
+     renderer falar com o core no WebSocket. Em dev o Vite injeta o HMR por
+     WebSocket, então ws://localhost:5173 já está coberto por `ws:`.
+     O style-src precisa de 'unsafe-inline' porque o Vite (dev) e o React
+     (style inline do canvas/chart) escrevem estilo por atributo. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src ws: wss:;">
+<title>WIN Book Lab</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

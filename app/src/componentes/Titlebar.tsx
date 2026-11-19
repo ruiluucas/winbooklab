@@ -1,0 +1,86 @@
+// Titlebar.tsx — barra superior: identidade, pílulas de estado e janela.
+//
+// Cadência: a titlebar é "status" (1000 ms). Ela é a primeira coisa que o
+// operador olha e a última que precisa de 10 Hz — reprocessar pílula por
+// mensagem foi uma das causas do travamento na versão vanilla.
+import { useEffect, useState } from 'react';
+import { BarraOperacao } from './BarraOperacao';
+import { BotaoJanela, Pilula, selPilulas } from './Titlebar.partes';
+import { useMercado } from '../hooks/useMercado';
+import { useConexao } from '../store/conexao';
+import { janela } from '../ipc/janela';
+
+export function Titlebar({ onConfig }: { onConfig: () => void }) {
+  const estado = useConexao((s) => s.estado);
+  const url = useConexao((s) => s.url);
+  const [maximizada, setMaximizada] = useState(false);
+  const dados = useMercado('status', selPilulas);
+
+  useEffect(() => {
+    let vivo = true;
+    void janela.isMax().then((m) => { if (vivo) setMaximizada(m); });
+    const off = janela.onState(setMaximizada);
+    return () => { vivo = false; off(); };
+  }, []);
+
+  const ligado = estado === 'conectado';
+  const conectando = estado === 'conectando';
+  // DUAS COISAS DIFERENTES: `conexao` = app fala com o core; `ponte` = o core
+  // fala com o MT5. Mostrar "desconectado" com o core no ar esconde o culpado.
+  const sessao = dados.ponte && dados.ativo ? 'ligada' : dados.ponte ? 'ligando' : 'parada';
+  const ponteRuim = ligado && !dados.ponte;
+  const rotuloSessao = (sessao === 'ligada' ? 'sessão' : sessao) as string;
+
+  return (
+    <header className="titlebar arrasta sticky top-0 z-50 flex h-11 items-center gap-4 border-b border-panel-border bg-bg/90 pl-4 pr-2 backdrop-blur-md">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="h-2.5 w-2.5 flex-none rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)]" />
+        <span className="whitespace-nowrap text-[13px] font-semibold tracking-[-.1px]">WIN Book Lab</span>
+        <span className="max-w-[220px] truncate font-mono text-[10px] text-panel-dim opacity-65" title={url}>
+          {url}
+        </span>
+      </div>
+
+      <div className="nao-arrasta flex items-center gap-1.5">
+        <Pilula
+          k="ws"
+          on={ligado || conectando}
+          warn={conectando}
+          rotulo={conectando ? 'conectando…' : ligado ? 'conectado' : 'desconectado'}
+          texto={`WebSocket — ${conectando ? 'conectando' : ligado ? 'conectado' : 'desconectado'}\n${url}\nCore = coletor + estratégia em container; o app só consome o push.`}
+        />
+        <Pilula
+          k="sessao"
+          on={sessao === 'ligada'}
+          warn={sessao === 'ligando' || ponteRuim}
+          rotulo={rotuloSessao}
+          texto={`Sessão — ${sessao}\nPonte ${dados.ponte ? 'lendo o MT5' : 'sem leitura'} · regra ${dados.ativo ? 'autorizada' : 'parada'}\n"ligado" só com ponte E ativo.`}
+        />
+      </div>
+
+      <div className="nao-arrasta ml-auto flex items-center gap-1">
+        <BarraOperacao />
+        <button
+          type="button"
+          aria-label="Configurações"
+          title="Configurações — endereço do WebSocket, cadência da tela e timeframe padrão"
+          onClick={onConfig}
+          className="grid h-8 w-8 place-items-center rounded-md text-panel-dim transition-colors hover:bg-panel2 hover:text-panel-txt"
+        >
+          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.2]">
+            <circle cx="8" cy="8" r="2.2" />
+            <path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3" />
+          </svg>
+        </button>
+        <span className="mx-1 h-5 w-px bg-panel-border" />
+        <BotaoJanela d="M2 6h8" titulo="Minimizar" aoClicar={janela.min} />
+        <BotaoJanela
+          d={maximizada ? 'M3.5 3.5h5v5h-5zM5.5 8.5v1h3v-3h-1' : 'M2.5 2.5h7v7h-7z'}
+          titulo={maximizada ? 'Restaurar' : 'Maximizar'}
+          aoClicar={janela.max}
+        />
+        <BotaoJanela d="M3 3l6 6M9 3l-6 6" titulo="Fechar" fechar aoClicar={janela.close} />
+      </div>
+    </header>
+  );
+}

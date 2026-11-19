@@ -8,12 +8,31 @@
 //
 //   Por isso este arquivo nao tem `pg`, nao tem `child_process` e nao tem IPC de
 //   dado: as unicas mensagens que passam por aqui sao os controles da janela.
+//
+// MUDANCA DESTA MIGRACAO (so a carga da pagina)
+//   Antes: win.loadFile('renderer/index.html').
+//   Agora: WBL_DEV=1 -> http://localhost:5173 (Vite dev, HMR);
+//          senao        -> dist/index.html (build do Vite).
+//   O caminho antigo continua valendo como fallback se o dist nao existir, para
+//   nao trocar "renderer antigo" por "janela branca" no meio da migracao.
 'use strict';
 
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
+const fs = require('fs');
+
+const DEV = process.env.WBL_DEV === '1' || process.env.WBL_DEV === 'true';
+const PORTA_DEV = Number(process.env.WBL_DEV_PORTA) || 5173;
 
 let win = null;
+
+function caminhoRenderer() {
+  const dist = path.join(__dirname, 'dist', 'index.html');
+  if (fs.existsSync(dist)) return { file: dist };
+  const legado = path.join(__dirname, 'renderer', 'index.html');
+  if (fs.existsSync(legado)) return { file: legado };
+  return { file: null };
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -28,13 +47,26 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       // sandbox: NAO usar. Sem ele o preload continua isolado (contextIsolation),
-      // e o bundle de vendor do lightweight-charts (UMD de 194 KB) carrega normal.
-      // Com sandbox ligado, o escopo global do renderer muda e o vendor fica
-      // invisivel para os <script> da pagina — o grafico some sem erro no console.
+      // e o bundle de vendor do lightweight-charts carrega normal. Com sandbox
+      // ligado o grafico some sem erro no console.
       sandbox: false,
     },
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  if (DEV) {
+    win.loadURL(`http://localhost:${PORTA_DEV}`);
+  } else {
+    const { file } = caminhoRenderer();
+    if (file) {
+      win.loadFile(file);
+    } else {
+      // Sem dist e sem renderer: mostra o erro na janela em vez de abrir branco.
+      win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+        '<body style="background:#0b0e14;color:#e5484d;font:14px sans-serif;padding:24px">'
+        + 'dist/ ausente — rode <b>npm run build</b> antes de abrir o app.</body>',
+      ));
+    }
+  }
 
   // mantem o estado do botao maximizar sincronizado
   const sendState = () => { if (win && !win.isDestroyed()) win.webContents.send('win-state', win.isMaximized()); };

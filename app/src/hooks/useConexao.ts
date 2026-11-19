@@ -1,0 +1,84 @@
+// useConexao.ts — abre o WebSocket do core e alimenta o store.
+//
+// CICLO: ClienteWS (núcleo, com backoff 2s→30s) → onMensagem(texto) →
+// envelope → contrato.estado → derivarAnalise → useStoreMercado.receber.
+//
+// O DOM NÃO É TOCADO AQUI (CONTRATO-UI §7). `onMensagem` só muda dado e sobe a
+// versão; quem pinta é cada painel, no seu throttle. Era esse o travamento do
+// vanilla.
+import { useEffect, useRef } from 'react';
+import { ClienteWS, PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
+import { envelope } from '../nucleo/contrato';
+import { useConexao, registrarSocket } from '../store/conexao';
+import { useStoreMercado } from '../store/mercado';
+import { derivarAnalise, limparAnalise } from '../store/analise';
+
+let cliente: ClienteWS | null = null;
+
+function processar(texto: string): void {
+  const c = useConexao.getState();
+  c.contarRecebida(Date.now());
+  let bruto: unknown;
+  try { bruto = JSON.parse(texto); } catch { c.registrarLog('frame ilegivel do core'); return; }
+  const env = envelope(bruto);
+  // Sem `ts` o contrato devolve null: o frame é DESCARTADO, não vira estado.
+  if (!env) return;
+  const { r, colunas } = derivarAnalise(env.dados);
+  useStoreMercado.getState().receber(r, bruto, colunas);
+  if (c.estado !== 'conectado') c.setEstado('conectado');
+}
+
+/** Conecta em `url`. Trocar a URL derruba a conexão anterior. */
+export function conectar(url: string): void {
+  cliente?.encerrar();
+  const c = useConexao.getState();
+  c.setUrl(url);
+  c.setEstado('conectando');
+  c.registrarLog(`abrindo ${url}`);
+
+  cliente = new ClienteWS(url, {
+    politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
+    onMensagem: processar,
+    onEstado: (e: EstadoConexao) => useConexao.getState().setEstado(e),
+    onLog: (linha) => useConexao.getState().registrarLog(linha),
+  });
+  registrarSocket(cliente.ws as WebSocket | null);
+  cliente.conectar();
+  // O ClienteWS cria o socket dentro de `conectar()`: sem este segundo
+  // registro, `enviar()` não teria para onde mandar comando.
+  registrarSocket(cliente.ws as WebSocket | null);
+}
+
+/** Desliga e esquece. Usado quando a URL muda ou o app desmonta. */
+export function desconectar(): void {
+  cliente?.encerrar();
+  cliente = null;
+  registrarSocket(null);
+  limparAnalise();
+  useStoreMercado.getState().limpar();
+}
+
+/** O handle cru, para a Layout ler o ring de colunas do bookmap. */
+export function clienteAtual(): ClienteWS | null {
+  return cliente;
+}
+
+/**
+ * Hook de montagem: conecta uma vez e desliga ao desmontar.
+ *
+ * ARMADILHA DO StrictMode (React 19 em dev): ele monta, desmonta e monta de
+ * novo. O `desconectar()` do cleanup matava o cliente, e o segundo mount caía no
+ * guard `urlAnt.current === url` e NÃO reconectava — a tela ficava
+ * "desconectado" para sempre com o log já dizendo "abrindo". Por isso o
+ * cleanup ZERA `urlAnt`: o estado do React não pode mentir sobre o socket.
+ */
+export function useConexaoWS(url: string): void {
+  const urlAnt = useRef<string | null>(null);
+  useEffect(() => {
+    if (urlAnt.current === url) return;
+    urlAnt.current = url;
+    conectar(url);
+    return () => { urlAnt.current = null; };
+  }, [url]);
+  useEffect(() => () => desconectar(), []);
+}
