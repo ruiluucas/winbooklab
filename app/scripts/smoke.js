@@ -119,13 +119,34 @@ function ambienteGrafico() {
   return env;
 }
 
+/**
+ * Espera o log do mock conter `re`. `dormir(N)` fixo era a fonte da instabilidade:
+ * o log chega por stdout de processo filho, e com a maquina ocupada (rodada
+ * paralela, CI) o pipe atrasa. O evento ACONTECEU — o teste lia antes da
+ * escrita. Polling com prazo resolve sem mascarar falha: se nao vier em 5 s,
+ * ai sim e defeito.
+ */
+async function esperarLog(ler, re, prazoMs = 5000) {
+  const fim = Date.now() + prazoMs;
+  while (Date.now() < fim) {
+    if (re.test(ler())) return true;
+    await dormir(100);
+  }
+  return false;
+}
+
 async function main() {
   fs.mkdirSync(SAIDA, { recursive: true });
   const env = ambienteGrafico();
   const wayland = !!env.WAYLAND_DISPLAY && !env.DISPLAY;
 
   // ---------- 1. mock WS ----------
-  const mock = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', '0', '--intervalo', '100', '--ponte-fora'], {
+  // `--abre-cada 12 --rapido 20`: o mock default abre uma perna a cada 60
+  // passos (6 s a 100 ms), então em ~20 s de smoke nenhum trade fechava e o
+  // PainelTrades nunca era exercitado. Menor o intervalo de abertura e menor o
+  // alvo => 14 trades em 20 s (medido). Só o TESTE usa isso; o mock de uso
+  // manual segue com o comportamento de sempre.
+  const mock = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', '0', '--intervalo', '100', '--ponte-fora', '--abre-cada', '12', '--rapido', '20'], {
     cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let logMock = '';
@@ -317,7 +338,8 @@ async function main() {
     const antesComandos = (logMock.match(/comando recebido/g) || []).length;
     await cdp.eval(`document.getElementById('btn-operacao')
       .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
-    await dormir(600);
+    await esperarLog(() => logMock,
+      new RegExp(`(comando recebido[\\s\\S]*){${antesComandos + 1}}`));
     const depoisComandos = (logMock.match(/comando recebido/g) || []).length;
     ok(depoisComandos > antesComandos, 'clique no botao manda "ligar" ao servidor',
       (logMock.match(/comando recebido: .*/g) || []).pop());
@@ -355,7 +377,7 @@ async function main() {
     // parar pelo mesmo botao (nao existe mais botao separado)
     await cdp.eval(`document.getElementById('btn-operacao')
       .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
-    await dormir(400);
+    await esperarLog(() => logMock, /comando recebido: .*"parar"/);
     ok(/comando recebido: .*"parar"/.test(logMock), 'segundo clique manda "parar"');
 
     // ===== MODO: seletor visivel, sem atalho =====
@@ -371,7 +393,7 @@ async function main() {
     // Ligar em paper pelo botao (sem tecla nenhuma)
     await cdp.eval(`document.getElementById('btn-operacao')
       .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
-    await dormir(500);
+    await esperarLog(() => logMock, /comando recebido: .*paper/);
     const cmdPaper = (/comando recebido: .*paper.*/.exec(logMock) || [])[0] || '';
     ok(/ligar/.test(cmdPaper) && /paper/.test(cmdPaper),
        'clique simples liga em paper (sem tecla)', cmdPaper);
@@ -401,7 +423,7 @@ async function main() {
     await cdp.eval(`window.prompt = () => 'CONFIRMO'`);
     await cdp.eval(`document.querySelector('[data-testid=modo-real]')
       .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
-    await dormir(600);
+    await esperarLog(() => logMock, /comando recebido: .*real/);
     const cmdReal = (/comando recebido: .*real.*/.exec(logMock) || [])[0] || '';
     ok(/real/.test(cmdReal) && /CONFIRMO/.test(cmdReal),
        'seletor REAL envia modo real com CONFIRMO', cmdReal);
@@ -449,7 +471,7 @@ async function main() {
     // real sem CONFIRMO: o mock recusa (barreira do servidor). Aqui vai pelo
     // App.enviar porque a barreira de tela ja e o prompt.
     await cdp.eval(`App.enviar({ cmd: 'ligar', modo: 'real' })`);
-    await dormir(400);
+    await esperarLog(() => logMock, /REAL recusado/);
     ok(/REAL recusado/.test(logMock), 'servidor recusa modo real sem CONFIRMO');
     await cdp.eval(`App.enviar({ cmd: 'parar' })`);
     await dormir(300);
@@ -481,7 +503,11 @@ async function main() {
     console.log('  png ' + p2);
 
     // servidor volta na MESMA porta: o cliente tem de reconectar sozinho
-    const mock2 = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', String(porta)], {
+    // MESMAS FLAGS do mock original. Sem `--abre-cada/--rapido` o segundo mock
+    // volta ao comportamento padrão (uma perna a cada 6 s) e a checagem de
+    // trades, que vem depois, nunca via tabela — foi exatamente o que
+    // aconteceu quando adicionei as flags só no primeiro mock.
+    const mock2 = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', String(porta), '--abre-cada', '12', '--rapido', '20'], {
       cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let logMock2 = '';
@@ -521,7 +547,29 @@ async function main() {
       info.dispatchEvent(new PointerEvent('pointermove', opcoes));
       return { ok: true };
     })()`);
-    await dormir(400);
+    // ESPERA CONDICIONAL, NAO FIXA. O Radix abre com `delayDuration` (150 ms)
+    // e posiciona por Floating UI depois disso — trabalho assincrono. Com
+    // `dormir(400)` fixo, uma maquina ocupada (outro teste rodando junto) nao
+    // dava tempo e o teste falhava 1 em 3 vezes, sem defeito nenhum no app.
+    // Poll ate 3 s: passa assim que fica pronto, e falha de verdade se nao vier.
+    // A espera exige o balão JÁ DENTRO do viewport, não apenas existindo.
+    // O Radix monta o conteúdo antes de o Floating UI posicionar: por alguns
+    // frames ele existe com geometria provisória (medido: top=-245). Esperar
+    // só "w>0" lia esse estado intermediário e o teste falhava de forma
+    // intermitente — sem defeito nenhum no componente.
+    let balaoInicial = null;
+    for (let i = 0; i < 40; i++) {
+      balaoInicial = await cdp.eval(`(() => {
+        const b = document.querySelector('[role=tooltip]');
+        if (!b) return null;
+        const r = b.getBoundingClientRect();
+        const dentro = r.left >= -1 && r.top >= -1 &&
+                       r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+        return { w: Math.round(r.width), h: Math.round(r.height), dentro };
+      })()`);
+      if (balaoInicial && balaoInicial.w > 0 && balaoInicial.dentro) break;
+      await dormir(100);
+    }
     const balao = await cdp.eval(`(() => {
       const b = document.querySelector('[role=tooltip]');
       if (!b) return { achou: false };
@@ -603,25 +651,28 @@ async function main() {
     // teste depende de a sessão já ter operado — o smoke liga a operação
     // antes e o mock fecha alguns trades. Se não houver nenhum, o teste AVISA
     // em vez de falhar: o painel está certo, o cenário é que não tem dado.
-    let temTrade = await cdp.eval(`!!document.querySelector('[data-testid=trades-out] table')`);
-    for (let i = 0; i < 30 && !temTrade; i++) {
+    // espera a tabela aparecer (o mock fecha trade a cada ~1,2 s com
+    // --abre-cada 12; 40 x 200 ms = 8 s de folga)
+    let tab = { ehTable: false, ths: 0 };
+    for (let i = 0; i < 40; i++) {
+      tab = await cdp.eval(`(() => {
+        const el = document.querySelector('[data-testid=trades-out]');
+        if (!el) return { erro: 'sem painel de trades' };
+        const tabela = el.tagName === 'TABLE' ? el : el.querySelector('table');
+        const ths = tabela ? tabela.querySelectorAll('th[scope=col]').length : 0;
+        return { ehTable: !!tabela, ths, testid: el.tagName,
+                 linhas: tabela ? tabela.querySelectorAll('tbody tr').length : 0 };
+      })()`);
+      if (tab.ehTable) break;
       await dormir(200);
-      temTrade = await cdp.eval(`!!document.querySelector('[data-testid=trades-out] table')`);
     }
-    const tab = await cdp.eval(`(() => {
-      const el = document.querySelector('[data-testid=trades-out]');
-      if (!el) return { erro: 'sem painel de trades' };
-      const tabela = el.tagName === 'TABLE' ? el : el.querySelector('table');
-      const ths = tabela ? tabela.querySelectorAll('th[scope=col]').length : 0;
-      return { ehTable: !!tabela, ths, testid: el.tagName };
-    })()`);
-    if (!temTrade) {
-      ok(true, 'sem trades na sessao: painel em placeholder (tabela nao exercitada)',
-         JSON.stringify(tab));
-    } else {
-      ok(tab.ehTable === true, 'trades virou <table> real (nao <pre> com padStart)', JSON.stringify(tab));
-      ok(tab.ths >= 5, 'tabela de trades tem cabecalho de coluna (th scope=col)', JSON.stringify(tab));
-    }
+    // Com trades na sessão, a tabela TEM de existir: sem placeholder, sem
+    // aviso. O smoke roda o mock com `--abre-cada 12 --rapido 20`, que fecha
+    // ~14 trades em 20 s (medido). Se isto falhar, o painel não está pintando
+    // trade que existe — não é falta de dado.
+    ok(tab.ehTable === true, 'trades virou <table> real (nao <pre> com padStart)', JSON.stringify(tab));
+    ok(tab.ths >= 5, 'tabela de trades tem cabecalho de coluna (th scope=col)', JSON.stringify(tab));
+    ok(tab.linhas >= 1, 'tabela de trades mostra linha de trade fechado', JSON.stringify(tab));
 
     // ---------- 7b-3. paineis redimensionaveis (react-resizable-panels) ----------
     // A divisao preco/livro era `grid-cols-...` fixa. Agora ha uma ALCA de

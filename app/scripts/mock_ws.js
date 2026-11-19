@@ -42,7 +42,7 @@ function criarGerador(semente = 42) {
 }
 
 class Simulador {
-  constructor({ semente = 42, parado = false, intervalo = 100, ponteOff = false } = {}) {
+  constructor({ semente = 42, parado = false, intervalo = 100, ponteOff = false, rapido = 0, abreCada = 60 } = {}) {
     // `ponteOff`: o core está no ar mas não alcança o MT5 — o estado servido
     // é `ponte=desligada` + `ponte_erro`. É o estado real de hoje, e o app tem
     // de dizer "MT5: sem leitura", não "core desconectado".
@@ -61,8 +61,17 @@ class Simulador {
     this.tendencia = 0;
     this.spread = TICK;                      // 1 tick
     this.pernadas = 3;
-    this.alvo = 80;
-    this.stop = 40;
+    // `rapido` ENCURTA o caminho ate o alvo/stop, para o teste E2E ver trade
+    // fechado sem esperar minutos. Com alvo=80 e movimento de no maximo 5 pts
+    // por passo, um trade leva ~40 s para fechar — o smoke inteiro roda em ~20.
+    // Medido: 200 passos => 2 trades fechados. `rapido=0` mantem o padrao.
+    this.alvo = rapido > 0 ? rapido : 80;
+    this.stop = rapido > 0 ? Math.round(rapido / 2) : 40;
+    // `abreCada`: de quantos em quantos passos a estrategia pode abrir. Com o
+    // padrao 60 e intervalo de 100 ms, uma abertura a cada 6 s — o smoke
+    // inteiro roda em ~20 s e nunca via trade. Menor = mais trades no mesmo
+    // tempo. O padrao mantem o comportamento de sempre.
+    this.abreCada = abreCada > 0 ? abreCada : 60;
     this.posicao = null;
     this.trades = [];
     this.pnlTotal = 0;
@@ -127,7 +136,7 @@ class Simulador {
   _estrategia() {
     if (this.parado) return;
     if (!this.posicao) {
-      if (this.tick % 60 === 0) {
+      if (this.tick % this.abreCada === 0) {
         const direcao = this.tendencia >= 0 ? 1 : -1;
         this.posicao = {
           entrada: this.mid,
@@ -251,8 +260,12 @@ function main() {
   const ponteOff = argv.includes('--ponte-fora');
   const eco = argv.includes('--eco');
   const semente = parseInt(arg('semente', '42'), 10);
+  // `--rapido N`: alvo de N pontos (stop = N/2). Só para teste E2E conseguir
+  // ver trade fechado dentro do tempo do smoke.
+  const rapido = parseInt(arg('rapido', '0'), 10) || 0;
+  const abreCada = parseInt(arg('abre-cada', '60'), 10) || 60;
 
-  const sim = new Simulador({ semente, parado, intervalo, ponteOff });
+  const sim = new Simulador({ semente, parado, intervalo, ponteOff, rapido, abreCada });
   const clientes = new Set();
   let conexoes = 0;
 

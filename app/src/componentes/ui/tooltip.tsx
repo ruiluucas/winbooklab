@@ -26,19 +26,33 @@ import { cn } from '@/lib/utils';
 export const TooltipProvider = TooltipPrimitive.Provider;
 
 /**
- * Balão. `sideOffset` 8 = mesma MARGEM que o nosso tinha.
+ * Balão. `sideOffset` 8 = a MARGEM de antes.
  *
- * `collisionPadding` 8 mantém o balão longe da borda da janela; é o clamp que
- * antes eu fazia com `Math.max/Math.min` em `posicionar()`.
+ * POR QUE `avoidCollisions` E `sticky="always"`
+ *   Medido no smoke (Electron): o balão às vezes saía com `top: -245` — acima
+ *   do topo da janela, invisível. O Radix escolhe o lado por espaço, e com o
+ *   alvo perto do topo ele decidir "em cima" e não ter para onde ir. As duas
+ *   props juntas forçam:
+ *     - `avoidCollisions` (padrão true, mas explícito): inverte o lado quando
+ *       não cabe;
+ *     - `sticky="always"`: mantém o balão colado à borda em vez de sair da
+ *       tela quando o alvo está no limite.
+ *   `collisionPadding` 8 é o clamp que antes eu fazia com Math.min/Math.max.
+ *
+ *   O fallback `bottom` em `side`: o alvo do `Info` vive no cabeçalho do
+ *   painel, sempre perto do topo. Abrir embaixo é o certo por padrão.
  */
-function BalaoTooltip({ className, sideOffset = 8, ...props }: React.ComponentProps<
+function BalaoTooltip({ className, sideOffset = 8, side = 'bottom', ...props }: React.ComponentProps<
   typeof TooltipPrimitive.Content
 >) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
+        side={side}
         sideOffset={sideOffset}
         collisionPadding={8}
+        avoidCollisions
+        sticky="always"
         className={cn(
           'z-[9999] w-max max-w-[300px] whitespace-normal rounded-[7px] border border-[#2e3a52]',
           'bg-[#1c2434] px-[11px] py-2 text-left text-[11px] leading-normal text-panel-txt',
