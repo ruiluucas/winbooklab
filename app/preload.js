@@ -1,9 +1,14 @@
 // preload.js — a unica ponte entre o renderer e o Electron.
 //
-// Existe para os controles da janela (minimizar, maximizar, fechar), que o
-// renderer nao consegue fazer sozinho com contextIsolation. NAO existe IPC de
-// dado: livro, candles, estrategia e status chegam pelo WebSocket, direto do
-// core para o renderer.
+// DUAS responsabilidades, e so duas:
+//   1. controles da janela (minimizar/maximizar/fechar), que o renderer nao
+//      consegue fazer sozinho com contextIsolation;
+//   2. orquestracao da STACK (subir/derrubar MT5, ponte, core, banco) — tambem
+//      e privilegio do processo principal, nao do renderer.
+//
+// O QUE NAO PASSA POR AQUI: dado de mercado. Livro, candles, estrategia e status
+// continuam chegando pelo WebSocket, direto do core para o renderer. O renderer
+// nunca ganha acesso a shell, filesystem ou banco.
 'use strict';
 
 const { contextBridge, ipcRenderer } = require('electron');
@@ -18,4 +23,19 @@ contextBridge.exposeInMainWorld('win', {
     ipcRenderer.on('win-state', h);
     return () => ipcRenderer.removeListener('win-state', h);
   },
+});
+
+/**
+ * Superficie da stack. Todas devolvem `{ ok, saida, estado? }` e nunca lancam:
+ * uma falha de script tem de virar texto na tela, nao promise rejeitada.
+ */
+contextBridge.exposeInMainWorld('stack', {
+  /** Estado das 4 pecas: { mt5, ponte, core, db } com { noAr, detalhe }. */
+  estado: () => ipcRenderer.invoke('stack-estado'),
+  /** Sobe uma peca. Idempotente: se ja esta no ar, nao mexe. */
+  subir: (peca) => ipcRenderer.invoke('stack-subir', peca),
+  /** Sobe na ordem mt5 -> ponte -> core, pulando o que ja esta no ar. */
+  subirTudo: () => ipcRenderer.invoke('stack-subir-tudo'),
+  /** Derruba na ordem inversa. `{ comBanco: true }` inclui o banco. */
+  derrubar: (opcoes) => ipcRenderer.invoke('stack-derrubar', opcoes),
 });

@@ -1,0 +1,117 @@
+// PainelStack.tsx — liga o que falta, sem mexer no que já está no ar.
+//
+// A REGRA QUE O USUÁRIO PEDIU
+//   "se tiver aberto, só passa para o próximo que precisa subir". O botão único
+//   sobe NA ORDEM (mt5 -> ponte -> core) e pula o que já responde. Quem decide é
+//   o main process (`lib/stack.js`), não a tela: a tela só desenha o resultado.
+//
+// POR QUE CADA PEÇA TEM SEU BOTÃO
+//   Subir tudo é o caso comum, mas quando o MT5 está aberto e só a ponte caiu, o
+//   usuário quer subir SÓ a ponte. A célula da peça é essa válvula de escape.
+import { useCallback, useEffect, useState } from 'react';
+import { stackApi, type EstadoStack, type NomePeca, type Resposta } from '../ipc/stack';
+import { Painel } from './Tooltip';
+import { BarraAcoes, CelulaPeca } from './PainelStack.partes';
+
+const ORDEM: NomePeca[] = ['mt5', 'ponte', 'core', 'db'];
+/** O "subir tudo" cobre estes; o banco é opcional e fica de fora. */
+const ESSENCIAIS: NomePeca[] = ['mt5', 'ponte', 'core'];
+
+export function PainelStack() {
+  const [estado, setEstado] = useState<EstadoStack | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ texto: string; ruim: boolean } | null>(null);
+
+  const recarregar = useCallback(async () => {
+    if (!stackApi) return;
+    setEstado(await stackApi.estado());
+  }, []);
+
+  // Estado é PROCESSO, não websocket: consulta no boot e a cada 5 s. É barato
+  // (4 sockets) e é o que faz a tela refletir algo feito no shell por fora.
+  useEffect(() => {
+    if (!stackApi) return;
+    void recarregar();
+    const id = setInterval(() => { void recarregar(); }, 5000);
+    return () => clearInterval(id);
+  }, [recarregar]);
+
+  const aplicar = (r: Resposta) => {
+    if (r.estado) setEstado(r.estado);
+    setMsg({ texto: r.saida, ruim: !r.ok });
+  };
+
+  const subirTudo = async () => {
+    if (!stackApi) return;
+    setBusy('tudo');
+    setMsg({ texto: 'subindo o que falta…', ruim: false });
+    try {
+      const r = await stackApi.subirTudo();
+      const feitos = (r.passos || []).map((p) => `${p.peca}: ${p.ok ? 'ok' : 'falhou'}`).join(' · ');
+      if (r.estado) setEstado(r.estado);
+      setMsg({ texto: feitos || r.saida, ruim: !r.ok });
+    } finally { setBusy(null); }
+  };
+
+  const subirUma = async (p: NomePeca) => {
+    if (!stackApi) return;
+    setBusy(p);
+    try { aplicar(await stackApi.subir(p)); } finally { setBusy(null); }
+  };
+
+  const derrubar = async () => {
+    if (!stackApi) return;
+    const ok = window.confirm(
+      'Derrubar a stack?\n\nFecha core, ponte e MT5 (o banco fica).\n'
+      + 'O MT5 é o seu terminal de operação — ele fecha junto.',
+    );
+    if (!ok) return;
+    setBusy('derrubar');
+    try { aplicar(await stackApi.derrubar()); } finally { setBusy(null); }
+  };
+
+  if (!stackApi) {
+    return (
+      <Painel data-testid="painel-stack">
+        <span className="text-[11px] text-panel-dim">
+          controle da stack só existe no app (Electron), não no navegador
+        </span>
+      </Painel>
+    );
+  }
+
+  const noAr = estado ? ORDEM.filter((p) => estado[p].noAr).length : 0;
+  const faltando = estado ? ESSENCIAIS.filter((p) => !estado[p].noAr).length : 0;
+
+  return (
+    <Painel data-testid="painel-stack">
+      <div className="mb-2.5 flex items-center gap-2">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">Stack</h2>
+        <span className="ml-auto font-mono text-[10px] text-panel-dim">
+          {estado ? `${noAr}/${ORDEM.length} no ar` : '—'}
+        </span>
+      </div>
+
+      <div className="mb-3 grid grid-cols-2 gap-1.5 xl:grid-cols-4">
+        {ORDEM.map((nome) => (
+          <CelulaPeca
+            key={nome}
+            nome={nome}
+            p={estado?.[nome]}
+            desabilitado={busy !== null}
+            onSubir={(n) => void subirUma(n)}
+          />
+        ))}
+      </div>
+
+      <BarraAcoes
+        faltando={faltando}
+        tudoOk={estado !== null && faltando === 0}
+        busy={busy}
+        msg={msg}
+        onSubirTudo={() => void subirTudo()}
+        onDerrubar={() => void derrubar()}
+      />
+    </Painel>
+  );
+}

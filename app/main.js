@@ -1,25 +1,30 @@
 // main.js — processo principal do Electron.
 //
-// O QUE ELE NAO FAZ (de proposito)
-//   Nao abre MT5, nao sobe ponte, nao chama psql, nao orquestra container. Tudo
-//   isso vive no core (Docker Compose). O app e um cliente: abre a janela, carrega
-//   o renderer e deixa o renderer falar WebSocket direto com o core em
-//   127.0.0.1:8765 (porta mapeada do container).
+// O QUE ELE FAZ
+//   Abre a janela, carrega o renderer, e — desde o pedido de "abrir tudo pelo
+//   dashboard" — ORQUESTRA A STACK: sobe e derruba MT5, ponte RPyC, core e
+//   banco a partir de cliques na tela.
 //
-//   Por isso este arquivo nao tem `pg`, nao tem `child_process` e nao tem IPC de
-//   dado: as unicas mensagens que passam por aqui sao os controles da janela.
+// O QUE ELE CONTINUA NAO FAZENDO
+//   Nao fala com o banco (`pg` nao existe aqui) e nao carrega dado de mercado:
+//   livro, candles, estrategia e status continuam chegando pelo WebSocket, do
+//   core direto para o renderer. A orquestracao e sobre o PROCESSO, nao sobre o
+//   dado.
 //
-// MUDANCA DESTA MIGRACAO (so a carga da pagina)
-//   Antes: win.loadFile('renderer/index.html').
-//   Agora: WBL_DEV=1 -> http://localhost:5173 (Vite dev, HMR);
-//          senao        -> dist/index.html (build do Vite).
-//   O caminho antigo continua valendo como fallback se o dist nao existir, para
-//   nao trocar "renderer antigo" por "janela branca" no meio da migracao.
+// A REGRA DA ORQUESTRACAO
+//   Ele nao reimplementa nada: chama os scripts que ja existem e que ja sao
+//   idempotentes (mt5-lab.sh, start_server.sh, docker compose). Toda a logica
+//   de "o que esta no ar / o que subir" vive em `lib/stack.js`.
+//
+// MUDANCA DA MIGRACAO (carga da pagina)
+//   WBL_DEV=1 -> http://localhost:5173 (Vite dev, HMR);
+//   senao     -> dist/index.html (build), com fallback para renderer/ legado.
 'use strict';
 
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const stack = require('./lib/stack');
 
 const DEV = process.env.WBL_DEV === '1' || process.env.WBL_DEV === 'true';
 const PORTA_DEV = Number(process.env.WBL_DEV_PORTA) || 5173;
@@ -75,11 +80,24 @@ function createWindow() {
   return win;
 }
 
-// ---------- janela (unica IPC existente) ----------
+// ---------- janela ----------
 ipcMain.on('win-min', () => win && win.minimize());
 ipcMain.on('win-max', () => { if (!win) return; win.isMaximized() ? win.unmaximize() : win.maximize(); });
 ipcMain.on('win-close', () => win && win.close());
 ipcMain.handle('win-is-max', () => (win ? win.isMaximized() : false));
+
+// ---------- stack (MT5, ponte, core, banco) ----------
+// Cada handler devolve { ok, saida } e NUNCA rejeita: uma falha de script tem de
+// virar texto na tela, não uma promise rejeitada que o renderer não trata.
+ipcMain.handle('stack-estado', () => stack.estado());
+ipcMain.handle('stack-subir', async (_e, peca) => {
+  const r = await stack.subir(peca);
+  return { ...r, estado: await stack.estado() };
+});
+ipcMain.handle('stack-subir-tudo', () => stack.subirTudo());
+ipcMain.handle('stack-derrubar', async (_e, opcoes) => stack.derrubar(opcoes || {}));
+
+// ---------- permissões ----------
 
 // O renderer tem connect-src ws: na CSP; nada a liberar aqui alem do padrao.
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');

@@ -490,6 +490,31 @@ async function main() {
     ok(larg.secW >= larg.mainW - 40, 'grade principal ocupa toda a largura',
       JSON.stringify(larg));
 
+    // ---------- 7d. painel da stack ----------
+    // O app passou a orquestrar MT5/ponte/core/banco. O contrato é: o painel lê
+    // o estado REAL (por IPC, não por dedução) e o botão "subir o que falta"
+    // fica desabilitado quando os essenciais já estão no ar.
+    const st = await cdp.eval(`(() => {
+      const p = document.querySelector('[data-testid=painel-stack]');
+      if (!p) return { achou: false };
+      const pecas = Array.from(p.querySelectorAll('[data-testid^=peca-]')).map(e => ({
+        nome: e.dataset.testid.replace('peca-',''), noAr: e.dataset.noAr === '1',
+      }));
+      const btn = p.querySelector('[data-testid=stack-subir-tudo]');
+      return {
+        achou: true, pecas,
+        temBotao: !!btn, textoBotao: btn ? btn.textContent.trim() : '',
+        botaoDesab: btn ? btn.disabled : null,
+      };
+    })()`);
+    ok(st.achou === true, 'painel da stack presente');
+    ok(st.pecas && st.pecas.length === 4, 'as 4 pecas listadas', (st.pecas||[]).map(p=>p.nome).join(','));
+    ok(st.temBotao === true, 'botao "subir o que falta" existe', st.textoBotao);
+    const essenciaisNoAr = (st.pecas || []).filter(p => ['mt5','ponte','core'].includes(p.nome) && p.noAr).length;
+    ok(st.botaoDesab === (essenciaisNoAr === 3),
+      'botao desabilita quando os essenciais estao no ar',
+      `noAr=${essenciaisNoAr}/3 desabilitado=${st.botaoDesab}`);
+
     // ---------- 8. sem erro de JS ----------
     // `ERR_CONNECTION_REFUSED` no WebSocket e ESPERADO aqui: o teste derruba o
     // mock de proposito na etapa de reconexao, e o navegador loga cada tentativa

@@ -12,6 +12,7 @@ import { LivroOfertas } from './LivroOfertas';
 import { Metricas } from './Metricas';
 import { PainelTrades } from './PainelTrades';
 import { PainelLog } from './PainelLog';
+import { PainelStack } from './PainelStack';
 import { Info, Painel } from './Tooltip';
 import type { Coluna } from './Bookmap.tipos';
 import type { MercadoState } from '../store/mercado';
@@ -71,6 +72,10 @@ export function Layout({ config }: { config: ConfigApp }) {
   return (
     <main className="grid w-full flex-1 grid-cols-1 content-start gap-3.5 p-4">
       <section className="grid min-h-0 grid-cols-1 gap-3.5">
+        {/* Ligar/derrubar a stack: fica no topo porque é a primeira coisa a
+            fazer quando o app abre e diz "desconectado". */}
+        <PainelStack />
+
         <div className="grid min-h-0 grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <PainelPreco ativo={conectado} />
           <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
