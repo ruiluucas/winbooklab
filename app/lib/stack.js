@@ -163,6 +163,40 @@ function matarPonte() {
 }
 
 /** Estado de cada peça, na ordem da subida. */
+/**
+ * Estado de cada peça.
+ *
+ * DUAS PERGUNTAS DIFERENTES, e o painel precisa das duas:
+ *   - "a peça está no ar?"      -> porta aberta / processo vivo
+ *   - "a peça está FUNCIONANDO?" -> o core responde de verdade
+ *
+ * Medido em 19/11: o painel mostrava "4/4 no ar" com o core incapaz de ler o
+ * MT5 (`ponte: false`, `mid: null`, bookmap NaN). Porta aberta só prova que o
+ * processo subiu — não que ele faz o trabalho. Por isso a peça pode reportar
+ * `noAr: true` E `degradada: true` com o motivo.
+ *
+ * O core é checado pela MESMA ferramenta que o operador usa: um WebSocket curto.
+ * Se ele abre e manda frame, o core fala; se o frame tem `ponte: false`, o
+ * problema é a peça seguinte (MT5/ponte), e o painel diz qual.
+ */
+async function sondaCore(porta = 8765, timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    const { WebSocket } = globalThis;
+    if (!WebSocket) { resolve(null); return; }
+    let vivo = true;
+    const fim = (r) => { if (!vivo) return; vivo = false; try { ws.close(); } catch {} resolve(r); };
+    let ws;
+    try { ws = new WebSocket(`ws://127.0.0.1:${porta}`); } catch { resolve(null); return; }
+    const t = setTimeout(() => fim(null), timeoutMs);
+    ws.onopen = () => { /* abriu; espera o frame */ };
+    ws.onerror = () => { clearTimeout(t); fim(null); };
+    ws.onmessage = (ev) => {
+      clearTimeout(t);
+      try { fim(JSON.parse(String(ev.data)).dados); } catch { fim(null); }
+    };
+  });
+}
+
 async function estado() {
   const out = {};
   for (const [nome, p] of Object.entries(PECAS)) {
@@ -176,7 +210,21 @@ async function estado() {
       noAr = r.ok;
       detalhe = r.saida.split('\n')[0] || '';
     }
-    out[nome] = { rotulo: p.rotulo, dica: p.dica, noAr, detalhe, porta: p.porta };
+    out[nome] = { rotulo: p.rotulo, dica: p.dica, noAr, detalhe, porta: p.porta, degradada: false };
+  }
+
+  // O core escuta, mas está lendo? Só o frame responde.
+  if (out.core.noAr) {
+    const d = await sondaCore();
+    if (!d) {
+      out.core.degradada = true;
+      out.core.detalhe = 'porta aberta, mas não responde';
+    } else if (!d.ponte) {
+      out.core.degradada = true;
+      out.core.detalhe = `no ar, sem MT5${d.ponte_erro ? ` (${d.ponte_erro})` : ''}`;
+    } else {
+      out.core.detalhe = `:${out.core.porta} · mid ${d.mid ?? '—'}`;
+    }
   }
   return out;
 }

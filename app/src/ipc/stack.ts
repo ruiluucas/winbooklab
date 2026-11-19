@@ -10,6 +10,8 @@ export interface PecaEstado {
   rotulo: string;
   dica: string;
   noAr: boolean;
+  /** No ar, mas não fazendo o trabalho (ex.: core escutando e sem MT5). */
+  degradada?: boolean;
   detalhe: string;
   porta: number | null;
 }

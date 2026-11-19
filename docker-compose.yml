@@ -90,8 +90,13 @@ services:
       db:
         # o core sobe mesmo com o banco fora (arquivo morto); condicao fraca de proposito
         condition: service_started
-    ports:
-      - "${WBL_WS_PORT:-8765}:8765"
+    # ---- REDE: modo host, NAO bridge ----
+    # A ponte RPyC escuta em 0.0.0.0:18812 no host, mas da bridge o container
+    # NAO alcanca (nem 172.17.0.1, nem 172.25.0.1): o INPUT/ufw do host barra a
+    # entrada. Medido: host->172.25.0.1:18812 = OK, container->mesmo IP = timeout.
+    # Em network_mode: host o core compartilha a pilha do host e fala com
+    # 127.0.0.1:18812 direto. `ports:` deixa de existir nesse modo (nao ha NAT).
+    network_mode: host
     volumes:
       - ./core:/app
       # CONTROLE do host: o core tem de conseguir abrir o MT5 e a ponte sozinho
@@ -107,7 +112,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      MT5_HOST: ${MT5_HOST:-172.25.0.1}
+      # host mode: a ponte esta no MESMO namespace de rede do core
+      MT5_HOST: ${MT5_HOST:-127.0.0.1}
       MT5_PORT: ${MT5_PORT:-18813}
       # nome do container deste core para o `docker exec` de volta ao host
       WBL_CONTAINER: wbl-core
