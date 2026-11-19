@@ -623,6 +623,41 @@ async function main() {
       ok(tab.ths >= 5, 'tabela de trades tem cabecalho de coluna (th scope=col)', JSON.stringify(tab));
     }
 
+    // ---------- 7b-3. paineis redimensionaveis (react-resizable-panels) ----------
+    // A divisao preco/livro era `grid-cols-...` fixa. Agora ha uma ALCA de
+    // verdade: se ela nao existir, o operador nao tem como ajustar nada.
+    const rp = await cdp.eval(`(() => {
+      const alca = document.querySelector('[data-separator], [role=separator]');
+      const grupo = alca ? alca.parentElement : null;
+      const paineis = grupo ? grupo.querySelectorAll('[data-panel]') : [];
+      return {
+        alca: !!alca,
+        role: alca ? alca.getAttribute('role') : null,
+        focavel: alca ? alca.tabIndex >= 0 : false,
+        paineis: paineis.length,
+        larguraAlca: alca ? Math.round(alca.getBoundingClientRect().width) : 0,
+      };
+    })()`);
+    ok(rp.alca === true, 'alca de redimensionar existe entre os paineis', JSON.stringify(rp));
+    ok(rp.paineis >= 2, 'grupo tem 2 paineis (preco e livro)', JSON.stringify(rp));
+    // A alca precisa ser FOCAVEL: e por isso que redimensionar funciona no
+    // teclado (setas) sem depender do mouse.
+    ok(rp.focavel === true, 'alca aceita foco do teclado (setas redimensionam)', JSON.stringify(rp));
+
+    // ---------- 7b-4. Tabs do timeframe ----------
+    const tabs = await cdp.eval(`(() => {
+      const lista = document.querySelector('[role=tablist]');
+      if (!lista) return { erro: 'sem tablist' };
+      const abas = [...lista.querySelectorAll('[role=tab]')];
+      return {
+        n: abas.length,
+        rotulos: abas.map(a => a.textContent).join('|'),
+        selecionada: abas.filter(a => a.getAttribute('aria-selected') === 'true').map(a => a.textContent),
+      };
+    })()`);
+    ok(tabs.n >= 3, 'timeframe virou tablist com 3 abas', JSON.stringify(tabs));
+    ok((tabs.selecionada || []).length === 1, 'exatamente uma aba selecionada (aria-selected)', JSON.stringify(tabs));
+
     // ---------- 7c. a grade ocupa a largura da janela ----------
     // Regressao: janela de 1900 px com ~400 px de vazio a direita. A grade
     // precisa preencher o viewport; se sobrar, algum container nao estica.

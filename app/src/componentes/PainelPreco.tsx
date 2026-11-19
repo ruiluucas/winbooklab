@@ -10,6 +10,7 @@ import { useMercado } from '../hooks/useMercado';
 import { useGrafico, type Timeframe } from '../store/grafico';
 import { useHistorico } from '../hooks/useHistorico';
 import { enviar, registrarAck, useConexao } from '../store/conexao';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 
 const TFS: readonly Timeframe[] = [
   { min: 10, bucket: 15, rotulo: '15s' },
@@ -75,20 +76,22 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
                 : estadoHist === 'vazio' ? 'sem histórico' : ''}
         </span>
         <Info texto={DICA} />
-        <div className="flex gap-0.5 rounded-md border border-panel-border bg-bg p-0.5">
-          {TFS.map((t) => (
-            <button
-              key={t.bucket}
-              type="button"
-              onClick={() => trocar(t)}
-              className={`rounded px-2 py-[3px] text-[10.5px] transition-colors ${
-                t.bucket === bucket ? 'bg-panel2 text-panel-txt' : 'text-panel-dim hover:text-panel-txt'
-              }`}
-            >
-              {t.rotulo}
-            </button>
-          ))}
-        </div>
+        {/* Tabs do Radix no lugar da fileira de <button>. O visual é o mesmo;
+            o que muda é o teclado: setas movem entre os timeframes, Home/End
+            vão às pontas, e o leitor de tela anuncia "aba 2 de 3" em vez de
+            "botão". Antes só o mouse trocava o gráfico. */}
+        <Tabs value={String(bucket)} onValueChange={(v) => {
+          const alvo = TFS.find((x) => String(x.bucket) === v);
+          if (alvo) trocar(alvo);
+        }}>
+          <TabsList aria-label="Timeframe do gráfico">
+            {TFS.map((t) => (
+              <TabsTrigger key={t.bucket} value={String(t.bucket)}>
+                {t.rotulo}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </CabecalhoPainel>
       {/* Altura fixa por janela, não `flex-1`: o painel vive num grid de altura
           indefinida e `flex-1` faz a altura depender do conteúdo — que é o

@@ -21,6 +21,21 @@ beforeAll(() => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
   }
+
+  // `hasPointerCapture`/`setPointerCapture` também não existem no jsdom, e o
+  // Select do Radix chama os dois ao abrir (ele captura o ponteiro para fechar
+  // a lista ao clicar fora). Sem estes stubs o teste morre com
+  // "TypeError: target.hasPointerCapture is not a function" e a lista NUNCA
+  // monta — o erro aparece como "Unable to find role=option", que parece
+  // defeito do componente.
+  const proto = globalThis.Element?.prototype as unknown as Record<string, unknown> | undefined;
+  if (proto) {
+    if (typeof proto.hasPointerCapture !== 'function') proto.hasPointerCapture = () => false;
+    if (typeof proto.setPointerCapture !== 'function') proto.setPointerCapture = () => {};
+    if (typeof proto.releasePointerCapture !== 'function') proto.releasePointerCapture = () => {};
+  }
+  // O Radix Select mede o item para posicionar a lista; `scrollIntoView` idem.
+  if (proto && typeof proto.scrollIntoView !== 'function') proto.scrollIntoView = () => {};
 });
 
 afterEach(() => cleanup());

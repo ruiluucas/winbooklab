@@ -10,6 +10,23 @@ const base = {
   urlAtual: 'ws://127.0.0.1:8765',
 };
 
+/**
+ * Escolhe uma opção num Select do Radix: clica no gatilho (achado pelo rótulo
+ * do Campo) e depois na opção VISÍVEL.
+ *
+ * Busca pelo RÓTULO, não pelo valor: a lista mostra `1×/s`, não `1000`.
+ * O teste antigo passa `1000` porque comparava com o `<select>` nativo, onde
+ * opção e valor eram a mesma tag.
+ */
+async function escolherOpcao(
+  u: ReturnType<typeof userEvent.setup>,
+  rotulo: string,
+  rotuloOpcao: string,
+) {
+  await u.click(screen.getByLabelText(rotulo));
+  await u.click(await screen.findByRole('option', { name: rotuloOpcao }));
+}
+
 describe('ModalConfig', () => {
   it('é um dialog acessível com os campos do original', () => {
     render(<ModalConfig {...base} aoFechar={() => {}} aoSalvar={() => {}} />);
@@ -68,13 +85,21 @@ describe('ModalConfig', () => {
     expect(salvar).not.toHaveBeenCalled();
   });
 
-  it('Salvar devolve a config editada, com números convertidos', () => {
+  it('Salvar devolve a config editada, com números convertidos', async () => {
     const salvar = vi.fn();
+    const u = userEvent.setup();
     render(<ModalConfig {...base} aoFechar={() => {}} aoSalvar={salvar} />);
+    // O input continua nativo: `change` direto funciona.
     fireEvent.change(screen.getByLabelText('Endereço do WebSocket'), { target: { value: ' ws://10.0.0.5:9000 ' } });
-    fireEvent.change(screen.getByLabelText('Bookmap'), { target: { value: '1000' } });
-    fireEvent.change(screen.getByLabelText('Timeframe inicial'), { target: { value: '120:300' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    // OS SELECTS AGORA SÃO RADIX, NÃO <select> NATIVO.
+    // `fireEvent.change` num <select> só funcionava porque o controle era a
+    // própria tag. Com Radix, o controle é um <button> que abre uma lista em
+    // portal: é preciso clicar no gatilho e depois na opção — o que é também o
+    // caminho do usuário.
+    // `1000` na tela é o rótulo "1×/s"; `120:300` é o rótulo da opção.
+    await escolherOpcao(u, 'Bookmap', '1×/s');
+    await escolherOpcao(u, 'Timeframe inicial', '5 min');
+    await u.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(salvar).toHaveBeenCalledWith({
       ...base.config,
       ws: 'ws://10.0.0.5:9000',

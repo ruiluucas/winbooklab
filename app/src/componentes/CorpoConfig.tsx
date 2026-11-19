@@ -1,5 +1,6 @@
 import { Campo } from './Campo';
 import { Select } from './Controles';
+import { Input } from './ui/input';
 import { CAD_BOOKMAP, CAD_GRAFICO, DICA_WS, MEMORIAS, TIMEFRAMES, WS_VALIDO, type ConfigApp } from './config';
 
 export interface CorpoConfigProps {
@@ -22,9 +23,13 @@ export function CorpoConfig({ rascunho, conexao, urlAtual, mudar, salvar, aviso 
   return (
     <div className="px-[18px] py-4">
       <Secao>Conexão</Secao>
+      {/* `Input` do shadcn: a aparência do campo tem um dono só. Antes eram 6
+          classes repetidas aqui; duas cópias divergem na terceira edição.
+          `font-mono` fica porque é endereço de socket — o usuário confere
+          caractere por caractere. */}
       <Campo rotulo="Endereço do WebSocket" dica="o core roda em container; esta porta vem mapeada" info={DICA_WS}>
         {(id) => (
-          <input
+          <Input
             id={id}
             value={rascunho.ws}
             spellCheck={false}
@@ -34,7 +39,7 @@ export function CorpoConfig({ rascunho, conexao, urlAtual, mudar, salvar, aviso 
             onKeyDown={(e) => {
               if (e.key === 'Enter' && WS_VALIDO.test(rascunho.ws.trim())) salvar();
             }}
-            className="rounded-md border border-panel-border bg-bg px-[9px] py-1.5 font-mono text-[11.5px] text-panel-txt outline-none focus:border-accent"
+            className="font-mono"
           />
         )}
       </Campo>

@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import {
+  SelectContent, SelectItem, SelectRoot, SelectTrigger, SelectValue,
+} from './ui/select';
 
 /** Uma linha de <select>. */
 export interface Opcao {
@@ -6,6 +9,18 @@ export interface Opcao {
   rotulo: string;
 }
 
+/**
+ * Select do app, motor Radix.
+ *
+ * A ASSINATURA NÃO MUDOU (`id`, `valor`, `aoMudar`, `opcoes`): os 6 usos do
+ * `CorpoConfig` continuam iguais. O que mudou é quem desenha a lista.
+ *
+ * POR QUE NÃO O <select> NATIVO
+ *   O nativo abre o menu do SISTEMA. No Electron/Linux é o popup do GTK: fonte,
+ *   altura e cores do tema do ambiente, sem estilo possível. Num painel onde
+ *   tudo é desenhado, parece outro programa. A lista também não é DOM da
+ *   página, então teste nenhum conseguia ver as opções.
+ */
 export function Select({
   id,
   valor,
@@ -17,19 +32,23 @@ export function Select({
   aoMudar: (v: string) => void;
   opcoes: readonly Opcao[];
 }) {
+  const atual = opcoes.find((o) => o.valor === valor);
   return (
-    <select
-      id={id}
-      value={valor}
-      onChange={(e) => aoMudar(e.target.value)}
-      className="w-full rounded-md border border-panel-border bg-bg px-[9px] py-1.5 font-mono text-[12px] text-panel-txt outline-none focus:border-accent"
-    >
-      {opcoes.map((o) => (
-        <option key={o.valor} value={o.valor}>
-          {o.rotulo}
-        </option>
-      ))}
-    </select>
+    <SelectRoot value={valor} onValueChange={aoMudar}>
+      {/* `aria-label` no gatilho mantém o `getByLabelText` do teste antigo
+          funcionando pelo <Label htmlFor>: o id vem de fora e o Radix aplica
+          no botão, que é o controle real. */}
+      <SelectTrigger id={id} aria-label={atual?.rotulo}>
+        <SelectValue placeholder="—" />
+      </SelectTrigger>
+      <SelectContent>
+        {opcoes.map((o) => (
+          <SelectItem key={o.valor} value={o.valor}>
+            {o.rotulo}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </SelectRoot>
   );
 }
 

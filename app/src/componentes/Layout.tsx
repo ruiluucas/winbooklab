@@ -7,6 +7,7 @@ import { useMercado } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
 import { useGrafico } from '../store/grafico';
 import { PainelPreco } from './PainelPreco';
+import { GrupoPainel, Painel as PainelRes, AlcaPainel } from './ui/resizable';
 import { Bookmap } from './Bookmap';
 import { LivroOfertas } from './LivroOfertas';
 import { Metricas } from './Metricas';
@@ -76,10 +77,23 @@ export function Layout({ config }: { config: ConfigApp }) {
             fazer quando o app abre e diz "desconectado". */}
         <PainelStack />
 
-        <div className="grid min-h-0 grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <PainelPreco ativo={conectado} />
-          <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
-        </div>
+        {/* PAINÉIS REDIMENSIONÁVEIS (react-resizable-panels).
+            A divisão era fixa: `grid-cols-[minmax(0,1fr)_320px]`. Quem tem
+            tela grande e quer o bookmap maior não tinha como. Agora arrasta.
+
+            `defaultSize` em PORCENTAGEM (string sem unidade = %). Os 320px de
+            antes viram ~20% numa janela de 1600; `minSize="14"` impede o livro
+            de sumir. `autoSaveId` guarda a divisão no localStorage — o operador
+            não reajusta a cada abertura. */}
+        <GrupoPainel autoSave="wbl-preco-livro" className="min-h-0">
+          <PainelRes defaultSize="78" minSize="45">
+            <PainelPreco ativo={conectado} />
+          </PainelRes>
+          <AlcaPainel aria-label="Redimensionar preço e livro" />
+          <PainelRes defaultSize="22" minSize="14" maxSize="45">
+            <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
+          </PainelRes>
+        </GrupoPainel>
 
         <Painel>
           <div className="mb-2.5 flex items-center gap-2">
