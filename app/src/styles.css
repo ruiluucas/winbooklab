@@ -33,6 +33,11 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
+  /* `hidden` no eixo X: a grade é fluida e nada deve gerar rolagem horizontal.
+     Com `auto` nos dois eixos, uma barra horizontal de 5 px (que aparece por
+     arredondamento de sub-pixel) encolhia o viewport vertical e a barra
+     vertical entrava/saía em loop. `overflow-y: auto` continua valendo. */
+  overflow-x: hidden;
   overflow-y: auto;
 }
 

@@ -66,12 +66,19 @@ export function Bookmap({
   return (
     <div className="flex h-full min-h-[320px] w-full flex-col">
       <Cabecalho janelaMin={janelaMin} />
-      <div className="relative flex-1">
+      {/* ALTURA FIXA, NÃO `flex-1`. O canvas é medido por clientHeight e
+          desenhado nesse tamanho; com `flex-1` dentro de um grid de altura
+          indefinida o pai crescia junto com o canvas, que crescia com o pai —
+          realimentação que levava o bookmap a 1000px num viewport de 437 e
+          fazia a página inteira "rolar sozinha" (o scroll acompanhava o
+          documento crescendo). `h-[clamp(...)]` corta o ciclo porque a altura
+          deixa de depender do conteúdo. */}
+      <div className="relative h-[clamp(220px,38vh,420px)]">
         <canvas
           ref={ref}
           id="bookmap"
           data-testid="bookmap"
-          className={['block h-full min-h-[300px] w-full rounded-lg border border-slate-700 bg-[#0d1117]', className].filter(Boolean).join(' ')}
+          className={['absolute inset-0 block h-full w-full rounded-lg border border-slate-700 bg-[#0d1117]', className].filter(Boolean).join(' ')}
           onMouseMove={gestos.noMove}
           onMouseDown={gestos.noDown}
           onMouseLeave={gestos.limparHover}

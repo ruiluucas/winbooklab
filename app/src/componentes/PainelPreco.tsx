@@ -54,7 +54,10 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
           ))}
         </div>
       </CabecalhoPainel>
-      <div ref={chart.ref} className="min-h-[260px] flex-1" data-testid="grafico" />
+      {/* Altura fixa por janela, não `flex-1`: o painel vive num grid de altura
+          indefinida e `flex-1` faz a altura depender do conteúdo — que é o
+          mesmo gráfico. Ver o comentário do Bookmap sobre a realimentação. */}
+      <div ref={chart.ref} className="h-[clamp(240px,42vh,460px)] w-full" data-testid="grafico" />
     </Painel>
   );
 }

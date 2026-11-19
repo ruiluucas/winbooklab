@@ -263,6 +263,20 @@ async function main() {
     })()`);
     ok(chartPontos === 1, 'canvas do grafico lightweight-charts presente');
 
+    // ---------- 5b. a pagina nao cresce sozinha (regressao do bookmap) ----------
+    // O canvas era medido por clientHeight dentro de um `flex-1` de grid sem
+    // altura: o canvas crescia, o pai crescia junto e o documento ia a 3500px
+    // sozinho, arrastando o scroll. Altura tem de ser estavel com o dado fluindo.
+    const alt1 = await cdp.eval(`document.documentElement.scrollHeight`);
+    await dormir(2500);
+    const alt2 = await cdp.eval(`document.documentElement.scrollHeight`);
+    ok(Math.abs(alt2 - alt1) <= 4, 'altura da pagina estavel (canvas nao realimenta o layout)',
+      `${alt1} -> ${alt2}`);
+    const hBm = await cdp.eval(`Math.round(document.getElementById('bookmap').getBoundingClientRect().height)`);
+    ok(hBm > 120 && hBm <= 640, 'bookmap com altura contida (nao colossal)', hBm + ' px');
+    ok(await cdp.eval(`document.documentElement.scrollWidth <= window.innerWidth`),
+      'sem rolagem horizontal (nada de espaco vazio a direita)');
+
     // ---------- 6. a faixa de aviso sabe QUAL elo caiu ----------
     // (o mock serve ponte=desligada + ponte_erro: core no ar, MT5 fora)
     const faixa = `(() => {
@@ -420,7 +434,11 @@ async function main() {
     ok(/cliente conectado/.test(logMock2), 'servidor aceitou a reconexao', logMock2.trim().split('\n')[0]);
 
     // ---------- 8. sem erro de JS ----------
-    const errosReais = errosConsole.filter((e) => !/favicon|Autofill|DevTools/i.test(e));
+    // `ERR_CONNECTION_REFUSED` no WebSocket e ESPERADO aqui: o teste derruba o
+    // mock de proposito na etapa de reconexao, e o navegador loga cada tentativa
+    // recusada. Nao e defeito do app — e o proprio cenario sendo exercitado.
+    const errosReais = errosConsole.filter((e) =>
+      !/favicon|Autofill|DevTools|ERR_CONNECTION_REFUSED|WebSocket connection to/i.test(e));
     ok(errosReais.length === 0, 'nenhum erro de JS no console', errosReais.slice(0, 3).join(' | ') || 'limpo');
 
   } catch (e) {

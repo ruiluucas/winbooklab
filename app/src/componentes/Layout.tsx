@@ -64,7 +64,7 @@ export function Layout({ config }: { config: ConfigApp }) {
   const log = useConexao((s) => s.log);
 
   return (
-    <main className="grid flex-1 grid-cols-1 gap-3.5 p-4 pb-10 xl:grid-cols-[1fr_340px]">
+    <main className="grid w-full flex-1 grid-cols-1 content-start gap-3.5 p-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <section className="grid min-h-0 grid-cols-1 gap-3.5">
         <div className="grid min-h-0 grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <PainelPreco ativo={conectado} />
