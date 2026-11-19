@@ -617,9 +617,17 @@ async function main() {
     await cdp.cmd('Input.dispatchMouseEvent', {
       type: 'mouseMoved', x: alvoRect.x, y: alvoRect.y, pointerType: 'mouse', button: 'none',
     });
-    await dormir(400);
-    ok(await cdp.eval(`!!document.querySelector('[role=tooltip]')`),
-       'tooltip abre ao pairar (pointermove no gatilho)');
+    // ESPERA CONDICIONAL, NÃO `dormir(400)`. O Radix abre com `delayDuration`
+    // (150 ms) e posiciona depois; com a máquina ocupada 400 ms fixos não
+    // bastavam e este teste falhava ~1 em 6 — sem defeito no componente.
+    // A espera abaixo é a mesma da medição de geometria logo em seguida.
+    let abriu = false;
+    for (let i = 0; i < 30; i++) {
+      abriu = await cdp.eval(`!!document.querySelector('[role=tooltip]')`);
+      if (abriu) break;
+      await dormir(100);
+    }
+    ok(abriu, 'tooltip abre ao pairar (pointermove no gatilho)');
     // Sair em PASSOS. Um único salto de (985,250) para (2,400) não passa pelo
     // elemento intermediário e o navegador não gera `pointerout/pointerleave`
     // do gatilho — o mouse real nunca teleporta.

@@ -80,7 +80,6 @@ export function PainelStack() {
     );
   }
 
-  const noAr = estado ? ORDEM.filter((p) => estado[p].noAr).length : 0;
   const faltando = estado ? ESSENCIAIS.filter((p) => !estado[p].noAr).length : 0;
 
   // UMA LINHA, SEM `<Painel>`. Antes era um card com padding, título, grade de
@@ -103,9 +102,10 @@ export function PainelStack() {
           />
         ))}
       </div>
-      <span className="font-mono text-[9px] text-panel-dim/70" title={`${noAr} de ${ORDEM.length} no ar`}>
-        {estado ? `${noAr}/${ORDEM.length}` : '—'}
-      </span>
+      {/* O contador `4/4` saiu: os quatro pills já mostram o estado de cada
+          peça com a bolinha. O número repetia a mesma informação e, pior,
+          CONTava o banco — que não é essencial e pode faltar sem o app parar
+          (daria "3/4" com tudo operando). */}
       <div className="ml-auto">
         <BarraAcoes
           faltando={faltando}
