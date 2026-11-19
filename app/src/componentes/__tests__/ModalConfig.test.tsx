@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '../../teste/setup';
 import { describe, expect, it, vi } from 'vitest';
 import { CONFIG_PADRAO, ModalConfig } from '../ModalConfig';
 

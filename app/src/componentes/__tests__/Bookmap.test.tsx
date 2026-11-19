@@ -4,7 +4,7 @@
 // nao existem. Mockamos um contexto minimo (mesmo path do app real: o desenho e
 // imperativo e so passa pelo ctx). O objetivo e provar que o componente monta um
 // <canvas>, que o laco rAF pinta sem excecao, e que colunas vazias sao tratadas.
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act } from '../../teste/setup';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bookmap } from '../Bookmap';
 import type { Coluna } from '../Bookmap.tipos';

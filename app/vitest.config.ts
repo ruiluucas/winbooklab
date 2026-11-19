@@ -1,7 +1,14 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
+  // O alias `@/` do shadcn precisa existir AQUI também. O `vite.config.mts`
+  // cobre o build e o dev server, mas os testes usam este arquivo — sem a
+  // linha abaixo, todo componente de `ui/` quebra com "Failed to resolve
+  // import @/lib/utils" e o arquivo de teste inteiro some da contagem, em vez
+  // de falhar com um erro legível.
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [react()],
   // jsdom + setup (limpeza do testing-library) so no ambiente de componente.
   // Os testes de src/nucleo sao PUROS — nao tocam DOM — e herdariam o Event do

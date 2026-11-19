@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen } from '../../teste/setup';
 import { describe, expect, it } from 'vitest';
 import { LivroOfertas } from '../LivroOfertas';
 import type { Nivel } from '../formato';

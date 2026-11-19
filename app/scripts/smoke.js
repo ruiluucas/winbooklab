@@ -502,14 +502,23 @@ async function main() {
     // Regressao: o balao era `absolute` DENTRO do header com `app-region: drag`.
     // O contexto de empilhamento cortava o balao e ele nao aparecia. Agora vai
     // por portal para o body: tem de existir, ser visivel e caber no viewport.
+    //
+    // RADIX ESCUTA `pointerenter`, NAO `mouseenter`. Simular `MouseEvent` nao
+    // abre nada — o Radix checa `pointerType` e o estado do ponteiro. Este
+    // teste passou a usar PointerEvent de proposito: e o evento real do
+    // navegador e o unico que prova que o gatilho do shadcn funciona.
     const tt = await cdp.eval(`(() => {
-      const alvo = document.querySelector('[data-testid=book-spread]')
-        || document.querySelector('h2 [aria-label=informação]');
       const info = document.querySelector('[aria-label=informação]');
-      const el = info || alvo;
-      if (!el) return { erro: 'sem alvo' };
-      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-      el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+      if (!info) return { erro: 'sem alvo' };
+      const r = info.getBoundingClientRect();
+      const opcoes = {
+        bubbles: true, cancelable: true, composed: true,
+        pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0,
+        clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+      };
+      info.dispatchEvent(new PointerEvent('pointerover', opcoes));
+      info.dispatchEvent(new PointerEvent('pointerenter', opcoes));
+      info.dispatchEvent(new PointerEvent('pointermove', opcoes));
       return { ok: true };
     })()`);
     await dormir(400);
@@ -517,15 +526,59 @@ async function main() {
       const b = document.querySelector('[role=tooltip]');
       if (!b) return { achou: false };
       const r = b.getBoundingClientRect();
-      const pai = b.parentElement === document.body;
-      return { achou: true, paiBody: pai, w: Math.round(r.width), h: Math.round(r.height),
+      // A INTENCAO DO TESTE e "nao esta preso no header".
+      // O Radix embrulha o balao num <div> do Portal, entao exigir
+      // \`parentElement === document.body\` mede a implementacao, nao a
+      // propriedade. O que importa: o balao NAO esta dentro do <header>
+      // (onde \`-webkit-app-region: drag\` cortava o balao) e nao tem nenhum
+      // ancestral com overflow escondido entre ele e o body.
+      const noHeader = !!b.closest('header');
+      let preso = null;
+      for (let el = b.parentElement; el && el !== document.body; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (cs.overflow !== 'visible' || cs.webkitAppRegion === 'drag') { preso = el.tagName.toLowerCase(); break; }
+      }
+      return { achou: true, noHeader, preso, w: Math.round(r.width), h: Math.round(r.height),
                dentro: r.left >= -1 && r.top >= -1 &&
                        r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1,
                visivel: r.width > 0 && r.height > 0 };
     })()`);
     ok(balao.achou && balao.visivel, 'tooltip abre no hover', JSON.stringify(balao));
-    ok(balao.paiBody === true, 'tooltip vai por portal para o <body> (nao fica preso no header)');
+    ok(balao.noHeader === false && balao.preso === null,
+       'tooltip nao fica preso no header (nenhum ancestral corta ou arrasta)',
+       JSON.stringify({ noHeader: balao.noHeader, preso: balao.preso }));
     ok(balao.dentro === true, 'tooltip cabe dentro da janela', `${balao.w}x${balao.h}`);
+
+    // RADIX ESCUTA `pointermove` (abre) e `pointerleave` (fecha) no gatilho —
+    // ver node_modules/@radix-ui/react-tooltip/dist/index.mjs. `mouseover` nao
+    // abre nada. E o `pointerleave` precisa chegar no PROPRIO gatilho: mandar
+    // o rato para (5,5) nao dispara leave se ele nunca "estava" no gatilho
+    // pela geometria do CDP, entao primeiro movemos PARA o alvo e depois fora.
+    const alvoRect = await cdp.eval(`(() => {
+      const info = document.querySelector('[aria-label=informação]');
+      if (!info) return null;
+      const r = info.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    })()`);
+    ok(!!alvoRect, 'achou o alvo do tooltip com geometria', JSON.stringify(alvoRect));
+    await cdp.cmd('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', x: alvoRect.x, y: alvoRect.y, pointerType: 'mouse', button: 'none',
+    });
+    await dormir(400);
+    ok(await cdp.eval(`!!document.querySelector('[role=tooltip]')`),
+       'tooltip abre ao pairar (pointermove no gatilho)');
+    // Sair em PASSOS. Um único salto de (985,250) para (2,400) não passa pelo
+    // elemento intermediário e o navegador não gera `pointerout/pointerleave`
+    // do gatilho — o mouse real nunca teleporta.
+    for (const [mx, my] of [[980, 260], [900, 300], [500, 400], [100, 450]]) {
+      await cdp.cmd('Input.dispatchMouseEvent', {
+        type: 'mouseMoved', x: mx, y: my, pointerType: 'mouse', button: 'none',
+      });
+      await dormir(60);
+    }
+    await dormir(600);
+    ok(await cdp.eval(`!document.querySelector('[role=tooltip]')`),
+       'tooltip fecha ao sair com o mouse (nao gruda aberto)');
 
     // ---------- 7c. a grade ocupa a largura da janela ----------
     // Regressao: janela de 1900 px com ~400 px de vazio a direita. A grade

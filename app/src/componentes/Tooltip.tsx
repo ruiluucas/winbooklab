@@ -1,9 +1,15 @@
 // Tooltip.tsx — API pública do tooltip e as cascas de painel.
 //
-// O balão (portal + medição + clamp no viewport) vive em `Tooltip.balao.tsx`
-// para caber na régua de 120 linhas. O porquê do portal está lá.
-export { Tooltip, posicionar, MARGEM } from './Tooltip.balao';
-import { Tooltip } from './Tooltip.balao';
+// O BALÃO AGORA É RADIX (shadcn). O `Tooltip.balao.tsx` fazia igual na mão —
+// portal, medição, clamp no viewport, reancorar no scroll/resize, tudo para
+// contornar `-webkit-app-region: drag` — e cada ajuste de layout reabria um
+// bug diferente. O Radix resolve isso de fábrica (Floating UI), testado em
+// produção. Ver `ui/tooltip.tsx` para o porquê completo.
+//
+// A API NÃO MUDOU: `<Tooltip texto="..." className="...">alvo</Tooltip>`.
+// Os 11 componentes que usam continuam iguais; só o motor trocou.
+export { Tooltip, TooltipProvider } from './ui/tooltip';
+import { Tooltip } from './ui/tooltip';
 import { useRef, type ReactNode } from 'react';
 
 /** O `<span class="info" data-tip="…">i</span>` do original. */
