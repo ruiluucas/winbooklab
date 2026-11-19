@@ -38,6 +38,12 @@ class TradeDeSimulacao:
     ordem_na_sessao: int
     pontos_liquidos: float
     risco_pts: float        # distância do stop teórico no momento da entrada
+    # Preenchidos pelo runner quando disponíveis: o relatório de hipótese
+    # precisa do "porquê" de cada saída, não só do resultado.
+    entrada: float = 0.0
+    saida: float = 0.0
+    direcao: int = 0
+    motivo: str = ""
 
     @property
     def em_r(self) -> float:

@@ -144,7 +144,9 @@ class EstrategiaA9:
             return Intencao(direcao=d, qtd=1, motivo="a9:entrada") if d else None
         if etapa == "saida":
             d = int(evento.get("direcao") or 0)
-            return Intencao(direcao=-d, qtd=1, motivo="a9:saida") if d else None
+            motivo = str(evento.get("motivo") or "")
+            return Intencao(direcao=-d, qtd=1,
+                            motivo=f"a9:saida:{motivo}" if motivo else "a9:saida") if d else None
         return None
 
 

@@ -62,6 +62,7 @@ class Posicao:
     sessao_id: str
     ordem: int
     risco_pts: float
+    motivo_saida: str = ""
 
 
 @dataclass
@@ -143,6 +144,19 @@ class RunnerDeExecucao:
                     ultimo_mid_chamado = ev.mid
                     intencao = estrategia.ao_livro(ev)
 
+            # Saída por INÉRCIA (hipótese H-2026-11-19): a estratégia pode
+            # pedir o fechamento porque a média curta virou contra. Fica aqui,
+            # no runner, porque só ele sabe que existe posição aberta — e o
+            # fechamento passa pelo MESMO `executa_mercado` (custo, fila,
+            # latência), nunca por um atalho a preço de tela.
+            if (intencao is None and posicao is not None
+                    and ultimo_livro is not None
+                    and getattr(estrategia, "saida_por_inercia", None) is not None
+                    and estrategia.saida_por_inercia(posicao.direcao)):
+                intencao = Intencao(direcao=-posicao.direcao, qtd=posicao.qtd,
+                                    motivo="inercia:saida")
+                posicao.motivo_saida = "inercia:saida"
+
             if intencao is not None and ultimo_livro is not None:
                 ordem += 1
                 res.ordens_enviadas += 1
@@ -168,6 +182,7 @@ class RunnerDeExecucao:
                         ts_entrada=ev.ts, sessao_id=sid, ordem=ordem,
                         risco_pts=self._risco_de(estrategia))
                 else:
+                    posicao.motivo_saida = intencao.motivo or posicao.motivo_saida
                     self._fecha(estrategia, posicao, ultimo_livro, sid, res,
                                 preco_saida=execucao.preco_medio,
                                 ts_saida=ev.ts)
@@ -196,11 +211,15 @@ class RunnerDeExecucao:
             else:
                 preco_saida = saida.preco_medio
 
+        if not pos.motivo_saida:
+            pos.motivo_saida = "a9:saida"
         bruto = (preco_saida - pos.preco_entrada) * pos.direcao * pos.qtd
         liquido = bruto - custo_por_contrato(self.perfil) * pos.qtd
         res.trades.append(TradeDeSimulacao(
             sessao_id=sid, ordem_na_sessao=pos.ordem,
-            pontos_liquidos=liquido, risco_pts=max(pos.risco_pts, 1e-9)))
+            pontos_liquidos=liquido, risco_pts=max(pos.risco_pts, 1e-9),
+            entrada=pos.preco_entrada, saida=preco_saida,
+            direcao=pos.direcao, motivo=pos.motivo_saida))
 
 
 __all__ = ["Estrategia", "Intencao", "RunnerDeExecucao", "ResultadoDaExecucao"]
