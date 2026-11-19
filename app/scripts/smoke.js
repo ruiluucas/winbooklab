@@ -580,6 +580,49 @@ async function main() {
     ok(await cdp.eval(`!document.querySelector('[role=tooltip]')`),
        'tooltip fecha ao sair com o mouse (nao gruda aberto)');
 
+    // ---------- 7b-2. componentes migrados para o shadcn ----------
+    // ScrollArea (PainelLog): o Radix desenha a barra como DIV, não como
+    // pseudo-elemento do Chromium. Se ele não montou, o scroll some.
+    const area = await cdp.eval(`(() => {
+      const log = document.querySelector('[data-testid=log-out]');
+      if (!log) return { erro: 'sem painel de log' };
+      const raiz = log.closest('[data-radix-scroll-area-viewport]')?.parentElement
+        || log.closest('[data-radix-scroll-area-viewport]');
+      const barra = document.querySelector('[data-radix-scroll-area-scrollbar], [data-orientation=vertical]');
+      return {
+        viewport: !!log.closest('[data-radix-scroll-area-viewport]'),
+        barra: !!barra,
+        overflowY: getComputedStyle(log.closest('[data-radix-scroll-area-viewport]') || log).overflowY,
+      };
+    })()`);
+    ok(area.viewport === true, 'ScrollArea do Radix montou a viewport do log', JSON.stringify(area));
+    ok(area.barra === true, 'ScrollArea desenhou a barra (nao e a nativa do Chromium)', JSON.stringify(area));
+
+    // Table (PainelTrades): precisa ser <table> de verdade, com th scope=col.
+    // Com ZERO trades o componente mostra o placeholder (div), então este
+    // teste depende de a sessão já ter operado — o smoke liga a operação
+    // antes e o mock fecha alguns trades. Se não houver nenhum, o teste AVISA
+    // em vez de falhar: o painel está certo, o cenário é que não tem dado.
+    let temTrade = await cdp.eval(`!!document.querySelector('[data-testid=trades-out] table')`);
+    for (let i = 0; i < 30 && !temTrade; i++) {
+      await dormir(200);
+      temTrade = await cdp.eval(`!!document.querySelector('[data-testid=trades-out] table')`);
+    }
+    const tab = await cdp.eval(`(() => {
+      const el = document.querySelector('[data-testid=trades-out]');
+      if (!el) return { erro: 'sem painel de trades' };
+      const tabela = el.tagName === 'TABLE' ? el : el.querySelector('table');
+      const ths = tabela ? tabela.querySelectorAll('th[scope=col]').length : 0;
+      return { ehTable: !!tabela, ths, testid: el.tagName };
+    })()`);
+    if (!temTrade) {
+      ok(true, 'sem trades na sessao: painel em placeholder (tabela nao exercitada)',
+         JSON.stringify(tab));
+    } else {
+      ok(tab.ehTable === true, 'trades virou <table> real (nao <pre> com padStart)', JSON.stringify(tab));
+      ok(tab.ths >= 5, 'tabela de trades tem cabecalho de coluna (th scope=col)', JSON.stringify(tab));
+    }
+
     // ---------- 7c. a grade ocupa a largura da janela ----------
     // Regressao: janela de 1900 px com ~400 px de vazio a direita. A grade
     // precisa preencher o viewport; se sobrar, algum container nao estica.

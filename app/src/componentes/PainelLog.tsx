@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { ScrollArea } from './ui/scroll-area';
 
 export interface PainelLogProps {
   /** Uma entrada por linha. O componente não guarda histórico: o store manda. */
@@ -48,17 +49,26 @@ export function PainelLog({ linhas, aoLimpar, maxAltura = '300px' }: PainelLogPr
         </button>
       </div>
 
-      <pre
-        id={id}
-        role="log"
-        aria-live="polite"
-        aria-label="diagnóstico do cliente"
+      {/* ScrollArea do Radix no lugar de `overflow-auto`: a barra do Chromium
+          dentro do painel escuro é trilho claro de 15 px, e ainda come largura
+          do texto. A do Radix é uma div estilizada, não ocupa o conteúdo e não
+          depende de pseudo-elemento de engine. `aria-live` fica no miolo para
+          o leitor de tela anunciar linha nova. */}
+      <ScrollArea
+        className="min-h-[54px] rounded-[7px] border border-panel-border bg-bg"
         style={{ maxHeight: maxAltura }}
-        className="min-h-[54px] overflow-auto whitespace-pre rounded-[7px] border border-panel-border bg-bg p-3 font-mono text-[10.5px] leading-[1.55] text-[#8b97ad]"
-        data-testid="log-out"
       >
-        {vazio ? '— sem saída —' : linhas.join('\n')}
-      </pre>
+        <pre
+          id={id}
+          role="log"
+          aria-live="polite"
+          aria-label="diagnóstico do cliente"
+          className="whitespace-pre p-3 font-mono text-[10.5px] leading-[1.55] text-[#8b97ad]"
+          data-testid="log-out"
+        >
+          {vazio ? '— sem saída —' : linhas.join('\n')}
+        </pre>
+      </ScrollArea>
     </section>
   );
 }

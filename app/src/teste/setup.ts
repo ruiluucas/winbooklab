@@ -1,8 +1,27 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render as rtlRender } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, beforeAll } from 'vitest';
 import { createElement, type ReactElement } from 'react';
 import { TooltipProvider } from '../componentes/Tooltip';
+
+// O jsdom NÃO tem ResizeObserver, e o ScrollArea do Radix precisa dele para
+// medir a viewport (decide se a barra aparece e qual o tamanho do polegar).
+// Sem este stub, todo teste que renderiza um ScrollArea morre no commit do
+// layout effect com "ReferenceError: ResizeObserver is not defined" — um erro
+// de ambiente que parece defeito do componente.
+//
+// O stub não mede nada de verdade (o jsdom não tem layout): cumpre o contrato
+// (observe/unobserve/disconnect) para o efeito rodar sem explodir. Medição
+// real de scroll é no smoke, com Electron.
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  }
+});
 
 afterEach(() => cleanup());
 

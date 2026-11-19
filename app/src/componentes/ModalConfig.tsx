@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Tooltip } from './Tooltip';
 import { Botao } from './Controles';
-import { FundoModal, useEsc } from './Dialogo';
 import { CorpoConfig } from './CorpoConfig';
 import { WS_VALIDO, type ConfigApp } from './config';
+import {
+  Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from './ui/dialog';
 
 export { CONFIG_PADRAO, type ConfigApp } from './config';
 
@@ -18,14 +20,22 @@ export interface ModalConfigProps {
 }
 
 /**
- * Dialog de configurações. Valida o endereço aqui; reconectar, redimensionar o
- * buffer do bookmap e trocar o timeframe é do pai (aoSalvar).
+ * Dialog de configurações (Radix via shadcn).
+ *
+ * O QUE O RADIX ASSUMIU (antes era nosso)
+ *   - Esc fecha e o foco volta ao botão que abriu o dialog;
+ *   - foco PRESO dentro do dialog (Tab não escapa para a página de trás) —
+ *     o `useEsc` caseiro não fazia isso;
+ *   - clique fora fecha, clique dentro não;
+ *   - `role`, `aria-modal` e `aria-labelledby` ligados ao título.
+ *
+ * O QUE CONTINUA NOSSO
+ *   Validação do endereço e o rascunho: o pai recebe `aoSalvar` só com URL
+ *   válida. Reconectar, buffer do bookmap e timeframe continuam sendo do pai.
  */
 export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSalvar }: ModalConfigProps) {
-  const idTit = useId();
   const [rascunho, setRascunho] = useState<ConfigApp>(config);
   const [aviso, setAviso] = useState<string | null>(null);
-  const ref = useEsc(aberto, aoFechar);
 
   useEffect(() => {
     if (!aberto) return;
@@ -45,35 +55,24 @@ export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSal
   const mudar = <K extends keyof ConfigApp>(k: K, v: ConfigApp[K]) =>
     setRascunho((r) => ({ ...r, [k]: v }));
 
-  if (!aberto) return null;
-
+  // `open` controlado: o pai manda. Sem `if (!aberto) return null` — o Radix
+  // desmonta o conteúdo sozinho e preserva a animação de saída.
   return (
-    <FundoModal onFechar={aoFechar}>
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={idTit}
-        className="max-h-[calc(100vh-80px)] w-[min(560px,100%)] overflow-auto rounded-xl border border-panel-border bg-panel shadow-[0_24px_70px_rgba(0,0,0,.65)]"
-        data-testid="modal-config"
-      >
-        <div className="sticky top-0 flex items-center justify-between rounded-t-xl border-b border-panel-border bg-panel px-[18px] py-3.5">
-          <h3 id={idTit} className="text-[13px] font-semibold uppercase tracking-[.7px]">
-            Configurações
-          </h3>
+    <Dialog open={aberto} onOpenChange={(v) => { if (!v) aoFechar(); }}>
+      <DialogContent data-testid="modal-config" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>Configurações</DialogTitle>
           <Tooltip texto="Fechar (Esc)">
-            <button
-              type="button"
-              onClick={aoFechar}
+            <DialogClose
               aria-label="Fechar"
               className="grid h-[30px] w-[34px] place-items-center rounded-[7px] border border-panel-border bg-panel text-panel-dim hover:text-panel-txt"
             >
               <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
                 <path d="M3 3l6 6M9 3l-6 6" />
               </svg>
-            </button>
+            </DialogClose>
           </Tooltip>
-        </div>
+        </DialogHeader>
 
         <CorpoConfig
           rascunho={rascunho}
@@ -84,13 +83,13 @@ export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSal
           aviso={aviso}
         />
 
-        <div className="sticky bottom-0 flex justify-end gap-2 rounded-b-xl border-t border-panel-border bg-panel px-[18px] py-3.5">
+        <DialogFooter>
           <Botao onClick={aoFechar}>Cancelar</Botao>
           <Botao prim onClick={salvar}>
             Salvar
           </Botao>
-        </div>
-      </div>
-    </FundoModal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
