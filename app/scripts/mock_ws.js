@@ -316,6 +316,35 @@ function main() {
           sim.modo = cmd.modo === 'real' ? 'real' : 'paper';
         }
         if (cmd.cmd === 'parar') { sim.ligada = false; sim.parado = true; }
+        // `historico`: o contrato do core responde `sessoes` e `candles`. O mock
+        // não respondia NADA, e o app ficava em "lendo banco…" para sempre —
+        // escondendo qualquer bug de atualização do gráfico atrás de um estado
+        // de carregamento eterno. Sem isto o teste não reproduz a realidade.
+        if (cmd.cmd === 'historico') {
+          const alvo = String(cmd.alvo || 'candles').toLowerCase();
+          if (alvo === 'sessoes') {
+            sock.write(frameTexto(JSON.stringify({
+              tipo: 'ack', cmd: 'historico', ok: true,
+              dias: [{ dia: '2026-11-18', linhas: 831520 }],
+            })));
+          } else {
+            // 60 candles de 1 min terminando "agora", preço derivado do sim.
+            const balde = Number(cmd.balde) || 60;
+            const fim = Math.floor(Date.now() / 1000 / balde) * balde;
+            const candles = [];
+            for (let i = 60; i > 0; i--) {
+              const t = fim - i * balde;
+              const base = sim.mid - i * 2;
+              candles.push([t, base, base + 8, base - 8, base + (i % 3) - 1]);
+            }
+            sock.write(frameTexto(JSON.stringify({
+              tipo: 'ack', cmd: 'historico', ok: true,
+              candles, n: candles.length,
+              de: new Date(candles[0][0] * 1000).toISOString(),
+              ate: new Date(candles[candles.length - 1][0] * 1000).toISOString(),
+            })));
+          }
+        }
       }
     });
     const saiu = () => {

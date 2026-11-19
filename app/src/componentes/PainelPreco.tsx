@@ -38,11 +38,18 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
 
   const candles = useMemo(() => {
     if (!passado.length) return aoVivo;
-    // O push pode já ter coberto o último candle do banco: nesse caso o
-    // histórico vence até o ponto em que ele termina, e o resto é ao vivo.
+    // O CANDLE CORRENTE VEM DO AO VIVO, NÃO DO BANCO.
+    // Antes era `c.time > ultimoHist`, que descarta justamente o candle em
+    // andamento: o do banco termina no balde atual e o ao vivo também, então o
+    // `>` nunca era verdade e o gráfico CONGELAVA no histórico — o sintoma de
+    // "não atualiza em tempo real". Agora `>=`: o candle do balde corrente é
+    // substituído pelo ao vivo, que é mais novo e tem o preço andando.
     const ultimoHist = passado[passado.length - 1].time;
-    const novos = aoVivo.filter((c) => c.time > ultimoHist);
-    return [...passado, ...novos];
+    const novos = aoVivo.filter((c) => c.time >= ultimoHist);
+    // O histórico vence até o ponto em que ele termina; do balde corrente em
+    // diante quem manda é o push.
+    const base = passado.filter((c) => c.time < ultimoHist);
+    return [...base, ...novos];
   }, [passado, aoVivo]);
 
   useEffect(() => {

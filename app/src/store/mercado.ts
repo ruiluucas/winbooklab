@@ -62,7 +62,16 @@ export const useStoreMercado = create<MercadoState>()((set, get) => ({
       versao: {
         bookmap: v.bookmap + 1,
         ladder: v.ladder + 1,
-        grafico: r.novoCandle ? v.grafico + 1 : v.grafico,
+        // O GRÁFICO REPINTA A CADA FRAME COM MID, NÃO SÓ QUANDO FECHA CANDLE.
+        // Antes era `r.novoCandle ? v.grafico + 1 : v.grafico`, e o efeito era
+        // o candle em andamento NUNCA atualizar: `candles` é referência estável
+        // do agregador (otimização para não copiar a série a 10 Hz), então sem
+        // subir a versão o painel nem re-renderiza e o `aplicar` não roda. O
+        // gráfico congelava no candle de abertura — sintoma "não atualiza em
+        // tempo real".
+        // O custo real é baixo: quem desenha é o lightweight-charts pelo
+        // `update()`, e o painel já tem throttle próprio (useMercado).
+        grafico: r.mid !== null ? v.grafico + 1 : v.grafico,
         status: v.status + 1,
       },
     });

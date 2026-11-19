@@ -83,16 +83,16 @@ export function PainelStack() {
   const noAr = estado ? ORDEM.filter((p) => estado[p].noAr).length : 0;
   const faltando = estado ? ESSENCIAIS.filter((p) => !estado[p].noAr).length : 0;
 
+  // UMA LINHA, SEM `<Painel>`. Antes era um card com padding, título, grade de
+  // 4 células e barra de ações — ~110 px de tela para algo que é diagnóstico.
+  // A borda fina mantém a leitura de "isto é um bloco" sem gastar altura.
   return (
-    <Painel data-testid="painel-stack">
-      <div className="mb-2.5 flex items-center gap-2">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">Stack</h2>
-        <span className="ml-auto font-mono text-[10px] text-panel-dim">
-          {estado ? `${noAr}/${ORDEM.length} no ar` : '—'}
-        </span>
-      </div>
-
-      <div className="mb-3 grid grid-cols-2 gap-1.5 xl:grid-cols-4">
+    <div
+      data-testid="painel-stack"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[7px] border border-panel-border/60 bg-panel/40 px-2 py-1"
+    >
+      <span className="font-mono text-[9px] uppercase tracking-[.6px] text-panel-dim/70">stack</span>
+      <div className="flex items-center gap-1">
         {ORDEM.map((nome) => (
           <CelulaPeca
             key={nome}
@@ -103,15 +103,19 @@ export function PainelStack() {
           />
         ))}
       </div>
-
-      <BarraAcoes
-        faltando={faltando}
-        tudoOk={estado !== null && faltando === 0}
-        busy={busy}
-        msg={msg}
-        onSubirTudo={() => void subirTudo()}
-        onDerrubar={() => void derrubar()}
-      />
-    </Painel>
+      <span className="font-mono text-[9px] text-panel-dim/70" title={`${noAr} de ${ORDEM.length} no ar`}>
+        {estado ? `${noAr}/${ORDEM.length}` : '—'}
+      </span>
+      <div className="ml-auto">
+        <BarraAcoes
+          faltando={faltando}
+          tudoOk={estado !== null && faltando === 0}
+          busy={busy}
+          msg={msg}
+          onSubirTudo={() => void subirTudo()}
+          onDerrubar={() => void derrubar()}
+        />
+      </div>
+    </div>
   );
 }

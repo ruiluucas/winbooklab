@@ -22,7 +22,9 @@ export function useChart(): ChartHandle {
   const api = useRef<IChartApi | null>(null);
   const velas = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const vol = useRef<ISeriesApi<'Histogram'> | null>(null);
-  const ultima = useRef<readonly Candle[] | null>(null);
+  // Guarda a MARCA (string) do último candle desenhado, não a referência:
+  // o agregador devolve o mesmo array mutável, e comparar referência sempre dava igual.
+  const ultima = useRef<string | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -60,12 +62,29 @@ export function useChart(): ChartHandle {
     const serie = velas.current;
     const v = vol.current;
     const chart = api.current;
-    if (!serie || !v || !chart || !lista.length || ultima.current === lista) return;
-    ultima.current = lista;
+    if (!serie || !v || !chart || !lista.length) return;
+
+    // GUARDA POR CONTEÚDO, NÃO SÓ POR REFERÊNCIA.
+    // `ultima.current === lista` só comparava o array: quando o `useMemo` do
+    // painel devolvia a MESMA referência (passado e ao vivo inalterados), o
+    // `aplicar` saía cedo mesmo com o ÚLTIMO candle diferente — que é o caso do
+    // candle em andamento, cujo preço muda sem o `time` mudar. O gráfico ficava
+    // parado. Agora compara também o fechamento e o extremo do último candle.
+    const ultimo = lista[lista.length - 1];
+
+    // GUARDA POR VALOR, NÃO POR REFERÊNCIA DE OBJETO.
+    // A tentativa anterior guardava `ultima.current = lista` e comparava
+    // `anterior[last]` com `ultimo` — mas o agregador devolve o MESMO array
+    // mutável, então `anterior[last]` e `ultimo` eram literalmente o mesmo
+    // objeto e a comparação dava sempre igual: o `aplicar` saía cedo em ~97%
+    // das chamadas (medido: saiu 73 de 75). O gráfico congelava no candle de
+    // abertura. Aqui guardo os NÚMEROS do último candle desenhado.
+    const marca = `${ultimo.time}|${ultimo.open}|${ultimo.high}|${ultimo.low}|${ultimo.close}`;
+    if (ultima.current === marca) return;
+    ultima.current = marca;
 
     const dados = serie.data();
     const primeira = lista[0];
-    const ultimo = lista[lista.length - 1];
     // Mesma referência do agregador: se só o último candle mudou, `update` basta.
     const mudouJanela = dados.length === 0
       || dados[0].time !== primeira.time

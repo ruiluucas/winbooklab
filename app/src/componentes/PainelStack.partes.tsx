@@ -1,27 +1,33 @@
-// PainelStack.partes — o desenho do painel: célula de peça e barra de ações.
+// PainelStack.partes — o desenho do painel: peça compacta e ações inline.
 //
-// Vivem fora do PainelStack porque não têm estado: recebem tudo por props e só
-// desenham. O painel cuida do IPC e do polling; aqui é apresentação pura.
+// POR QUE ENCOLHEU
+//   A versão anterior gastava uma faixa inteira da tela: `<Painel>` com padding,
+//   cabeçalho, grade de 4 células em duas linhas (no mobile) e uma barra de
+//   ações embaixo. Numa tela de 1000 px de altura isso custava ~110 px por algo
+//   que é diagnóstico, não operação.
+//
+//   Agora é UMA linha: as peças são pills pequenas e as ações ficam ao lado.
+//   Continua mostrando o que importa (quais estão fora, quais degradadas) e o
+//   clique na peça que está fora ainda sobe só ela.
 import type { NomePeca, PecaEstado } from '../ipc/stack';
 
-/** Bolinha de estado: verde = no ar, âmbar = no ar sem dado, vermelha = fora. */
+/** Bolinha: verde = no ar, âmbar = no ar sem dado, vermelha = fora. */
 export function Cor({ noAr, degradada }: { noAr: boolean; degradada?: boolean }) {
   const cor = !noAr
     ? 'bg-bad/70'
     : degradada
-      ? 'bg-warn shadow-[0_0_6px_var(--color-warn)]'
-      : 'bg-ok shadow-[0_0_6px_var(--color-ok)]';
-  return <span aria-hidden className={`inline-block h-2 w-2 flex-none rounded-full ${cor}`} />;
+      ? 'bg-warn shadow-[0_0_5px_var(--color-warn)]'
+      : 'bg-ok shadow-[0_0_5px_var(--color-ok)]';
+  return <span aria-hidden className={`inline-block h-1.5 w-1.5 flex-none rounded-full ${cor}`} />;
 }
 
 /**
- * Uma peça. Fora do ar, o botão inteiro vira a ação "subir" — é o alvo maior
- * possível, e não gasta um botão separado para cada peça.
+ * Peça em pill. Fora do ar, o pill inteiro é o botão de subir.
  *
  * TRÊS estados, não dois: no ar · no ar mas degradada · fora.
- * "No ar mas degradada" (verde com aviso) é o caso que enganou o operador em
- * 19/11: o core escutava em 8765 e não conseguia ler o MT5. Verde cheio ali
- * mentia; vermelho cheio escondia que o processo estava vivo.
+ * "No ar mas degradada" é o caso que enganou o operador em 19/11: o core
+ * escutava em 8765 e não conseguia ler o MT5. Verde cheio ali mentia; vermelho
+ * cheio escondia que o processo estava vivo.
  */
 export function CelulaPeca({ nome, p, desabilitado, onSubir }: {
   nome: NomePeca;
@@ -34,9 +40,9 @@ export function CelulaPeca({ nome, p, desabilitado, onSubir }: {
   const fora = !noAr;
 
   const classe = fora
-    ? 'border-bad/40 bg-bad/5 text-panel-txt hover:bg-bad/10'
+    ? 'border-bad/45 bg-bad/10 text-bad hover:bg-bad/20'
     : degradada
-      ? 'border-warn/40 bg-warn/5 text-panel-txt hover:bg-warn/10'
+      ? 'border-warn/45 bg-warn/10 text-warn hover:bg-warn/20'
       : 'border-panel-border bg-panel2 text-panel-dim';
 
   return (
@@ -48,17 +54,16 @@ export function CelulaPeca({ nome, p, desabilitado, onSubir }: {
       data-testid={`peca-${nome}`}
       data-no-ar={noAr ? '1' : '0'}
       data-degradada={degradada ? '1' : '0'}
-      className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-[10.5px] transition-colors disabled:opacity-50 ${classe}`}
+      className={`flex items-center gap-1 rounded-full border px-1.5 py-[1px] text-[9.5px] transition-colors disabled:opacity-50 ${classe}`}
     >
       <Cor noAr={noAr} degradada={degradada} />
-      <span className="min-w-0 flex-1 truncate">{p?.rotulo ?? nome}</span>
-      {fora && <span className="font-mono text-[9px] opacity-70">subir</span>}
-      {degradada && <span className="font-mono text-[9px] text-warn">sem dado</span>}
+      <span className="whitespace-nowrap">{nome === 'ponte' ? 'ponte' : nome}</span>
+      {fora && <span className="font-mono text-[8px] opacity-80">↑</span>}
     </button>
   );
 }
 
-/** "Subir o que falta" + "derrubar" + a última mensagem. */
+/** Ações + última mensagem, na mesma linha das peças. */
 export function BarraAcoes({
   faltando, tudoOk, busy, msg, onSubirTudo, onDerrubar,
 }: {
@@ -70,29 +75,29 @@ export function BarraAcoes({
   onDerrubar: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
         onClick={onSubirTudo}
         disabled={busy !== null || tudoOk}
         data-testid="stack-subir-tudo"
-        className="rounded-md border border-ok/40 bg-ok/10 px-2.5 py-[3px] text-[10.5px] font-semibold uppercase tracking-[.4px] text-ok transition-colors hover:bg-ok/20 disabled:cursor-not-allowed disabled:opacity-40"
+        className="whitespace-nowrap rounded-full border border-ok/40 bg-ok/10 px-1.5 py-[1px] text-[9.5px] font-semibold text-ok transition-colors hover:bg-ok/20 disabled:cursor-not-allowed disabled:opacity-35"
       >
-        {busy === 'tudo' ? 'subindo…' : tudoOk ? 'tudo no ar' : `subir o que falta (${faltando})`}
+        {busy === 'tudo' ? 'subindo…' : tudoOk ? 'no ar' : `subir (${faltando})`}
       </button>
       <button
         type="button"
         onClick={onDerrubar}
         disabled={busy !== null || !tudoOk}
         data-testid="stack-derrubar"
-        className="rounded-md border border-bad/40 px-2.5 py-[3px] text-[10.5px] font-semibold uppercase tracking-[.4px] text-bad transition-colors hover:bg-bad/10 disabled:cursor-not-allowed disabled:opacity-40"
+        className="whitespace-nowrap rounded-full border border-bad/40 px-1.5 py-[1px] text-[9.5px] font-semibold text-bad transition-colors hover:bg-bad/10 disabled:cursor-not-allowed disabled:opacity-35"
       >
         derrubar
       </button>
       {msg && (
         <span
           data-testid="stack-msg"
-          className={`ml-1 min-w-0 flex-1 truncate font-mono text-[10px] ${msg.ruim ? 'text-bad' : 'text-panel-dim'}`}
+          className={`min-w-0 max-w-[240px] truncate font-mono text-[9px] ${msg.ruim ? 'text-bad' : 'text-panel-dim'}`}
           title={msg.texto}
         >
           {msg.texto}
