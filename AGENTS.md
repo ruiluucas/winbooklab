@@ -51,6 +51,7 @@ core/
       decidir_entrada.py      decide + aplica efeito pela PORTA (não chama MT5)
       coletar_snapshot.py     aplica book/tick no estado e na sessão
       publicar_estado.py      monta o dict do contrato do WS
+      ligar_ponta.py          ligar/parar = abrir/fechar a leitura do MT5
       tratar_comando.py       ligar/parar + AUTORIZAÇÃO de modo real
     adaptadores/              implementam as portas (é onde o mundo real entra)
       coletor.py              Coletor + ThreadBook/ThreadTick (execução, 2 threads)
@@ -68,6 +69,8 @@ core/
   sql/01-schema.sql           schema TimescaleDB
 app/                          Electron no host: renderer/nucleo/* é PURO e testado
   renderer/nucleo/contrato.js O CONTRATO do WS mora aqui (normaliza o push)
+  renderer/nucleo/operacao.js UM estado de operação (ligado/ligando/falhou) a
+                              partir de `ponte`+`ativo`: o botão único do app
 research/                     HARNESS DE PESQUISA — reusa o A9 do core (não copia)
   README.md                   como rodar, o que cada garantia custa
   wbl_research/mercado/       replay cronológico sem lookahead + carga do banco
@@ -100,6 +103,7 @@ vermelho, **não "conserte o teste"** — leia o porquê.
 | 7 | **`arredonda_tick` é half-up, não banker's.** 97,1 % dos mids terminam em .5. | `dominio/a9.py::arredonda_tick` |
 | 8 | **a decisão nunca lê o banco.** O banco é arquivo, escrito em lote. | `test_boot` (sobe com DSN morto) |
 | 9 | **contrato do WS:** `ts` em segundos, `pernadas` é CONTAGEM, `ladder` bid primeiro. Sem `ts` o app descarta o frame. | `aplicacao/publicar_estado.py`, `contrato.js`, `test_boot` |
+| 9b | **"ligado" só com `ponte=ligada` E `ativo=true`.** Ligar abre a leitura do MT5 e autoriza a regra no MESMO comando; parar fecha as duas. Botão ligado com dado congelado é o modo de falha que o vigia (`main`) e o `test_boot` bloqueiam. | `aplicacao/ligar_ponta.py`, `main.py`, `nucleo/operacao.js` |
 | 10 | **domínio não importa nada de fora**; aplicação não importa adaptador. | `tests/test_arquitetura.py` (AST) |
 
 ---
@@ -110,7 +114,7 @@ vermelho, **não "conserte o teste"** — leia o porquê.
 
 ```bash
 cd core
-python -m pytest tests -q          # 118 passam; os de ponte real pulam
+python -m pytest tests -q          # 140 passam; os de ponte real pulam
 ```
 
 Ambiente reprodutível sem mexer no Python do sistema:
@@ -128,7 +132,8 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python \
 | `test_aplicacao.py` | **um teste por caso de uso, com dublês** | nada |
 | `test_arquitetura.py` | regra de dependência entre camadas (lê o AST) | nada |
 | `test_pipeline.py` | coletor → estratégia → WS → banco, com ponte falsa RPyC | — |
-| `test_boot.py` | `main.py` sobe de verdade e serve o WS **com o banco fora** | nada |
+| `test_boot.py` | `main.py` sobe de verdade e serve o WS **com o banco fora**; ligar/parar abrem e fecham a ponta | nada |
+| `test_coletor.py` | ligar/parar o coletor (ponte falsa): sem thread órfã, sem conexão acumulada | nada |
 | `test_shutdown.py` | SIGTERM encerra limpo (o drain não pode virar laço) | nada |
 | `test_gravador.py` | DDL de `trade` ⇄ schema canônico; decisão recusada **não** derruba o book do lote | nada (SQLite) |
 | `test_integracao.py` | ponte RPyC **real** + Postgres real | MT5 aberto |
@@ -146,7 +151,8 @@ o research importa o core** por `dominio_compat.py` (caminho explícito).
 App (renderer puro, roda no Node):
 
 ```bash
-cd app && npm test                 # node --test tests/  (16 testes)
+cd app && npm test                 # node --test tests/  (24 testes)
+cd app && npm run smoke            # Electron real + mock WS (UI de verdade)
 ```
 
 ### Stack completa
@@ -231,6 +237,10 @@ lógica lá** — se precisar de comportamento, ele pertence à camada real.
   `mt5_cliente.py` (herança). `infra/config.py` é o caminho novo.
 - **Healthcheck do compose** só prova que a porta abriu, não que há dado
   chegando (`docs/ARQUITETURA.md` §8).
+- **`research/` e `MotorA9` legado não abrem fonte.** Eles chamam
+  `SessaoA9(...).ligar("paper")` direto e rodam sobre replay, não sobre a
+  ponte — de propósito. No core, quem liga a fonte é `LigarPonta`; se um dia
+  o research precisar do caminho real, ele passa por `TratarComando`.
 
 ---
 

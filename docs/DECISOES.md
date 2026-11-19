@@ -167,3 +167,31 @@ propósito, porque não é o que causa o bug.
 
 **Não muda:** nenhum contrato do WS, nenhum parâmetro do A9, nenhuma coluna
 consumida pelo app.
+
+---
+
+## ADR-0010 — Um controle de operação: "ligar" abre a ponta E autoriza a regra
+
+**Contexto.** O app tinha três controles: botão ▶ (ligar a estratégia), botão
+■ (parar) e toggle paper/real. Enquanto isso, o coletor subia junto com o core
+e lia o MT5 o dia todo, independente do botão. Resultado: "ligar MT5" e
+"ligar a estratégia" eram decisões separadas, e nenhum dos dois estados
+sozinho deixava o sistema operando — estratégia ligada sem fonte fica muda;
+fonte ligada sem estratégia só enche memória (e, em modo real, o banco).
+
+**Decisão.** `{"cmd":"ligar"}` passa a fazer o ciclo inteiro (`LigarPonta`):
+abrir as conexões, subir as threads, semear o dia e autorizar a regra; só
+depois o ack. `{"cmd":"parar"}` fecha tudo. O push ganha `ponte` e
+`ponte_erro`, e o app desenha **um** botão a partir de `ponte` + `ativo`.
+O boot mantém o core funcionando sozinho (`WBL_BOOT_MODO`, padrão paper),
+porque o app pode não estar aberto.
+
+**Consequência.** O ack de `ligar` voltou a ser visível no app (antes o
+`evento`/`ok` do ack não era lido) e agora significa "está ligado", não "vai
+ligar". O comando ficou bloqueante: o servidor WS o executa por
+`asyncio.to_thread`, fora do loop do push — senão a tela congelava no clique.
+Um `ligar` que falha no meio deixa a ponte em "desligada" e o motivo no painel;
+se foi o operador que pediu, o laço do core insiste sozinho (a primeira
+tentativa que der certo aplica o mesmo modo). O cadeado do modo real continua
+**antes** de qualquer I/O: real sem CONFIRMO não abre conexão nenhuma.
+O legado (`MotorA9`, `research/`) não foi tocado — ele roda sobre replay.

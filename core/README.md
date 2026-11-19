@@ -214,6 +214,24 @@ Comandos aceitos:
 
 Resposta: `{"tipo":"ack","cmd":...,"ok":true|false,"msg":...}`.
 
+`ligar` e `parar` são a **operação inteira**, não só a regra:
+
+- `ligar` abre as duas conexões RPyC com o MT5, sobe as threads de leitura
+  (book e tick), semeia o dia com o histórico do banco quando ainda não há
+  dia em memória e só então autoriza a regra. O **ack vem depois**: "ligado"
+  no ack, ou o motivo de não ter ligado (`"ponte fora: ..."`).
+- `parar` fecha as duas conexões e as threads. Idempotente.
+
+O push carrega o estado da operação: `ponte` (`desligada|ligando|ligada`),
+`ponte_erro` (motivo quando a ponte não subiu) e `ativo`. O app só mostra
+"ligado" quando `ponte=ligada` **e** `ativo=true`. Se o MT5 cair com o botão
+ligado, o core percebe (o book para de chegar), fecha a ponte e religa sozinho
+quando o dado volta; um `parar` do operador não é desfeito por nada disso.
+
+No boot, o core liga a ponta sozinho em `WBL_BOOT_MODO` (padrão `paper`). Com
+`real`, só liga de verdade se `MT5_ALLOW_TRADING=1`; sem ela avisa e usa
+paper.
+
 ### Dois cadeados para ordem real
 
 1. **`modo: "real"` exige `confirmacao == "CONFIRMO"`**, validado **no

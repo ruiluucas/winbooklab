@@ -5,7 +5,20 @@
 # conectando em ws://127.0.0.1:8765.
 #
 #   cp .env.example .env    # preencher senhas
-#   docker compose up -d
+#
+# FONTE DO MT5 — duas, escolhidas por MT5_HOST/MT5_PORT no .env:
+#   (a) container  : MT5_HOST=mt5     MT5_PORT=8001
+#                    docker compose --profile mt5 up -d     (sobe o serviço mt5)
+#   (b) host (Wine): MT5_HOST=172.25.0.1 MT5_PORT=18813   <- padrão hoje
+#                    MT5 + ponte no host (127.0.0.1:18812) e o andaime do host
+#                    (winbookcore.abrir_mt5 andaime) em 172.25.0.1:18813
+#                    docker compose up -d                   (sem o serviço mt5)
+# Em (b) o andaime roda no HOST (processo de usuário, sem root): o kernel não
+# entrega pacotes do docker0 para 127.0.0.1 (route_localnet=0, rp_filter=2), e
+# por isso a ponte, que só escuta no loopback, precisa de alguém do lado do
+# host para sair da rede do compose. Não é firewall. O perfil `mt5` existe porque, em 19/11/2026, a imagem
+# gmag11/metatrader5_vnc:latest subiu com mt5linux quebrado (pyparsing 3.0.9 +
+# SyntaxError na linha 1755) e o core ficava em `Created` para sempre.
 #
 # Validar sem subir: docker compose config
 #
@@ -24,6 +37,9 @@ services:
   # Por que container: elimina o acoplamento com o Wine do host (GE-Proton vs
   # Lutris, wineserver/PROTONPATH divergentes, XAUTHORITY). Ver docs/ARQUITETURA.md §3.
   mt5:
+    # Perfil: `docker compose up -d` NÃO sobe o MT5 em container. Só com
+    # `--profile mt5` e o .env apontando para ele (MT5_HOST=mt5).
+    profiles: ["mt5"]
     image: gmag11/metatrader5_vnc:latest
     container_name: wbl-mt5
     restart: unless-stopped
@@ -45,6 +61,14 @@ services:
       retries: 10
       start_period: 90s
 
+  # -------------------------------------------------------------- ANDAIME ---
+  # NÃO é serviço do compose: roda no HOST (`winbookcore.abrir_mt5 andaime`).
+  # Por quê: a ponte RPyC escuta em 127.0.0.1:18812 do host, e o kernel NÃO
+  # entrega pacotes de docker0 para 127.0.0.1 (route_localnet=0, rp_filter=2
+  # em docker0 — conferido 19/11/2026). Logo o andaime tem de ser do lado do
+  # host: escuta em 172.25.0.1:18813 (gateway desta rede) -> 127.0.0.1:18812.
+  # O core aponta para `andaime:18813`? Não: para o gateway. Ver MT5_HOST.
+
   # --------------------------------------------------------------- CORE ----
   # Cliente RPyC + estado do book em memoria + estrategia + WebSocket :8765.
   # O banco entra aqui apenas como arquivo: gravacao em lote, fora do caminho
@@ -60,6 +84,9 @@ services:
     depends_on:
       mt5:
         condition: service_healthy
+        # só vale quando o serviço `mt5` (perfil `mt5`) foi pedido; no modo
+        # host (b) ele não existe e o compose ignora esta entrada
+        required: false
       db:
         # o core sobe mesmo com o banco fora (arquivo morto); condicao fraca de proposito
         condition: service_started
@@ -67,12 +94,34 @@ services:
       - "${WBL_WS_PORT:-8765}:8765"
     volumes:
       - ./core:/app
+      # CONTROLE do host: o core tem de conseguir abrir o MT5 e a ponte sozinho
+      # (`winbookcore.abrir_mt5` roda no host via `docker exec`). Montar o socket
+      # é um poder real — por isso o núcleo só o usa para executar o script
+      # fixo `abrir_mt5.py` dentro do próprio repositório, nunca comando livre.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # MT5 no host (modo b). ATENÇÃO: host.docker.internal:host-gateway aponta
+    # para 172.17.0.1 (docker0), e a ponte RPyC escuta em 127.0.0.1 → do
+    # container esse IP dá TIMEOUT (DOCKER-USER/INPUT do ufw). O caminho que
+    # funciona é a ponte publicar em 0.0.0.0 e o core usar o IP do docker0.
+    # Ver README/docker-compose: MT5_HOST=172.17.0.1.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      MT5_HOST: ${MT5_HOST:-mt5}
-      MT5_PORT: ${MT5_PORT:-8001}
+      MT5_HOST: ${MT5_HOST:-172.25.0.1}
+      MT5_PORT: ${MT5_PORT:-18813}
+      # nome do container deste core para o `docker exec` de volta ao host
+      WBL_CONTAINER: wbl-core
+      # gateway do HOST na rede do compose (informação para o CLI do host)
+      WBL_HOST_GATEWAY: ${WBL_HOST_GATEWAY:-172.25.0.1}
       DSN: ${DSN:-host=db port=5432 dbname=mercado user=postgres password=${DB_PASSWORD}}
       TZ: America/Sao_Paulo
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # modo com que o CORE liga a ponta antes de o app abrir. `paper` nunca
+      # envia ordem. `real` no boot exige TAMBEM MT5_ALLOW_TRADING=1; sem ela o
+      # core cai para paper e avisa no log. O real pedido pelo app continua
+      # exigindo CONFIRMO (duas travas, ver ADR-0004).
+      WBL_BOOT_MODO: ${WBL_BOOT_MODO:-paper}
+      MT5_ALLOW_TRADING: ${MT5_ALLOW_TRADING:-0}
     healthcheck:
       test:
         - CMD-SHELL
