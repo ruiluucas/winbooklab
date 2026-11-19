@@ -26,6 +26,64 @@ body,
   height: 100%;
 }
 
+/* ==================== scrollbar ====================
+   A padrão do Chromium (trilho cinza-claro, 15 px) destoa do tema escuro e come
+   largura da grade — foi ela que deu os 15 px de diferença entre
+   `innerWidth` e a largura útil nos testes. Aqui ela vira parte do desenho:
+
+   - trilho FUNDO: sem caixa, sem borda, só a pista;
+   - polegar discreto em repouso e visível no hover do app;
+   - `scrollbar-gutter: stable` reserva o espaço ANTES de precisar — sem isso o
+     layout dá um pulo de ~15 px quando a barra aparece (e criava o laço
+     barra-vertical-encolhe-viewport que já custou o "scroll sozinho").
+
+   As duas sintaxes convivem de propósito: `scrollbar-*` (padrão, Firefox/
+   Chromium novos) e `::-webkit-scrollbar` (Chromium/Electron, que é o caso). */
+html {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-panel-border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--color-panel-border);
+  border-radius: 999px;
+  /* A borda transparente encolhe o polegar por dentro: ele fica mais fino que
+     a pista, sem precisar de `border` colorida. */
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #2e3a52;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--color-accent);
+  background-clip: padding-box;
+}
+
+/* Canto onde as duas barras se encontram: sem isso fica um quadrado branco. */
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Dentro dos painéis (log, trades) a barra é passageira: reservar calha fixa
+   roubaria ~10 px de texto mesmo quando não há o que rolar. Só a raiz reserva. */
+pre, textarea, .sem-calha {
+  scrollbar-gutter: auto;
+}
+
 body {
   margin: 0;
   background: var(--color-bg);
