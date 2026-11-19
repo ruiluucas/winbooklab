@@ -64,9 +64,16 @@ DDL_COMANDOS = [
     """CREATE TABLE IF NOT EXISTS book_seg (
          ts timestamptz NOT NULL, symbol text NOT NULL, bid double precision,
          ask double precision, mid double precision, nivel_bid double precision,
-         nivel_ask double precision, vol_bid integer, vol_ask integer,
-         n_snap integer)""",
+         nivel_ask double precision, vol_bid double precision,
+         vol_ask double precision, n_snap integer)""",
     "CREATE INDEX IF NOT EXISTS book_seg_sym_ts_idx ON book_seg (symbol, ts DESC)",
+    # Banco que JÁ existia não passa pelo initdb do compose, e o
+    # `CREATE TABLE IF NOT EXISTS` acima não altera tabela existente. É o que
+    # aconteceu no `mercado-db`: `book_seg` sem `n_snap`, e o agregado nunca
+    # gravava. ADD COLUMN IF NOT EXISTS fecha essa diferença sem perder dado.
+    "ALTER TABLE book_seg ADD COLUMN IF NOT EXISTS n_snap integer",
+    "ALTER TABLE book_seg ADD COLUMN IF NOT EXISTS vol_bid double precision",
+    "ALTER TABLE book_seg ADD COLUMN IF NOT EXISTS vol_ask double precision",
     # A DDL de `trade` abaixo e a MESMA de core/sql/01-schema.sql (colunas,
     # tipos e NOT NULL). Havia duas definicoes divergentes: esta criava
     # (ts, evento, pnl, borda_integer) enquanto o INSERT de `_grava` escrevia

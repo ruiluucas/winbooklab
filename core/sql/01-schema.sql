@@ -134,17 +134,23 @@ CREATE INDEX IF NOT EXISTS zona_sessao_idx ON zona (sessao DESC, symbol);
 -- Por que existe: o app pergunta "como estava o book no segundo X" milhares de
 -- vezes. Ler de `book` (10 linhas por snapshot × 8,5 snap/s) responde em
 -- segundos; ler daqui responde em milissegundos.
+-- As colunas têm de casar com o `INSERT` de `banco.py::SCHEMA["agregado"]`
+-- (ts,symbol,bid,ask,mid,nivel_bid,nivel_ask,vol_bid,vol_ask,n_snap). Estavam
+-- divergentes: aqui havia `obi` e faltava `n_snap`, então um banco criado pelo
+-- initdb recusava TODO agregado ("column n_snap does not exist") e a captura
+-- perdia o book por segundo. Mesma família do bug do ADR-0009; o
+-- `test_gravador.py` cobre `trade`, não `book_seg`.
 CREATE TABLE IF NOT EXISTS book_seg (
     ts        timestamptz      NOT NULL,
     symbol    text             NOT NULL,
     bid       double precision NOT NULL,
     ask       double precision NOT NULL,
     mid       double precision NOT NULL,
-    nivel_bid smallint,
-    nivel_ask smallint,
+    nivel_bid double precision,
+    nivel_ask double precision,
     vol_bid   double precision,
     vol_ask   double precision,
-    obi       double precision
+    n_snap    integer
 );
 
 SELECT create_hypertable('book_seg', 'ts', if_not_exists => TRUE,
