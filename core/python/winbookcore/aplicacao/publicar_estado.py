@@ -82,6 +82,22 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
         "arquivo": stats_arquivo,
         "motor": {"ciclo_ms": round(ciclo_ms, 2), "ciclos": ciclos},
         "erro": estado_a9.get("erro"),
+        # HÁ QUANTO TEMPO O DADO PAROU (segundos), ou null se está fluindo.
+        #
+        # POR QUE ESTE CAMPO EXISTE
+        #   Medido em 19/11, com o mercado fechado às 18:25: o app mostrava
+        #   `ponte=true, ativo=true, mid=167567.5` e o book a 0 snapshot/s. Tudo
+        #   verde com preço congelado — o pior erro possível num painel que o
+        #   operador usa para decidir.
+        #
+        #   O core JÁ sabia (`leitura_muda`, log "ponta sem dado"), mas fechava e
+        #   reabria a leitura em ciclo de 3 s, e o app sempre lia o instante
+        #   "religado". Este campo leva o fato até a tela, calculado aqui (que é
+        #   onde o relógio e o `snap` estão), sem o app precisar inferir.
+        #
+        #   `ts` é o do SNAPSHOT, não `agora`: com o book parado, `agora - ts`
+        #   cresce sozinho e é exatamente o número que o operador quer ver.
+        "sem_dado_s": (round(max(0.0, agora - ts), 1) if mid is not None else None),
     }
 
 

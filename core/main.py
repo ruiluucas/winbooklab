@@ -52,6 +52,19 @@ CHECAGEM_LEITURA_S = float(os.getenv("WBL_CHECAGEM_LEITURA_S", "2.0"))
 # tentativas em `CHECAGEM_LEITURA_S` (o MESMO intervalo do vigia, para um
 # teste não depender de adivinhar dois números).
 TENTATIVAS_SEM_ESPERA = 10
+# ESPERA LONGA QUANDO O DADO PARA (mercado fechado, terminal sem feed).
+#
+# MEDIDO em 19/11 com o mercado fechado às 18:25: o vigia fechava a leitura,
+# chamava `pedir_reabrir()` e o laço religava em ~1 s; 2 s depois fechava de
+# novo. 18 ciclos por minuto, cada um abrindo conexão RPyC com o MT5 — ~19 mil
+# conexões inúteis até a abertura do dia seguinte.
+#
+# A distinção que faltava: reabrir RÁPIDO faz sentido quando a ponte caiu (o
+# operador pode ter subido o MT5 agora); quando o dado para com a ponte NO AR,
+# o caso provável é mercado fechado — e aí tentar de novo em 1 s não muda nada.
+# 60 s é curto o bastante para o dado voltar sozinho na abertura e longo o
+# bastante para não inundar o MT5.
+ESPERA_SEM_DADO_S = float(os.getenv("WBL_ESPERA_SEM_DADO_S", "60.0"))
 
 
 def configura_log(nivel: str):
@@ -188,14 +201,22 @@ class Core:
             if time.time() >= self._proxima_checagem:
                 self._proxima_checagem = time.time() + CHECAGEM_LEITURA_S
                 if await asyncio.to_thread(app.leitura_muda):
-                    # O terminal caiu com o botão ligado: fechar é honesto —
-                    # melhor o painel dizer "parado" do que mostrar preço velho
-                    # como se estivesse lendo.
+                    # O terminal caiu OU o mercado fechou: fechar é honesto —
+                    # melhor o painel dizer "sem dado há X" do que mostrar preço
+                    # velho como se estivesse lendo.
                     log.warning("ponta sem dado: fechando a leitura")
                     await asyncio.to_thread(app.ponta.fechar, False)
                     # O fechamento foi do VIGIA, não do operador: o botão
                     # continua "ligado" e a ponta volta quando o dado voltar.
                     app.ponta.pedir_reabrir()
+                    # ESPERA LONGA ANTES DE TENTAR DE NOVO. Sem isto o laço
+                    # religava em ~1 s e o vigia fechava de novo em 2 s: 18
+                    # ciclos/min, cada um abrindo conexão RPyC (medido 19/11 com
+                    # o mercado fechado). `pedir_reabrir` continua valendo — o
+                    # pedido do operador fica pendente e é atendido no próximo
+                    # passo —, mas o CICLO do vigia passa a ter este espaçamento.
+                    self._proxima_checagem = time.time() + ESPERA_SEM_DADO_S
+                    await asyncio.sleep(ESPERA_SEM_DADO_S * 0.1)
                     continue
             if self.estado.n_snap == 0:
                 continue

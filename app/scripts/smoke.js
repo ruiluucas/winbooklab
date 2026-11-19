@@ -451,6 +451,18 @@ async function main() {
       await dormir(100);
     }
     ok(await cdp.eval(botaoReal), 'botao fica marcado como real na tela (estado do core)');
+    // ---------- 7a-2. dado fluindo NAO acende a faixa de "sem dado" ----------
+    // O caso do mercado fechado (19/11) é coberto pelo vitest, que alimenta
+    // `sem_dado_s` diretamente em `derivarAviso`. Aqui, no Electron, o que
+    // importa é o CONTRÁRIO: com o mock mandando dado, a faixa nova NÃO pode
+    // acender por engano — seria trocar um aviso que faltava por um que sobra.
+    const faixaDado = await cdp.eval(`(() => {
+      const f = document.querySelector('#aviso-ws');
+      return f ? { oculta: f.hidden, texto: f.textContent.trim() } : null;
+    })()`);
+    ok(!faixaDado || !/sem dado do book/.test(faixaDado.texto || ''),
+       'dado fluindo nao acende "sem dado do book"', JSON.stringify(faixaDado));
+
     ok(await cdp.eval(`!!document.querySelector('[data-testid=modo-perigo]')`),
        'aviso "ordens reais" aparece no modo real');
 

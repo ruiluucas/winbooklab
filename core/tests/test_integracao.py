@@ -208,9 +208,16 @@ def test_gravador_persiste_lote_no_postgres():
         t = c.tick()
         if t:
             from datetime import datetime
-            g.empurra_tick(Tick(datetime.now(), marca, int(t.time_msc), float(t.bid),
-                                float(t.ask), float(t.last), float(t.volume_real),
-                                0, time.time_ns()))
+            # PELO ADAPTADOR, como em produção. `banco.Gravador.empurra_tick`
+            # lê `tk.sym`, e a entidade de domínio chama `symbol` — a tradução
+            # é justamente o trabalho de `_tick_como_gravador`. O teste chamava
+            # o Gravador direto com a entidade e morria em
+            # `AttributeError: 'Tick' object has no attribute 'sym'`.
+            from winbookcore.adaptadores.postgres import _tick_como_gravador
+            g.empurra_tick(_tick_como_gravador(
+                Tick(datetime.now(), marca, int(t.time_msc), float(t.bid),
+                     float(t.ask), float(t.last), float(t.volume_real),
+                     0, time.time_ns())))
         time.sleep(1.5)
     finally:
         g.parar()

@@ -69,6 +69,10 @@ export interface EstadoWS {
   modo: string; // 'paper' | 'real' — normalizado em minusculo
   ponte: boolean;
   ponteErro: string | null;
+  /** Segundos desde o último snapshot do book; null se o book nunca chegou.
+   *  A faixa usa isto para dizer "sem dado há X" com a ponte LIGADA — o caso
+   *  de mercado fechado, em que tudo parecia verde e o preço estava velho. */
+  semDadoS?: number | null;
   volAgressivo: VolAgressivo | null;
 }
 

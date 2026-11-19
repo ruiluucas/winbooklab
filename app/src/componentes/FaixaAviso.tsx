@@ -26,8 +26,19 @@ interface Aviso {
   ruim: boolean;
 }
 
-/** Deriva a faixa do estado do push: puro, testável sem DOM. */
-export function derivarAviso(conexao: string, ponte: boolean, ponteErro: string | null, url = ''): Aviso {
+/**
+ * Deriva a faixa do estado do push: puro, testável sem DOM.
+ *
+ * `semDadoS` = segundos desde o último snapshot do book (o core manda).
+ * É a diferença entre "ligado e lendo" e "ligado mas o mercado parou".
+ */
+export function derivarAviso(
+  conexao: string,
+  ponte: boolean,
+  ponteErro: string | null,
+  url = '',
+  semDadoS: number | null = null,
+): Aviso {
   if (conexao === 'desconectado') {
     const onde = url ? ` (${url})` : '';
     return { oculto: false, texto: `core desconectado${onde} — tentando de novo`, ruim: true };
@@ -40,12 +51,30 @@ export function derivarAviso(conexao: string, ponte: boolean, ponteErro: string 
     const motivo = ponteErro ? ` — ${ponteErro}` : '';
     return { oculto: false, texto: `MT5: sem leitura${motivo} · core conectando normalmente`, ruim: true };
   }
+  // PONTE LIGADA, MAS O DADO PAROU.
+  // Medido em 19/11 com o mercado fechado: `ponte=true`, `mid` congelado e o
+  // book a 0 snapshot/s. A faixa ficava oculta e a tela dizia tudo verde — o
+  // operador olhava um preço de 3 min atrás achando que era o atual.
+  // Limiar de 20 s: o push é de 100 ms e o snapshot de ~100 ms; 20 s sem nada
+  // é 200 frames perdidos, não é ruído de rede.
+  if (semDadoS !== null && semDadoS >= 20) {
+    const m = semDadoS >= 90 ? `${Math.round(semDadoS / 60)} min` : `${Math.round(semDadoS)} s`;
+    const fechado = semDadoS >= 300;
+    return {
+      oculto: false,
+      texto: fechado
+        ? `mercado sem dado há ${m} · provável fechamento; religa sozinho na abertura`
+        : `sem dado do book há ${m} · ponte ligada, aguardando o mercado`,
+      ruim: !fechado,
+    };
+  }
   return { oculto: true, texto: '', ruim: false };
 }
 
 const selPonte = (s: MercadoState) => ({
   ponte: s.atual ? s.atual.ponte : false,
   erro: s.atual ? s.atual.ponteErro : null,
+  semDado: s.atual ? s.atual.semDadoS : null,
 });
 
 export function FaixaAviso({ onConfig, onRestaurar }: {
@@ -55,8 +84,8 @@ export function FaixaAviso({ onConfig, onRestaurar }: {
 }) {
   const conexao = useConexao((s) => s.estado);
   const url = useConexao((s) => s.url);
-  const { ponte, erro } = useMercado('status', selPonte);
-  const a = derivarAviso(conexao, ponte, erro, url);
+  const { ponte, erro, semDado } = useMercado('status', selPonte);
+  const a = derivarAviso(conexao, ponte, erro, url, semDado);
   const semCore = conexao === 'desconectado';
 
   return (
