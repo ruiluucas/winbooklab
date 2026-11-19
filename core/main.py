@@ -11,6 +11,13 @@ O banco é escrito depois, em lote; se ele cair, o sinal continua.
 ESTE ARQUIVO SÓ ORQUESTRA. A montagem dos objetos está em
 `winbookcore/infra/wiring.py` e a regra em `winbookcore/aplicacao/`.
 
+LIGAR A PONTA NO BOOT
+    O app tem UM controle de operação (ligar/parar = abrir/fechar a leitura
+    do MT5). Quando o core sobe sozinho — `docker compose up` e o app ainda
+    não abriu — este laço liga a mesma coisa `a sistema`, esperando o MT5
+    responder. A partir daí o app só precisa do botão para desligar e
+    religar; `parar` vindo do app não é desfeito por este laço.
+
 SHUTDOWN
     SIGTERM/SIGINT -> para o WS, para o coletor (join), faz drain do gravador e
     sai com 0. PID 1 ignorando SIGTERM faz `docker stop` esperar até matar na
@@ -23,6 +30,7 @@ import logging
 import os
 import signal
 import sys
+import time
 
 # O pacote vive em `core/python/winbookcore`. No container o PYTHONPATH já
 # aponta para /app/python, mas rodar da raiz (`python main.py`) sem essa
@@ -32,12 +40,18 @@ _PY = os.path.join(_AQUI, "python")
 if _PY not in sys.path:
     sys.path.insert(0, _PY)
 
+from winbookcore.dominio.parametros import CONFIRMACAO_REAL  # noqa: E402
 from winbookcore.infra.config import Config  # noqa: E402
 from winbookcore.infra.wiring import montar  # noqa: E402
 
 log = logging.getLogger("core")
 
 PASSO_S = float(os.getenv("WBL_PASSO_S", "0.1"))
+CHECAGEM_LEITURA_S = float(os.getenv("WBL_CHECAGEM_LEITURA_S", "2.0"))
+# Depois de N tentativas de ligar seguidas sem sucesso, o laço espaça as
+# tentativas em `CHECAGEM_LEITURA_S` (o MESMO intervalo do vigia, para um
+# teste não depender de adivinhar dois números).
+TENTATIVAS_SEM_ESPERA = 10
 
 
 def configura_log(nivel: str):
@@ -59,39 +73,130 @@ class Core:
         self.parando = False
         self.n_eventos = 0
         self.ultimo_evento = None
+        self._ponta_tentada = None
+        self._proxima_checagem = 0.0
+        self._tentativas_rapidas = 0
 
     @property
     def estado(self):
         return self.app.estado
 
+    async def _com_heartbeat(self, fn, *args):
+        """Roda `fn` (bloqueante) fora do loop, avisando no log a cada 2 s.
+
+        `asyncio.to_thread` não tem como cancelar: quando o RPyC trava, o
+        `await` não volta. O aviso distingue "o MT5 não respondeu" de "o core
+        inteiro travou" — que seriam o mesmo sintoma (tela parada) no log.
+        """
+        fut = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+        t0 = time.time()
+        while True:
+            try:
+                return await asyncio.wait_for(asyncio.shield(fut), 2.0)
+            except asyncio.TimeoutError:
+                log.info("%s ainda rodando há %.0f s (a ponte não respondeu)",
+                         getattr(fn, "__name__", fn), time.time() - t0)
+
+    def _liga_ponta_a_sistema(self) -> None:
+        """Tenta ligar a ponta uma vez; registra o motivo quando falha.
+
+        Chamado do laço, com intervalo. Não roda em paralelo com outra troca
+        de estado: `abrir()` recusa enquanto `ponte` for "ligando", e o laço
+        é o único que chama por este caminho.
+        """
+        ponta = self.app.ponta
+        if ponta is None:
+            return
+        s = self.app.sessao
+        if s.ponte != "desligada" or ponta.tem_pedido():
+            return              # ligada/ligando, ou o operador já pediu
+        # Modo do boot: `real` só com as duas travas. Sem CONFIRMACAO_REAL a
+        # sessão recusaria e a ponta ficaria ligada sem regra — então o pedido
+        # já sai em paper quando falta a capacidade.
+        modo = self.config.boot_modo
+        confirmacao = None
+        if modo == "real":
+            if self.config.allow_trading:
+                confirmacao = CONFIRMACAO_REAL
+            else:
+                log.warning("WBL_BOOT_MODO=real sem MT5_ALLOW_TRADING=1: "
+                            "ligando em paper")
+                modo = "paper"
+        r = ponta.abrir(modo, confirmacao)
+        if r.get("ok"):
+            self._ponta_tentada = None        # ligou: não tenta de novo
+            log.info("ponta ligada a sistema em %s: %s", modo, r.get("msg"))
+        else:
+            if r.get("msg") != self._ponta_tentada:   # loga só quando muda
+                self._ponta_tentada = r.get("msg")
+                log.warning("ponta nao ligou: %s (tenta de novo)", r.get("msg"))
+
     async def rodar(self):
         app = self.app
-
-        # aquecimento: SELECT único, fora do loop de decisão
-        if app.leitor is not None:
-            mids = await asyncio.to_thread(app.leitor.mids_do_dia,
-                                           self.config.simbolo)
-            if mids:
-                n = app.sessao.aquecer(mids)
-                log.info("aquecido com %d mids do dia", n)
 
         if app.gravador is not None:
             app.gravador.iniciar()
 
-        # coletor: uma thread para book, outra para tick (RPyC serializa).
-        # Ele é construído pelo wiring; aqui só ligamos e desligamos.
+        # A ponta (conexões + as duas threads) é ligada pelo laço, como o
+        # botão do app faria. Até ela subir, a sessão já pode ter histórico.
         self.coletor = app.coletor
-        await asyncio.to_thread(self.coletor.prepara)
-        self.coletor.iniciar()
+        await asyncio.to_thread(self._liga_ponta_a_sistema)
 
         if app.publicador is not None:
             await app.publicador.iniciar_async()
 
-        log.info("core ativo: %s | estrategia em paper (ligar pelo app)",
+        log.info("core ativo: %s | ponta liga a sistema; app pode desligar",
                  self.config.simbolo)
         ult_arquivo = ult_log = 0.0
+        # O vigia só confere `CHECAGEM_LEITURA_S` depois do boot: a primeira
+        # verificação logo no início viraria uma pausa de 2 s no primeiro passo.
+        self._proxima_checagem = time.time() + CHECAGEM_LEITURA_S
         while not self.parando:
             await asyncio.sleep(self.config.passo_s)
+            app = self.app          # o mesmo objeto; o `app` local vira cópia fácil
+            s = app.sessao
+            # `ligando` = outro thread está falando com o MT5 (comando do app
+            # ou esta ligação a sistema). LIGAR encurta isto; este laço não
+            # enfileira uma segunda tentativa atrás dele.
+            if s.ponte == "desligada":
+                self._tentativas_rapidas += 1
+                if self._tentativas_rapidas > TENTATIVAS_SEM_ESPERA:
+                    # A ponte não responde: tentar a cada 100 ms só faz fila de
+                    # `Connection refused` no log. Espera um ciclo de vigia —
+                    # o usuário sobe o MT5 em segundos, não em milissegundos.
+                    self._tentativas_rapidas = 0
+                    await asyncio.sleep(CHECAGEM_LEITURA_S)
+                # Pedido do operador (clicou em ligar e o MT5 não respondeu)
+                # tem prioridade: ele mesmo fez a primeira tentativa.
+                reab = (await self._com_heartbeat(app.ponta.religar_pendente)
+                        if app.ponta is not None else None)
+                if reab is not None:
+                    log.info("religando a pedido do operador: %s", reab.get("msg"))
+                    continue
+                if app.ponta is not None and app.ponta.tem_pedido():
+                    continue        # pedido pendente: não é o boot quem religa
+                # Religação automática: só no boot, e só enquanto ela ainda
+                # não deu certo. Depois disso, ligar é do operador (ou do
+                # vigia, que deixa pedido em `pedir_reabrir`).
+                if (self._ponta_tentada is None
+                        and self._tentativas_rapidas <= TENTATIVAS_SEM_ESPERA):
+                    self._liga_ponta_a_sistema()
+                continue
+            pendente = app.ponta.armar_pendente() if app.ponta is not None else None
+            if pendente is not None:
+                log.info("autorizacao aplicada: %s", pendente.get("msg"))
+            if time.time() >= self._proxima_checagem:
+                self._proxima_checagem = time.time() + CHECAGEM_LEITURA_S
+                if await asyncio.to_thread(app.leitura_muda):
+                    # O terminal caiu com o botão ligado: fechar é honesto —
+                    # melhor o painel dizer "parado" do que mostrar preço velho
+                    # como se estivesse lendo.
+                    log.warning("ponta sem dado: fechando a leitura")
+                    await asyncio.to_thread(app.ponta.fechar, False)
+                    # O fechamento foi do VIGIA, não do operador: o botão
+                    # continua "ligado" e a ponta volta quando o dado voltar.
+                    app.ponta.pedir_reabrir()
+                    continue
             if self.estado.n_snap == 0:
                 continue
             ev = app.ciclo()
@@ -120,7 +225,9 @@ class Core:
         app = self.app
         if app.publicador is not None:
             await app.publicador.parar_async()
-        if self.coletor is not None:
+        if app.ponta is not None:
+            await asyncio.to_thread(app.ponta.fechar, False)
+        elif self.coletor is not None:
             await asyncio.to_thread(self.coletor.parar)
         app.arquiva()
         if app.gravador is not None:

@@ -3,8 +3,9 @@
 CONTRATO (espelha app/renderer/nucleo/contrato.js)
     push  a cada 100 ms:
         {"tipo":"estado","dados":{ts,mid,ladder,zonas,pernadas,alvo,stop,
-                                  posicao,trades,stats,sigma,...}}
+                                  posicao,trades,stats,sigma,ponte,...}}
       - `ts` em SEGUNDOS (contrato.js descarta a mensagem sem ts);
+      - `ponte` = "desligada"|"ligando"|"ligada": estado da leitura do MT5.
       - `pernadas` e CONTAGEM (contrato.js faz num(d.pernadas, 0));
       - `ladder` = [[lado, preco, volume], ...] com lado 1=ask, 2=bid;
       - `zonas` = [[lo, hi], ...];
@@ -12,7 +13,9 @@ CONTRATO (espelha app/renderer/nucleo/contrato.js)
       - `sigma` >= 0 ou null — `num(d.sigma)` precisa existir.
     recebe:
         {"cmd":"ligar","modo":"paper"|"real","confirmacao":"..."}
+            abre a ponte MT5 e autoriza a estrategia (o ack vem DEPOIS);
         {"cmd":"parar"}
+            fecha as conexoes e as threads de leitura.
         {"cmd":"ping"} -> {"tipo":"pong"}
 
 AUTORIZACAO DE ORDEM E AQUI, NO SERVIDOR
@@ -38,6 +41,10 @@ import websockets
 from .estrategia import CONFIRMACAO_REAL
 
 log = logging.getLogger("core.ws")
+# O loop asyncio congelado é o sintoma MAIS confuso possível: o app mostra
+# tela parada e não há erro no log. Com o debug do asyncio, uma tarefa que
+# passa de 1 s aparece com o traceback inteiro (WBL_DEBUG_LENTO=1).
+logging.getLogger("asyncio").setLevel(logging.WARNING)
 
 HOST = os.getenv("WBL_WS_HOST", "0.0.0.0")
 PORTA = int(os.getenv("WBL_WS_PORT_CONTAINER", "8765"))
@@ -109,7 +116,10 @@ class ServidorWS:
             await self._manda_raw(ws, {"tipo": "pong", "ts": time.time()})
             return
         try:
-            r = self.tratar_cmd(msg)
+            # `ligar`/`parar` abrem e fecham a ponte MT5: RPC com prazo de
+            # segundos e join de thread. Na thread do loop isso travava o push
+            # e o `ping` — o app via a tela congelar justamente no clique.
+            r = await asyncio.to_thread(self.tratar_cmd, msg)
         except Exception as e:  # noqa: BLE001
             log.exception("comando falhou: %s", msg)
             r = {"ok": False, "msg": f"erro: {str(e)[:120]}"}

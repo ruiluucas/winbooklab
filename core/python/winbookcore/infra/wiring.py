@@ -9,6 +9,7 @@ MONTAGEM
                ├─> ColetarSnapshot ──> EstadoDeMercado + SessaoA9
     EstadoDeMercado ─┘                    │
                                           ├─> DecidirEntrada(executor=ExecutorMT5)
+                                          ├─> LigarPonta(coletor, leitor)
                                           ├─> TratarComando
                                           └─> PublicadorWS(montar_estado)
     GravadorPostgres <- book/tick/agregado/decisões
@@ -20,6 +21,7 @@ from dataclasses import dataclass, field
 
 from ..aplicacao.coletar_snapshot import ColetarSnapshot, EstadoDeMercado
 from ..aplicacao.decidir_entrada import DecidirEntrada
+from ..aplicacao.ligar_ponta import LigarPonta
 from ..aplicacao.publicar_estado import montar_estado
 from ..aplicacao.sessao import SessaoA9
 from ..aplicacao.tratar_comando import TratarComando
@@ -41,6 +43,9 @@ class Aplicacao:
     coletar: ColetarSnapshot
     decidir: DecidirEntrada
     comandos: TratarComando
+    # Ligar/parar a leitura do MT5 (abre/fecha o coletor e autoriza a regra).
+    # `None` só numa `Aplicacao` construída à mão sem fonte.
+    ponta: LigarPonta | None = None
     provedor_estado: object = field(default=None)
     gravador: RepositorioDeBook | None = None
     gravador_decisoes: RepositorioDeTrades | None = None
@@ -58,11 +63,40 @@ class Aplicacao:
         """Ponto único de comando do app (o servidor WS chama isto)."""
         return self.comandos.executar(msg)
 
+    # -------------------------------------------------------- ponta/leitura
+    def leitura_muda(self, pausa_s: float | None = None) -> bool:
+        """A ponte diz "ligada" mas o book parou de chegar?
+
+        Distingue "operador desligou" de "o terminal caiu sozinho": nos dois
+        casos o painel não pode continuar dizendo que está lendo. Fica aqui
+        porque precisa de relógio e de sono; o `main` só pergunta.
+        """
+        if self.sessao.ponte != "ligada":
+            return False
+        pausa_s = 2.0 if pausa_s is None else pausa_s
+        with self.estado.lock:
+            snap = self.estado.snapshot
+        antes = snap.t_recv_ns if snap is not None else None
+        time.sleep(pausa_s)
+        with self.estado.lock:
+            snap = self.estado.snapshot
+        depois = snap.t_recv_ns if snap is not None else None
+        if antes is None:
+            # nunca chegou book: só é "muda" se as threads estão tentando
+            return (depois is None
+                    and time.time() - self.estado.inicio > pausa_s * 2)
+        return depois == antes
+
     # ------------------------------------------------------------ estado
     def snapshot_estado(self) -> dict:
         """Dict do contrato do WS. Lê memória; nunca toca banco nem ponte."""
         with self.estado.lock:
             snap = self.estado.snapshot
+        # Ponte e regra viram "ligado" no MESMO push: `abrir()` fica com a
+        # autorização pendente quando ainda não há dia, e é aqui (antes de
+        # fotografar a sessão) que ela é aplicada se o dia já chegou.
+        if self.ponta is not None:
+            self.ponta.armar_pendente()
         e = self.sessao.estado()
         return montar_estado(
             snap, e, self.sessao.agressao(),
@@ -70,6 +104,7 @@ class Aplicacao:
             self.gravador.estatisticas() if self.gravador is not None else {},
             ciclo_ms=self._ciclo_ms,
             ciclos=self._ciclos,
+            volume_agressao=self.sessao.volume_agressao(),
         )
 
     _ciclo_ms: float = 0.0
@@ -141,6 +176,9 @@ def montar(config: Config, *, com_banco: bool = True,
                           sessao=sessao)
 
     if not com_banco:
+        # Sem banco não há histórico para semear; a ponta ainda pode abrir.
+        app.ponta = LigarPonta(sessao, app.coletor)
+        app.comandos.ponta = app.ponta
         app.provedor_estado = app.snapshot_estado
         return app
 
@@ -150,6 +188,14 @@ def montar(config: Config, *, com_banco: bool = True,
     app.gravador_decisoes = gravador  # porta RepositorioDeTrades
     app.leitor = LeitorPostgres(config.dsn)
     app.provedor_estado = app.snapshot_estado
+
+    # "Ligar" é abrir a leitura do MT5: as conexões e as duas threads. O
+    # histórico é buscado na hora (callable), nunca aqui — `montar()` não I/O.
+    leitor = app.leitor
+    simbolo = config.simbolo
+    app.ponta = LigarPonta(sessao, app.coletor)
+    app.ponta.provedor = lambda: leitor.mids_do_dia(simbolo)
+    app.comandos.ponta = app.ponta
 
     if com_websocket:
         app.publicador = PublicadorWS(app.snapshot_estado, app.tratar_cmd,

@@ -18,6 +18,7 @@ Uso (pelo teste de integracao):
 from __future__ import annotations
 
 import math
+import os
 import threading
 import time
 from collections import namedtuple
@@ -33,21 +34,56 @@ Tick = namedtuple("Tick", "time bid ask last volume time_msc flags volume_real")
 
 
 class Mt5Falso:
-    """API minima do MetaTrader5, com preco que anda (random walk limitado)."""
+    """API minima do MetaTrader5, com preco que anda (random walk limitado).
 
-    def __init__(self, simbolo="WINZ26", preco=172_000.0, passo=5.0, seed=1):
+    `recusando=True` faz `initialize()` devolver False, como o terminal real
+    antes de logar: o `ClienteMT5` levanta `ErroPonte` e o `Coletor.prepara`
+    nunca abre. É o estado "só a ponta foi desligada / MT5 ainda subindo", que
+    o teste do botão precisa poder produzir — com a ponte sempre respondendo,
+    qualquer código passaria.
+    """
+
+    def __init__(self, simbolo="WINZ26", preco=172_000.0, passo=5.0, seed=1,
+                 flag=None):
         self.simbolo = simbolo
         self.preco = preco
         self.passo = passo
+        self.recusando = False
         self._rng = _Rng(seed)
         self._book_add = False
         self._t0 = time.time()
         self._tick_ant = 0
+        self.initialize_chamadas = 0
+        # `initialize` é chamado pelo processo REMOTO (o core): o recusa não
+        # pode vir de atributo local deste processo. Por isso o estado mora num
+        # arquivo (existe = recusa) que os DOIS processos enxergam.
+        self._flag = flag
+
+    def _flag_ativa(self) -> bool:
+        """O arquivo-flag existe? (existe = `initialize` recusa)
+
+        Lido por `open`, não por `os.path.exists`: o processo do core passou
+        ~40 s fazendo stat num diretório e pode ficar com a entrada em cache
+        (O_DIRECTORY negativa). O open revalida o diretório e vê o arquivo que
+        o processo de teste acabou de apagar.
+        """
+        if not self._flag:
+            return False
+        try:
+            with open(self._flag, "rb"):
+                return True
+        except OSError:
+            return False
 
     def initialize(self, *a, **k):
-        return True
+        self.initialize_chamadas += 1
+        if self._flag_ativa():
+            return False
+        return not self.recusando
 
     def last_error(self):
+        if self.recusando or self._flag_ativa():
+            return (-10000, "initialize recusado (ponte de teste)")
         return (0, "ok")
 
     def symbol_select(self, s, enable=True):
@@ -132,13 +168,23 @@ class _Servico(rpyc.utils.classic.SlaveService):
 class PonteFalsa:
     """Sobe um RPyC ThreadedServer cujo `modules['MetaTrader5']` e `Mt5Falso`."""
 
-    def __init__(self, porta=18813, **kw):
+    def __init__(self, porta=18813, atraso_s=0.0, flag=None, **kw):
         self.porta = porta
-        self.mt5 = Mt5Falso(**kw)
+        # Caminho do arquivo-flag repassado ao módulo falso. Precisa ser
+        # parâmetro: `os.getenv` aqui leria o ambiente do PROCESSO DE TESTE,
+        # não o do core — o core não fala com a ponte por variável de ambiente.
+        self.flag = flag
+        # `atraso_s`: a porta só começa a escutar depois disso. É o que o
+        # terminal real faz ao subir (Wine + login); sem essa janela, um teste
+        # que precisa ver o core "tentando de novo" veria tudo instantâneo.
+        self.atraso_s = atraso_s
+        self.mt5 = Mt5Falso(flag=flag, **kw)
         self._servidor = None
         self._thread = None
 
     def iniciar(self):
+        if self.atraso_s:
+            time.sleep(self.atraso_s)
         servico = _Servico(self.mt5)
         self._servidor = ThreadedServer(servico, port=self.porta,
                                         protocol_config={"allow_all_attrs": True,

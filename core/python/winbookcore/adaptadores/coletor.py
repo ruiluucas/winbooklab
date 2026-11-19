@@ -170,13 +170,30 @@ class Coletor:
                                             com_book=False)
 
     def prepara(self):
-        """Conexões + market_book_add. Levanta ErroDeFonte se não responde."""
+        """Conexões + market_book_add. Levanta ErroDeFonte se não responde.
+
+        Se QUALQUER uma das duas falhar, a outra é fechada antes de levantar:
+        uma conexão RPyC pendurada de uma tentativa falha não pode esperar a
+        próxima — quem religa (o laço do `main`) tenta de novo em segundos.
+        """
         self._constroi_fontes()
-        self._fonte_book.abrir()
-        # market_book_get devolve 0 logo depois do add
-        time.sleep(1.0)
-        self._fonte_tick.abrir()
+        try:
+            self._fonte_book.abrir()
+            # market_book_get devolve 0 logo depois do add
+            time.sleep(1.0)
+            self._fonte_tick.abrir()
+        except ErroDeFonte:
+            self._fecha_fontes()
+            raise
         return self
+
+    def _fecha_fontes(self):
+        for f in (self._fonte_book, self._fonte_tick):
+            if f is not None:
+                try:
+                    f.fechar()
+                except Exception:  # noqa: BLE001
+                    pass
 
     def iniciar(self):
         if self._threads:
@@ -202,12 +219,7 @@ class Coletor:
             if t.is_alive():
                 log.error("thread %s nao terminou em %.1fs", t.name, prazo)
         self._threads = []
-        for f in (self._fonte_book, self._fonte_tick):
-            if f is not None:
-                try:
-                    f.fechar()
-                except Exception:  # noqa: BLE001
-                    pass
+        self._fecha_fontes()
         log.info("coletor parado: %s", self.estado.stats())
 
 

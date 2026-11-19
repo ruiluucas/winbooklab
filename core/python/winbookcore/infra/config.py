@@ -28,6 +28,12 @@ class Config:
     passo_s: float = 0.1
     log_level: str = "INFO"
     allow_trading: bool = False
+    # Modo com que o BOOT liga a ponta a sistema (paper|real). Em `real`, o
+    # container já carrega capacidade (`MT5_ALLOW_TRADING=1`) vinda do .env,
+    # então a autorização não pode ser só do botão: quem liga precisa pedir
+    # `real` explicitamente. `main.py` só aceita `real` com as DUAS travas
+    # (este modo + allow_trading); qualquer outra coisa vira paper.
+    boot_modo: str = "paper"
 
     @classmethod
     def do_ambiente(cls, env: dict | None = None) -> "Config":
@@ -43,6 +49,8 @@ class Config:
             passo_s=float(e.get("WBL_PASSO_S", "0.1")),
             log_level=e.get("LOG_LEVEL", "INFO").upper(),
             allow_trading=e.get("MT5_ALLOW_TRADING", "0") == "1",
+            boot_modo=("real" if e.get("WBL_BOOT_MODO", "paper").lower() == "real"
+                       else "paper"),
         )
 
     @property

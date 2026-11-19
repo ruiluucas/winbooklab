@@ -137,3 +137,32 @@ class PublicadorFalso:
 
     def publicar(self, dados):
         self.publicados.append(dados)
+
+
+class PontaFalsa:
+    """`PontaDeMercado` que registra o ciclo sem abrir socket nem thread.
+
+    `falhar=1` faz `prepara()` levantar na PRIMEIRA chamada e funcionar na
+    seguinte: prova que a falha deixa a ponte em "desligada" (e não em
+    "ligando" para sempre) e que a segunda tentativa liga de verdade.
+    """
+
+    def __init__(self, falhar=0):
+        self.chamadas: list[str] = []
+        self.falhar = falhar
+
+    def prepara(self):
+        self.chamadas.append("prepara")
+        if self.falhar > 0:
+            self.falhar -= 1
+            from winbookcore.portas.fonte_mercado import ErroDeFonte
+            raise ErroDeFonte("conexao 127.0.0.1:1: [Errno 111] refused")
+        return self
+
+    def iniciar(self):
+        self.chamadas.append("iniciar")
+        return self
+
+    def parar(self):
+        self.chamadas.append("parar")
+        return self

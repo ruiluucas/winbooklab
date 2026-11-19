@@ -41,7 +41,8 @@ class SessaoA9:
 
         self.mids = deque(maxlen=JAN_MEMORIA)      # janela curta (zonas)
         self.mids_dia = deque(maxlen=JAN_DIA_MAX)  # dia (pernadas)
-        self._ticks = deque()                      # (t_seg, lado) p/ agressão
+        self._ticks = deque()                      # (t_seg, lado) p/ agressão (CONTAGEM)
+        self._ticks_vol = deque()                  # (t_seg, lado, volume) p/ o bookmap
 
         self.zonas: list[list[float]] = []
         self.pernadas: list[float] = []
@@ -52,6 +53,12 @@ class SessaoA9:
         self.trades: list[dict] = []
         self.ultimo_mid: float | None = None
         self.ultimo_erro: str | None = None
+        # ligar/parar abre e fecha a PONTA (fonte + coletor). Registrado aqui,
+        # na fronteira de comando, porque quem liga a ponta é outro caso de uso
+        # (`LigarPonta`) — o `estado()` sai de um lugar só e o app não depende
+        # de ler `na_fonte` de duas camadas diferentes.
+        self.ponte = "desligada"                   # desligada | ligando | ligada
+        self.ponte_erro: str | None = None
         self._ultimo_mid_push: float | None = None
         self._ts = 0.0
 
@@ -75,16 +82,31 @@ class SessaoA9:
         self.ativo = False
         return {"ok": True, "msg": "parado"}
 
+    def ja_tem_dia(self) -> bool:
+        """A janela do dia está semeada (histórico carregado ou dado chegando).
+
+        Decide se o `ligar` precisa ler o histórico do banco de novo: religar
+        com a ponta já no ar não pode duplicar o dia que já chegou pela fita.
+        """
+        return bool(self.mids_dia)
+
     # ------------------------------------------------------- entrada de dado
     def aquecer(self, mids_hist) -> int:
-        """Alimenta o dia com histórico (leitura única no start)."""
+        """Alimenta o dia com histórico (leitura única no start).
+
+        O histórico vai ANTES do que já está na memória: metade do dia real
+        colada depois dos mids de agora viraria um salto de preço no zigzag.
+        """
         if not mids_hist:
             return 0
         mids = list(mids_hist)[-JAN_DIA:]
-        self.mids.extend(mids[-JAN_MEMORIA:])
-        self.mids_dia.extend(mids)
-        self.ultimo_mid = mids[-1]
-        self._ultimo_mid_push = mids[-1]
+        janela = mids + list(self.mids_dia)
+        self.mids_dia.clear()
+        self.mids_dia.extend(janela[-JAN_DIA_MAX:])
+        self.mids.clear()
+        self.mids.extend(janela[-JAN_MEMORIA:])
+        self.ultimo_mid = janela[-1]
+        self._ultimo_mid_push = janela[-1]
         self._recalcula()
         return len(mids)
 
@@ -102,10 +124,16 @@ class SessaoA9:
             self._ultimo_mid_push = mid
         self._poda_agressao(ts)
 
-    def empurra_tick(self, ts: float, lado: int) -> None:
-        """Tick da fita. lado: +1 compra, -1 venda, 0 indefinido (descartado)."""
+    def empurra_tick(self, ts: float, lado: int, volume: float = 0.0) -> None:
+        """Tick da fita. lado: +1 compra, -1 venda, 0 indefinido (descartado).
+
+        `volume` NÃO entra na decisão (o A9 medido usa contagem de negócios —
+        ver `agressao()`); ele alimenta só `volume_agressao()`, que é o que o
+        bookmap desenha.
+        """
         if lado:
             self._ticks.append((ts, lado))
+            self._ticks_vol.append((ts, lado, float(volume or 0.0)))
         self._poda_agressao(ts)
 
     def repoe_agressao(self, ticks) -> None:
@@ -116,9 +144,13 @@ class SessaoA9:
         orquestrador furava o encapsulamento. Esta é a porta de entrada.
         """
         self._ticks.clear()
-        for ts, lado in ticks:
+        self._ticks_vol.clear()
+        for item in ticks:
+            ts, lado = item[0], item[1]
+            vol = item[2] if len(item) > 2 else 0.0
             if lado:
                 self._ticks.append((ts, lado))
+                self._ticks_vol.append((ts, lado, float(vol or 0.0)))
         if self._ts:
             self._poda_agressao(self._ts)
 
@@ -126,14 +158,38 @@ class SessaoA9:
         corte = agora - JANELA_AGRESSAO
         while self._ticks and self._ticks[0][0] < corte:
             self._ticks.popleft()
+        while self._ticks_vol and self._ticks_vol[0][0] < corte:
+            self._ticks_vol.popleft()
 
     def agressao(self) -> tuple[int, int]:
+        """Agressão que a REGRA usa: CONTAGEM de negócios na janela.
+
+        É assim que o A9 foi medido (o v5 também contava ticks), e
+        `AGRESSAO_MIN = 50` está em contratos — a unidade é misturada de
+        origem. NÃO troque por volume aqui: muda a entrada medida (ADR-0003).
+        Para o volume (bookmap), use `volume_agressao()`.
+        """
         comp = vend = 0
         for _, lado in self._ticks:
             if lado > 0:
                 comp += 1
             elif lado < 0:
                 vend += 1
+        return comp, vend
+
+    def volume_agressao(self) -> tuple[float, float]:
+        """Volume REAL negociado por lado na janela — o que o bookmap desenha.
+
+        Também não é "agressão" no sentido estrito: `lado_inferido` compara o
+        preço do negócio com o book do instante, e um tick dentro do spread
+        não é contado em nenhum dos dois (o v5 fazia igual).
+        """
+        comp = vend = 0.0
+        for _, lado, vol in self._ticks_vol:
+            if lado > 0:
+                comp += vol
+            elif lado < 0:
+                vend += vol
         return comp, vend
 
     # ------------------------------------------------------------ recálculo
@@ -261,6 +317,8 @@ class SessaoA9:
                 "acerto": round(acertos / len(pnls) * 100, 1) if pnls else None,
             },
             "sigma": self.sigma,
+            "ponte": self.ponte,
+            "ponte_erro": self.ponte_erro,
             "erro": self.ultimo_erro,
         }
 

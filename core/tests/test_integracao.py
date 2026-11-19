@@ -167,7 +167,10 @@ def test_ws_entrega_estado_valido():
     msgs = asyncio.run(cenario())
     estados = [m for m in msgs if m.get("tipo") == "estado"]
     assert estados, f"nenhum estado recebido: {msgs}"
-    d = estados[0]["dados"]
+    # o PRIMEIRO estado pode chegar antes do primeiro snapshot (mid None):
+    # é o handler do WS mandando o que tem na hora da conexão. O contrato
+    # está nos campos; o dado vivo é o do último.
+    d = [e["dados"] for e in estados if e["dados"].get("mid") is not None][-1]
     for campo in ("ts", "mid", "ladder", "zonas", "pernadas", "alvo", "stop",
                   "posicao", "trades", "stats", "sigma"):
         assert campo in d, f"campo {campo} ausente no contrato"
