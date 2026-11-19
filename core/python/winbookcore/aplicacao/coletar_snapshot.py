@@ -101,7 +101,7 @@ class ColetarSnapshot:
             seg = int(tick.ts.timestamp())
             self.estado.agregado[seg] = _agrega_tick(
                 self.estado.agregado.get(seg), tick)
-        self.sessao.empurra_tick(tick.ts.timestamp(), tick.lado)
+        self.sessao.empurra_tick(tick.ts.timestamp(), tick.lado, tick.volume)
 
     def repoe_agressao(self) -> None:
         """Repassa à sessão os ticks dentro da janela de agressão.
@@ -112,7 +112,9 @@ class ColetarSnapshot:
         if not agora:
             return
         with self.estado.lock:
-            recentes = [(t.ts.timestamp(), t.lado) for t in self.estado.ticks
+            # (ts, lado, volume): lado sem volume não existe em tick do MT5 —
+            # mas se vier 0, o bookmap mostra 0, que é honesto.
+            recentes = [(t.ts.timestamp(), t.lado, t.volume) for t in self.estado.ticks
                         if t.ts.timestamp() >= agora - 30 and t.lado]
         self.sessao.repoe_agressao(recentes)
 

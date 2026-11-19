@@ -33,7 +33,8 @@ def _ladder_para_contrato(snap: Snapshot | None) -> list[list]:
 def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, int],
                   stats_coleta: dict, stats_arquivo: dict,
                   ciclo_ms: float = 0.0, ciclos: int = 0,
-                  relogio: Relogio | None = None) -> dict:
+                  relogio: Relogio | None = None,
+                  volume_agressao: tuple[float, float] | None = None) -> dict:
     """Dict completo do contrato. Puro: não toca em I/O."""
     import time
     agora = (relogio or time.time)()
@@ -60,9 +61,23 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
         "trades": estado_a9["trades"],
         "stats": estado_a9["stats"],
         "sigma": estado_a9["sigma"],
+        # CONTRATO: `ponte` é LIGA/DESLIGA (boolean). Antes ia o texto interno
+        # (desligada|ligando|ligada) e o app tratava texto; a faixa de aviso
+        # chegou a acender com tudo funcionando.
+        "ponte": estado_a9.get("ponte") == "ligada",
+        "ponte_estado": estado_a9.get("ponte", "ligada"),
         "ativo": estado_a9["ativo"],
         "modo": estado_a9["modo"],
+        "ponte_erro": estado_a9.get("ponte_erro"),
+        # DUAS UNIDADES DIFERENTES, com nomes diferentes de propósito:
+        #   `agressao`     = CONTAGEM de negócios — é o que a REGRA usa
+        #                    (`AGRESSAO_MIN=50`, `FATOR=1.5`: A9 medido assim);
+        #   `volAgressivo` = VOLUME real negociado — é o que o bookmap DESENHA.
+        # Antes `volAgressivo` repetia a contagem: o painel mostrava ~2x o
+        # volume real que existe na fita (medido 19/11: 319 vs 151).
         "agressao": list(agressao),
+        "volAgressivo": {"compra": round(volume_agressao[0], 1) if volume_agressao else 0.0,
+                         "venda": round(volume_agressao[1], 1) if volume_agressao else 0.0},
         "coleta": stats_coleta,
         "arquivo": stats_arquivo,
         "motor": {"ciclo_ms": round(ciclo_ms, 2), "ciclos": ciclos},
