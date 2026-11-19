@@ -23,7 +23,9 @@ from winbookcore.estrategia import (  # noqa: E402
     ALVO_PCT, FILTRO_ZIG, STOP_PCT, pct, zigzag, zonas_de,
 )
 
-JS = "/home/rui/Projetos/win-book-lab/app/lib/estrategia.js"
+JS = os.path.join(
+    AQUI, "..", "..", "research", "referencia", "win-book-lab", "app-lib", "estrategia.js")
+JS = os.path.normpath(JS)
 DIA = json.load(open(os.path.join(AQUI, "fixtures", "mids_dia_completo.json")))
 
 
