@@ -71,7 +71,10 @@ describe('Bookmap', () => {
   it('monta um <canvas> e os botoes de janela', () => {
     render(<Bookmap colunas={[]} janelaMin={15} />);
     expect(screen.getByTestId('bookmap').tagName).toBe('CANVAS');
-    expect(screen.getByText('Bookmap')).toBeInTheDocument();
+    // O título "BOOKMAP" é do <Layout>, não do componente — aqui o contrato é
+    // o canvas e os controles de janela.
+    expect(screen.getByTestId('bookmap')).toBeInTheDocument();
+    expect(screen.getAllByRole('button').length).toBeGreaterThanOrEqual(5);
     expect(screen.getAllByRole('button')).toHaveLength(5);
   });
 

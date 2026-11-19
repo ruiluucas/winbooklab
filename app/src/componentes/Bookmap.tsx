@@ -1,18 +1,10 @@
 // Bookmap — heatmap de profundidade em <canvas>; React so reserva o elemento.
 //
-// O QUE E DESENHADO
-//   X = tempo (uma coluna por snapshot do WS, sem agregar), Y = preco (alto em
-//   cima), cor = volume parado. Azul = bid, vermelho/quente = ask, linha branca
-//   = mid, barras embaixo = volume agressivo. Fuso BRT.
-//
-// COMO O REACT PARTICIPA
-//   Quase nada: monta o <canvas>, guarda o dado mais novo em ref, delega zoom,
-//   pan e hover a `useBookmap` e o desenho a `useCanvas` (rAF + throttle). Nada
-//   re-renderiza durante o desenho. Nao ha <div> por celula: ~2000 nos a cada
-//   300 ms travariam a tela.
-//
-// GESTOS (iguais ao vanilla)
-//   scroll = zoom ancorado no cursor · arrastar = pan · duplo clique = enquadrar.
+// X = tempo (uma coluna por snapshot), Y = preco, cor = volume parado.
+// O React so monta o <canvas> e guarda o dado em ref; zoom, pan e hover ficam em
+// `useBookmap` e o desenho em `useCanvas` (rAF + throttle). Nada re-renderiza no
+// desenho, e nao ha <div> por celula (~2000 nos a 300 ms travaria).
+// Gestos: scroll = zoom, arrastar = pan, duplo clique = enquadrar.
 import { useEffect, useRef } from 'react';
 import { useBookmap } from '../hooks/useBookmap';
 import { useCanvas } from '../hooks/useCanvas';
@@ -28,13 +20,14 @@ export interface BookmapProps {
   cadenciaMs?: number;
   conectado?: boolean;
   onStatus?: (s: Status) => void;
+  onJanelaChange?: (m: number) => void;
   className?: string;
 }
 
 const JANELAS = [1, 5, 15, 30, 60] as const;
 
 export function Bookmap({
-  colunas, janelaMin, cadenciaMs = 300, conectado = false, onStatus, className,
+  colunas, janelaMin, cadenciaMs = 300, conectado = false, onStatus, onJanelaChange, className,
 }: BookmapProps) {
   const dados = useRef(colunas);
   dados.current = colunas;
@@ -65,7 +58,7 @@ export function Bookmap({
 
   return (
     <div className="flex h-full min-h-[320px] w-full flex-col">
-      <Cabecalho janelaMin={janelaMin} />
+      <Cabecalho janelaMin={janelaMin} onJanelaChange={onJanelaChange} />
       {/* ALTURA FIXA, NÃO `flex-1`. O canvas é medido por clientHeight e
           desenhado nesse tamanho; com `flex-1` dentro de um grid de altura
           indefinida o pai crescia junto com o canvas, que crescia com o pai —
@@ -82,7 +75,6 @@ export function Bookmap({
           onMouseMove={gestos.noMove}
           onMouseDown={gestos.noDown}
           onMouseLeave={gestos.limparHover}
-          onWheel={gestos.noWheel}
           onDoubleClick={gestos.enquadrar}
         />
       </div>
@@ -90,20 +82,27 @@ export function Bookmap({
   );
 }
 
-function Cabecalho({ janelaMin }: { janelaMin: number }) {
+/**
+ * Só os controles de janela. O título "BOOKMAP" NÃO fica aqui: o <Layout> já
+ * desenha o cabeçalho do painel, e os dois juntos apareciam duplicados na tela.
+ */
+function Cabecalho({ janelaMin, onJanelaChange }: {
+  janelaMin: number;
+  onJanelaChange?: (m: number) => void;
+}) {
   return (
     <div className="mb-1 flex flex-wrap items-center gap-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Bookmap</h2>
-      <div className="ml-auto flex gap-0.5 rounded-md border border-slate-700 bg-slate-950 p-0.5">
+      <div className="ml-auto flex gap-0.5 rounded-md border border-panel-border bg-bg p-0.5">
         {JANELAS.map((m) => (
           <button
             key={m}
             type="button"
             data-bm-min={m}
             aria-pressed={m === janelaMin}
+            onClick={() => onJanelaChange?.(m)}
             className={m === janelaMin
-              ? 'rounded bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white'
-              : 'rounded px-2.5 py-1 text-[11px] text-slate-400 hover:bg-white/5 hover:text-slate-200'}
+              ? 'rounded bg-accent px-2.5 py-1 text-[11px] font-semibold text-white'
+              : 'rounded px-2.5 py-1 text-[11px] text-panel-dim hover:bg-panel2 hover:text-panel-txt'}
           >
             {m === 60 ? '1 h' : `${m} min`}
           </button>

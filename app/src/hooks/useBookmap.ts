@@ -1,9 +1,8 @@
-// useBookmap — estado de interacao do bookmap (zoom, pan, hover), em refs.
-//
-// Por que refs e nao useState: cada evento so marca `sujo` no canvas; nenhum
-// re-render acontece. Zoom/pan/hover sao imperativos, igual ao vanilla.
+// useBookmap — zoom, pan e hover do bookmap, em refs (zero re-render).
+// A conta do zoom vive em Bookmap.zoom.ts, pura e testável.
 import { useCallback, useEffect, useRef } from 'react';
-import { colunasDaJanela, geometria, janela, mL } from '../componentes/Bookmap.geometria';
+import { colunasDaJanela, geometria, janela } from '../componentes/Bookmap.geometria';
+import { aplicarZoom, fracDoCursor } from '../componentes/Bookmap.zoom';
 import { hitTest } from '../componentes/Bookmap.hit';
 import type { Coluna, Hit } from '../componentes/Bookmap.tipos';
 
@@ -20,7 +19,7 @@ export interface EstadoBookmap {
 export type Gestos = EstadoBookmap & {
   noMove: (ev: React.MouseEvent<HTMLCanvasElement>) => void;
   noDown: (ev: React.MouseEvent<HTMLCanvasElement>) => void;
-  noWheel: (ev: React.WheelEvent<HTMLCanvasElement>) => void;
+  noWheel: (ev: { clientX: number; clientY: number; deltaY: number }) => void;
   enquadrar: () => void;
   limparHover: () => void;
 };
@@ -80,26 +79,19 @@ export function useBookmap(
     if (ref.current) ref.current.style.cursor = 'grabbing';
   }, [pos, ref]);
 
-  const noWheel = useCallback((ev: React.WheelEvent<HTMLCanvasElement>) => {
+  // Listener NAO-PASSIVO (useEffect abaixo): `onWheel` do React é passivo,
+  // `preventDefault()` é ignorado e a página rolava junto com o zoom.
+  const noWheel = useCallback((ev: { clientX: number; clientY: number; deltaY: number }) => {
     const el = ref.current;
     const cols = dados.current ?? [];
     if (!el || !cols.length) return;
-    ev.preventDefault();
-    const total = cols.length;
-    const { gwT } = geometria(el.clientWidth, el.clientHeight);
-    const base = Math.max(0, total - colunasDaJanela(cols, janelaMin));
-    const jan = janela(total, colunasDaJanela(cols, janelaMin), zoom.current, pan.current);
-    const atual = jan.i1 - jan.i0;
-    const visTotal = Math.min(atual, total - base);
-    const frac = Math.max(0, Math.min(1, (pos(ev).x - mL) / gwT));
-    const colSobCursor = Math.max(0, visTotal - pan.current) + frac * visTotal;
-    const novo = Math.max(10, Math.min(total - base, Math.round(visTotal * (ev.deltaY < 0 ? 0.8 : 1.25))));
-    if (novo === atual) return;
-    zoom.current = novo >= total - base ? null : novo;
-    const vis = Math.min(total - base, zoom.current || total - base);
-    pan.current = Math.max(0, Math.min(total - base - vis, Math.round((total - base - vis) - (colSobCursor - frac * vis))));
+    const r = aplicarZoom(cols, janelaMin, { zoom: zoom.current, pan: pan.current },
+      ev.deltaY, fracDoCursor(el, ev.clientX), el.clientWidth);
+    if (r.igual) return;
+    zoom.current = r.zoom;
+    pan.current = r.pan;
     invalidar();
-  }, [dados, invalidar, janelaMin, pos, ref]);
+  }, [dados, invalidar, janelaMin, ref]);
 
   useEffect(() => {
     const solta = () => {
@@ -114,6 +106,15 @@ export function useBookmap(
 
   const enquadrar = useCallback(() => { zoom.current = null; pan.current = 0; invalidar(); }, [invalidar]);
   const limparHover = useCallback(() => { hover.current = null; invalidar(); }, [invalidar]);
+
+  // `passive: false`: única forma de o preventDefault valer.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const aoRolar = (ev: WheelEvent) => { noWheel(ev); ev.preventDefault(); };
+    el.addEventListener('wheel', aoRolar, { passive: false });
+    return () => el.removeEventListener('wheel', aoRolar);
+  }, [ref, noWheel]);
 
   return { zoom, pan, hover, geo, noMove, noDown, noWheel, enquadrar, limparHover };
 }

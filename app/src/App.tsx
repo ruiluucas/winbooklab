@@ -15,12 +15,34 @@ import { useGrafico } from './store/grafico';
 
 const CHAVE = 'winbooklab.cfg2';
 
+/**
+ * Valida o formato do endereço, NADA MAIS.
+ *
+ * A primeira versão desta função rejeitava porta efêmera (>32768) e voltava
+ * para 8765. Errado: o smoke sobe o mock em porta efêmera de propósito, e a
+ * guarda fazia o app ignorar o servidor de teste e conectar em 8765 — 9
+ * checagens do E2E caíram. O app não tem como saber qual porta é "a boa".
+ *
+ * O problema original (URL morta gravada no localStorage = "tentando de novo"
+ * para sempre) é resolvido ONDE DEVE: a faixa de aviso mostra o endereço em uso
+ * e oferece "trocar endereço". Um clique e o usuário corrige.
+ */
+function urlUtil(ws: string): boolean {
+  if (!/^wss?:\/\/.+/.test(ws)) return false;
+  try {
+    new URL(ws);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function carregarConfig(): ConfigApp {
   try {
     const salvo = JSON.parse(localStorage.getItem(CHAVE) || '{}') as Partial<ConfigApp>;
     const cfg = { ...CONFIG_PADRAO, ...salvo };
     // Sem wss?:// a conexão morre calada: valida aqui, não na hora de abrir.
-    if (!/^wss?:\/\/.+/.test(cfg.ws)) cfg.ws = CONFIG_PADRAO.ws;
+    if (!urlUtil(cfg.ws)) cfg.ws = CONFIG_PADRAO.ws;
     return cfg;
   } catch {
     return { ...CONFIG_PADRAO };
@@ -67,7 +89,7 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <Titlebar onConfig={() => setModal(true)} />
-      <FaixaAviso />
+      <FaixaAviso onConfig={() => setModal(true)} />
       <Layout config={config} />
       <ModalConfig
         aberto={modal}

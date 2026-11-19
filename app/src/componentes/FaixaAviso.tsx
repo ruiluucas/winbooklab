@@ -10,7 +10,12 @@
 // REGRA
 //   - tudo em ordem -> faixa some (hidden)
 //   - ponte fora    -> "MT5: sem leitura" + motivo, e o core segue conectado
-//   - WS fora       -> "core desconectado"
+//   - WS fora       -> "core desconectado" + BOTÃO PARA TROCAR O ENDEREÇO
+//
+// O botão não é enfeite: o app persiste o último `ws` e reconecta nele. Quando
+// esse endereço deixa de existir (mock em porta efêmera, container em outra
+// porta), o usuário via "tentando de novo" para sempre, sem caminho de volta na
+// tela. O modal de configurações é esse caminho.
 import { useMercado } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
 import type { MercadoState } from '../store/mercado';
@@ -22,9 +27,10 @@ interface Aviso {
 }
 
 /** Deriva a faixa do estado do push: puro, testável sem DOM. */
-export function derivarAviso(conexao: string, ponte: boolean, ponteErro: string | null): Aviso {
+export function derivarAviso(conexao: string, ponte: boolean, ponteErro: string | null, url = ''): Aviso {
   if (conexao === 'desconectado') {
-    return { oculto: false, texto: 'core desconectado — tentando de novo', ruim: true };
+    const onde = url ? ` (${url})` : '';
+    return { oculto: false, texto: `core desconectado${onde} — tentando de novo`, ruim: true };
   }
   if (conexao === 'conectando') {
     return { oculto: false, texto: 'conectando ao core…', ruim: false };
@@ -42,10 +48,12 @@ const selPonte = (s: MercadoState) => ({
   erro: s.atual ? s.atual.ponteErro : null,
 });
 
-export function FaixaAviso() {
+export function FaixaAviso({ onConfig }: { onConfig: () => void }) {
   const conexao = useConexao((s) => s.estado);
+  const url = useConexao((s) => s.url);
   const { ponte, erro } = useMercado('status', selPonte);
-  const a = derivarAviso(conexao, ponte, erro);
+  const a = derivarAviso(conexao, ponte, erro, url);
+  const semCore = conexao === 'desconectado';
 
   return (
     <div
@@ -59,6 +67,15 @@ export function FaixaAviso() {
     >
       <span className={`h-1.5 w-1.5 flex-none rounded-full ${a.ruim ? 'bg-bad' : 'bg-warn'}`} />
       <span id="aviso-txt">{a.texto}</span>
+      {semCore && (
+        <button
+          type="button"
+          onClick={onConfig}
+          className="ml-auto rounded border border-current/40 px-2 py-[1px] text-[10.5px] font-semibold uppercase tracking-[.4px] hover:bg-white/10"
+        >
+          trocar endereço
+        </button>
+      )}
     </div>
   );
 }

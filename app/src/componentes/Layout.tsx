@@ -57,14 +57,19 @@ const selTrades = (s: MercadoState) => {
 export function Layout({ config }: { config: ConfigApp }) {
   const conectado = useConexao((s) => s.estado === 'conectado');
   const janelaMin = useGrafico((s) => s.janelaMin);
+  const setJanela = useGrafico((s) => s.setJanela);
   const livro = useMercado('ladder', selLivro);
   const colunas = useMercado('bookmap', selBookmap);
   const metricas = useMercado('ladder', selMetricas);
   const trades = useMercado('ladder', selTrades);
   const log = useConexao((s) => s.log);
 
+  // UMA coluna só. Antes era `xl:grid-cols-[minmax(0,1fr)_340px]`, mas o <main>
+  // recebe UMA <section>: a segunda coluna de 340px ficava vazia e o conteúdo
+  // parava ~390px antes da borda (medido: section=1099, main=1485). A coluna
+  // lateral de book existe DENTRO da section, no grid de baixo.
   return (
-    <main className="grid w-full flex-1 grid-cols-1 content-start gap-3.5 p-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <main className="grid w-full flex-1 grid-cols-1 content-start gap-3.5 p-4">
       <section className="grid min-h-0 grid-cols-1 gap-3.5">
         <div className="grid min-h-0 grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <PainelPreco ativo={conectado} />
@@ -80,7 +85,13 @@ export function Layout({ config }: { config: ConfigApp }) {
               {colunas.length ? `${colunas.length} colunas` : '—'}
             </span>
           </div>
-          <Bookmap colunas={colunas as Coluna[]} janelaMin={janelaMin} cadenciaMs={config.bm} conectado={conectado} />
+          <Bookmap
+            colunas={colunas as Coluna[]}
+            janelaMin={janelaMin}
+            onJanelaChange={setJanela}
+            cadenciaMs={config.bm}
+            conectado={conectado}
+          />
         </Painel>
 
         {metricas

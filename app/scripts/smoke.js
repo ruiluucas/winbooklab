@@ -462,6 +462,25 @@ async function main() {
     ok(balao.paiBody === true, 'tooltip vai por portal para o <body> (nao fica preso no header)');
     ok(balao.dentro === true, 'tooltip cabe dentro da janela', `${balao.w}x${balao.h}`);
 
+    // ---------- 7c. a grade ocupa a largura da janela ----------
+    // Regressao: janela de 1900 px com ~400 px de vazio a direita. A grade
+    // precisa preencher o viewport; se sobrar, algum container nao estica.
+    const larg = await cdp.eval(`(() => {
+      const main = document.querySelector('main');
+      const sec = main && main.querySelector('section');
+      return {
+        inner: window.innerWidth,
+        mainW: main ? Math.round(main.getBoundingClientRect().width) : 0,
+        mainRight: main ? Math.round(main.getBoundingClientRect().right) : 0,
+        secW: sec ? Math.round(sec.getBoundingClientRect().width) : 0,
+        bodyW: Math.round(document.body.getBoundingClientRect().width),
+      };
+    })()`);
+    // O main desconta a barra de rolagem; o que importa é a <section> (conteúdo)
+    // preencher o main menos o padding. Sobra de 340px era a coluna fantasma.
+    ok(larg.secW >= larg.mainW - 40, 'grade principal ocupa toda a largura',
+      JSON.stringify(larg));
+
     // ---------- 8. sem erro de JS ----------
     // `ERR_CONNECTION_REFUSED` no WebSocket e ESPERADO aqui: o teste derruba o
     // mock de proposito na etapa de reconexao, e o navegador loga cada tentativa
