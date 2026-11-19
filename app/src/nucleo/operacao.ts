@@ -96,7 +96,18 @@ export interface ComandoLigar {
   shifts?: true
 }
 
-export type Comando = ComandoLigar | { cmd: 'parar' }
+// O pedido de passado (lido do banco PELO CORE) entra no mesmo transporte dos
+// comandos de operação: um socket, um contrato. Não liga nem desliga nada, então
+// não passa pela autorização de modo real.
+export interface ComandoHistorico {
+  cmd: 'historico'
+  alvo: 'sessoes' | 'candles'
+  dia?: string
+  balde?: number
+  horas?: number
+}
+
+export type Comando = ComandoLigar | { cmd: 'parar' } | ComandoHistorico
 
 // O que o clique faz. O botão é um só: parado -> liga; ligado -> para.
 // Shift no clique continua sendo o caminho do modo REAL (com CONFIRMO) —

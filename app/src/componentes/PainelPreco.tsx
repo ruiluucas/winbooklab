@@ -8,6 +8,8 @@ import { CabecalhoPainel, Info, Painel } from './Tooltip';
 import { useChart } from '../hooks/useChart';
 import { useMercado } from '../hooks/useMercado';
 import { useGrafico, type Timeframe } from '../store/grafico';
+import { useHistorico } from '../hooks/useHistorico';
+import { enviar, registrarAck, useConexao } from '../store/conexao';
 
 const TFS: readonly Timeframe[] = [
   { min: 10, bucket: 15, rotulo: '15s' },
@@ -24,10 +26,26 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
   const trocar = useGrafico((s) => s.trocar);
   // Só troca de referência quando um candle novo aparece: o gráfico não precisa
   // do high/low do candle em andamento para decidir, e `update` é barato.
-  const candles = useMercado('grafico', (s) => s.analise?.candles ?? []);
+  const aoVivo = useMercado('grafico', (s) => s.analise?.candles ?? []);
+
+  // O passado vem do banco pelo core; o ao vivo chega pelo push. Juntar os dois
+  // é o que faz a tela abrir com 3 dias de histórico em vez de nascer vazia.
+  const conectado = useConexao((s) => s.estado === 'conectado');
+  const { candles: passado, estado: estadoHist, msg: msgHist } = useHistorico(
+    enviar, registrarAck, conectado, ativo,
+  );
+
+  const candles = useMemo(() => {
+    if (!passado.length) return aoVivo;
+    // O push pode já ter coberto o último candle do banco: nesse caso o
+    // histórico vence até o ponto em que ele termina, e o resto é ao vivo.
+    const ultimoHist = passado[passado.length - 1].time;
+    const novos = aoVivo.filter((c) => c.time > ultimoHist);
+    return [...passado, ...novos];
+  }, [passado, aoVivo]);
 
   useEffect(() => {
-    if (ativo) chart.aplicar(candles);
+    if (ativo || candles.length) chart.aplicar(candles);
   }, [ativo, candles, chart]);
 
   const rotuloTf = useMemo(
@@ -37,7 +55,25 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
 
   return (
     <Painel className="flex min-h-0 flex-col" data-testid="painel-preco">
-      <CabecalhoPainel titulo={<>Preço <span className="ml-1 font-mono normal-case tracking-normal text-accent">{rotuloTf}</span></>}>
+      <CabecalhoPainel titulo={
+        <>Preço <span className="ml-1 font-mono normal-case tracking-normal text-accent">{rotuloTf}</span></>
+      }>
+        {/* Procedencia do dado: sem isto o operador nao sabe se o grafico abre
+            com 3 dias de banco ou com a tela vazia do boot. */}
+        <span
+          data-testid="historico-status"
+          title={msgHist}
+          className={`font-mono text-[9.5px] ${
+            estadoHist === 'ok' ? 'text-ok'
+              : estadoHist === 'erro' ? 'text-bad'
+                : estadoHist === 'carregando' ? 'text-accent' : 'text-panel-dim'
+          }`}
+        >
+          {estadoHist === 'ok' ? `${passado.length} do banco`
+            : estadoHist === 'carregando' ? 'lendo banco…'
+              : estadoHist === 'erro' ? 'banco off'
+                : estadoHist === 'vazio' ? 'sem histórico' : ''}
+        </span>
         <Info texto={DICA} />
         <div className="flex gap-0.5 rounded-md border border-panel-border bg-bg p-0.5">
           {TFS.map((t) => (

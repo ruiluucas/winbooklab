@@ -4,6 +4,7 @@
 // (mercado), enquanto `conexao` só muda em evento (abriu, caiu, reconectou,
 // comando enviado). Misturar os dois faria todo painel depender do socket.
 import { create } from 'zustand';
+import type { Comando } from '../nucleo/operacao';
 
 export type EstadoConexao = 'conectando' | 'conectado' | 'desconectado';
 
@@ -13,12 +14,16 @@ export interface LinhaLog {
   readonly texto: string;
 }
 
-/** Comando que o app manda pelo mesmo socket. O core recusa "real" sem confirmacao. */
-export interface Comando {
-  cmd: 'ligar' | 'parar';
-  modo?: 'paper' | 'real';
-  confirmacao?: 'CONFIRMO';
-}
+/**
+ * Comando que o app manda pelo mesmo socket. O core recusa "real" sem confirmacao.
+ *
+ * REENVOLVE O TIPO DO NUCLEO. Existiam DUAS definicoes de `Comando`: esta
+ * (cmd: 'ligar' | 'parar') e a de `nucleo/operacao.ts`. Elas divergiram na hora
+ * de acrescentar `historico`, e o TypeScript passou a recusar o pedido de
+ * histórico por incompatibilidade de união — o mesmo dado tinha dois tipos.
+ * Agora ha uma fonte: `nucleo/operacao`.
+ */
+export type { Comando };
 
 const LOG_MAX = 120;
 
@@ -104,4 +109,28 @@ export function enviar(cmd: Comando): boolean {
   useConexao.getState().contarEnviada();
   useConexao.getState().registrarLog('→ ' + JSON.stringify(cmd));
   return true;
+}
+
+// ---- RESPOSTAS DE COMANDO (ack) -------------------------------------------
+// O contrato do WS tem dois tipos de frame: `estado` (push de 10 Hz) e `ack`
+// (resposta a um comando). Só o `estado` era tratado, então uma resposta como
+// a de `historico` — que traz centenas de candles — era descartada em silêncio
+// e o gráfico ficava vazio sem erro nenhum.
+//
+// Quem pede um comando registra um handler e o desregistra ao desmontar. O
+// handler recebe o objeto inteiro e decide pelo `cmd`. Vários podem coexistir
+// (histórico, ligar, parar) sem se pisar.
+type HandlerAck = (msg: Record<string, unknown>) => void;
+const handlersAck = new Set<HandlerAck>();
+
+export function registrarAck(fn: HandlerAck): () => void {
+  handlersAck.add(fn);
+  return () => { handlersAck.delete(fn); };
+}
+
+/** Chamado pelo `processar` quando chega frame `tipo: "ack"`. */
+export function despacharAck(msg: Record<string, unknown>): void {
+  for (const fn of handlersAck) {
+    try { fn(msg); } catch { /* um handler quebrado não derruba os outros */ }
+  }
 }

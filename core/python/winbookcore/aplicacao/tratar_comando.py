@@ -45,11 +45,15 @@ def valida_modo(msg: dict) -> tuple[bool, str | None, str | None]:
 class TratarComando:
     """Aplica comandos do app à sessão."""
 
-    def __init__(self, sessao: SessaoA9, ponta: LigarPonta | None = None):
+    def __init__(self, sessao: SessaoA9, ponta: LigarPonta | None = None,
+                 historico=None):
         self.sessao = sessao
         # Sem `ponta`: `LigarPonta(sessao, None)` recusa em vez de fingir que
         # ligou. É o comportamento certo para um core montado sem fonte.
         self.ponta = ponta if ponta is not None else LigarPonta(sessao, None)
+        # Sem `historico`: o core segue ao vivo e o app recebe `ok:false` com
+        # motivo, em vez de tela vazia sem explicação.
+        self.historico = historico
 
     def executar(self, msg: dict) -> dict:
         cmd = str(msg.get("cmd", "")).lower()
@@ -66,7 +70,30 @@ class TratarComando:
             return r
         if cmd == "parar":
             return self.ponta.fechar()
+        if cmd == "historico":
+            return self._historico(msg)
         return {"ok": False, "msg": f"comando desconhecido: {cmd}"}
+
+    def _historico(self, msg: dict) -> dict:
+        """Pedido de passado: `alvo=sessoes` (dias) ou `alvo=candles` (gráfico).
+
+        Leitura pura — não toca na ponta nem na regra, então roda em paralelo
+        com a operação ao vivo sem risco de estado.
+        """
+        h = self.historico
+        if h is None or not getattr(h, "disponivel", lambda: False)():
+            return {"ok": False, "msg": "historico indisponivel (sem banco)"}
+        if str(msg.get("alvo", "candles")).lower() == "sessoes":
+            return h.sessoes(simbolo=msg.get("simbolo"))
+        try:
+            return h.candles(
+                horas=int(msg.get("horas") or 24),
+                balde=int(msg.get("balde") or 60),
+                simbolo=msg.get("simbolo"),
+                dia=msg.get("dia"),
+            )
+        except (TypeError, ValueError) as e:
+            return {"ok": False, "msg": f"parametro invalido: {e}"}
 
 
 __all__ = ["TratarComando", "valida_modo", "COMANDOS"]

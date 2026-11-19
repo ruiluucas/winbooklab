@@ -187,6 +187,12 @@ def montar(config: Config, *, com_banco: bool = True,
     app.gravador = gravador          # porta RepositorioDeBook
     app.gravador_decisoes = gravador  # porta RepositorioDeTrades
     app.leitor = LeitorPostgres(config.dsn)
+    # PASSADO -> APP. `LeitorPostgres` já existia, mas só servia para semear o
+    # zigzag da regra; o gráfico não tinha como pedir o histórico. Agora o app
+    # manda `{"cmd":"historico"}` e recebe candles prontos, sem nunca abrir
+    # conexão com o Postgres (a regra "app não fala com banco" continua valendo).
+    from ..aplicacao.ler_historico import LeitorHistorico
+    app.comandos.historico = LeitorHistorico(config.dsn)
     app.provedor_estado = app.snapshot_estado
 
     # "Ligar" é abrir a leitura do MT5: as conexões e as duas threads. O

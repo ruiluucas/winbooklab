@@ -74,6 +74,13 @@ DDL_COMANDOS = [
     "ALTER TABLE book_seg ADD COLUMN IF NOT EXISTS n_snap integer",
     "ALTER TABLE book_seg ADD COLUMN IF NOT EXISTS vol_bid double precision",
     "ALTER TABLE book_seg ADD COLUMN IF NOT EXISTS vol_ask double precision",
+    # TIPO ERRADO EM BANCO QUE JÁ EXISTIA. `nivel_bid`/`nivel_ask` guardam o
+    # preço médio ponderado por volume (ex.: 167532.47), mas a tabela antiga os
+    # criou como `smallint`. O INSERT falhava com "smallint out of range" e o
+    # livro agregado NUNCA gravava (medido 19/11: gravados.agregado=0 e o erro
+    # subindo a cada lote). ADD COLUMN IF NOT EXISTS não conserta TIPO.
+    "ALTER TABLE book_seg ALTER COLUMN nivel_bid TYPE double precision",
+    "ALTER TABLE book_seg ALTER COLUMN nivel_ask TYPE double precision",
     # A DDL de `trade` abaixo e a MESMA de core/sql/01-schema.sql (colunas,
     # tipos e NOT NULL). Havia duas definicoes divergentes: esta criava
     # (ts, evento, pnl, borda_integer) enquanto o INSERT de `_grava` escrevia

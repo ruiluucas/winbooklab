@@ -9,7 +9,7 @@
 import { useEffect, useRef } from 'react';
 import { ClienteWS, PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
 import { envelope } from '../nucleo/contrato';
-import { useConexao, registrarSocket } from '../store/conexao';
+import { useConexao, registrarSocket, despacharAck } from '../store/conexao';
 import { useStoreMercado } from '../store/mercado';
 import { derivarAnalise, limparAnalise } from '../store/analise';
 
@@ -20,6 +20,15 @@ function processar(texto: string): void {
   c.contarRecebida(Date.now());
   let bruto: unknown;
   try { bruto = JSON.parse(texto); } catch { c.registrarLog('frame ilegivel do core'); return; }
+  // Frame de RESPOSTA (`ack`) não é push de mercado: tem outro destinatário.
+  // Antes caía no `envelope()` e era descartado — o `historico` voltava com
+  // centenas de candles e o app jogava fora sem erro.
+  const tipo = (bruto as { tipo?: string } | null)?.tipo;
+  if (tipo === 'ack') {
+    despacharAck(bruto as Record<string, unknown>);
+    if (c.estado !== 'conectado') c.setEstado('conectado');
+    return;
+  }
   const env = envelope(bruto);
   // Sem `ts` o contrato devolve null: o frame é DESCARTADO, não vira estado.
   if (!env) return;

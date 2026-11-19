@@ -1,0 +1,90 @@
+// useHistorico — carrega o passado do banco ANTES do primeiro candle ao vivo.
+//
+// O PROBLEMA QUE ISSO RESOLVE
+//   O app só sabia desenhar o que chegava pelo WebSocket. Abria a tela e o
+//   gráfico nascia vazio, mesmo com 3,3 milhões de linhas de book gravadas: o
+//   operador via "a partir do momento 0 em que eu abro ele".
+//
+// COMO
+//   Ao abrir a conexão, pede `{cmd:"historico", alvo:"candles"}`. O core lê o
+//   Postgres e devolve candles prontos. O app continua sem `pg`, sem DSN e sem
+//   acesso ao banco — quem conversa com o banco é o core.
+//
+// ESCOLHA DO DIA
+//   Pede primeiro `alvo:"sessoes"` para saber quais dias têm dado de verdade
+//   (um dia com 100 linhas é coletor que caiu, não sessão) e carrega o mais
+//   recente que tenha volume. Assim o gráfico abre com a última sessão útil,
+//   não com um buraco.
+import { useEffect, useRef, useState } from 'react';
+import type { Candle } from '../nucleo/candles';
+import type { Comando } from '../nucleo/operacao';
+
+export interface Sessao {
+  dia: string;
+  linhas: number;
+}
+
+/** Converte [t, o, h, l, c] do core para o formato do gráfico. */
+const paraCandles = (bruto: number[][]): Candle[] =>
+  bruto.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
+
+export function useHistorico(
+  enviar: ((cmd: Comando) => boolean) | undefined,
+  registrarAck: ((fn: (m: Record<string, unknown>) => void) => () => void) | undefined,
+  conectado: boolean,
+  ativo: boolean,
+) {
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [sessoes, setSessoes] = useState<Sessao[]>([]);
+  const [estado, setEstado] = useState<'ocioso' | 'carregando' | 'ok' | 'vazio' | 'erro'>('ocioso');
+  const [msg, setMsg] = useState('');
+  const pediu = useRef(false);
+
+  useEffect(() => {
+    if (!conectado || !enviar || !registrarAck) return;
+    if (pediu.current) return;
+    // O passado independe de a operação estar ligada: pede de qualquer forma.
+    // `ativo` entra só no log para separar "abriu o app" de "ligou a operação".
+    void ativo;
+    pediu.current = true;
+    setEstado('carregando');
+
+    let pedidoCandles = false;
+
+    const sair = registrarAck((m) => {
+      if (m.cmd !== 'historico') return;
+
+      if (!m.ok) {
+        // Sem banco: não é falha fatal, o gráfico segue só com o ao vivo.
+        setEstado('erro');
+        setMsg(String(m.msg ?? 'historico indisponivel'));
+        return;
+      }
+
+      // Resposta 1: lista de sessões. Escolhe a mais recente e pede os candles.
+      if (Array.isArray(m.dias)) {
+        const lista = (m.dias as Sessao[]).filter((d) => d.linhas > 1000);
+        setSessoes(lista);
+        if (!lista.length) { setEstado('vazio'); setMsg('nenhuma sessao gravada'); return; }
+        if (!pedidoCandles) {
+          pedidoCandles = true;
+          enviar({ cmd: 'historico', alvo: 'candles', dia: lista[0].dia, balde: 60 } as Comando);
+        }
+        return;
+      }
+
+      // Resposta 2: os candles.
+      const bruto = (m.candles ?? []) as number[][];
+      if (!bruto.length) { setEstado('vazio'); setMsg('sem candle no periodo'); return; }
+      setCandles(paraCandles(bruto));
+      setEstado('ok');
+      setMsg(`${bruto.length} candles · ${m.de ?? ''} → ${m.ate ?? ''}`);
+    });
+
+    enviar({ cmd: 'historico', alvo: 'sessoes' } as Comando);
+    return sair;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conectado]);
+
+  return { candles, sessoes, estado, msg };
+}
