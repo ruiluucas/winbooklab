@@ -99,6 +99,29 @@ O renderer só consegue pedir "o bloco X do dia Y". Nunca um caminho.
 | `Painel` não resolvia | importei de `./ui/Painel`, que não existe | é `./Tooltip` |
 | Vite travado em "bundling dependencies" | ambiente, não código | validei por servidor estático |
 | **CSP bloqueava o fetch** | `connect-src` só tinha `ws: wss:` | adicionado `'self'` |
+| **canvas com 218 px** | `Bookmap` fixa altura em `clamp(220px,38vh,420px)` | nova prop `altura` |
+
+### O canvas de 218 px — encontrado só olhando a tela
+
+O typecheck passou, os 112 testes passaram, o build passou, e o componente
+renderizava sem erro. Mesmo assim o gráfico era ilegível.
+
+Medido no navegador:
+
+```
+canvas: 706 × 218 px   para uma faixa de preço de 665 pontos
+→ 3,1 pontos por pixel vertical
+```
+
+Com 665 pontos de preço espremidos em 218 px, o heatmap de 5 níveis vira uma
+tarja escura. O `Bookmap` fixa essa altura **de propósito** — no layout ao vivo
+ele divide a tela com 4 painéis. Mas no Replay ele é o protagonista.
+
+Solução: prop `altura` no `Bookmap`, padrão preservado (`clamp(220px,38vh,420px)`),
+Replay pede `clamp(380px,64vh,760px)`.
+
+**A lição:** passar em typecheck e teste não é o mesmo que funcionar. Foi preciso
+abrir a tela e medir o canvas.
 
 ### O achado da CSP, que quase passou
 

@@ -22,12 +22,23 @@ export interface BookmapProps {
   onStatus?: (s: Status) => void;
   onJanelaChange?: (m: number) => void;
   className?: string;
+  /**
+   * Altura do canvas. Opcional porque o padrão serve o layout ao vivo, onde o
+   * bookmap divide a tela com outros 4 painéis e precisa caber. Telas onde ele
+   * é o elemento principal (modo replay) pedem mais.
+   *
+   * Não use `flex-1` aqui: o canvas é medido por `clientHeight` e desenhado
+   * nesse tamanho — com altura indefinida o pai cresce junto com o canvas, que
+   * cresce com o pai, e a página inteira rola sozinha (já ocorreu).
+   */
+  altura?: string;
 }
 
 const JANELAS = [1, 5, 15, 30, 60] as const;
 
 export function Bookmap({
   colunas, janelaMin, cadenciaMs = 300, conectado = false, onStatus, onJanelaChange, className,
+  altura = 'clamp(220px,38vh,420px)',
 }: BookmapProps) {
   const dados = useRef(colunas);
   dados.current = colunas;
@@ -64,9 +75,9 @@ export function Bookmap({
           indefinida o pai crescia junto com o canvas, que crescia com o pai —
           realimentação que levava o bookmap a 1000px num viewport de 437 e
           fazia a página inteira "rolar sozinha" (o scroll acompanhava o
-          documento crescendo). `h-[clamp(...)]` corta o ciclo porque a altura
-          deixa de depender do conteúdo. */}
-      <div className="relative h-[clamp(220px,38vh,420px)]">
+          documento crescendo). Uma altura explícita corta o ciclo porque
+          deixa de depender do conteúdo. O valor vem da prop `altura`. */}
+      <div className="relative" style={{ height: altura }}>
         <canvas
           ref={ref}
           id="bookmap"

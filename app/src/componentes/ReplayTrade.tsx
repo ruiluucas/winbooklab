@@ -134,19 +134,27 @@ export function ReplayTrade() {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_260px]">
         {/* ─────────── bookmap + camadas */}
         <Painel className="min-h-0">
-          <div className="relative">
-            <Bookmap
-              colunas={colunas as Coluna[]}
-              janelaMin={janelaMin}
-              onJanelaChange={setJanelaMin}
-              conectado={colunas.length > 0}
-            />
-            <Camadas
-              refDia={mostrarVP ? refDia : null}
-              trades={tradesDoBloco}
-              bloco={bloco}
-            />
-          </div>
+        {/* O `Bookmap` fixa a altura do canvas em `clamp(220px,38vh,420px)`
+            porque no layout ao vivo ele divide a tela com 4 painéis. Aqui não:
+            ele é o protagonista. Medido: 218 px para 665 pontos de preço vira
+            uma tarja preta ilegível.
+            Em vez de sobrepor CSS por fora, o `Bookmap` ganhou a prop
+            `altura` — quem usa decide o tamanho, e a lógica de `canvas` /
+            medição / gestos continua num lugar só. */}
+        <div className="relative">
+          <Bookmap
+            colunas={colunas as Coluna[]}
+            janelaMin={janelaMin}
+            onJanelaChange={setJanelaMin}
+            conectado={colunas.length > 0}
+            altura="clamp(380px,64vh,760px)"
+          />
+          <Camadas
+            refDia={mostrarVP ? refDia : null}
+            trades={tradesDoBloco}
+            bloco={bloco}
+          />
+        </div>
         </Painel>
 
         {/* ─────────── lista de trades */}
