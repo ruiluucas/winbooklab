@@ -97,6 +97,43 @@ ipcMain.handle('stack-subir', async (_e, peca) => {
 ipcMain.handle('stack-subir-tudo', () => stack.subirTudo());
 ipcMain.handle('stack-derrubar', async (_e, opcoes) => stack.derrubar(opcoes || {}));
 
+// ---------- replay (leitura de JSON de pesquisa) ----------
+// O preload diz que o renderer "nunca ganha acesso a filesystem" — e continua
+// valendo. Este handler e a EXCECAO DELIBERADA e ESTREITA: le apenas
+// `<app>/data/replay/<DIA>/<arquivo>`, onde DIA casa ^\d{8}$ e arquivo casa
+// ^[A-Za-z0-9_.-]+\.json$. Nada de caminho absoluto vindo do renderer, nada de
+// `..`, nada fora dessa pasta. Sem isso, seria preciso afrouxar o preload.
+// `fs` e `path` ja vem do topo do arquivo (linhas 25-26). Usar `fs.promises`.
+const RAIZ_REPLAY = path.join(__dirname, 'data', 'replay');
+
+ipcMain.handle('replay-ler', async (_e, dia, arquivo) => {
+  try {
+    if (!/^\d{8}$/.test(String(dia))) return { ok: false, erro: 'dia invalido' };
+    if (!/^[A-Za-z0-9_.-]+\.json$/.test(String(arquivo)) || String(arquivo).includes('..')) {
+      return { ok: false, erro: 'arquivo invalido' };
+    }
+    const alvo = path.resolve(RAIZ_REPLAY, dia, arquivo);
+    // o resolve acima ainda pode escapar via symlink; confere o prefixo
+    if (!alvo.startsWith(path.resolve(RAIZ_REPLAY) + path.sep)) {
+      return { ok: false, erro: 'fora da raiz' };
+    }
+    const txt = await fs.promises.readFile(alvo, "utf8");
+    return { ok: true, dados: JSON.parse(txt) };
+  } catch (e) {
+    return { ok: false, erro: String(e && e.message ? e.message : e).slice(0, 200) };
+  }
+});
+
+ipcMain.handle('replay-dias', async () => {
+  try {
+    const ent = await fs.promises.readdir(RAIZ_REPLAY, { withFileTypes: true });
+    return { ok: true, dias: ent.filter((d) => d.isDirectory() && /^\d{8}$/.test(d.name))
+      .map((d) => d.name).sort() };
+  } catch {
+    return { ok: true, dias: [] };
+  }
+});
+
 // ---------- permissões ----------
 
 // O renderer tem connect-src ws: na CSP; nada a liberar aqui alem do padrao.

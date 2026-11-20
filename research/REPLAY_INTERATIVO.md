@@ -1,0 +1,190 @@
+# Replay interativo — modo de análise dentro do app
+
+**Data:** 20/11/2026 · **Onde:** `app/` (Electron + React) · **Dados:** 3 dias exportados
+
+---
+
+## A ideia, implementada
+
+O JSON é o contrato. O app só monta.
+
+```
+banco (TimescaleDB)
+   │  research/exporta_replay.py
+   ▼
+app/data/replay/<dia>/indice.json      ← blocos + trades + VP
+app/data/replay/<dia>/bloco_NN.json    ← Coluna[] (~30 min cada)
+   │  IPC restrito (Electron) ou fetch (browser)
+   ▼
+useReplay.ts → ReplayTrade.tsx → Bookmap.tsx (canvas, reaproveitado)
+```
+
+**O `Coluna` é o mesmo tipo que o bookmap ao vivo já consome.** Um formato, dois
+produtores — o componente não sabe se o dado veio do WebSocket ou do disco.
+
+---
+
+## O que foi construído
+
+| arquivo | papel |
+|---|---|
+| `research/exporta_replay.py` | exporta o banco em blocos + índice |
+| `app/src/componentes/Replay.tipos.ts` | contrato do JSON (espelha o Python) |
+| `app/src/hooks/useReplay.ts` | carrega dia/bloco, cache, navegação, atalhos |
+| `app/src/componentes/ReplayTrade.tsx` | tela: controles, bookmap, camadas, lista |
+| `app/src/App.tsx` | seletor **Ao vivo / Replay** |
+| `app/preload.js` | ponte `window.replay` |
+| `app/main.js` | handler IPC com validação de caminho |
+| `app/vite.config.mts` | copia `data/replay` no build (modo browser) |
+
+### O que a tela faz
+
+- **Seletor de dia** (16, 17, 18/11)
+- **Seletor de bloco** com `←` / `→` (ou setas do teclado) — 14, 6 e 9 blocos
+- **Bookmap interativo**: zoom com scroll, pan arrastando, duplo clique enquadra
+- **Toggle POC/HVN/LVN** — referências do dia anterior
+- **Toggle trades** — moldura, stop, alvo
+- **Lista lateral** dos trades do bloco, com entrada → saída e resultado
+
+---
+
+## Decisões que valem registrar
+
+### 1. Reaproveitar `Bookmap.tsx` em vez de reescrever
+
+O componente já tinha zoom, pan, hover, hit-test, paleta e desenho em canvas —
+6 arquivos testados. Reescrever seria duplicar tudo para ganhar nada.
+
+As camadas extras (trades, VP) vão num **`<svg>` sobreposto**, não no canvas.
+O canvas redesenha em rAF com throttle; desenhar nele exigiria passar as listas
+por 6 arquivos e sincronizar com o zoom (que vive em refs). O SVG lê o mesmo
+bloco e só re-renderiza quando o bloco ou o toggle mudam.
+
+### 2. Por que blocos e não o dia inteiro
+
+Um dia tem 830 mil linhas de book. Medido antes: 59 PNGs de 460 KB já quebravam
+o carregamento do navegador.
+
+| dia | blocos | tamanho |
+|---|---|---|
+| 16/11 | 14 | ~5,5 MB |
+| 17/11 | 6 | ~2,6 MB |
+| 18/11 | 9 | ~3,5 MB |
+
+O índice carrega na hora; o bloco (~76–610 KB) só quando escolhido. Há cache em
+memória: voltar a um bloco visitado é instantâneo.
+
+### 3. IPC restrito, não filesystem
+
+O `preload.js` diz, desde antes: *"O renderer nunca ganha acesso a filesystem"*.
+Continuei respeitando. O handler `replay-ler` valida:
+
+```js
+dia     contra /^\d{8}$/
+arquivo contra /^[A-Za-z0-9_.-]+\.json$/  e recusa '..'
+resolve e confere que ficou dentro de app/data/replay/
+```
+
+O renderer só consegue pedir "o bloco X do dia Y". Nunca um caminho.
+
+---
+
+## Erros que apareceram e como foram corrigidos
+
+| problema | causa | correção |
+|---|---|---|
+| 316 MB para **um** dia | `h += bloco_min // 60` → `30 // 60 = 0`, laço infinito | passo em `timedelta` |
+| "— sem dias —" no build | página em `/dist/`, `./data/replay/` resolvia para `/dist/data/` | plugin copia no build + fetch tenta 2 caminhos |
+| `fs` redeclarado em `main.js` | `require('node:fs')` quando já existia no topo | usar `fs.promises` |
+| `Painel` não resolvia | importei de `./ui/Painel`, que não existe | é `./Tooltip` |
+| Vite travado em "bundling dependencies" | ambiente, não código | validei por servidor estático |
+| **CSP bloqueava o fetch** | `connect-src` só tinha `ws: wss:` | adicionado `'self'` |
+
+### O achado da CSP, que quase passou
+
+O `index.html` declara:
+
+```
+connect-src ws: wss:;
+```
+
+Isso libera WebSocket e **bloqueia `fetch` para a própria origem**. No Electron
+não importa (o dado vem por IPC, que não passa por `connect-src`). Mas no modo
+browser o `fetch('./data/replay/…')` seria **silenciosamente bloqueado** — a tela
+abriria com "— sem dias —" e o único sinal seria um aviso de CSP no console.
+
+Corrigido para `connect-src 'self' ws: wss:;`.
+
+**Risco declarado:** liberar `'self'` no `connect-src` permite o renderer fazer
+requisições HTTP à própria origem. Como a origem é a pasta do app servida
+localmente (ou `file://` no Electron), isso não amplia superfície de ataque — é
+a mesma origem que já serve scripts e estilos.
+
+---
+
+## Verificação feita
+
+| checagem | resultado |
+|---|---|
+| typecheck (`tsc --noEmit`) | **sem erros** |
+| testes (`vitest run`) | **112 passando**, 19 arquivos |
+| build de produção | concluído |
+| app carrega no browser | título, botões "Ao vivo"/"Replay", canvas presente |
+| contrato do JSON | campos `ts/mid/celulas/compra/venda` presentes em todas as colunas |
+| células | `[lado, preco, volume]`, lado ∈ {1,2} — **OK** |
+| VP do dia anterior | presente em 17 e 18/11 (16/11 não tem D−1) |
+
+---
+
+## Limitações — as honestas
+
+1. **O SVG usa a faixa de preço do BLOCO, não a do zoom atual.** Com zoom
+   vertical acentuado, as linhas de POC/HVN e as molduras de trade podem sair da
+   área visível. Para resolver, o `Bookmap` precisa publicar sua faixa — o
+   `onStatus` já a expõe como texto, falta tipar e consumir.
+
+2. **Uma coluna por segundo.** O app ao vivo usa ~300 ms. Reduzi para 1 s para
+   caber em disco sem inflar demais. Eventos abaixo de 1 s somem.
+
+3. **Book de 5 níveis, snapshots de ~101 ms.** O mesmo limite de sempre.
+
+4. **16/11 não tem referência de D−1** — o `refDia` volta `null` e as linhas de
+   VP não aparecem nesse dia. É correto: não existia perfil anterior na amostra.
+
+5. **A moldura do trade usa `entrada`/`saida`, e stop/alvo são CALCULADOS**
+   (`entrada ± risco_pts`), não os da estratégia real. O JSON do A9 não guarda
+   o alvo configurado.
+
+---
+
+## Como usar
+
+```bash
+# 1. exportar (uma vez por conjunto de dias)
+cd ~/Projetos/winbooklab
+export WBL_RESEARCH_DSN="postgresql://postgres:***@127.0.0.1:5435/mercado"
+env -u PYTHONPATH ~/Projetos/quant-lab/.venv/bin/python research/exporta_replay.py \
+    --dias 16,17,18 --bloco-min 30
+
+# 2. rodar o app
+cd app && npm run build && npm start
+# ou, em desenvolvimento:
+cd app && npx vite
+```
+
+Na tela: botão **Replay** no topo. Escolha o dia, navegue os blocos com `←`/`→`.
+
+---
+
+## O que isso muda na pesquisa
+
+**Nada.** É ferramenta de leitura, igual ao bookmap em PNG — só muito mais
+confortável.
+
+O ganho real é de **velocidade de olhar**: em vez de 59 PNGs estáticos, você
+navega 3 dias com zoom e vê os trades no contexto. Isso ajuda a *formular*
+hipótese. Não ajuda a *validar* nenhuma.
+
+A validação continua exigindo o protocolo de `market-data-audit`: instante de
+observação declarado, controle pareado, bootstrap por dia, comparação contra
+custo. Um gráfico bonito e fluido não muda o veredito negativo já registrado.

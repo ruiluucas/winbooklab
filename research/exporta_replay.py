@@ -1,0 +1,217 @@
+"""EXPORTADOR DE REPLAY — gera os blocos JSON que o app consome.
+
+O QUE FAZ
+    Le o banco e escreve, em disco, o material do modo "replay" do app:
+      <dia>/indice.json          -> lista de blocos + metadados + trades + VP
+      <dia>/bloco_<n>.json       -> Coluna[] de ~30 min (contrato do Bookmap.tsx)
+
+POR QUE EM BLOCOS
+    3 dias de book = 3,3 M linhas. Um JSON unico disso derruba o navegador
+    (medido antes: 59 PNGs de 460 KB já quebravam o carregamento). O indice é
+    pequeno e carrega na hora; os blocos são buscados sob demanda.
+
+CONTRATO DA COLUNA (igual a app/src/componentes/Bookmap.tipos.ts)
+    {
+      "ts": <epoch segundos float>,
+      "mid": <float|null>,
+      "celulas": [[lado, preco, volume], ...],   # lado 2=bid, 1=ask
+      "compra": <volume agressivo comprador>,
+      "venda":  <volume agressivo vendedor>
+    }
+
+    Uma coluna por SEGUNDO (o app ao vivo usa ~300 ms; 1 s reduz o JSON a
+    ~1/3 sem perder a leitura, e o heatmap já agrega por segundo).
+
+USO
+    WBL_RESEARCH_DSN=... env -u PYTHONPATH python research/exporta_replay.py \
+        --dias 16,17,18 --bloco-min 30 --saida app/data/replay
+"""
+import argparse
+import json
+import os
+import sys
+from collections import defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import psycopg2
+
+DSN = os.environ.get("WBL_RESEARCH_DSN")
+if not DSN:
+    sys.exit("defina WBL_RESEARCH_DSN")
+
+TZ = "America/Sao_Paulo"
+SYM = "WINZ26"
+PREGAO = (10, 17)
+TRADES_JSON = "/tmp/a9h2.json"
+# janela contaminada por resolucao 0,5 pt (Etapa 1)
+BAD = ("2026-11-18 14:45:00-03", "2026-11-18 14:46:15-03")
+
+
+def q(vals, p):
+    if not vals:
+        return None
+    s = sorted(vals)
+    return s[min(len(s) - 1, int(p / 100.0 * len(s)))]
+
+
+def perfil(cur, dia_iso):
+    """POC / HVN / LVN do dia — referencia congelada para o dia SEGUINTE."""
+    cur.execute(f"""
+      select last, sum(volume) from tick
+      where symbol=%s and volume>0 and (last::bigint %% 5)=0
+        and (ts at time zone '{TZ}')::date = %s::date group by 1""", (SYM, dia_iso))
+    vol = {float(p): float(v) for p, v in cur.fetchall()}
+    if not vol:
+        return None
+    precos = sorted(vol)
+    total = sum(vol.values())
+    poc = max(vol, key=lambda k: vol[k])
+    media = total / len(precos)
+    hvn, lvn = [], []
+    for i in range(3, len(precos) - 3):
+        v = vol[precos[i]]
+        esq = [vol[precos[i - k]] for k in (1, 2, 3)]
+        drt = [vol[precos[i + k]] for k in (1, 2, 3)]
+        if v >= 2.0 * media and all(v > x for x in esq + drt):
+            if ((esq[0] > esq[1] > esq[2]) and (drt[0] > drt[1] > drt[2])) or v >= 3.0 * media:
+                hvn.append(precos[i])
+        if v <= 0.4 * media and all(v < x for x in esq + drt):
+            if ((esq[0] < esq[1] < esq[2]) and (drt[0] < drt[1] < drt[2])) or v <= 0.2 * media:
+                lvn.append(precos[i])
+    return {"poc": poc, "hvn": hvn, "lvn": lvn}
+
+
+def colunas(cur, t0, t1):
+    """Coluna[] por segundo: celulas do book + agressao do tick."""
+    cur.execute(f"""
+      with n as (
+        select date_trunc('second', ts) s, preco, lado, max(volume) v
+        from book where symbol=%s and ts >= %s and ts < %s
+          and not (ts between %s and %s)
+        group by 1,2,3)
+      select extract(epoch from s), preco, lado, v from n order by 1,2""",
+      (SYM, t0, t1, BAD[0], BAD[1]))
+    cel = defaultdict(list)
+    for ts, preco, lado, v in cur.fetchall():
+        cel[float(ts)].append([int(lado), float(preco), float(v or 0)])
+
+    cur.execute(f"""
+      with t as (
+        select date_trunc('second', ts) s,
+          avg((bid+ask)/2.0) mid,
+          sum(volume) filter (where lado_inferido > 0) compra,
+          sum(volume) filter (where lado_inferido < 0) venda
+        from tick where symbol=%s and ts >= %s and ts < %s
+          and volume>0 and bid>0 and ask>0 and ask>bid
+          and not (ts between %s and %s)
+        group by 1)
+      select extract(epoch from s), mid, compra, venda from t order by 1""",
+      (SYM, t0, t1, BAD[0], BAD[1]))
+    agr = {float(ts): (float(m), float(c or 0), float(v or 0))
+           for ts, m, c, v in cur.fetchall()}
+
+    # uma coluna por segundo do intervalo, com mid/agressao de quem tiver
+    out = []
+    t = t0.timestamp()
+    fim = t1.timestamp()
+    while t < fim:
+        key = float(int(t))
+        if key in cel or key in agr:
+            m, c, v = agr.get(key, (None, 0.0, 0.0))
+            out.append({"ts": key, "mid": m,
+                        "celulas": cel.get(key, []),
+                        "compra": c, "venda": v})
+        t += 1.0
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dias", default="16,17,18")
+    ap.add_argument("--bloco-min", type=int, default=30)
+    ap.add_argument("--saida", default="app/data/replay")
+    a = ap.parse_args()
+
+    dias = [f"2026-11-{d.strip().zfill(2)}" for d in a.dias.split(",")]
+    raiz = Path(a.saida)
+    raiz.mkdir(parents=True, exist_ok=True)
+
+    trades_all = json.loads(Path(TRADES_JSON).read_text())["trades"]
+
+    cn = psycopg2.connect(DSN, connect_timeout=15)
+    cur = cn.cursor()
+
+    print(f"exportando {len(dias)} dia(s) em blocos de {a.bloco_min} min", flush=True)
+
+    # referencia de cada dia = perfil do dia anterior disponivel
+    todos = sorted({d for d in dias} | {"2026-11-16"})
+    refs = {}
+    for d in dias:
+        i = todos.index(d) if d in todos else -1
+        prev = todos[i - 1] if i > 0 else (
+            datetime.date(datetime.fromisoformat(d)) - timedelta(days=1)).isoformat()
+        refs[d] = perfil(cur, prev)
+
+    for d in dias:
+        pasta = raiz / d.replace("-", "")
+        pasta.mkdir(parents=True, exist_ok=True)
+
+        base = datetime.fromisoformat(d)
+        blocos = []
+        t_ini = base.replace(hour=PREGAO[0], minute=0, second=0)
+        t_fim_pregao = base.replace(hour=PREGAO[1], minute=0, second=0)
+        n = 0
+        # passo em MINUTOS (era `h += bloco_min // 60`: com 30 min isso dá 0 e
+        # o laço nunca anda — gerou ~1200 blocos e 316 MB de um dia).
+        while t_ini < t_fim_pregao:
+            t1 = min(t_ini + timedelta(minutes=a.bloco_min), t_fim_pregao)
+            cols = colunas(cur, t_ini, t1)
+            if not cols:
+                t_ini = t1
+                continue
+            nome = f"bloco_{n:02d}.json"
+            precos_cel = [c[1] for k in cols for c in k["celulas"]]
+            preco_min = min(precos_cel) if precos_cel else 0
+            preco_max = max(precos_cel) if precos_cel else 0
+            (pasta / nome).write_text(json.dumps(cols, separators=(",", ":")))
+            kb = (pasta / nome).stat().st_size / 1024
+            blocos.append({
+                "arquivo": nome,
+                "inicio": t_ini.isoformat(),
+                "fim": t1.isoformat(),
+                "label": f"{t_ini:%H:%M}–{t1:%H:%M}",
+                "colunas": len(cols),
+                "celulas": sum(len(k["celulas"]) for k in cols),
+                "precoMin": preco_min, "precoMax": preco_max,
+                "kb": round(kb),
+            })
+            print(f"  {d} {t_ini:%H:%M}–{t1:%H:%M}: {len(cols)} colunas · "
+                  f"{blocos[-1]['celulas']:,} células · {kb:.0f} KB", flush=True)
+            n += 1
+            t_ini = t1
+
+        trs = [t for t in trades_all if t["sessao_id"] == d and t.get("ts_entrada")]
+        for t in trs:
+            t.pop("_t_ent", None)
+            t.pop("_t_sai", None)
+            t.pop("_alvo_sup", None)
+
+        indice = {
+            "dia": d,
+            "symbol": SYM,
+            "gerado": datetime.now().isoformat(timespec="seconds"),
+            "refDia": refs.get(d),
+            "blocos": blocos,
+            "trades": trs,
+        }
+        (pasta / "indice.json").write_text(json.dumps(indice, indent=1))
+        print(f"  -> {pasta}/indice.json ({len(blocos)} blocos, {len(trs)} trades)",
+              flush=True)
+
+    cn.close()
+    print(f"\n{raiz}")
+
+
+if __name__ == "__main__":
+    main()

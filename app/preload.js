@@ -39,3 +39,19 @@ contextBridge.exposeInMainWorld('stack', {
   /** Derruba na ordem inversa. `{ comBanco: true }` inclui o banco. */
   derrubar: (opcoes) => ipcRenderer.invoke('stack-derrubar', opcoes),
 });
+
+/**
+ * REPLAY — leitura dos JSON de pesquisa que o `research/exporta_replay.py`
+ * grava em `data/replay/`.
+ *
+ * NAO e acesso a filesystem. O handler do processo principal valida `dia`
+ * contra `^\d{8}$` e `arquivo` contra `^[A-Za-z0-9_.-]+\.json$`, resolve dentro
+ * de `data/replay/` e recusa qualquer coisa que escape dessa raiz. O renderer
+ * so consegue pedir "o bloco X do dia Y" — nunca um caminho.
+ */
+contextBridge.exposeInMainWorld('replay', {
+  /** Lista os dias disponiveis (pastas com nome de 8 digitos). */
+  dias: () => ipcRenderer.invoke('replay-dias'),
+  /** Le um JSON de dentro de um dia. */
+  ler: (dia, arquivo) => ipcRenderer.invoke('replay-ler', dia, arquivo),
+});

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Titlebar } from './componentes/Titlebar';
 import { FaixaAviso } from './componentes/FaixaAviso';
 import { Layout } from './componentes/Layout';
+import { ReplayTrade } from './componentes/ReplayTrade';
 import { ModalConfig, CONFIG_PADRAO, type ConfigApp } from './componentes/ModalConfig';
 import { useConexao } from './store/conexao';
 import { useConexaoWS } from './hooks/useConexao';
@@ -14,6 +15,9 @@ import { trocarBucket } from './store/analise';
 import { useGrafico } from './store/grafico';
 
 const CHAVE = 'winbooklab.cfg2';
+const CHAVE_MODO = 'winbooklab.modo';
+
+type Modo = 'ao-vivo' | 'replay';
 
 /**
  * Valida o formato do endereço, NADA MAIS.
@@ -52,12 +56,24 @@ function carregarConfig(): ConfigApp {
 export default function App() {
   const [config, setConfig] = useState<ConfigApp>(carregarConfig);
   const [modal, setModal] = useState(false);
+  const [modo, setModo] = useState<Modo>(() => {
+    try {
+      return localStorage.getItem(CHAVE_MODO) === 'replay' ? 'replay' : 'ao-vivo';
+    } catch {
+      return 'ao-vivo';
+    }
+  });
   const estadoConexao = useConexao((s) => s.estado);
   const url = useConexao((s) => s.url);
   const tf = useGrafico((s) => s.tf);
   const trocar = useGrafico((s) => s.trocar);
 
   useConexaoWS(config.ws);
+
+  const trocarModo = useCallback((m: Modo) => {
+    setModo(m);
+    try { localStorage.setItem(CHAVE_MODO, m); } catch { /* sem storage */ }
+  }, []);
 
   useEffect(() => {
     document.body.dataset.conexao = estadoConexao;
@@ -96,11 +112,37 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <Titlebar onConfig={() => setModal(true)} />
-      <FaixaAviso
-        onConfig={() => setModal(true)}
-        onRestaurar={restaurarPadrao}
-      />
-      <Layout config={config} />
+      {/* Ao vivo e Replay são TELAS SEPARADAS, não abas no mesmo layout.
+          O Layout ao vivo espera WebSocket; o Replay lê disco. Misturar os
+          dois faria cada um brigar pelo mesmo espaço e pelos mesmos hooks. */}
+      <div className="flex items-center gap-1 border-b border-panel-border px-4 py-1.5">
+        {(['ao-vivo', 'replay'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => trocarModo(m)}
+            aria-pressed={modo === m}
+            className={modo === m
+              ? 'rounded bg-accent px-2.5 py-1 text-[11px] font-semibold text-white'
+              : 'rounded px-2.5 py-1 text-[11px] text-panel-dim hover:bg-panel2 hover:text-panel-txt'}
+          >
+            {m === 'ao-vivo' ? 'Ao vivo' : 'Replay'}
+          </button>
+        ))}
+        <span className="ml-auto font-mono text-[10px] text-panel-dim">
+          {modo === 'ao-vivo' ? estadoConexao : 'dados do banco · offline'}
+        </span>
+      </div>
+      {modo === 'ao-vivo' && (
+        <FaixaAviso onConfig={() => setModal(true)} onRestaurar={restaurarPadrao} />
+      )}
+      {modo === 'ao-vivo'
+        ? <Layout config={config} />
+        : (
+          <main className="flex min-h-0 flex-1 flex-col">
+            <ReplayTrade />
+          </main>
+        )}
       <ModalConfig
         aberto={modal}
         config={config}
