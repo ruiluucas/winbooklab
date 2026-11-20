@@ -207,6 +207,50 @@ class Coletor:
         for t in self._threads:
             t.start()
         log.info("coletor ativo: %s", self.simbolo)
+
+    def reassinar(self, qual: str) -> dict:
+        """Reassina UM fluxo sem derrubar o outro.
+
+        POR QUE ISSO EXISTE
+            `prepara()` abre os dois e, se um falha, fecha os dois. Quando o
+            problema e so o book (assinatura de profundidade perdida no MT5),
+            refazer tudo derruba a fita que estava funcionando — foi o que
+            aconteceu em 19/11: o book parou, a ponta inteira fechou e
+            perderam-se 6 h de ticks que estavam chegando.
+
+        Devolve {"ok", "qual", "msg"} e NUNCA levanta: quem chama e o vigia,
+        que nao pode morrer por causa de uma reassinatura.
+        """
+        if qual not in ("book", "tick"):
+            return {"ok": False, "qual": qual, "msg": "fluxo desconhecido"}
+        alvo = self._fonte_book if qual == "book" else self._fonte_tick
+        if alvo is None:
+            return {"ok": False, "qual": qual, "msg": "fonte nao construida"}
+        try:
+            alvo.fechar()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            alvo.abrir()
+            if qual == "book":
+                time.sleep(1.0)      # market_book_get devolve 0 logo apos o add
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "qual": qual, "msg": f"reabrir falhou: {e}"}
+
+        self.parar_ev.clear()
+        novas = []
+        for t in self._threads:
+            if t.name == qual:
+                nova = (ThreadBook("book", self.coletar, self._fonte_book, self.parar_ev)
+                        if qual == "book"
+                        else ThreadTick("tick", self.coletar, self._fonte_tick, self.parar_ev))
+                nova.start()
+                novas.append(nova)
+            else:
+                novas.append(t)
+        self._threads = novas
+        log.info("reassinado: %s", qual)
+        return {"ok": True, "qual": qual, "msg": f"{qual} reassinado"}
         return self
 
     def saudavel(self) -> bool:

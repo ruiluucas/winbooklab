@@ -158,7 +158,7 @@ def _aplica_ddl(conn):
 
 def _linhas_de_book(n: int = 4):
     ts = datetime(2026, 11, 18, 10, 0, 0)
-    return [(ts, "WINZ26", lado, nivel, 172_300 + nivel, 10)
+    return [(ts, "WINZ26", lado, nivel, 172_300 + nivel, 10, "abc123")
             for nivel in range(n // 2) for lado in (2, 1)]
 
 
@@ -241,7 +241,7 @@ def test_decisao_malformada_nao_derruba_as_linhas_de_tick(gravador):
     g, conn = _falha_no_insert(gravador, tabela="trade", quando="armado_tick")
     ts = datetime(2026, 11, 18, 10, 0, 0)
     ticks = [(ts, "WINZ26", 1_760_000_000_123, 172_300.0, 172_305.0,
-              172_305.0, 2.0, 1)]
+              172_305.0, 2.0, 1, "abc123")]
     g._grava(ticks, [_entrada(), _saida()])
     assert len(conn.linhas("tick")) == 1
 

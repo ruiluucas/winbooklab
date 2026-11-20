@@ -30,9 +30,10 @@ LOTE_MAX = 500
 TETO_LINHAS = 200_000          # ~ teto de memoria: ~40 MB de tuplas
 
 SCHEMA = {
-    "book": "INSERT INTO book (ts,symbol,lado,nivel,preco,volume) VALUES %s",
+    "book": ("INSERT INTO book (ts,symbol,lado,nivel,preco,volume,versao) "
+             "VALUES %s"),
     "tick": ("INSERT INTO tick (ts,symbol,time_msc,bid,ask,last,volume,"
-             "lado_inferido) VALUES %s"),
+             "lado_inferido,versao) VALUES %s"),
     "agregado": ("INSERT INTO book_seg (ts,symbol,bid,ask,mid,nivel_bid,nivel_ask,"
                  "vol_bid,vol_ask,n_snap) VALUES %s"),
 }
@@ -49,13 +50,16 @@ SCHEMA = {
 DDL_COMANDOS = [
     """CREATE TABLE IF NOT EXISTS book (
          ts timestamptz NOT NULL, symbol text NOT NULL, lado smallint NOT NULL,
-         nivel smallint NOT NULL, preco integer, volume integer)""",
+         nivel smallint NOT NULL, preco integer, volume integer,
+         versao text)""",
+    "ALTER TABLE book ADD COLUMN IF NOT EXISTS versao text",
     "CREATE INDEX IF NOT EXISTS book_ts_idx ON book (ts DESC)",
     "CREATE INDEX IF NOT EXISTS book_sym_ts_idx ON book (symbol, ts DESC)",
     """CREATE TABLE IF NOT EXISTS tick (
          ts timestamptz NOT NULL, symbol text NOT NULL, time_msc bigint,
          bid double precision, ask double precision, last double precision,
-         volume double precision, lado_inferido smallint)""",
+         volume double precision, lado_inferido smallint, versao text)""",
+    "ALTER TABLE tick ADD COLUMN IF NOT EXISTS versao text",
     "CREATE INDEX IF NOT EXISTS tick_ts_idx ON tick (ts DESC)",
     "CREATE INDEX IF NOT EXISTS tick_sym_ts_idx ON tick (symbol, ts DESC)",
     # NOME PROPRIO: `book_1s` ja existe no mercado-db como VIEW do projeto
@@ -132,18 +136,23 @@ class Gravador:
         self.ultimo_commit_ns = 0
         self._avisou_cheio = 0.0
         self._aberto = None   # round trip pendente (entrada sem saida)
+        # Procedencia do dado: hash do codigo do coletor. Vai em CADA linha
+        # gravada, para que um dia de dados saiba com que codigo foi gerado.
+        from winbookcore.versao import versao_coletor
+        self.versao = versao_coletor()
 
     # ------------------------------------------------------------ produtor
     def empurra_book(self, snap, simbolo=None):
-        """10 linhas por snapshot: (ts,sym,lado,nivel,preco,volume)."""
+        """10 linhas por snapshot: (ts,sym,lado,nivel,preco,volume,versao)."""
         sym = simbolo or self.simbolo
-        linhas = [(snap.ts, sym, l, i, p, v)
+        linhas = [(snap.ts, sym, l, i, p, v, self.versao)
                   for i, (l, p, v) in enumerate(snap.ladder)]
         self._empurra_arquivo(linhas)
 
     def empurra_tick(self, tk):
         self._empurra_arquivo([
-            (tk.ts, tk.sym, tk.time_msc, tk.bid, tk.ask, tk.last, tk.volume, tk.lado)
+            (tk.ts, tk.sym, tk.time_msc, tk.bid, tk.ask, tk.last, tk.volume,
+             tk.lado, self.versao)
         ])
 
     def empurra_agregado(self, a):
@@ -251,8 +260,13 @@ class Gravador:
         conn = self.conn
         if conn is None:
             raise RuntimeError("sem conexao com o banco")
-        livros = [r for r in arq if len(r) == 6]
-        ticks = [r for r in arq if len(r) == 8]
+        # Triagem por LARGURA da tupla: book=7 (com versao), tick=9 (com
+        # versao), agregado=10. A versao foi acrescentada em 20/11/2026; se
+        # este numero mudar sem o SCHEMA mudar junto, a linha nao entra em
+        # nenhum grupo e some sem erro — por isso os testes de gravador
+        # constroem as tuplas à mão e conferem a contagem.
+        livros = [r for r in arq if len(r) == 7]
+        ticks = [r for r in arq if len(r) == 9]
         ags = [r for r in arq if len(r) == 10]
         cur = conn.cursor()
         try:

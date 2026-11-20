@@ -44,8 +44,30 @@ class EstadoDeMercado:
         self.latencias_ms: list[float] = []
         self.erros: list[str] = []
         self.ultimo_tick_ts = 0.0
+        # Períodos em que só um dos fluxos estava chegando. Registrar aqui é
+        # o que permite, depois, dizer "este trecho não tem book" sem
+        # adivinhar pelo buraco na tabela: o dado faltante é DECLARADO na
+        # hora, não inferido no fim.
+        self.degradados: list[dict] = []
         self.janela_dia = janela_dia
         self.inicio = time.time()
+
+    def registra_degradado(self, qual: str) -> None:
+        """Anota que `qual` ('book' ou 'tick') parou e o outro continua.
+
+        Não abre um período novo a cada checagem: se o último registro é do
+        mesmo fluxo e tem menos de 60 s, é o MESMO período degradado.
+        """
+        with self.lock:
+            agora = time.time()
+            if (self.degradados
+                    and self.degradados[-1]["qual"] == qual
+                    and agora - self.degradados[-1]["fim"] < 60):
+                self.degradados[-1]["fim"] = agora
+                self.degradados[-1]["n"] += 1
+                return
+            self.degradados.append({"qual": qual, "inicio": agora,
+                                    "fim": agora, "n": 1})
 
     @property
     def ultimo_book_ts(self) -> float:

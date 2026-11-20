@@ -64,28 +64,62 @@ class Aplicacao:
         return self.comandos.executar(msg)
 
     # -------------------------------------------------------- ponta/leitura
-    def leitura_muda(self, pausa_s: float | None = None) -> bool:
-        """A ponte diz "ligada" mas o book parou de chegar?
+    def leitura_muda(self, pausa_s: float | None = None) -> dict:
+        """A ponte diz "ligada" mas o dado parou? Olha BOOK e TICK separados.
 
-        Distingue "operador desligou" de "o terminal caiu sozinho": nos dois
-        casos o painel não pode continuar dizendo que está lendo. Fica aqui
-        porque precisa de relógio e de sono; o `main` só pergunta.
+        BUG QUE ISTO CORRIGE (medido em 20/11)
+            Antes devolvia um único bool, olhando só `estado.snapshot` (BOOK).
+            Se o book parasse e os ticks continuassem chegando, a resposta era
+            `True` e o `main` fechava a ponta INTEIRA — matando também a fita,
+            que estava funcionando. Foi assim que 19/11 ficou com 821 snapshots
+            de book em 7 h enquanto a fita tinha 18 mil ticks no mesmo período.
+
+        O QUE DEVOLVE
+            {"book": bool, "tick": bool, "qualquer": bool, "algum": bool}
+              book/tick : o fluxo parou?
+              qualquer  : ALGUM fluxo parou (recuperação parcial)
+              algum     : TODOS pararam (fechar de fato)
+
+            O chamador decide: `algum` -> fecha; `qualquer` -> mantém lendo o
+            que funciona e reassina só o que caiu.
+
+        POR QUE NÃO RETORNAR BOOL
+            Um bool força a decisão mais grosseira (fecha tudo). Com dois
+            campos o `main` pode escolher, e o teste consegue distinguir
+            "caiu o book" de "caiu a fita" — que é o que precisa ser provado.
         """
         if self.sessao.ponte != "ligada":
-            return False
+            return {"book": False, "tick": False, "qualquer": False, "algum": False}
+
         pausa_s = 2.0 if pausa_s is None else pausa_s
-        with self.estado.lock:
-            snap = self.estado.snapshot
-        antes = snap.t_recv_ns if snap is not None else None
+
+        def _marca():
+            with self.estado.lock:
+                snap = self.estado.snapshot
+                book = snap.t_recv_ns if snap is not None else None
+                # `n_tick` já existe no estado; usar o contador evita campo
+                # novo e captura tick repetido do mesmo preço (que o
+                # `t_recv_ns` do snapshot não capturaria).
+                tick = self.estado.n_tick
+            return book, tick
+
+        b_antes, t_antes = _marca()
         time.sleep(pausa_s)
-        with self.estado.lock:
-            snap = self.estado.snapshot
-        depois = snap.t_recv_ns if snap is not None else None
-        if antes is None:
-            # nunca chegou book: só é "muda" se as threads estão tentando
-            return (depois is None
-                    and time.time() - self.estado.inicio > pausa_s * 2)
-        return depois == antes
+        b_depois, t_depois = _marca()
+
+        def _parou(antes, depois, iam):
+            if antes is None:
+                # nunca chegou: só conta como parado se as threads já tentam
+                return depois is None and time.time() - self.estado.inicio > pausa_s * 2
+            return depois == antes
+
+        book_mudo = _parou(b_antes, b_depois, True)
+        tick_mudo = _parou(t_antes, t_depois, True)
+
+        return {"book": book_mudo, "tick": tick_mudo,
+                "qualquer": book_mudo or tick_mudo,
+                "algum": book_mudo and tick_mudo}
+
 
     # ------------------------------------------------------------ estado
     def snapshot_estado(self) -> dict:

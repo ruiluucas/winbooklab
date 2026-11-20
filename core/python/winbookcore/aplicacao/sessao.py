@@ -53,6 +53,8 @@ class SessaoA9:
         self.trades: list[dict] = []
         self.ultimo_mid: float | None = None
         self.ultimo_erro: str | None = None
+        # ultimo mid para o qual zonas/pernadas foram recalculadas — ver `passo()`
+        self._ultimo_mid_calculado: float | None = None
         # ligar/parar abre e fecha a PONTA (fonte + coletor). Registrado aqui,
         # na fronteira de comando, porque quem liga a ponta é outro caso de uso
         # (`LigarPonta`) — o `estado()` sai de um lugar só e o app não depende
@@ -108,6 +110,10 @@ class SessaoA9:
         self.ultimo_mid = janela[-1]
         self._ultimo_mid_push = janela[-1]
         self._recalcula()
+        # `_recalcula()` acabou de rodar para este mid; sem isto o primeiro
+        # `passo()` com o mesmo mid recalcularia de novo (custo dobrado na
+        # abertura, que é justamente quando a janela está maior).
+        self._ultimo_mid_calculado = janela[-1]
         return len(mids)
 
     def empurra(self, mid: float | None, ts: float | None = None,
@@ -213,11 +219,29 @@ class SessaoA9:
         """Avalia o snapshot corrente. Devolve evento criado ou None.
 
         Deve ser chamado no mesmo ritmo do coletor (~10/s).
+
+        RECALCULO SO QUANDO O MID MUDA
+            `_recalcula()` custa ~11 ms no fim do dia (zonas + zigzag + desvio
+            sobre ~21 mil mids). Roda-la em todo `passo()` faz o replay de um
+            dia custar 240 mil × 11 ms = 44 min. E `empurra_tick()` nao toca em
+            `mids_dia`, entao chamar `passo()` depois de um tick seria
+            recalcular os MESMOS dados — trabalho perdido.
+
+            Medido em 16/11: 21.118 mids (1.290 valores distintos) + 219.863
+            ticks. Filtrar por mid distinto economiza so 8% dos passos, porque
+            os ticks dominam — por isso o corte e aqui, e nao no laco: o tick
+            atualiza a agressao e sai, sem regenerar zonas.
+
+            O `runner` do projeto ja fazia essa poda (`so_mid_distinto`) e
+            documenta que da o MESMO resultado. Aqui ela vira regra do
+            dominio, para o replay e o ao-vivo nao divergirem.
         """
         mid = self.ultimo_mid
         if mid is None:
             return None
-        self._recalcula()
+        if mid != self._ultimo_mid_calculado:
+            self._recalcula()
+            self._ultimo_mid_calculado = mid
         if not self.ativo:
             return None
         if self.posicao is not None:

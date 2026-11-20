@@ -77,6 +77,10 @@ class LigarPonta:
         self._armar_depois: tuple[str, str | None] | None = None
         #      (modo, confirmacao) que o operador pediu ao clicar em "ligar"
         self._reabrir_depois: tuple[str, str | None] | None = None
+        # Pedido do VIGIA (recuperação automática) em canal separado. Se
+        # ficasse no mesmo campo, o laço do main leria como intenção do
+        # operador — foi o que produziu 79 religamentos em 6 h no dia 20/11.
+        self._reabrir_vigia: tuple[str, str | None] | None = None
         # Abrir/fechar de threads DIFERENTES (comando no thread pool do WS,
         # ligação a sistema no laço do main). Sem o lock, a thread do comando
         # via `ponte = ligando` do laço e respondia "parado" com o fechamento
@@ -167,7 +171,7 @@ class LigarPonta:
 
     # ------------------------------------------------------- religar pendente
     def pedir_reabrir(self) -> None:
-        """O operador clicou em ligar e o MT5 não respondeu.
+        """O OPERADOR clicou em ligar e o MT5 não respondeu.
 
         A ponte fica `desligada` (não existe meio termo no contrato), então o
         laço do `main` tentaria de novo sozinho — e a preferência do operador
@@ -179,9 +183,37 @@ class LigarPonta:
             if self.sessao.ponte == "desligada":
                 self._reabrir_depois = ("paper", None)
 
+    def pedir_reabrir_vigia(self) -> None:
+        """O VIGIA fechou a leitura porque o dado parou — NÃO é o operador.
+
+        BUG QUE ISTO CORRIGE (medido em 20/11, contínuo)
+            `leitura_muda()` fechava a leitura e chamava `pedir_reabrir()`, que
+            é o canal do OPERADOR. O laço do `main` lia o pedido e logava
+            "religando a pedido do operador", religando em ~1 s. Se o dado
+            voltasse a cair, o ciclo se repetia: 79 ciclos em 6 h, um a cada
+            62 s, cada um abrindo conexão RPyC.
+
+            Separar os canais não muda o QUANDO religar — muda o que o
+            sistema acha que sabe. O pedido do vigia é recuperação automática:
+            pode ser desfeito por um comando do operador a qualquer momento, e
+            não deve ser reportado como intenção dele.
+        """
+        with self._lock:
+            if self.sessao.ponte == "desligada":
+                self._reabrir_vigia = ("paper", None)
+
     def tem_pedido(self) -> bool:
-        """Há um "ligar" do operador esperando a ponte?"""
+        """Há um "ligar" do OPERADOR esperando a ponte?"""
         return self._reabrir_depois is not None
+
+    def tem_pedido_vigia(self) -> bool:
+        """Há uma recuperação automática do vigia esperando?"""
+        return self._reabrir_vigia is not None
+
+    def cancelar_pedido_vigia(self) -> None:
+        """Descarta a recuperação automática (o operador mandou outra coisa)."""
+        with self._lock:
+            self._reabrir_vigia = None
 
     def religar_pendente(self) -> dict | None:
         """Religa a ponte pedida pelo operador. `None` quando não há pedido.
@@ -189,13 +221,23 @@ class LigarPonta:
         O pedido só é dado por cumprido quando a PONTA está ligada E a REGRA
         autorizada. Ponta ligada com a sessão ainda aquecendo (sem dia) não
         é "ligado": o app mostraria o botão em paper e nenhum sinal sairia.
+
+        O pedido do OPERADOR tem prioridade sobre o do vigia: se os dois
+        estão presentes, o do operador vence e o do vigia é descartado.
         """
         if self._reabrir_depois is None:
-            return None
+            # só o vigia pediu: atende por ele, sem se passar por operador
+            if self._reabrir_vigia is None:
+                return None
+            with self._lock:
+                modo, confirmacao = self._reabrir_vigia
+                self._reabrir_vigia = None
+                return self._tenta_religar(modo, confirmacao, origem="vigia")
         with self._lock:
             modo, confirmacao = self._reabrir_depois
             err_antes = self.sessao.ponte_erro
             self._reabrir_depois = None
+            self._reabrir_vigia = None      # operador manda mais
             r = self._abrir(modo, confirmacao)
             s = self.sessao
             if s.ponte == "ligada" and s.ativo:
@@ -206,6 +248,21 @@ class LigarPonta:
             if r.get("ok") or s.ponte_erro != err_antes:
                 return r      # houve tentativa: o chamador loga e espera
             return None       # nem chegou a tentar (`ponte` presa)
+
+    def _tenta_religar(self, modo: str, confirmacao: str | None,
+                       origem: str) -> dict | None:
+        """Tentativa de reabrir sem virar pedido de operador em caso de falha."""
+        err_antes = self.sessao.ponte_erro
+        r = self._abrir(modo, confirmacao)
+        s = self.sessao
+        if s.ponte == "ligada" and s.ativo:
+            return r
+        # falhou: devolve o pedido ao canal do VIGIA, não ao do operador
+        self._reabrir_vigia = (modo, confirmacao)
+        if r.get("ok") or s.ponte_erro != err_antes:
+            r["origem"] = origem
+            return r
+        return None
 
     def armar_pendente(self) -> dict | None:
         """Aplica a autorização que ficou esperando o primeiro dia útil."""
