@@ -159,6 +159,74 @@ a mesma origem que já serve scripts e estilos.
 
 ---
 
+## Marcações de trade — segunda rodada
+
+O usuário: *"não consegui visualizar muito bem as entradas e saídas"*.
+
+Estava certo, e o motivo era pior que estética. Três defeitos somados:
+
+| defeito | efeito |
+|---|---|
+| retângulos com `x="0" width="100"` | faixa atravessava o gráfico inteiro — dizia "houve trade", não **quando** |
+| `fillOpacity={0.10}`, `strokeWidth={0.4}` | quase invisível sobre o heatmap |
+| sem seta nem marcador de saída | nada indicava onde começa e termina |
+
+E um quarto, que só apareceu ao medir: **o SVG usava `viewBox="0 0 100 faixa"` com
+`preserveAspectRatio="none"`**, que estica o `stroke-width` junto com o viewBox —
+era a causa das linhas finíssimas.
+
+Ainda: a escala do SVG ia de `0..w` / `0..h`, mas o canvas **não pinta nessa
+área**. Ele reserva `mL=8` à esquerda, `mR=68` para o eixo de preço, `mT=8` no
+topo, `mB=24` para o eixo de tempo, e separa 18% da altura para o histograma de
+volume. As marcações estavam deslocadas e esticadas sobre o histograma.
+
+### O que mudou
+
+- **Coordenadas de tempo reais.** Cada trade ocupa o seu intervalo: `x` vem de
+  `ts_entrada`/`ts_saida` mapeados no eixo do bloco. Entrada e saída têm posição.
+- **Escalas copiadas do `Bookmap.geometria`** — `mL/mR/mT` e `geo.gh`, importados,
+  não recalculados à mão.
+- **Escala 1:1 com a tela** (`viewBox` em pixels), sem `preserveAspectRatio="none"`.
+- **Marcadores explícitos**: triângulo ▲/▼ na entrada (cor pelo resultado),
+  círculo na saída, número do trade e pontuação ao lado.
+- **Largura mínima de 3 px** — um trade de 5 s num bloco de 30 min teria 1 px.
+- **Legenda** na barra: `▲ compra ▼ venda ● saída`.
+
+Largura de 0,4 passou a 1,2–2,4; opacidade de 0,10 para 0,22–0,95.
+
+### A causa estrutural: o trade dura segundos
+
+Depois da primeira correção, as marcações apareceram (visíveis: `#9`, `#11`,
+`+104`, círculos). Mas as caixas continuavam quase invisíveis. Medido no DOM:
+
+```
+rects: larguras 4, 15 e 3 px   numa área de plot de 640 px
+```
+
+A causa não é desenho — é a escala. Duração real dos 3 trades do bloco
+10:30–11:00 de 16/11:
+
+| trade | duração |
+|---|---|
+| #7 | 12 s |
+| #9 | 42 s |
+| #11 | **4 s** |
+
+Num bloco de 30 min, 4 s = **1,6 px**. O desenho estava correto; o trade é que
+é curto. Esticar a caixa para ficar "bonita" faria ela mentir sobre o horário
+de saída.
+
+**Decisão:** posição honesta (`xe`/`xs` reais) + largura mínima de 6 px só para
+o contorno não sumir, e a leitura passa a depender dos marcadores — triângulo
+de entrada de 14 px, círculo de saída de raio 6, rótulo com halo escuro
+(`paintOrder="stroke"`) para ler sobre o heatmap.
+
+**O que isso revela sobre a estratégia:** trades de 4 s num book de snapshot a
+101 ms têm 39 snapshots de vida. Qualquer leitura de "absorção" nessa escala
+está no limite do dado.
+
+---
+
 ## Limitações — as honestas
 
 1. **O SVG usa a faixa de preço do BLOCO, não a do zoom atual.** Com zoom

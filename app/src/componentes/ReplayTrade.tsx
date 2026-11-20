@@ -16,8 +16,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmap } from '../componentes/Bookmap';
 import type { Coluna } from '../componentes/Bookmap.tipos';
-import type { TradeA9 } from '../componentes/Replay.tipos';
 import { useReplay } from '../hooks/useReplay';
+import { Camadas } from './ReplayCamadas';
 import { Painel } from './Tooltip';
 
 function tsDe(iso: string): number {
@@ -120,8 +120,13 @@ export function ReplayTrade() {
           trades
         </label>
 
-        <span className="ml-auto font-mono text-[10px] text-panel-dim">
-          {carregando ? 'carregando…' : `${colunas.length} colunas`}
+        <span className="ml-auto flex items-center gap-3 font-mono text-[10px] text-panel-dim">
+          <span title="entrada no sentido da operação">
+            <span className="text-emerald-400">▲</span> compra
+            <span className="ml-1.5 text-red-400">▼</span> venda
+          </span>
+          <span title="círculo = saída">● saída</span>
+          <span>{carregando ? 'carregando…' : `${colunas.length} colunas`}</span>
         </span>
       </div>
 
@@ -217,90 +222,5 @@ export function ReplayTrade() {
         </Painel>
       </div>
     </div>
-  );
-}
-
-/**
- * Camadas desenhadas sobre o canvas: trades e referências de Volume Profile.
- *
- * POR QUE UM <svg> EM CIMA E NÃO PINTAR NO CANVAS
- *    O `Bookmap.tsx` redesenha o canvas em rAF com throttle. Desenhar os
- *    trades lá dentro exigiria passar as listas por 6 arquivos e sincronizar
- *    com o estado de zoom (que vive em refs). Um SVG sobreposto lê o mesmo
- *    bloco e usa as mesmas escalas — e o React só re-renderiza quando o bloco
- *    ou o toggle mudam, não a cada quadro.
- *
- * LIMITAÇÃO CONHECIDA: o SVG usa a faixa de preço do BLOCO, não a do zoom
- *    atual. Com zoom vertical acentuado, as linhas de referência podem sair
- *    da área visível. Fica como próximo passo — para isso o Bookmap precisa
- *    publicar sua faixa (o `onStatus` já a expõe como texto).
- */
-function Camadas({
-  refDia, trades, bloco,
-}: {
-  refDia: { poc: number; hvn: number[]; lvn: number[] } | null;
-  trades: TradeA9[];
-  bloco: { inicio: string; fim: string; precoMin: number; precoMax: number } | null;
-}) {
-  if (!bloco) return null;
-  const pMin = bloco.precoMin;
-  const pMax = bloco.precoMax;
-  const faixa = Math.max(1, pMax - pMin);
-
-  return (
-    <svg
-      className="pointer-events-none absolute inset-0 h-full w-full"
-      viewBox={`0 0 100 ${faixa}`}
-      preserveAspectRatio="none"
-      aria-hidden
-    >
-      {refDia?.poc != null && refDia.poc >= pMin && refDia.poc <= pMax && (
-        <line x1="0" x2="100" y1={pMax - refDia.poc} y2={pMax - refDia.poc}
-              stroke="#38bdf8" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
-      )}
-      {refDia?.hvn.map((h) =>
-        h >= pMin && h <= pMax ? (
-          <line key={`h${h}`} x1="0" x2="100" y1={pMax - h} y2={pMax - h}
-                stroke="#fbbf24" strokeWidth={0.5} strokeDasharray="3 3"
-                vectorEffect="non-scaling-stroke" />
-        ) : null,
-      )}
-      {refDia?.lvn.map((l) =>
-        l >= pMin && l <= pMax ? (
-          <line key={`l${l}`} x1="0" x2="100" y1={pMax - l} y2={pMax - l}
-                stroke="#64748b" strokeWidth={0.4} strokeDasharray="1 3"
-                vectorEffect="non-scaling-stroke" />
-        ) : null,
-      )}
-
-      {trades.map((t) => {
-        const ok = t.pontos_liquidos > 0;
-        const cor = ok ? '#10b981' : '#ef4444';
-        const y0 = pMax - t.entrada;
-        const y1 = pMax - t.saida;
-        const risco = t.risco_pts || 0;
-        const stop = t.entrada - t.direcao * risco;
-        const alvo = t.entrada + t.direcao * risco;
-        return (
-          <g key={`${t.sessao_id}-${t.ordem_na_sessao}`}>
-            <rect
-              x="0" y={Math.min(y0, y1)} width="100" height={Math.abs(y1 - y0) || 0.5}
-              fill={cor} fillOpacity={0.10} stroke={cor} strokeOpacity={0.5}
-              strokeWidth={0.4} vectorEffect="non-scaling-stroke"
-            />
-            {risco > 0 && stop >= pMin && stop <= pMax && (
-              <line x1="0" x2="100" y1={pMax - stop} y2={pMax - stop}
-                    stroke="#ef4444" strokeWidth={0.4} strokeDasharray="2 2"
-                    strokeOpacity={0.6} vectorEffect="non-scaling-stroke" />
-            )}
-            {risco > 0 && alvo >= pMin && alvo <= pMax && (
-              <line x1="0" x2="100" y1={pMax - alvo} y2={pMax - alvo}
-                    stroke="#10b981" strokeWidth={0.4} strokeDasharray="2 2"
-                    strokeOpacity={0.6} vectorEffect="non-scaling-stroke" />
-            )}
-          </g>
-        );
-      })}
-    </svg>
   );
 }
