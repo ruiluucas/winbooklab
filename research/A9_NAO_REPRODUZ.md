@@ -90,6 +90,49 @@ como achado (seleção de janela, sem holdout).
 
 ---
 
+## Achado adicional: `dur` do A9 mede o relógio errado
+
+Investigando o +621, encontrei outro defeito independente.
+
+**Todos os 21 trades duram 0, 1 ou 2 segundos.** Metade fecha em **0 segundo**.
+Um trade abre e fecha no mesmo instante, com bruto de +124,5 pontos.
+
+### A causa
+
+```python
+def _relogio_padrao() -> float:
+    import time
+    return time.time()
+```
+
+`abre` é gravado com `self._relogio()` — o **relógio da parede**. Mas o script
+processa 21.118 snapshots em ~30 segundos reais. Um trade que no mercado durou
+minutos "dura" 0 s no log.
+
+O `ts` do mercado (`1.0e9 + dt`) é passado para `empurra()`, mas **não** é usado
+em `_procura_entrada`, onde `abre` é definido.
+
+### Consequência
+
+A coluna `dur` do A9 é inútil — mede tempo de execução do script, não duração do
+trade. Qualquer análise que use `dur` (velocidade de execução, exposição, tempo
+no mercado) está errada.
+
+**Não afeta o PnL**: alvo e stop são tocados por preço, não por tempo. Mas
+destrói qualquer leitura sobre duração.
+
+### Como corrigir
+
+`_procura_entrada` deve gravar `abre` com o `ts` do evento, não com o relógio:
+
+```python
+agora = self._ts          # último ts de mercado recebido, não time.time()
+```
+
+O `_ts` já existe e é atualizado em `empurra()`. É uma linha.
+
+---
+
 ## O que fazer
 
 1. **Marcar o `a9h2.json` como não reproduzível.** Ele não deve ser citado como
