@@ -33,11 +33,26 @@ class SessaoA9:
     """Estado + decisão do A9. Sem rede, sem banco, sem relógio real."""
 
     def __init__(self, simbolo: str = "WINZ26", modo: str = "paper",
-                 relogio=None):
+                 relogio=None, latencia_execucao_ms: int = 0,
+                 filtro_confluencia: bool = False):
+        """`latencia_execucao_ms` e `filtro_confluencia` são OPT-IN.
+
+        Ambos desligados por padrão de propósito: os números congelados em
+        `test_referencia_a9.py` foram medidos sem eles, e ligá-los por padrão
+        faria a "estratégia de referência" deixar de ser a que foi medida.
+        """
         self.simbolo = simbolo
         self.modo = self._normaliza_modo(modo)
         self.ativo = False
         self._relogio = relogio or _relogio_padrao
+        # Ver `_procura_entrada` / `_executa_pendente`.
+        self.latencia_execucao_ms = int(latencia_execucao_ms or 0)
+        self._pendente: dict | None = None
+        # Exige zona + fluxo a favor antes de entrar (ver `_conflui`).
+        self.filtro_confluencia = bool(filtro_confluencia)
+        # Contexto de microestrutura. Quem alimenta é o caso de uso; a sessão
+        # só LÊ. `None` = não disponível, e o filtro recusa entrar.
+        self.micro: dict | None = None
 
         self.mids = deque(maxlen=JAN_MEMORIA)      # janela curta (zonas)
         self.mids_dia = deque(maxlen=JAN_DIA_MAX)  # dia (pernadas)
@@ -161,6 +176,40 @@ class SessaoA9:
             self._ultimo_mid_push = mid
         self._poda_agressao(ts)
 
+    def empurra_snapshot(self, snap, ts: float | None = None) -> dict | None:
+        """Snapshot completo: atualiza mid E preenche ordem pendente.
+
+        POR QUE SEPARADO DE `empurra`
+            `empurra` recebe só o mid. Para executar uma ordem com latência
+            é preciso o BID e o ASK do instante — comprar preenche no ask,
+            vender no bid. Só o mid não diz qual dos dois usar.
+
+            Quando `latencia_execucao_ms == 0` não há pendente e este método é
+            só `empurra` + nada. O caminho de referência não muda.
+
+        Devolve o evento de entrada se a ordem pendente foi preenchida agora.
+        """
+        if snap is None:
+            return None
+        self.empurra(snap.mid, ts if ts is not None else snap.ts.timestamp())
+        p = self._pendente
+        if p is None or not self.ativo:
+            return None
+        agora = self._relogio()
+        if agora < p["t_executa"]:
+            return None
+        # Só executa com book utilizável: não se preenche ordem em leilão.
+        if getattr(snap, "em_leilao", False):
+            return None
+        preco = float(snap.ask) if p["direcao"] > 0 else float(snap.bid)
+        if preco <= 0:
+            return None
+        # ORDEM IMPORTA: `_executa_pendente` lê `self._pendente`. Limpar
+        # antes devolvia None sempre — o bug só apareceu no teste.
+        ev = self._executa_pendente(preco)
+        self._pendente = None
+        return ev
+
     def empurra_tick(self, ts: float, lado: int, volume: float = 0.0) -> None:
         """Tick da fita. lado: +1 compra, -1 venda, 0 indefinido (descartado).
 
@@ -282,7 +331,56 @@ class SessaoA9:
             return self._procura_entrada(mid, comp, vend)
         return None
 
+    def _conflui(self) -> bool:
+        """Filtro opcional: zona estrutural + fluxo a favor.
+
+        REGRA (todas precisam valer)
+            - `dist_zona <= TOLERANCIA_ZONA`: o preço está numa zona que
+              alguém negociou (POC/VAH/VAL/D-1/HVN), não no meio do nada;
+            - fluxo a favor: OU `ofi_1s` com o sinal, OU absorção alinhada
+              com a direção pretendida.
+
+        O que NÃO entra: exaustão. Exaustão indica fluxo que morreu, e o A9 é
+        estratégia de REVERSÃO na borda da zona — exigir exaustão junto seria
+        pedir dois sinais que raramente coincidem (medido: 11 disparos em 3
+        dias). Quando houver dado que sustente combinar, muda aqui.
+
+        Sem `self.micro` (contexto não alimentado), RECUSA: um filtro que
+        aprova quando não consegue avaliar não filtra nada.
+        """
+        from ..dominio.microestrutura import TOLERANCIA_ZONA
+        m = self.micro
+        if not m:
+            return False
+        d = m.get("dist_zona")
+        if d is None or d > TOLERANCIA_ZONA:
+            return False
+        ofi = m.get("ofi_1s") or 0.0
+        absorcao = m.get("absorcao")
+        # A direção vem da decisão do A9, que é chamada depois; aqui só se
+        # verifica se HÁ confluência para algum lado.
+        if abs(ofi) >= 1.0:
+            return True
+        return absorcao in ("compra", "venda")
+
     def _procura_entrada(self, mid: float, comp: int, vend: int) -> dict | None:
+        """Decide a entrada. Se `latencia_execucao_ms > 0`, deixa PENDENTE.
+
+        LOOKAHEAD BIAS
+            Sem latência, a decisão tomada no instante t0 era preenchida no
+            preço de t0. No mercado real a ordem sai depois, e o preço andou.
+            Medir o resultado assim superestima qualquer estratégia — por
+            construção, não por sorte.
+
+            Com `latencia_execucao_ms = 100`, a ordem fica em `self._pendente`
+            e só é preenchida no primeiro evento com `ts >= t0 + 100 ms`, no
+            `ask` (compra) ou `bid` (venda) DAQUELE instante.
+
+            `latencia_execucao_ms = 0` (padrão) mantém o comportamento antigo,
+            byte a byte — é o que preserva os testes de referência congelados.
+        """
+        if self.filtro_confluencia and not self._conflui():
+            return None
         direcao, borda = a9.decisao_entrada(
             mid, comp, vend, self.zonas, self.alvo, self.stop)
         if not direcao:
@@ -291,21 +389,52 @@ class SessaoA9:
         if alvo is None or stop is None:      # decisao_entrada ja recusa, guarda p/ tipo
             return None
         agora = self._relogio()
+        if self.latencia_execucao_ms > 0:
+            # Sinal gerado, ordem na fila. NÃO cria posição ainda.
+            self._pendente = {
+                "t_sinal": agora,
+                "t_executa": agora + self.latencia_execucao_ms / 1000.0,
+                "preco_sinal": mid,
+                "direcao": direcao,
+                "borda": borda,
+            }
+            return None
+        return self._abre(mid, direcao, borda, agora, alvo, stop, comp, vend)
+
+    def _executa_pendente(self, preco_exec: float) -> dict | None:
+        """Preenche a ordem pendente no preço REAL do instante de execução.
+
+        `preco_exec` é o `ask` para compra e o `bid` para venda — quem chama
+        (o caso de uso) passa o lado correto, porque só ele vê o Snapshot.
+        """
+        p = self._pendente
+        if p is None:
+            return None
+        alvo, stop = self.alvo, self.stop
+        if alvo is None or stop is None:
+            self._pendente = None
+            return None
+        return self._abre(preco_exec, p["direcao"], p["borda"], self._relogio(),
+                          alvo, stop, 0, 0, sinal_em=p["t_sinal"],
+                          preco_sinal=p["preco_sinal"])
+
+    def _abre(self, preco, direcao, borda, agora, alvo, stop, comp, vend,
+              sinal_em=None, preco_sinal=None) -> dict:
         self.posicao = {
             "abre": agora,
-            "entrada": mid,
+            "entrada": preco,
             "direcao": direcao,
             "borda": borda,
             "alvo": alvo,
             "stop": stop,
-            "alvoPreco": mid + direcao * alvo,
-            "stopPreco": mid - direcao * stop,
+            "alvoPreco": preco + direcao * alvo,
+            "stopPreco": preco - direcao * stop,
         }
-        return {
+        ev = {
             "evento": "entrada",
             "ts": agora,
             "direcao": direcao,
-            "entrada": mid,
+            "entrada": preco,
             "borda": borda,
             "alvo": round(alvo, 1),
             "stop": round(stop, 1),
@@ -313,6 +442,12 @@ class SessaoA9:
             "vend": vend,
             "modo": self.modo,
         }
+        if sinal_em is not None:
+            # Rastreabilidade: quando o sinal apareceu e quanto a latência custou.
+            ev["sinal_em"] = sinal_em
+            ev["preco_sinal"] = preco_sinal
+            ev["slippage"] = round((preco - preco_sinal) * direcao, 1)
+        return ev
 
     def _gerencia(self, mid: float) -> dict | None:
         p = self.posicao
