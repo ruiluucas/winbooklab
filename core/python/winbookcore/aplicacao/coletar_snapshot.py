@@ -72,6 +72,11 @@ class EstadoDeMercado:
         self.degradados: list[dict] = []
         self.janela_dia = janela_dia
         self.inicio = time.time()
+        # Motor de microestrutura: Volume Profile (sessão + janela móvel),
+        # Delta, OFI e detectores. Atualizado em O(1) por tick/snapshot.
+        # Ver `dominio/rastreador.py`.
+        from ..dominio.rastreador import RastreadorMicroestrutura
+        self.micro = RastreadorMicroestrutura()
 
     def vira_o_dia(self, data_evento: date) -> bool:
         """Detecta virada de pregão e limpa os acumuladores intradiários.
@@ -105,6 +110,9 @@ class EstadoDeMercado:
             self.ticks.clear()
             self.agregado.clear()
             self.data_pregao_atual = data_evento
+            # O motor de microestrutura tem virada própria: arquiva o perfil
+            # da sessão encerrada em `perfil_d1` ANTES de zerar.
+            self.micro.zera_dia()
             return True
 
     def registra_degradado(self, qual: str) -> None:
@@ -194,6 +202,10 @@ class ColetarSnapshot:
                 self.estado.mids.append(snap.mid)      # deque: teto é implícito
                 self.estado.agregado[int(snap.ts.timestamp())] = _agrega_snapshot(
                     self.estado.agregado.get(int(snap.ts.timestamp())), snap)
+            # Microestrutura: OFI e detectores dependem do book. Roda também
+            # em leilão — o `empurra_snapshot` recusa book cruzado, então o OFI
+            # não é contaminado, mas as filas ficam atualizadas.
+            self.estado.micro.empurra_snapshot(snap)
         if em_leilao:
             return False
         self.sessao.empurra(snap.mid, snap.ts.timestamp())
@@ -208,6 +220,8 @@ class ColetarSnapshot:
             seg = int(tick.ts.timestamp())
             self.estado.agregado[seg] = _agrega_tick(
                 self.estado.agregado.get(seg), tick)
+            # Volume Profile / Delta / janela de fluxo. O(1) por tick.
+            self.estado.micro.empurra_tick(tick)
         self.sessao.empurra_tick(tick.ts.timestamp(), tick.lado, tick.volume)
 
     def repoe_agressao(self) -> None:

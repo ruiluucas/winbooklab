@@ -132,6 +132,10 @@ class Aplicacao:
         if self.ponta is not None:
             self.ponta.armar_pendente()
         e = self.sessao.estado()
+        # Retrato da microestrutura: cópia barata (o cálculo já aconteceu no
+        # `empurra_tick`/`empurra_snapshot`). Ver `dominio/rastreador.py`.
+        micro = (self.estado.micro.leitura().como_dict()
+                 if getattr(self.estado, "micro", None) is not None else None)
         return montar_estado(
             snap, e, self.sessao.agressao(),
             self.estado.stats(),
@@ -139,6 +143,7 @@ class Aplicacao:
             ciclo_ms=self._ciclo_ms,
             ciclos=self._ciclos,
             volume_agressao=self.sessao.volume_agressao(),
+            microestrutura=micro,
         )
 
     _ciclo_ms: float = 0.0
