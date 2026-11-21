@@ -25,6 +25,7 @@ import time
 
 from ..aplicacao.coletar_snapshot import ColetarSnapshot, EstadoDeMercado
 from ..aplicacao.sessao import SessaoA9
+from ..dominio.cursor_fita import CursorFita
 from ..portas.fonte_mercado import ErroDeFonte
 
 log = logging.getLogger("core.coletor")
@@ -92,9 +93,12 @@ class ThreadBook(_Leitor):
                     self.parar_ev.wait(INTERVALO_MS / 1000)
                     continue
                 self.falhas = 0
+                # Grava SEMPRE — inclusive leilão. `aplicar_snapshot` devolve
+                # False quando não alimentou a sessão (book cruzado), mas o
+                # snapshot já entrou em `estado.snapshot`; se `arquiva()` pula
+                # nos False, o book de leilão se perde de novo, só que numa
+                # camada acima.
                 self.aplica.aplicar_snapshot(snap)
-                # `latencias_ms` é `deque(maxlen=500)` — o teto é implícito,
-                # sem `del [0]` (ver EstadoDeMercado.__init__).
                 self.aplica.estado.latencias_ms.append((t1 - t0) / 1e6)
             except ErroDeFonte as e:
                 if not self._trata_falha("book", e):
@@ -109,9 +113,68 @@ class ThreadBook(_Leitor):
 
 
 class ThreadTick(_Leitor):
-    """Lê a fita a 20 Hz, descartando tick repetido do mesmo `time_msc`."""
+    """Lê a fita por `copy_ticks_from` — janela, não instante.
+
+    POR QUE NÃO É `symbol_info_tick` (até 21/11/2026)
+        `symbol_info_tick` devolve o ÚLTIMO negócio. Dois defeitos silenciosos:
+
+          1. entre dois polls (50 ms), centenas de negócios podem passar; o
+             que não foi lido NAQUELE instante some;
+          2. o laço descartava o repetido com `if t.time_msc != ant`, então
+             dois negócios no mesmo milissegundo viravam um — justamente a
+             varredura de book que importa para o Delta.
+
+        `copy_ticks_from` devolve a JANELA e o `CursorFita` desambigua por
+        assinatura + contagem. Ver `dominio/cursor_fita.py`.
+
+    QUEM NÃO TEM `copy_ticks_from`
+        A fonte pode ser um teste ou uma ponte antiga. Nesse caso cai no
+        caminho de `symbol_info_tick`, mantendo o comportamento anterior —
+        degradado, mas explícito, e sem quebrar.
+    """
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.cursor = CursorFita()
+        self.usa_janela = callable(getattr(self.fonte, "ler_ticks_janela", None))
+        if not self.usa_janela:
+            log.warning("[tick] fonte sem copy_ticks_from: usando polling de "
+                        "symbol_info_tick (perde rajadas no mesmo ms)")
 
     def run(self):
+        if self.usa_janela:
+            return self._run_janela()
+        return self._run_polling()
+
+    # ---------------------------------------------------- caminho novo
+    def _run_janela(self):
+        while not self.parar_ev.is_set():
+            t0 = time.time_ns()
+            try:
+                lote = self.fonte.ler_ticks_janela(self.cursor.desde(),
+                                                   self.cursor.ultimo_msc)
+                self.falhas = 0
+                novos = self.cursor.novos(lote or [])
+                for linha in novos:
+                    self.aplica.aplicar_tick(
+                        self.fonte.tick_de_linha(linha))
+                if not novos:
+                    self.parar_ev.wait(INTERVALO_TICK_S)
+                # sem negócio: espera o período todo antes do próximo poll
+            except ErroDeFonte as e:
+                if not self._trata_falha("tick", e):
+                    return
+                self.cursor.esquecer()
+                continue
+            except Exception as e:  # noqa: BLE001
+                log.exception("[tick] erro inesperado")
+                self.aplica.estado.erros.append(f"tick inesperado: {str(e)[:120]}")
+                self.parar_ev.wait(1.0)
+                continue
+            self._espera(t0, INTERVALO_TICK_S)
+
+    # -------------------------------------------------- caminho legado
+    def _run_polling(self):
         ant = None
         while not self.parar_ev.is_set():
             t0 = time.time_ns()

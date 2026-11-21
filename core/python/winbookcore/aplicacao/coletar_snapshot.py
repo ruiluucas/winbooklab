@@ -56,6 +56,10 @@ class EstadoDeMercado:
         self.latencias_ms: deque[float] = deque(maxlen=500)
         self.erros: list[str] = []
         self.ultimo_tick_ts = 0.0
+        # Leilão (book cruzado/travado). Contado e marcado para que a
+        # abertura/fechamento fique auditável em vez de invisível.
+        self.n_leilao = 0
+        self.ultimo_leilao_ts = 0.0
         # Data do pregão corrente (BRT). `None` até o primeiro evento: não se
         # inventa dia antes de ver o dado.
         self.data_pregao_atual: date | None = None
@@ -164,17 +168,34 @@ class ColetarSnapshot:
         return True
 
     def aplicar_snapshot(self, snap: Snapshot) -> bool:
-        """Grava o snapshot e alimenta a sessão. False se o book é inválido."""
-        if not snap.valido:
-            return False
+        """Grava o snapshot e alimenta a sessão.
+
+        Devolve False quando o snapshot NÃO alimentou a sessão. Dois motivos,
+        e a diferença importa para gravar:
+
+          - book inválido/cruzado (leilão): registra em `estado` para o
+            histórico ficar completo e a `em_leilao` ser observável, mas NÃO
+            empurra o mid para a sessão — durante leilão não se decide entrada;
+          - é o caminho normal num pregão comum: True.
+
+        Antes de 21/11/2026 o adaptador DESCARTava o book de leilão antes de
+        chegar aqui, e o dia perdia justamente a abertura e o fechamento.
+        """
+        em_leilao = not snap.valido
         self._vira_se_preciso(snap.ts)
         with self.estado.lock:
             self.estado.snapshot = snap
             self.estado.ladder = snap.ladder_por_nivel()
             self.estado.n_snap += 1
-            self.estado.mids.append(snap.mid)          # deque: teto é implícito
-            self.estado.agregado[int(snap.ts.timestamp())] = _agrega_snapshot(
-                self.estado.agregado.get(int(snap.ts.timestamp())), snap)
+            if em_leilao:
+                self.estado.n_leilao += 1
+                self.estado.ultimo_leilao_ts = snap.ts.timestamp()
+            else:
+                self.estado.mids.append(snap.mid)      # deque: teto é implícito
+                self.estado.agregado[int(snap.ts.timestamp())] = _agrega_snapshot(
+                    self.estado.agregado.get(int(snap.ts.timestamp())), snap)
+        if em_leilao:
+            return False
         self.sessao.empurra(snap.mid, snap.ts.timestamp())
         return True
 

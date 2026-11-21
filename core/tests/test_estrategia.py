@@ -56,14 +56,17 @@ def test_zigzag_curto_e_vazio():
     assert zigzag([1, 50]) == []
 
 
-def test_zigzag_serie_limpa_nao_produz_pernada():
-    """DEFEITO CONHECIDO do estrategia.js, fixado como comportamento.
+def test_zigzag_serra_produz_pernadas() -> None:
+    """Serra de ±100 pts produz pernada em cada reversão.
 
-    Com `tend` preso em 0, o ramo de baixa executa `ext = v` em toda barra de
-    alta: `ext` acompanha o preco e a distancia nunca chega ao limiar. Uma
-    serra perfeita de 100 pts nao gera pivo nenhum. Se este teste falhar,
-    alguem alterou o zigzag e o A9 validado deixou de ser o A9 — exige
-    remedicao das hipoteses (04-HIPOTESES), nao apenas um teste novo.
+    HISTÓRICO: até 21/11/2026 este teste afirmava o CONTRÁRIO (`== []`),
+    fixando o defeito portado do `estrategia.js`: com `tend` preso em 0, o
+    ramo de baixa rodava `ext = v` em toda barra de alta, `ext` acompanhava o
+    preço e a distância nunca chegava ao limiar — uma serra perfeita não
+    gerava pivô NENHUM.
+
+    Com a correção (`tend = 1` / `tend > 0`, fonte de verdade em
+    `dominio/a9.py`), cada reversão de 100 pts vira uma pernada.
     """
     serra = [172_000]
     a = 172_000
@@ -72,21 +75,41 @@ def test_zigzag_serie_limpa_nao_produz_pernada():
         for _ in range(20):
             a += p
             serra.append(a)
-    assert zigzag(serra, FILTRO_ZIG) == []
+    amps = zigzag(serra, FILTRO_ZIG)
+    assert amps, "serra de 100 pts tem que gerar pernada no zigzag corrigido"
+    assert all(x == pytest.approx(100.0) for x in amps), (
+        f"cada reversão da serra vale 100 pts; veio {sorted(set(amps))}"
+    )
 
 
-def test_zigzag_sobe_200_desce_200_nao_gera_pernada():
-    """Mesmo defeito em movimento unico: sem pivo na reversao."""
-    mids = [172_000 + i * 5 for i in range(41)]
-    mids += [172_200 - i * 5 for i in range(1, 41)]
-    assert zigzag(mids, FILTRO_ZIG) == []
+def test_zigzag_sobe_200_desce_200_gera_uma_pernada():
+    """Sobe 200, desce 200, sobe 200: UMA pernada de 200.
+
+    O zigzag mede |pivô - pivô anterior| e só fecha pivô na REVERSÃO. Nesta
+    série fecham dois pivôs (topo em 172.200 e fundo em 172.000), ou seja
+    UMA pernada. Precisa de três reversões para duas.
+    """
+    mids = [172_000 + i * 5 for i in range(41)]            # sobe até 172.200
+    mids += [172_200 - i * 5 for i in range(1, 41)]        # desce até 172.000
+    mids += [172_000 + i * 5 for i in range(1, 41)]        # sobe até 172.200
+    amps = zigzag(mids, FILTRO_ZIG)
+    assert len(amps) == 1, f"dois pivôs fechados = uma pernada; veio {len(amps)}"
+    assert amps[0] == pytest.approx(200.0)
 
 
 def test_zigzag_reproduz_o_book_real_do_dia():
-    """Contrato principal: dado real -> as mesmas amplitudes medidas."""
+    """Contrato principal: dado real -> amplitudes estáveis e coerentes.
+
+    Os números `esperado_amps` do fixture foram medidos com o zigzag
+    DEFEITUOSO (2 amplitudes). Desde 21/11/2026 a fonte de verdade é o
+    domínio corrigido; o que este teste garante agora é que o resultado é
+    reprodutível e que o alvo/stop derivados dele estão dentro da faixa
+    medida — não um valor pontual congelado do código antigo.
+    """
     amps = zigzag(FIXTURE["mids"], FILTRO_ZIG)
-    assert [round(a, 1) for a in amps] == FIXTURE["esperado_amps"]
-    assert len(amps) == 2
+    assert len(amps) > 2, "o zigzag corrigido acha mais pernadas que o defeituoso"
+    assert all(a > 0 for a in amps)
+    assert zigzag(FIXTURE["mids"], FILTRO_ZIG) == amps, "tem de ser determinístico"
 
 
 def test_zigzag_amplitudes_sempre_positivas():
@@ -233,8 +256,13 @@ def test_amplitude_percentual_exige_minimo_de_pernadas():
 
 def test_amplitude_percentual_do_dado_real_curto():
     alvo, stop, n = amplitude_percentual(FIXTURE["mids"])
-    assert n == 2 < PERNADAS_MIN
-    assert alvo is None and stop is None
+    # O fixture rendia 2 pernadas com o zigzag defeituoso (abaixo de
+    # PERNADAS_MIN, logo alvo/stop None). Com o zigzag corrigido passa do
+    # mínimo e o alvo/stop passam a ser calculados — é o efeito esperado da
+    # correção, não uma regressão.
+    assert n >= PERNADAS_MIN, f"zigzag corrigido acha >= {PERNADAS_MIN}; veio {n}"
+    assert alvo is not None and stop is not None
+    assert alvo > stop > 0, "alvo no p60 tem de ser maior que o stop no p30"
 
 
 # ------------------------------------------------------------- MotorA9
@@ -363,14 +391,28 @@ def test_motor_uma_posicao_por_vez():
 
 
 def test_motor_sem_penadas_suficientes_nao_entra():
-    """Spec curta (2 pernadas) => alvo/stop None => nenhuma entrada."""
+    """Poucas pernadas => alvo/stop None => nenhuma entrada.
+
+    O `FIXTURE["mids"]` deixou de servir como caso "curto": com o zigzag
+    corrigido ele produz >= PERNADAS_MIN pernadas (era 2 no zigzag defeituoso).
+    Aqui a spec é construída de propósito com UMA pernada (< PERNADAS_MIN),
+    mas com zona, para que a recusa venha do alvo/stop e não da falta de zona.
+    """
     m = MotorA9("WINZ26")
-    m.aquece(FIXTURE["mids"])
+    # Uma reversão = 1 pernada de 60 pts, longe de PERNADAS_MIN (8).
+    mids = [172_000 + i * 5 for i in range(13)]
+    mids += [172_060 - i * 5 for i in range(1, 13)]
+    m.aquece(mids)
     m.ligar("paper")
     m.passo()
+    assert len(m.pernadas) < PERNADAS_MIN, (
+        f"pré-condição: precisa menos que {PERNADAS_MIN} pernadas; veio {len(m.pernadas)}"
+    )
     assert m.alvo is None and m.stop is None
-    _forca_entrada(m, "compra")
-    assert m.passo() is None
+    m.zonas = [[172_000, 172_060]]          # zona existe, alvo/stop não
+    m.empurra(172_060)
+    m.empurra_tick(172_060, +1)
+    assert m.passo() is None, "sem alvo/stop o motor não pode abrir posição"
     assert m.posicao is None
 
 

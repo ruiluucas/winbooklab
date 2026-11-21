@@ -55,6 +55,77 @@ except ImportError:  # pragma: no cover
 class MT5Service(rpyc.SlaveService):
     """Servico RPyC exposto a ponte. SlaveService = exec/getattr remotos."""
 
+    def exposed_copy_ticks_from(self, symbol: str, from_epoch_s: int,
+                                count: int, flags: int):
+        """Negocios a partir de `from_epoch_s`, JA convertidos para tuplas.
+
+        `from_epoch_s` em SEGUNDOS epoch (o MT5 quer segundos aqui, nao ms).
+        `flags`: COPY_TICKS_TRADE (2) so negocios, ALL (-1) inclui bid/ask.
+
+        Devolve lista de (time, bid, ask, last, volume, time_msc, flags,
+        volume_real). Ver `_converte_ticks` para o porque de nao devolver o
+        ndarray do numpy.
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415 — so existe dentro do Wine
+
+        ticks = mt5.copy_ticks_from(symbol, int(from_epoch_s), int(count),
+                                    int(flags))
+        return _converte_ticks(ticks)
+
+
+# Constantes do MT5 para `copy_ticks_from`. Redefinidas aqui porque o servico
+# roda DENTRO do Wine e nao deve importar MetaTrader5 so para isto.
+COPY_TICKS_ALL = -1
+COPY_TICKS_INFO = 1
+COPY_TICKS_TRADE = 2
+
+#: Colunas devolvidas, na ordem em que a tupla sai. Sao as que o coletor usa.
+_CAMPOS_TICK = ("time", "bid", "ask", "last", "volume", "time_msc",
+                "flags", "volume_real")
+
+
+def _converte_ticks(ticks) -> list:
+    """numpy.ndarray estruturado -> lista de tuplas Python puras.
+
+    POR QUE ISTO EXISTE (invariante de performance RPyC)
+        `mt5.copy_ticks_from` devolve um `numpy.ndarray` DENTRO do Wine. Se o
+        array atravessasse o RPyC, CADA acesso a `t['last']` no lado Linux
+        seria uma chamada de rede — iterar 2000 trades custaria 2000×8
+        round-trips (~16 mil idas e voltas) em vez de uma.
+
+        Convertendo AQUI, dentro da ponte, o array nunca cruza a rede: o
+        cliente recebe uma lista de tuplas prontas. Custo: uma serializacao
+        de ~2000 tuplas, que o pickle faz de uma vez.
+
+    Devolve [] quando nao ha tick (MT5 devolve None ou array vazio).
+    """
+    if ticks is None:
+        return []
+    try:
+        n = len(ticks)
+    except TypeError:
+        return []
+    if n == 0:
+        return []
+    saida = []
+    for t in ticks:
+        try:
+            saida.append((
+                int(t["time"]),
+                float(t["bid"]),
+                float(t["ask"]),
+                float(t["last"]),
+                float(t["volume"]),
+                int(t["time_msc"]),
+                int(t["flags"]),
+                float(t["volume_real"]),
+            ))
+        except (ValueError, KeyError, TypeError):
+            # Tick malformado não pode derrubar o lote: um registro perdido é
+            # melhor que 2000 perdidos.
+            continue
+    return saida
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ponte RPyC MT5 (roda no Wine).")

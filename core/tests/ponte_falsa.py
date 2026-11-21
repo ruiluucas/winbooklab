@@ -29,6 +29,11 @@ from rpyc.utils.server import ThreadedServer
 LADO_ASK = 1
 LADO_BID = 2
 
+# Flags do MT5 (mesmos valores de `dominio/lado.py` e `bridge/server.py`).
+TICK_FLAG_LAST = 8
+TICK_FLAG_BUY = 32
+TICK_FLAG_SELL = 64
+
 BookInfo = namedtuple("BookInfo", "type price volume name")
 Tick = namedtuple("Tick", "time bid ask last volume time_msc flags volume_real")
 
@@ -123,7 +128,46 @@ class Mt5Falso:
         # um a cada 3 ticks e agressivo
         r = self._rng.inteiro(3)
         last = ask if r == 0 else (bid if r == 1 else m)
-        return Tick(0, bid, ask, last, 1.0, self._tick_ant, 0, float(self._rng.inteiro(20) + 1))
+        flags = TICK_FLAG_BUY if r == 0 else (TICK_FLAG_SELL if r == 1
+                                              else TICK_FLAG_LAST)
+        return Tick(0, bid, ask, last, 1.0, self._tick_ant, flags,
+                    float(self._rng.inteiro(20) + 1))
+
+    def copy_ticks_from(self, symbol, from_epoch_s, count, flags):
+        """Janela de negócios desde `from_epoch_s` — imita o MT5 de verdade.
+
+        MEIA-NOITE QUANDO PEDEM DESDE 0
+            O MT5 real devolve, no máximo, o histórico que tem. Aqui `count`
+            limita e a janela é de 1 s sintético: cada chamada gera negócios
+            novos com `time_msc` crescente, para exercitar o cursor.
+
+        RAJADA NO MESMO MS
+            A cada 5 chamadas, emite 3 negócios no MESMO `time_msc` — é o
+            cenário que o `CursorFita` tem de capturar 100%. Sem isso, o teste
+            de integração nunca veria o defeito que o cursor corrige.
+        """
+        if str(flags) == "2" and not self._book_add:
+            # COPY_TICKS_TRADE funciona sem market_book_add; o MT5 também.
+            pass
+        self._n_chamadas_ticks = getattr(self, "_n_chamadas_ticks", 0) + 1
+        m = self._anda()
+        bid, ask = m - 2.5, m + 2.5
+        base_ms = int(time.time() * 1000)
+        self._ms_cursor = max(getattr(self, "_ms_cursor", 0), base_ms)
+
+        linhas = []
+        quantos = 3 if self._n_chamadas_ticks % 5 == 0 else 1
+        for i in range(quantos):
+            self._ms_cursor += (0 if quantos > 1 else 50)
+            msc = self._ms_cursor
+            r = self._rng.inteiro(3)
+            last = ask if r == 0 else (bid if r == 1 else m)
+            fl = (TICK_FLAG_BUY if r == 0
+                  else TICK_FLAG_SELL if r == 1 else TICK_FLAG_LAST)
+            linhas.append((int(msc // 1000), float(bid), float(ask),
+                           float(last), 1.0, int(msc), int(fl),
+                           float(self._rng.inteiro(20) + 1)))
+        return linhas[:int(count)]
 
     def order_send(self, req):
         return {"retcode": 10009, "order": 1, "request": req}
