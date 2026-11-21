@@ -83,18 +83,60 @@ def perfil(cur, dia_iso):
 
 
 def colunas(cur, t0, t1):
-    """Coluna[] por segundo: celulas do book + agressao do tick."""
-    cur.execute(f"""
-      with n as (
+    """Coluna[] por segundo: celulas do book + agressao do tick.
+
+    O QUE ESTAVA ERRADO (bug encontrado pelo usuário)
+    A versão anterior agregava o segundo inteiro:
+
         select date_trunc('second', ts) s, preco, lado, max(volume) v
-        from book where symbol=%s and ts >= %s and ts < %s
-          and not (ts between %s and %s)
-        group by 1,2,3)
-      select extract(epoch from s), preco, lado, v from n order by 1,2""",
+        from book ... group by 1,2,3
+
+    `date_trunc` junta os ~10 snapshots do segundo e `max(volume)` pega, para
+    CADA preço, o maior volume visto — mas cada preço pode ter vindo de um
+    SNAPSHOT DIFERENTE. Pior: `max(preco)` por lado no mesmo segundo mistura
+    snapshots em que o book já tinha andado 5-10 pontos.
+
+    Resultado medido: 92% das colunas saíam com bid >= ask (book "cruzado").
+    No banco, 2870 de 2870 snapshots estavam corretos (spread médio 5,21). O
+    defeito era só da exportação.
+
+    Consequência visual: o heatmap pintava uma faixa de preço que não existia
+    naquele instante, e o overlay (que usa pMin/pMax reais) desenhava entrada e
+    saída fora dela — o usuário viu "trades que terminam FORA do preço dos
+    ticks".
+
+    CORREÇÃO: escolher UM snapshot representativo do segundo — o do meio (por
+    contagem), que é o mais próximo do instante e não é nem o primeiro nem o
+    último. Usar só aquele snapshot garante bid/ask coerentes entre si.
+    """
+    # 1) o snapshot do meio de cada segundo (por ordem de ts)
+    cur.execute(f"""
+      with s as (
+        select distinct ts from book
+        where symbol=%s and ts >= %s and ts < %s
+          and not (ts between %s and %s)),
+      r as (
+        select ts, date_trunc('second', ts) seg,
+               row_number() over (partition by date_trunc('second', ts) order by ts) k,
+               count(*) over (partition by date_trunc('second', ts)) n
+        from s)
+      select extract(epoch from seg), ts from r
+      where k = (n + 1) / 2
+      order by 1""",
       (SYM, t0, t1, BAD[0], BAD[1]))
+    escolhido = {float(seg): ts for seg, ts in cur.fetchall()}
+
     cel = defaultdict(list)
-    for ts, preco, lado, v in cur.fetchall():
-        cel[float(ts)].append([int(lado), float(preco), float(v or 0)])
+    if escolhido:
+        # 2) as celulas SO desse snapshot
+        cur.execute(f"""
+          select extract(epoch from date_trunc('second', ts)), preco, lado, volume
+          from book
+          where symbol=%s and ts = any(%s)
+          order by 1, lado, nivel""",
+          (SYM, list(escolhido.values())))
+        for ts, preco, lado, v in cur.fetchall():
+            cel[float(ts)].append([int(lado), float(preco), float(v or 0)])
 
     cur.execute(f"""
       with t as (

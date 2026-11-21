@@ -372,6 +372,88 @@ Suíte: **123 testes** (era 112).
 
 ---
 
+## Books cruzados: o bug que fazia trade "terminar fora do preço"
+
+O usuário, olhando a tela: *"não entendi pq tem trades que acabam e termina FORA
+DO PREÇOS DOS TICKS???????"*.
+
+Estava vendo um defeito real. E a causa estava na **exportação**, não no desenho.
+
+### O sintoma
+
+No segundo de saída do trade #1 (16/11):
+
+```
+saída registrada: 173214.5
+book no mesmo segundo: bid=173250  ask=173220   ← ask ABAIXO do bid
+```
+
+O overlay desenhava a saída em 173214,5 — fora da faixa pintada pelo heatmap.
+Por isso o círculo caía abaixo de toda a área verde.
+
+### A causa
+
+A exportação agregava o segundo inteiro:
+
+```sql
+select date_trunc('second', ts) s, preco, lado, max(volume) v
+from book ... group by 1,2,3
+```
+
+Um segundo tem ~10 snapshots. `date_trunc` junta todos, e `max(volume)` pega,
+para **cada preço**, o maior volume visto — mas cada preço pode ter vindo de um
+**snapshot diferente**. Com o book andando 5–10 pontos entre snapshots, o
+resultado era bid e ask de instantes distintos.
+
+**Medido: 92% das colunas saíam com `bid >= ask`.**
+
+No banco, os snapshots estavam perfeitos:
+
+```sql
+-- 2870 snapshots, 10:00–10:05 de 16/11
+ok | ruim | spread_medio
+2870 | 0  | 5.21
+```
+
+O defeito era **só** da exportação.
+
+### A correção
+
+Escolher **um** snapshot representativo por segundo — o do meio (por contagem) —
+e exportar apenas as células dele:
+
+```sql
+row_number() over (partition by date_trunc('second', ts) order by ts) k,
+count(*)     over (partition by date_trunc('second', ts)) n
+...
+where k = (n + 1) / 2
+```
+
+O do meio, e não o primeiro nem o último: é o mais próximo do instante
+representado. Usar um só snapshot garante bid/ask coerentes entre si.
+
+### Resultado
+
+| métrica | antes | depois |
+|---|---|---|
+| colunas com `bid >= ask` | **92,0%** | **0,0%** |
+| spread mediano | — | **5,00** |
+| colunas conferidas | — | 10.595 |
+
+Spread mediano de 5,00 bate com o valor documentado do WIN.
+
+### O que isso NÃO muda
+
+O bug era de **visualização**. Os resultados da pesquisa (M1–M4, A9) foram
+calculados direto do banco, em `research/*.py`, sem passar por esta exportação.
+Nenhum número de conclusão depende do JSON.
+
+Mas é o tipo de defeito que destrói confiança: se o gráfico mostra trade fora do
+preço, o leitor correto é duvidar do gráfico — e a desconfiança não deveria
+chegar à análise. Foi o próprio Rui quem pegou, olhando a tela.
+
+---
+
 ## Limitações — as honestas
 
 1. **~~O SVG usa a faixa de preço do BLOCO, não a do zoom atual.~~ RESOLVIDO:**
