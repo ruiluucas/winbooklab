@@ -190,15 +190,26 @@ export function ReplayTrade() {
             <ul className="flex flex-col gap-1">
               {tradesDoBloco.map((t) => {
                 const ok = t.pontos_liquidos > 0;
+                const suspeito = t.reancorado === false;
                 return (
                   <li
                     key={`${t.sessao_id}-${t.ordem_na_sessao}`}
-                    className="rounded border border-panel-border px-2 py-1.5 text-[11px]"
+                    className={`rounded border px-2 py-1.5 text-[11px] ${
+                      suspeito ? 'border-amber-700/60 bg-amber-950/20' : 'border-panel-border'
+                    }`}
                   >
                     <div className="flex items-center justify-between">
                       <span>
                         <b>#{t.ordem_na_sessao}</b>{' '}
                         {t.direcao > 0 ? 'COMPRA' : 'VENDA'}
+                        {suspeito && (
+                          <span
+                            className="ml-1.5 text-amber-400"
+                            title="preço do A9 antigo: não há book exportado neste instante, então a seta não pôde ser reancorada"
+                          >
+                            ⚠
+                          </span>
+                        )}
                       </span>
                       <span className={ok ? 'text-emerald-400' : 'text-red-400'}>
                         {t.pontos_liquidos > 0 ? '+' : ''}

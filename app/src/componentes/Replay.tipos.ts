@@ -40,6 +40,16 @@ export interface TradeA9 {
   motivo: string;
   ts_entrada: string;
   ts_saida: string;
+
+  // ── auditoria da reancoragem ──
+  // O `a9h2.json` original foi gerado com um mid que misturava snapshots do
+  // mesmo segundo. O exportador reancora entrada/saída no mid REAL da coluna
+  // exportada. `preco_orig` guarda o valor antigo para comparação.
+  /** false = não havia book no instante; o preço é o do a9h2 e NÃO foi medido. */
+  reancorado?: boolean;
+  preco_orig?: number;
+  saida_orig?: number;
+  motivo_nao_reancorado?: string;
 }
 
 export interface Indice {

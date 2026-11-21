@@ -239,6 +239,70 @@ def main():
             t.pop("_t_sai", None)
             t.pop("_alvo_sup", None)
 
+        # ───── RECALCULA entrada/saída pelo mid REAL do book
+        #
+        # O `a9h2.json` foi gerado com o mid bugado (`date_trunc('second')` +
+        # `max/min` sobre a tabela book). Aquele mid junta snapshots diferentes
+        # do mesmo segundo — medido: 92% das colunas com bid >= ask.
+        #
+        # Se o JSON for copiado como está, o heatmap (que desenha o book
+        # CORRETO) e a seta de entrada apontam para preços que nunca existiram
+        # naquele instante. O Rui viu e cobrou: entrada marcada em 173271 com o
+        # mercado em 173305 — 34 pontos de erro.
+        #
+        # Correção: descartar o preço do a9h2 e usar o mid da coluna exportada
+        # do segundo correspondente. A DIREÇÃO e o MOTIVO continuam vindo do
+        # a9h2 (são a decisão da estratégia); só o PREÇO é reancorado no dado.
+        mids_por_seg = {}
+        for b in blocos:
+            for c in json.loads((pasta / b["arquivo"]).read_text()):
+                if c.get("mid") is not None:
+                    mids_por_seg[int(c["ts"])] = float(c["mid"])
+
+        def mid_em(iso):
+            if not iso:
+                return None
+            seg = int(datetime.fromisoformat(iso).timestamp())
+            # tolera 1 s de defasagem entre o a9h2 e a coluna exportada
+            for k in (seg, seg - 1, seg + 1):
+                if k in mids_por_seg:
+                    return mids_por_seg[k]
+            return None
+
+        reancorados = 0
+        nao_reancorados = []
+        for t in trs:
+            me = mid_em(t.get("ts_entrada"))
+            ms = mid_em(t.get("ts_saida"))
+            if me is None or ms is None:
+                # Não há coluna exportada para este instante (ex.: trade de
+                # pré-abertura em 17/11, 09:09–09:52, antes do bloco 10:00).
+                # O preço fica o do a9h2 — que veio do mid bugado. Marcar
+                # explicitamente é o mínimo: sem isso o gráfico mostra uma seta
+                # que parece medida e não é.
+                t["preco_orig"] = t.get("entrada")
+                t["reancorado"] = False
+                t["motivo_nao_reancorado"] = "sem coluna de book no instante"
+                nao_reancorados.append((t.get("ordem_na_sessao"),
+                                        str(t.get("ts_entrada"))[:19]))
+                continue
+            d_ = 1 if t.get("direcao", 0) > 0 else -1
+            # guarda o valor antigo para auditoria
+            t["preco_orig"] = t.get("entrada")
+            t["saida_orig"] = t.get("saida")
+            t["entrada"] = round(me, 1)
+            t["saida"] = round(ms, 1)
+            t["pontos_liquidos"] = round((ms - me) * d_, 1)
+            t["reancorado"] = True
+            reancorados += 1
+
+        print(f"  trades reancorados no mid real: {reancorados}/{len(trs)}", flush=True)
+        if nao_reancorados:
+            print(f"  ATENÇÃO — {len(nao_reancorados)} ficaram com preço antigo "
+                  f"(sem book no instante):", flush=True)
+            for o, ts in nao_reancorados:
+                print(f"    #{o} em {ts}", flush=True)
+
         indice = {
             "dia": d,
             "symbol": SYM,
