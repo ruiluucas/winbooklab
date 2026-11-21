@@ -27,11 +27,21 @@ function tsDe(iso: string): number {
 
 export function ReplayTrade() {
   const {
-    dias, dia, indice, bloco, colunas, trades, refDia,
+    dias, dia, indice, bloco, colunas, trades, refDia, perfilDev,
     carregando, erro, abrirDia, abrirBloco, anterior, proximo,
   } = useReplay();
 
-  const [mostrarVP, setMostrarVP] = useState(true);
+  /** Perfil do dia anterior (fixo) — contexto histórico, tracejado. */
+  const [mostrarVP, setMostrarVP] = useState(false);
+  /**
+   * Perfil DESENVOLVIDO (móvel) — ligado por padrão.
+   *
+   * É o que responde "onde o volume se acumulou ATÉ AGORA". Muda a cada ~30 s
+   * conforme o dia se forma, sem nunca olhar para frente. O fixo (`mostrarVP`)
+   * ficou desligado por padrão: é contexto do pregão anterior e, na mesma
+   * escala do móvel, só poluía.
+   */
+  const [mostrarDev, setMostrarDev] = useState(true);
   const [mostrarTrades, setMostrarTrades] = useState(true);
   /**
    * Janela de tempo visível, em minutos.
@@ -126,9 +136,13 @@ export function ReplayTrade() {
           </button>
         </div>
 
-        <label className="flex items-center gap-1 text-[11px] text-panel-dim">
+        <label className="flex items-center gap-1 text-[11px] text-panel-dim" title="POC/HVN/LVN recalculados a cada 30 s com o volume acumulado até o instante">
+          <input type="checkbox" checked={mostrarDev} onChange={(e) => setMostrarDev(e.target.checked)} />
+          VP <span className="text-sky-400">móvel</span>
+        </label>
+        <label className="flex items-center gap-1 text-[11px] text-panel-dim" title="Perfil do pregão anterior, congelado — tracejado">
           <input type="checkbox" checked={mostrarVP} onChange={(e) => setMostrarVP(e.target.checked)} />
-          POC/HVN/LVN
+          VP D−1
         </label>
         <label className="flex items-center gap-1 text-[11px] text-panel-dim">
           <input type="checkbox" checked={mostrarTrades} onChange={(e) => setMostrarTrades(e.target.checked)} />
@@ -171,7 +185,10 @@ export function ReplayTrade() {
             onFaixa={setFaixa}
           />
           <Camadas
-            refDia={mostrarVP ? refDia : null}
+            refDia={refDia}
+            mostrarRef={mostrarVP}
+            perfilDev={perfilDev}
+            mostrarDev={mostrarDev}
             trades={tradesDoBloco}
             bloco={bloco}
             faixa={faixa}

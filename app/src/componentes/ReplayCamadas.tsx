@@ -57,7 +57,7 @@ function useTamanho() {
 const ts = (iso: string) => new Date(iso).getTime() / 1000;
 
 export function Camadas({
-  refDia, trades, bloco, faixa: faixaVisivel,
+  refDia, trades, bloco, faixa: faixaVisivel, perfilDev, mostrarDev, mostrarRef,
 }: {
   refDia: { poc: number; hvn: number[]; lvn: number[] } | null;
   trades: TradeA9[];
@@ -68,6 +68,10 @@ export function Camadas({
    * faixa do bloco, que é o palpite seguro.
    */
   faixa?: { tIni: number; tFim: number; pMin: number; pMax: number } | null;
+  /** Perfil desenvolvido do dia: POC/HVN/LVN recalculados a cada ~30 s. */
+  perfilDev?: { ts: number; poc: number; hvn: number[]; lvn: number[] }[];
+  mostrarDev?: boolean;
+  mostrarRef?: boolean;
 }) {
   const { ref, tam } = useTamanho();
   const { w, h } = tam;
@@ -109,23 +113,75 @@ export function Camadas({
     <div ref={ref} className="pointer-events-none absolute inset-0">
       {w > 0 && bloco && (
         <svg width={w} height={h} className="absolute inset-0" aria-hidden>
-          {/* ───── referências de Volume Profile (linhas finas, discretas) */}
-          {refDia?.poc != null && refDia.poc >= pMin && refDia.poc <= pMax && (
+          {/* ───── PERFIL DESENVOLVIDO: POC/HVN/LVN que se movem com o dia.
+              Cada ponto do `perfilDev` vale do seu ts até o próximo. Desenho em
+              SEGMENTOS horizontais: a linha "pula" de nível quando o POC muda,
+              em vez de interpolar — interpolar inventaria um valor que nunca
+              existiu. Só entram pontos dentro da janela visível (padStart). */}
+          {mostrarDev && (perfilDev?.length ?? 0) > 1 && (() => {
+            const vis = (perfilDev ?? []).filter((p) => p.ts >= t0 && p.ts <= t1);
+            if (vis.length < 2) return null;
+            const segs: { x1: number; x2: number; p: number; cor: string; dash?: string }[] = [];
+            for (let i = 0; i < vis.length - 1; i++) {
+              const a = vis[i];
+              const b = vis[i + 1];
+              const x1 = X(a.ts);
+              const x2 = X(b.ts);
+              if (a.poc >= pMin && a.poc <= pMax)
+                segs.push({ x1, x2, p: a.poc, cor: '#38bdf8' });
+              // HVN do instante — só o primeiro de cada ponto, para não poluir
+              for (const hv of a.hvn.slice(0, 4))
+                if (hv >= pMin && hv <= pMax)
+                  segs.push({ x1, x2, p: hv, cor: '#fbbf24', dash: '3 4' });
+              for (const lv of a.lvn.slice(0, 4))
+                if (lv >= pMin && lv <= pMax)
+                  segs.push({ x1, x2, p: lv, cor: '#64748b', dash: '1 5' });
+            }
+            return (
+              <g>
+                {segs.map((s, i) => (
+                  <line key={`d${i}`} x1={s.x1} x2={s.x2} y1={Y(s.p)} y2={Y(s.p)}
+                        stroke={s.cor} strokeWidth={s.dash ? 0.9 : 1.6}
+                        strokeDasharray={s.dash} strokeOpacity={s.dash ? 0.55 : 0.85} />
+                ))}
+                {/* marcador do POC atual (último ponto visível) */}
+                {(() => {
+                  const ult = vis[vis.length - 1];
+                  if (ult.poc < pMin || ult.poc > pMax) return null;
+                  return (
+                    <g>
+                      <circle cx={X(ult.ts)} cy={Y(ult.poc)} r={3.2}
+                              fill="#0d1117" stroke="#38bdf8" strokeWidth={2} />
+                      <text x={Math.min(X(ult.ts) + 6, w - 60)} y={Y(ult.poc) - 5}
+                            fill="#38bdf8" fontSize={10}
+                            fontFamily="ui-monospace, monospace" fontWeight={700}
+                            stroke="#0d1117" strokeWidth={3} paintOrder="stroke">
+                        POC {ult.poc.toFixed(0)}
+                      </text>
+                    </g>
+                  );
+                })()}
+              </g>
+            );
+          })()}
+
+          {/* ───── referências FIXAS do dia anterior (opcional, contexto) */}
+          {mostrarRef && refDia?.poc != null && refDia.poc >= pMin && refDia.poc <= pMax && (
             <line x1={xEsq} x2={xDir} y1={Y(refDia.poc)} y2={Y(refDia.poc)}
-                  stroke="#38bdf8" strokeWidth={1} strokeOpacity={0.55} />
+                  stroke="#38bdf8" strokeWidth={1} strokeOpacity={0.30} strokeDasharray="8 6" />
           )}
-          {refDia?.hvn.map((hv) =>
+          {mostrarRef && refDia?.hvn.map((hv) =>
             hv >= pMin && hv <= pMax ? (
               <line key={`h${hv}`} x1={xEsq} x2={xDir} y1={Y(hv)} y2={Y(hv)}
                     stroke="#fbbf24" strokeWidth={0.8} strokeDasharray="4 4"
-                    strokeOpacity={0.45} />
+                    strokeOpacity={0.25} />
             ) : null,
           )}
-          {refDia?.lvn.map((lv) =>
+          {mostrarRef && refDia?.lvn.map((lv) =>
             lv >= pMin && lv <= pMax ? (
               <line key={`l${lv}`} x1={xEsq} x2={xDir} y1={Y(lv)} y2={Y(lv)}
                     stroke="#64748b" strokeWidth={0.6} strokeDasharray="2 5"
-                    strokeOpacity={0.4} />
+                    strokeOpacity={0.25} />
             ) : null,
           )}
 

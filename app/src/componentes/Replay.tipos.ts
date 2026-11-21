@@ -28,6 +28,20 @@ export interface RefVolume {
   lvn: number[];
 }
 
+/**
+ * Perfil DESENVOLVIDO: um ponto a cada ~30 s, recalculado só com o volume
+ * acumulado ATÉ aquele instante. O POC se move conforme o dia se forma —
+ * diferente do `refDia`, que é fixo e vem do pregão anterior.
+ *
+ * Nunca contém informação futura: no instante T, só entram negócios ≤ T.
+ */
+export interface PontoPerfil {
+  ts: number;
+  poc: number;
+  hvn: number[];
+  lvn: number[];
+}
+
 /** Trade do A9, como o exportador grava. */
 export interface TradeA9 {
   sessao_id: string;
@@ -57,6 +71,8 @@ export interface Indice {
   symbol: string;
   gerado: string;
   refDia: RefVolume | null;
+  /** Perfil desenvolvido do próprio dia (~30 s por ponto). Pode faltar em JSON antigo. */
+  perfilDev?: PontoPerfil[];
   blocos: Bloco[];
   trades: TradeA9[];
 }

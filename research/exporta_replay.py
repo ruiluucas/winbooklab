@@ -82,6 +82,78 @@ def perfil(cur, dia_iso):
     return {"poc": poc, "hvn": hvn, "lvn": lvn}
 
 
+def perfil_dev(cur, dia, t_ini, t_fim, passo_s=60, desde=None):
+    """POC/HVN/LVN DESENVOLVIDOS: recalculados com volume acumulado até o instante.
+
+    POR QUE
+        O `refDia` (perfil do dia anterior) é uma referência FIXA. Ele diz onde
+        o volume se acumulou ontem — que pode não ter nada a ver com a estrutura
+        que está se formando hoje. O Rui pediu: "não fixas, que se movam com base
+        no preço, para não estarem prevendo o futuro".
+
+    SEM LOOK-AHEAD
+        Em cada instante T, o perfil usa APENAS os negócios entre `desde` e T.
+        Nada depois de T entra. É a mesma disciplina do `developing profile` da
+        literatura: o POC se move conforme o dia se desenvolve.
+
+    CUSTO
+        O(n²) inocente se recalculasse do zero a cada passo. Aqui é incremental:
+        um único SELECT ordenado por ts, e um acumulador que cresce. O perfil é
+        recalculado sobre o dicionário acumulado a cada `passo_s`.
+
+    RETORNO
+        Lista de {ts, poc, hvn, lvn} — o React desenha cada um na sua faixa de
+        tempo, então as linhas acompanham o desenvolvimento.
+    """
+    t_ini_iso = t_ini.isoformat()
+    t_fim_iso = t_fim.isoformat()
+    desde_iso = (desde or t_ini).isoformat()
+
+    cur.execute(f"""
+      select ts, last, volume from tick
+      where symbol=%s and volume>0 and (last::bigint %% 5)=0
+        and ts >= %s and ts < %s and ts >= %s
+      order by ts""", (SYM, t_ini_iso, t_fim_iso, desde_iso))
+    linhas = cur.fetchall()
+    if not linhas:
+        return []
+
+    def calc(vol):
+        precos = sorted(vol)
+        if not precos:
+            return None
+        total = sum(vol.values())
+        if total <= 0:
+            return None
+        poc = max(vol, key=lambda k: vol[k])
+        media = total / len(precos)
+        hvn, lvn = [], []
+        for i in range(3, len(precos) - 3):
+            v = vol[precos[i]]
+            esq = [vol[precos[i - k]] for k in (1, 2, 3)]
+            drt = [vol[precos[i + k]] for k in (1, 2, 3)]
+            if v >= 2.0 * media and all(v > x for x in esq + drt):
+                if ((esq[0] > esq[1] > esq[2]) and (drt[0] > drt[1] > drt[2])) or v >= 3.0 * media:
+                    hvn.append(precos[i])
+            if v <= 0.4 * media and all(v < x for x in esq + drt):
+                if ((esq[0] < esq[1] < esq[2]) and (drt[0] < drt[1] < drt[2])) or v <= 0.2 * media:
+                    lvn.append(precos[i])
+        return {"poc": poc, "hvn": hvn, "lvn": lvn}
+
+    acum = defaultdict(float)
+    saida = []
+    proximo = t_ini.timestamp()
+    for ts, last, volume in linhas:
+        ep = ts.timestamp()
+        acum[float(last)] += float(volume or 0)
+        while ep >= proximo:
+            r = calc(acum)
+            if r:
+                saida.append({"ts": int(proximo), **r})
+            proximo += passo_s
+    return saida
+
+
 def colunas(cur, t0, t1):
     """Coluna[] por segundo: celulas do book + agressao do tick.
 
@@ -303,11 +375,20 @@ def main():
             for o, ts in nao_reancorados:
                 print(f"    #{o} em {ts}", flush=True)
 
+        # Perfil DESENVOLVIDO: um ponto a cada 30 s, sempre do início do dia até
+        # aquele instante. A referência fixa (`refDia`, do dia anterior) continua
+        # no índice como contexto histórico — as duas convivem, e o usuário
+        # escolhe qual olhar no toggle.
+        inicio_dia = base.replace(hour=PREGAO[0], minute=0, second=0)
+        dev = perfil_dev(cur, d, inicio_dia, t_fim_pregao, passo_s=30)
+        print(f"  perfil desenvolvido: {len(dev)} pontos", flush=True)
+
         indice = {
             "dia": d,
             "symbol": SYM,
             "gerado": datetime.now().isoformat(timespec="seconds"),
             "refDia": refs.get(d),
+            "perfilDev": dev,
             "blocos": blocos,
             "trades": trs,
         }

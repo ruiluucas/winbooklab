@@ -171,6 +171,7 @@ export function useReplay() {
     dias, dia, indice, bloco, colunas,
     trades: (indice?.trades ?? []) as TradeA9[],
     refDia: indice?.refDia ?? null,
+    perfilDev: indice?.perfilDev ?? [],
     carregando, erro,
     abrirDia, abrirBloco, anterior, proximo,
   };
