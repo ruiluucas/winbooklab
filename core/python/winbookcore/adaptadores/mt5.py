@@ -15,6 +15,7 @@ O QUE MUDOU NA REFATORAÇÃO (e o que NÃO mudou)
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta, timezone
 
 from ..dominio.lado import LADO_ASK, LADO_BID, lado_inferido
@@ -71,10 +72,26 @@ class FonteMT5:
 
     # ----------------------------------------------------------- leitura
     def ler_book(self) -> Snapshot | None:
+        """Lê o book e MEDE quanto tempo a ponte RPyC levou.
+
+        INSTRUMENTAÇÃO (21/11/2026)
+            `t_recv_ns` e `rtt_ponte_ns` gravavam 0 desde sempre: o
+            `Snapshot` tinha os campos mas ninguém os preenchia. Sem eles não
+            há como dizer se um buraco de dados foi a ponte travando ou o
+            mercado parado — foi exatamente o que faltou para diagnosticar
+            19/11.
+
+            `time.perf_counter_ns()` (monotônico) e não `time.time_ns()`
+            (relógio de parede): RTT é uma DURAÇÃO, e duração medida com
+            relógio que pode saltar (NTP) não vale. O DDL já avisa: "relógios
+            diferentes NUNCA se subtraem".
+        """
+        t0 = time.perf_counter_ns()
         try:
             r = self._c.book()
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
+        t1 = time.perf_counter_ns()
         if not r:
             return None
         bid, ask, ladder = r
@@ -82,21 +99,26 @@ class FonteMT5:
             return None
         norm = tuple((LADO_BID if int(l) == 2 else LADO_ASK, int(p), int(v))
                      for l, p, v in ladder)
-        return Snapshot(ts=datetime.now(BRT), t_recv_ns=_agora_ns(),
-                        bid=float(bid), ask=float(ask), ladder=norm)
+        return Snapshot(ts=datetime.now(BRT), t_recv_ns=t1,
+                        bid=float(bid), ask=float(ask), ladder=norm,
+                        t_ponte_ns=t1, t_commit_ns=t1, rtt_ponte_ns=t1 - t0)
 
     def ler_tick(self) -> Tick | None:
+        """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`)."""
+        t0 = time.perf_counter_ns()
         try:
             t = self._c.tick()
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
+        t1 = time.perf_counter_ns()
         if t is None:
             return None
         bid, ask, last = float(t.bid), float(t.ask), float(t.last)
         return Tick(ts=datetime.now(BRT), symbol=self.simbolo,
                     time_msc=int(t.time_msc), bid=bid, ask=ask, last=last,
                     volume=float(getattr(t, "volume_real", 0.0)),
-                    lado=lado_inferido(last, bid, ask), t_recv_ns=_agora_ns())
+                    lado=lado_inferido(last, bid, ask), t_recv_ns=t1,
+                    t_ponte_ns=t1, t_commit_ns=t1, rtt_ponte_ns=t1 - t0)
 
 
 class ExecutorMT5:

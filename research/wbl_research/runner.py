@@ -219,7 +219,9 @@ class RunnerDeExecucao:
             sessao_id=sid, ordem_na_sessao=pos.ordem,
             pontos_liquidos=liquido, risco_pts=max(pos.risco_pts, 1e-9),
             entrada=pos.preco_entrada, saida=preco_saida,
-            direcao=pos.direcao, motivo=pos.motivo_saida))
+            direcao=pos.direcao, motivo=pos.motivo_saida,
+            ts_entrada=str(pos.ts_entrada) if pos.ts_entrada else None,
+            ts_saida=str(ts_saida or getattr(livro, "ts", None)) or None))
 
 
 __all__ = ["Estrategia", "Intencao", "RunnerDeExecucao", "ResultadoDaExecucao"]

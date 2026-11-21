@@ -84,6 +84,37 @@ class SessaoA9:
         self.ativo = False
         return {"ok": True, "msg": "parado"}
 
+    def zera_dia(self) -> None:
+        """Limpa as janelas intradiárias na virada de pregão.
+
+        QUEM CHAMA
+            `ColetarSnapshot._vira_se_preciso()` quando a data BRT do evento
+            muda. O `EstadoDeMercado` limpa o que é dele; esta classe limpa o
+            que é dela — as duas partes, no mesmo passo, senão o dia seguinte
+            começaria com zonas calculadas sobre o preço de ontem.
+
+        O QUE NÃO É LIMPO (de propósito)
+            `trades` — é o histórico da sessão, não do dia. Apagar perderia o
+            placar que o app mostra.
+            `modo`, `ativo` — o operador não pediu para parar.
+            `_relogio`, `simbolo` — não são estado de mercado.
+        """
+        self.mids.clear()
+        self.mids_dia.clear()
+        self._ticks.clear()
+        self._ticks_vol.clear()
+        self.zonas = []
+        self.pernadas = []
+        self.alvo = None
+        self.stop = None
+        self.sigma = None
+        self.ultimo_mid = None
+        self._ultimo_mid_push = None
+        self._ultimo_mid_calculado = None
+        # Posição aberta atravessa a virada: fechar no meio seria inventar uma
+        # saída que o mercado não deu. Ela fica e será resolvida pelo primeiro
+        # `passo()` do dia seguinte, com alvo/stop já recalculados.
+
     def ja_tem_dia(self) -> bool:
         """A janela do dia está semeada (histórico carregado ou dado chegando).
 

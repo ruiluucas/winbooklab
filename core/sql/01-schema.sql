@@ -28,7 +28,29 @@ CREATE TABLE IF NOT EXISTS tick (
     last          double precision,
     volume        double precision,
     lado_inferido smallint,
-    t_recv_ns     bigint
+    t_recv_ns     bigint,
+    -- ---- instrumentacao de latencia (ETAPA 6, 20/11/2026) --------------
+    -- Quatro marcas para separar as etapas do caminho:
+    --   t_mt5 (time_msc, hora do SERVIDOR) -> ponte -> coletor -> commit
+    -- REGRA: relogios diferentes NUNCA se subtraem. time_msc e hora do
+    -- servidor MT5; os *_ns sao relogios locais dos processos. Comparar
+    -- time_msc com t_ponte_ns da a diferenca de FUSO (180 min), nao latencia.
+    --   t_ponte_ns    relogio da PONTE (Wine) ao serializar o tick
+    --   t_commit_ns   relogio do COLETOR apos o commit do lote
+    --   rtt_ponte_ns  RTT da ultima medicao de ida-e-volta da ponte
+    --   flags_tick    `flags` cru do MT5, nao interpretado
+    -- NULL = nao medido (todo o historico anterior a 20/11/2026).
+    t_ponte_ns    bigint,
+    t_commit_ns   bigint,
+    rtt_ponte_ns  bigint,
+    flags_tick    integer,
+    -- ---- procedencia (20/11/2026) ---------------------------------------
+    -- Hash curto do codigo do coletor que produziu a linha (ver
+    -- `winbookcore/versao.py`). Existe porque em 20/11 nao havia como provar
+    -- com que versao um dia de dados foi gerado — a hipotese do buraco de
+    -- 19/11 teve que ser reconstruida do log do container.
+    -- NULL = linha anterior a 20/11/2026.
+    versao        text
 );
 
 SELECT create_hypertable('tick', 'ts', if_not_exists => TRUE,
@@ -48,7 +70,16 @@ CREATE TABLE IF NOT EXISTS book (
     lado   smallint         NOT NULL,
     nivel  smallint,
     preco  double precision NOT NULL,
-    volume double precision NOT NULL
+    volume double precision NOT NULL,
+    -- ---- instrumentacao de latencia (ETAPA 6, 20/11/2026) --------------
+    -- O book nao tinha timestamp proprio nenhum. Repetido nas 10 linhas do
+    -- snapshot: e o mesmo instante de captura. Mesmas regras do `tick`.
+    t_recv_ns     bigint,
+    t_ponte_ns    bigint,
+    t_commit_ns   bigint,
+    rtt_ponte_ns  bigint,
+    -- ---- procedencia (20/11/2026) -- mesmo racional do `tick` -------------
+    versao        text
 );
 
 SELECT create_hypertable('book', 'ts', if_not_exists => TRUE,
@@ -157,6 +188,68 @@ SELECT create_hypertable('book_seg', 'ts', if_not_exists => TRUE,
                          chunk_time_interval => INTERVAL '1 day');
 
 CREATE INDEX IF NOT EXISTS book_seg_sym_ts_idx ON book_seg (symbol, ts DESC);
+
+-- -------------------------------------------------------- instrumentacao --
+-- Uma linha por medição de ida-e-volta da ponte, separada do dado de mercado.
+--
+-- POR QUE TABELA PROPRIA
+--   `rtt_ponte_ns` no `tick`/`book` mede a chamada que TROUXE aquele dado.
+--   Esta tabela mede a ponte sozinha, em regime de pacemaker, incluindo os
+--   instantes em que o mercado nao tem negocio. Sem isso, um RTT alto nao se
+--   distingue de ausencia de dado — que foi a confusao de 19/11.
+--
+-- Ate 21/11/2026 esta tabela existia apenas em `banco.py::DDL_COMANDOS`
+-- (criada por ALTER em runtime) e NUNCA foi populada: 0 linhas.
+CREATE TABLE IF NOT EXISTS instrumentacao (
+    ts          timestamptz  NOT NULL,
+    symbol      text         NOT NULL,
+    rtt_ns      bigint,
+    ok          boolean,
+    erro        text
+);
+
+CREATE INDEX IF NOT EXISTS instrumentacao_ts_idx ON instrumentacao (ts DESC);
+
+SELECT create_hypertable('instrumentacao', 'ts', if_not_exists => TRUE,
+                         chunk_time_interval => INTERVAL '7 days');
+
+-- ---------------------------------------------------------- compressao ----
+-- NATIVA DO TIMESCALEDB. Sem isto o banco cresce sem teto: `book` já estava
+-- em 3,37 M linhas com 4 pregoes, ~840 mil/dia (25 M em 30 dias).
+--
+-- `segmentby = symbol`: consultas filtram por simbolo; juntar chunks do mesmo
+-- simbolo comprime melhor.
+-- `compress_orderby = 'ts DESC'`: a ordem dominante de leitura e "ultimos N".
+--
+-- `book` segmenta tambem por `lado, nivel`: os 10 niveis do mesmo snapshot
+-- repetem ts e symbol, e agrupar por nivel deixa sequencias do mesmo nivel
+-- adjacentes entre snapshots — que e o padrao que a coluna comprime bem.
+--
+-- 2 dias de folga: chunk recente e o mais escrito; comprimir demais cedo
+-- custa CPU de descompressao no hot path. 2 dias deixa os 2 ultimos dias
+-- abertos para escrita e os anteriores compactados.
+--
+-- ATENCAO: comprimir hypertable EXIGE que todas as colunas de `compress_orderby`
+-- e `compress_segmentby` existam no chunk. Bancos antigos que nao passaram por
+-- `banco.py::DDL_COMANDOS` podem nao ter `versao` — por isso o ALTER abaixo
+-- vem antes, idempotente.
+ALTER TABLE tick ADD COLUMN IF NOT EXISTS versao text;
+ALTER TABLE book ADD COLUMN IF NOT EXISTS versao text;
+
+ALTER TABLE tick SET (
+    timescaledb.compress,
+    timescaledb.compress_segmentby = 'symbol',
+    timescaledb.compress_orderby   = 'ts DESC'
+);
+
+ALTER TABLE book SET (
+    timescaledb.compress,
+    timescaledb.compress_segmentby = 'symbol, lado, nivel',
+    timescaledb.compress_orderby   = 'ts DESC'
+);
+
+SELECT add_compression_policy('tick', INTERVAL '2 days', if_not_exists => TRUE);
+SELECT add_compression_policy('book', INTERVAL '2 days', if_not_exists => TRUE);
 
 COMMENT ON TABLE  book      IS 'Snapshot do livro (5 bids + 5 asks). lado 2=bid, lado 1=ask.';
 COMMENT ON TABLE  book_seg  IS 'Agregado de 1s. Nome distinto de book_1s (view legada) para evitar colisão.';

@@ -28,6 +28,11 @@ class Snapshot:
     bid: float
     ask: float
     ladder: tuple[tuple[Lado, int, int], ...] = ()
+    # ---- instrumentacao de latencia (ETAPA 6, 20/11/2026) -----------------
+    # O book nao tinha timestamp proprio nenhum ate agora. 0 = nao medido.
+    t_ponte_ns: int = 0      # relogio da PONTE (Wine)
+    t_commit_ns: int = 0     # relogio do COLETOR apos commit
+    rtt_ponte_ns: int = 0    # RTT da ultima medicao
 
     @property
     def mid(self) -> float:
@@ -81,6 +86,13 @@ class Tick:
     volume: float
     lado: int
     t_recv_ns: int = 0
+    # ---- instrumentacao de latencia (ETAPA 6, 20/11/2026) -----------------
+    # Todos com default 0 = "nao medido". Linha antiga e linha de coletor
+    # antigo ficam com 0, que e a verdade: nao sabiamos. Nunca inventar.
+    t_ponte_ns: int = 0      # relogio da PONTE (Wine) ao serializar o tick
+    t_commit_ns: int = 0     # relogio do COLETOR apos o commit do lote
+    rtt_ponte_ns: int = 0    # RTT da ultima medicao de ida-e-volta da ponte
+    flags_tick: int = 0      # `flags` cru do MT5 (nao interpretado)
 
     @property
     def agressivo(self) -> bool:

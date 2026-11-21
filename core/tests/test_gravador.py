@@ -158,7 +158,11 @@ def _aplica_ddl(conn):
 
 def _linhas_de_book(n: int = 4):
     ts = datetime(2026, 11, 18, 10, 0, 0)
-    return [(ts, "WINZ26", lado, nivel, 172_300 + nivel, 10, "abc123")
+    # 11 valores: 7 do schema base + 4 de instrumentacao (ETAPA 6).
+    # A largura TEM que casar com a triagem de `_grava` (len == 11), senao a
+    # linha nao entra em nenhum grupo e some sem erro.
+    return [(ts, "WINZ26", lado, nivel, 172_300 + nivel, 10, "abc123",
+             0, 0, 0, 0)
             for nivel in range(n // 2) for lado in (2, 1)]
 
 
@@ -240,8 +244,9 @@ def test_book_sobrevive_a_decisao_que_o_banco_recusa(gravador):
 def test_decisao_malformada_nao_derruba_as_linhas_de_tick(gravador):
     g, conn = _falha_no_insert(gravador, tabela="trade", quando="armado_tick")
     ts = datetime(2026, 11, 18, 10, 0, 0)
+    # 14 valores: 9 do schema base + 5 de instrumentacao (ETAPA 6).
     ticks = [(ts, "WINZ26", 1_760_000_000_123, 172_300.0, 172_305.0,
-              172_305.0, 2.0, 1, "abc123")]
+              172_305.0, 2.0, 1, "abc123", 0, 0, 0, 0, 0)]
     g._grava(ticks, [_entrada(), _saida()])
     assert len(conn.linhas("tick")) == 1
 

@@ -1,0 +1,678 @@
+{
+ "fonte": "blocos_captura.py (min 10 min, pregao 10-17h)",
+ "n": 51,
+ "pts": -521.3,
+ "pts_op": -10.22,
+ "trades": [
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 1,
+   "pontos_liquidos": -66.3,
+   "risco_pts": 60.0,
+   "entrada": 173280.5,
+   "saida": 173214.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 10:11:19.686682-03:00",
+   "ts_saida": "2026-11-16 10:11:29.498204-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 3,
+   "pontos_liquidos": -66.3,
+   "risco_pts": 60.0,
+   "entrada": 173270.5,
+   "saida": 173204.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 10:11:59.933780-03:00",
+   "ts_saida": "2026-11-16 10:12:17.730254-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 5,
+   "pontos_liquidos": -66.3,
+   "risco_pts": 60.0,
+   "entrada": 173215.5,
+   "saida": 173149.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 10:18:00.585104-03:00",
+   "ts_saida": "2026-11-16 10:19:14.085470-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 7,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 61.25,
+   "entrada": 172804.5,
+   "saida": 172875.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 10:31:02.722396-03:00",
+   "ts_saida": "2026-11-16 10:31:15.248449-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 9,
+   "pontos_liquidos": 103.7,
+   "risco_pts": 65.0,
+   "entrada": 172510.5,
+   "saida": 172614.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 10:47:25.493869-03:00",
+   "ts_saida": "2026-11-16 10:48:07.723613-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 11,
+   "pontos_liquidos": 103.7,
+   "risco_pts": 65.0,
+   "entrada": 172464.5,
+   "saida": 172360.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 10:49:59.066491-03:00",
+   "ts_saida": "2026-11-16 10:50:03.066805-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 13,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 65.0,
+   "entrada": 172435.5,
+   "saida": 172534.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 11:02:03.805351-03:00",
+   "ts_saida": "2026-11-16 11:02:22.083192-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 15,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 172454.5,
+   "saida": 172525.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 11:02:52.589384-03:00",
+   "ts_saida": "2026-11-16 11:03:42.024137-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 17,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 65.5,
+   "entrada": 172419.5,
+   "saida": 172320.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 11:04:14.340226-03:00",
+   "ts_saida": "2026-11-16 11:04:48.551708-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 19,
+   "pontos_liquidos": -86.3,
+   "risco_pts": 67.0,
+   "entrada": 172375.5,
+   "saida": 172289.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 11:06:33.522339-03:00",
+   "ts_saida": "2026-11-16 11:07:01.016534-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 21,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 70.0,
+   "entrada": 172319.5,
+   "saida": 172395.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 11:07:06.302449-03:00",
+   "ts_saida": "2026-11-16 11:14:22.694517-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 23,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 172385.5,
+   "saida": 172314.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 11:14:25.867706-03:00",
+   "ts_saida": "2026-11-16 11:14:51.875386-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 25,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 65.0,
+   "entrada": 171640.5,
+   "saida": 171739.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 12:17:30.954053-03:00",
+   "ts_saida": "2026-11-16 12:17:38.307177-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 27,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 171395.5,
+   "saida": 171324.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 12:45:36.724921-03:00",
+   "ts_saida": "2026-11-16 12:46:18.055832-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 29,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 171390.5,
+   "saida": 171319.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 12:49:33.110842-03:00",
+   "ts_saida": "2026-11-16 13:00:12.813136-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 31,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 171519.5,
+   "saida": 171590.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 13:12:56.808130-03:00",
+   "ts_saida": "2026-11-16 13:16:34.077700-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 33,
+   "pontos_liquidos": 88.7,
+   "risco_pts": 65.0,
+   "entrada": 171430.5,
+   "saida": 171519.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 13:26:40.524394-03:00",
+   "ts_saida": "2026-11-16 13:30:11.411994-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 35,
+   "pontos_liquidos": 93.7,
+   "risco_pts": 65.0,
+   "entrada": 171489.5,
+   "saida": 171395.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 13:31:32.409816-03:00",
+   "ts_saida": "2026-11-16 13:35:05.569600-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 37,
+   "pontos_liquidos": 88.7,
+   "risco_pts": 65.0,
+   "entrada": 171359.5,
+   "saida": 171270.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 13:35:10.698358-03:00",
+   "ts_saida": "2026-11-16 13:36:20.580402-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 39,
+   "pontos_liquidos": -81.3,
+   "risco_pts": 67.5,
+   "entrada": 171070.5,
+   "saida": 170989.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 14:19:55.968003-03:00",
+   "ts_saida": "2026-11-16 14:20:36.433044-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 41,
+   "pontos_liquidos": 93.7,
+   "risco_pts": 68.75,
+   "entrada": 171070.5,
+   "saida": 171164.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 14:24:03.817323-03:00",
+   "ts_saida": "2026-11-16 14:25:05.801372-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 43,
+   "pontos_liquidos": -161.3,
+   "risco_pts": 65.0,
+   "entrada": 170965.5,
+   "saida": 170804.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 14:39:31.451411-03:00",
+   "ts_saida": "2026-11-16 14:39:48.465026-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 45,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 67.0,
+   "entrada": 170955.5,
+   "saida": 170879.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 14:41:29.956341-03:00",
+   "ts_saida": "2026-11-16 14:46:12.392633-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 47,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 170520.5,
+   "saida": 170449.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 15:29:04.370624-03:00",
+   "ts_saida": "2026-11-16 15:30:30.578039-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 49,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 170314.5,
+   "saida": 170385.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 15:50:53.452357-03:00",
+   "ts_saida": "2026-11-16 15:52:25.301071-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 51,
+   "pontos_liquidos": -71.3,
+   "risco_pts": 65.0,
+   "entrada": 170194.5,
+   "saida": 170265.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-16 15:55:22.937336-03:00",
+   "ts_saida": "2026-11-16 15:56:15.160501-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 53,
+   "pontos_liquidos": 93.7,
+   "risco_pts": 66.49999999999999,
+   "entrada": 170225.5,
+   "saida": 170319.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 15:58:39.491248-03:00",
+   "ts_saida": "2026-11-16 16:00:35.800764-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 55,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 67.5,
+   "entrada": 170335.5,
+   "saida": 170434.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 16:00:44.679354-03:00",
+   "ts_saida": "2026-11-16 16:07:47.868563-03:00"
+  },
+  {
+   "sessao_id": "2026-11-16",
+   "ordem_na_sessao": 57,
+   "pontos_liquidos": 88.7,
+   "risco_pts": 66.49999999999999,
+   "entrada": 170525.5,
+   "saida": 170614.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-16 16:20:11.788302-03:00",
+   "ts_saida": "2026-11-16 16:20:44.768598-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 19,
+   "pontos_liquidos": -86.3,
+   "risco_pts": 65.0,
+   "entrada": 171125.5,
+   "saida": 171039.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-17 10:01:41.860819-03:00",
+   "ts_saida": "2026-11-17 10:03:05.918091-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 21,
+   "pontos_liquidos": 88.7,
+   "risco_pts": 65.0,
+   "entrada": 171130.5,
+   "saida": 171219.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-17 10:04:13.372974-03:00",
+   "ts_saida": "2026-11-17 10:04:39.117385-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 23,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 68.5,
+   "entrada": 171515.5,
+   "saida": 171439.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-17 10:32:13.587849-03:00",
+   "ts_saida": "2026-11-17 10:32:48.370543-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 25,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 65.0,
+   "entrada": 172934.5,
+   "saida": 172835.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-17 12:05:03.092098-03:00",
+   "ts_saida": "2026-11-17 12:05:55.067120-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 27,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 65.0,
+   "entrada": 173105.5,
+   "saida": 173204.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-17 12:22:42.881815-03:00",
+   "ts_saida": "2026-11-17 12:23:04.460568-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 29,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 67.74999999999999,
+   "entrada": 172924.5,
+   "saida": 173000.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-17 12:33:24.709773-03:00",
+   "ts_saida": "2026-11-17 12:33:39.301617-03:00"
+  },
+  {
+   "sessao_id": "2026-11-17",
+   "ordem_na_sessao": 31,
+   "pontos_liquidos": 93.7,
+   "risco_pts": 68.49999999999997,
+   "entrada": 173120.5,
+   "saida": 173214.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-17 12:34:01.894875-03:00",
+   "ts_saida": "2026-11-17 12:34:34.581271-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 1,
+   "pontos_liquidos": -81.3,
+   "risco_pts": 72.0,
+   "entrada": 171050.5,
+   "saida": 170969.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 10:31:14.664323-03:00",
+   "ts_saida": "2026-11-18 10:31:26.951616-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 3,
+   "pontos_liquidos": -81.3,
+   "risco_pts": 65.49999999999999,
+   "entrada": 171009.5,
+   "saida": 171090.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 10:46:33.578156-03:00",
+   "ts_saida": "2026-11-18 10:48:36.493342-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 5,
+   "pontos_liquidos": -86.3,
+   "risco_pts": 75.0,
+   "entrada": 170854.5,
+   "saida": 170940.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 11:47:07.556646-03:00",
+   "ts_saida": "2026-11-18 11:47:24.922354-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 7,
+   "pontos_liquidos": 108.7,
+   "risco_pts": 75.0,
+   "entrada": 170854.5,
+   "saida": 170745.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-18 11:48:19.481602-03:00",
+   "ts_saida": "2026-11-18 11:49:27.929047-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 9,
+   "pontos_liquidos": -81.3,
+   "risco_pts": 75.0,
+   "entrada": 170895.5,
+   "saida": 170814.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 11:51:06.287961-03:00",
+   "ts_saida": "2026-11-18 11:51:19.965512-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 11,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 70.0,
+   "entrada": 170824.5,
+   "saida": 170900.5,
+   "direcao": -1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 11:53:50.499879-03:00",
+   "ts_saida": "2026-11-18 11:54:36.211260-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 13,
+   "pontos_liquidos": -86.3,
+   "risco_pts": 70.0,
+   "entrada": 170905.5,
+   "saida": 170819.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 11:54:45.140078-03:00",
+   "ts_saida": "2026-11-18 11:55:05.671301-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 15,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 70.0,
+   "entrada": 169830.5,
+   "saida": 169754.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 12:32:21.608599-03:00",
+   "ts_saida": "2026-11-18 12:32:56.225129-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 17,
+   "pontos_liquidos": 103.7,
+   "risco_pts": 70.0,
+   "entrada": 169634.5,
+   "saida": 169530.5,
+   "direcao": -1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-18 12:46:08.491190-03:00",
+   "ts_saida": "2026-11-18 12:48:47.676750-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 19,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 70.0,
+   "entrada": 169585.5,
+   "saida": 169509.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 12:54:13.202618-03:00",
+   "ts_saida": "2026-11-18 12:55:44.103059-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 23,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 70.0,
+   "entrada": 169330.5,
+   "saida": 169254.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 13:27:27.862370-03:00",
+   "ts_saida": "2026-11-18 13:28:01.859240-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 25,
+   "pontos_liquidos": 98.7,
+   "risco_pts": 70.0,
+   "entrada": 169270.5,
+   "saida": 169369.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-18 13:33:37.564718-03:00",
+   "ts_saida": "2026-11-18 13:36:45.876529-03:00"
+  },
+  {
+   "sessao_id": "2026-11-18",
+   "ordem_na_sessao": 27,
+   "pontos_liquidos": -76.3,
+   "risco_pts": 70.0,
+   "entrada": 169345.5,
+   "saida": 169269.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-18 13:38:26.901144-03:00",
+   "ts_saida": "2026-11-18 13:39:09.121568-03:00"
+  },
+  {
+   "sessao_id": "2026-11-19",
+   "ordem_na_sessao": 1,
+   "pontos_liquidos": 103.7,
+   "risco_pts": 70.0,
+   "entrada": 167500.5,
+   "saida": 167604.5,
+   "direcao": 1,
+   "motivo": "a9:saida:alvo",
+   "ts_entrada": "2026-11-19 16:55:47.407538-03:00",
+   "ts_saida": "2026-11-19 16:56:21.249895-03:00"
+  },
+  {
+   "sessao_id": "2026-11-19",
+   "ordem_na_sessao": 3,
+   "pontos_liquidos": -106.3,
+   "risco_pts": 70.0,
+   "entrada": 167565.5,
+   "saida": 167459.5,
+   "direcao": 1,
+   "motivo": "a9:saida:stop",
+   "ts_entrada": "2026-11-19 16:57:28.941056-03:00",
+   "ts_saida": "2026-11-19 16:58:28.220925-03:00"
+  }
+ ],
+ "blocos": {
+  "2026-11-16": [
+   [
+    "2026-11-16 09:58:13.815127-03:00",
+    "2026-11-16 11:26:34.303498-03:00"
+   ],
+   [
+    "2026-11-16 11:43:40.659622-03:00",
+    "2026-11-16 13:00:58.629866-03:00"
+   ],
+   [
+    "2026-11-16 13:11:07.050654-03:00",
+    "2026-11-16 13:22:43.407038-03:00"
+   ],
+   [
+    "2026-11-16 13:23:46.274291-03:00",
+    "2026-11-16 13:52:10.534014-03:00"
+   ],
+   [
+    "2026-11-16 13:53:11.598801-03:00",
+    "2026-11-16 16:21:40.654997-03:00"
+   ]
+  ],
+  "2026-11-17": [
+   [
+    "2026-11-17 09:01:00.900298-03:00",
+    "2026-11-17 11:05:48.449726-03:00"
+   ],
+   [
+    "2026-11-17 11:59:51.857130-03:00",
+    "2026-11-17 12:37:19.227766-03:00"
+   ]
+  ],
+  "2026-11-18": [
+   [
+    "2026-11-18 10:17:47.322827-03:00",
+    "2026-11-18 11:03:47.361440-03:00"
+   ],
+   [
+    "2026-11-18 11:46:57.572487-03:00",
+    "2026-11-18 12:58:35.558672-03:00"
+   ],
+   [
+    "2026-11-18 13:02:55.451365-03:00",
+    "2026-11-18 13:57:52.970407-03:00"
+   ]
+  ],
+  "2026-11-19": [
+   [
+    "2026-11-19 16:38:36.160820-03:00",
+    "2026-11-19 18:25:00.197422-03:00"
+   ],
+   [
+    "2026-11-19 18:38:20.017637-03:00",
+    "2026-11-19 19:30:00.094492-03:00"
+   ]
+  ]
+ }
+}

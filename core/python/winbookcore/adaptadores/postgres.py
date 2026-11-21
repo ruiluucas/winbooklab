@@ -95,7 +95,8 @@ class _TickParaGravador:
     """
 
     __slots__ = ("ts", "sym", "time_msc", "bid", "ask", "last", "volume",
-                 "lado", "t_recv_ns")
+                 "lado", "t_recv_ns", "t_ponte_ns", "t_commit_ns",
+                 "rtt_ponte_ns", "flags_tick")
 
     def __init__(self, t: Tick):
         self.ts = t.ts
@@ -107,6 +108,10 @@ class _TickParaGravador:
         self.volume = t.volume
         self.lado = t.lado
         self.t_recv_ns = t.t_recv_ns
+        self.t_ponte_ns = t.t_ponte_ns
+        self.t_commit_ns = t.t_commit_ns
+        self.rtt_ponte_ns = t.rtt_ponte_ns
+        self.flags_tick = t.flags_tick
 
 
 def _tick_como_gravador(tick: Tick):
