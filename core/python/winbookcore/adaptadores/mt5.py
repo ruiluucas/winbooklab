@@ -18,11 +18,28 @@ from __future__ import annotations
 import time
 from datetime import datetime, timedelta, timezone
 
-from ..dominio.lado import LADO_ASK, LADO_BID, lado_inferido
+from ..dominio.lado import LADO_ASK, LADO_BID, lado_das_flags, lado_inferido
 from ..dominio.mercado import ResultadoOrdem, Snapshot, Tick
 from ..portas.fonte_mercado import ErroDeFonte
 
 BRT = timezone(timedelta(hours=-3))
+
+#: Flags do MT5 para `copy_ticks_from` (mesmos valores da ponte).
+COPY_TICKS_ALL = -1
+COPY_TICKS_TRADE = 2
+
+
+def _normaliza_linha(x) -> tuple:
+    """Aceita a tupla da ponte (8 campos) OU a do `mt5_cliente` reordenada.
+
+    Ordem canônica, definida em `bridge/server.py::_converte_ticks`:
+        (time, bid, ask, last, volume, time_msc, flags, volume_real)
+    """
+    if len(x) == 8:
+        t_time, bid, ask, last, vol, msc, flags, vol_real = x
+        return (int(t_time), float(bid), float(ask), float(last), float(vol),
+                float(vol_real), int(msc), int(flags))
+    raise ValueError(f"linha de tick com {len(x)} campos; esperado 8")
 
 
 def _cliente_base():
@@ -85,6 +102,16 @@ class FonteMT5:
             (relógio de parede): RTT é uma DURAÇÃO, e duração medida com
             relógio que pode saltar (NTP) não vale. O DDL já avisa: "relógios
             diferentes NUNCA se subtraem".
+
+        LEILÃO NÃO É DESCARTADO (21/11/2026)
+            Antes havia `if bid >= ask: return None`, que apagava o snapshot
+            durante leilão de abertura, de fechamento e volatility call —
+            justamente os instantes de maior informação sobre o dia.
+
+            Agora o snapshot passa e o estado carrega a marca. Quem decide o
+            que fazer com leilão é a ESTRATÉGIA (`Snapshot.valido` continua
+            False, então `aplicar_snapshot` não alimenta a sessão), não o
+            adaptador: o registro histórico do livro fica completo.
         """
         t0 = time.perf_counter_ns()
         try:
@@ -95,7 +122,11 @@ class FonteMT5:
         if not r:
             return None
         bid, ask, ladder = r
-        if bid >= ask or not ladder:
+        if not ladder:
+            return None
+        # Book sem preço nenhum não é leilão: é leitura quebrada. Um dos dois
+        # lados com preço > 0 já é dado utilizável (leilão pode ter só um).
+        if not (bid > 0 or ask > 0):
             return None
         norm = tuple((LADO_BID if int(l) == 2 else LADO_ASK, int(p), int(v))
                      for l, p, v in ladder)
@@ -103,8 +134,57 @@ class FonteMT5:
                         bid=float(bid), ask=float(ask), ladder=norm,
                         t_ponte_ns=t1, t_commit_ns=t1, rtt_ponte_ns=t1 - t0)
 
+    def ler_ticks_janela(self, desde_s: int, ultimo_msc: int = 0) -> list:
+        """Janela de negócios desde `desde_s`, como TUPLAS cruas.
+
+        Devolve a lista no formato da ponte (ver `_normaliza_linha`) — NÃO
+        `Tick` de domínio. O `CursorFita` precisa desambiguar por
+        `(time_msc, last, volume_real, flags)`, que são campos da tupla; e a
+        conversão para `Tick` é feita só para os ACEITOS, no `ThreadTick`.
+        Converter antes obrigaria o cursor a carregar objetos do domínio e a
+        deduplicar por atributo em vez de por identidade do negócio.
+        """
+        t0 = time.perf_counter_ns()
+        try:
+            # `self._c` é o CLIENTE da ponte: assinatura
+            # `copy_ticks_from(from_epoch_s, count, flags)` — o símbolo é do
+            # cliente (ver `ClienteMT5.copy_ticks_from`). NÃO é a assinatura
+            # da API do MT5, que levaria `symbol` primeiro.
+            linhas = self._c.copy_ticks_from(desde_s, count=2000,
+                                             flags=COPY_TICKS_TRADE)
+        except Exception as e:  # noqa: BLE001
+            raise ErroDeFonte(str(e)) from e
+        finally:
+            self.ultimo_rtt_ns = time.perf_counter_ns() - t0
+        if not linhas:
+            return []
+        return [_normaliza_linha(x) for x in linhas]
+
+    def tick_de_linha(self, linha) -> Tick:
+        """Tupla da ponte -> `Tick` de domínio.
+
+        Chamado SÓ para os negócios que o cursor aceitou. Mede a latência no
+        instante da conversão (o dado acabou de sair da ponte).
+        """
+        (t_time, bid, ask, last, vol, vol_real, msc, flags) = linha
+        agora_ns = time.perf_counter_ns()
+        return Tick(ts=datetime.fromtimestamp(t_time, BRT) if t_time else datetime.now(BRT),
+                    symbol=self.simbolo, time_msc=msc,
+                    bid=bid, ask=ask, last=last,
+                    volume=vol_real or vol,
+                    lado=lado_das_flags(flags, last, bid, ask),
+                    t_recv_ns=agora_ns, t_ponte_ns=agora_ns,
+                    t_commit_ns=agora_ns, rtt_ponte_ns=self.ultimo_rtt_ns,
+                    flags_tick=flags)
+
     def ler_tick(self) -> Tick | None:
-        """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`)."""
+        """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`).
+
+        AGRESSÃO VEM DAS FLAGS (21/11/2026)
+            `lado_das_flags()` usa `TICK_FLAG_BUY`/`TICK_FLAG_SELL` quando o
+            servidor os marca, e só cai na inferência por preço quando não
+            marca. `flags_tick` grava o valor CRU para auditoria.
+        """
         t0 = time.perf_counter_ns()
         try:
             t = self._c.tick()
@@ -114,11 +194,13 @@ class FonteMT5:
         if t is None:
             return None
         bid, ask, last = float(t.bid), float(t.ask), float(t.last)
+        flags = int(getattr(t, "flags", 0) or 0)
         return Tick(ts=datetime.now(BRT), symbol=self.simbolo,
                     time_msc=int(t.time_msc), bid=bid, ask=ask, last=last,
                     volume=float(getattr(t, "volume_real", 0.0)),
-                    lado=lado_inferido(last, bid, ask), t_recv_ns=t1,
-                    t_ponte_ns=t1, t_commit_ns=t1, rtt_ponte_ns=t1 - t0)
+                    lado=lado_das_flags(flags, last, bid, ask),
+                    t_recv_ns=t1, t_ponte_ns=t1, t_commit_ns=t1,
+                    rtt_ponte_ns=t1 - t0, flags_tick=flags)
 
 
 class ExecutorMT5:

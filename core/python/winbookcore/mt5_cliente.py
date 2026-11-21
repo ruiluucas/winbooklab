@@ -36,6 +36,11 @@ log = logging.getLogger("core.mt5")
 LADO_BID = 2
 LADO_ASK = 1
 
+# Flags do MT5 para `copy_ticks_from` (mesmos valores de `bridge/server.py`).
+COPY_TICKS_ALL = -1
+COPY_TICKS_INFO = 1
+COPY_TICKS_TRADE = 2
+
 DEFAULT_HOST = "mt5"
 DEFAULT_PORT = 8001
 
@@ -71,6 +76,9 @@ class ClienteMT5:
         self._mt5 = None
         self._lock = threading.Lock()
         self.ultimo_erro = None
+        # RTT da última chamada a `copy_ticks_from` — mede a PONTE sozinha,
+        # sem o custo de desempacotar a lista no cliente.
+        self.ultimo_rtt_ns = 0
 
     # ------------------------------------------------------------- conexao
     @property
@@ -208,6 +216,25 @@ class ClienteMT5:
 
     def tick(self):
         return self._chama("symbol_info_tick", self.simbolo)
+
+    def copy_ticks_from(self, from_epoch_s: int, count: int = 2000,
+                        flags: int = COPY_TICKS_TRADE) -> list:
+        """Negócios a partir de `from_epoch_s`, medindo o RTT da chamada.
+
+        Devolve lista de tuplas `(time, bid, ask, last, volume, time_msc,
+        flags, volume_real)` — a ponte já converteu o ndarray do numpy (ver
+        `bridge/server.py::_converte_ticks`).
+
+        O `rtt_ns` fica em `self.ultimo_rtt_ns` para quem quiser medir a
+        ponte sem contar o custo de desempacotar a lista.
+        """
+        t0 = time.perf_counter_ns()
+        try:
+            r = self._chama("copy_ticks_from", self.simbolo,
+                            int(from_epoch_s), int(count), int(flags))
+        finally:
+            self.ultimo_rtt_ns = time.perf_counter_ns() - t0
+        return list(r or ())
 
     def book_bruto(self):
         return self._chama("market_book_get", self.simbolo)

@@ -43,11 +43,33 @@ class Snapshot:
         return self.ask - self.bid
 
     @property
+    def em_leilao(self) -> bool:
+        """Book cruzado ou travado: leilão de abertura/fechamento ou call.
+
+        POR QUE É PROPRIEDADE E NÃO COLUNA
+            `bid >= ask` JÁ É a informação — derivar evita a coluna divergir
+            do dado que a originou. Mesma lógica de `mid` e `spread`.
+
+        USO
+            O adaptador NÃO descarta mais o snapshot cruzado (antes fazia
+            `if bid >= ask: return None`, e o book de leilão se perdia). Ele
+            grava e marca; `valido` continua False, então a SESSÃO não recebe
+            o preço e nenhuma entrada é decidida durante o leilão. O registro
+            histórico do livro fica completo.
+        """
+        return self.bid > 0 and self.ask > 0 and self.bid >= self.ask
+
+    @property
     def valido(self) -> bool:
         """Book utilizável: tem os dois lados e não está cruzado.
 
-        `bid >= ask` é dado inválido (mercado travado ou leitura rasgada).
-        Mid negativo não pode entrar em zona, então também é inválido.
+        `bid >= ask` é dado inválido PARA A ESTRATÉGIA (mercado travado ou
+        leitura rasgada). Mid negativo não pode entrar em zona, então também
+        é inválido.
+
+        Atenção: `valido` é sobre ENTRAR NA REGRA, não sobre gravar. Um
+        snapshot de leilão é inválido aqui e mesmo assim vai para o banco —
+        ver `em_leilao`.
         """
         return bool(self.ladder) and 0 < self.bid < self.ask
 

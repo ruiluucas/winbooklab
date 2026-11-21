@@ -99,16 +99,30 @@ def test_caso_coletar_snapshot_alimenta_estado_e_sessao():
 
 
 def test_caso_coletar_recusa_book_invalido():
-    """Book cruzado (bid >= ask) não entra: é dado ruim, não sinal."""
+    """Book cruzado (bid >= ask) não ALIMENTA a sessão — mas é registrado.
+
+    MUDANÇA DE CONTRATO (21/11/2026)
+        Antes: `if not snap.valido: return False` saía ANTES de tocar no
+        estado, então `n_snap` ficava 0 e o book de leilão nunca chegava ao
+        banco. Isso apagava abertura e fechamento do dia.
+
+        Agora: o snapshot ENTRA no estado (registro histórico e
+        `em_leilao` observável), mas o mid NÃO vai para a sessão — durante
+        leilão não se decide entrada.
+    """
     estado = EstadoDeMercado("WINZ26")
     caso = ColetarSnapshot(estado, SessaoA9("WINZ26"))
     ruim = snapshot(172_305)
     ruim = type(ruim)(ts=ruim.ts, t_recv_ns=0, bid=200.0, ask=100.0,
                       ladder=ruim.ladder)
     assert caso.aplicar_snapshot(ruim) is False
-    assert estado.n_snap == 0
+    assert estado.n_snap == 1, "o snapshot é registrado mesmo em leilão"
+    assert estado.n_leilao == 1
+    assert len(estado.mids) == 0, "mas o mid de leilão não entra na janela"
+    assert estado.snapshot is ruim, "e fica visível para gravação"
     # `valido` é a regra de domínio, testada sem infra:
     assert ruim.valido is False
+    assert ruim.em_leilao is True
 
 
 def test_caso_coletar_agrega_por_segundo_e_drena():

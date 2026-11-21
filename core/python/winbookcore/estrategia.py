@@ -19,168 +19,55 @@ import math
 import time
 from collections import deque
 
-# --- parametros fixos (docs/04-HIPOTESES.md A9: "nao tocar por 5 sessoes") ---
-TICK = 5                      # tamanho do tick do WIN em pontos
-CAMPO = 2 * TICK              # 10 pts: distancia da borda para "no nivel"
-ALVO_PCT = 60                 # alvo = percentil 60 das pernadas
-STOP_PCT = 30                 # stop = percentil 30 das pernadas
-CUSTO = 7.5                   # pts por round trip (spread + corretagem)
-FILTRO_ZIG = 50               # amplitude minima para contar pernada
-JAN_MEMORIA = 6000            # snaps na janela curta (zonas) ~10 min
-JAN_DIA = 120_000             # snaps do dia (pernadas)
-JAN_DIA_MAX = 200_000         # teto absoluto (igual estrategia.js)
-JANELA_AGRESSAO = 30.0        # segundos da janela de agressao
-AGRESSAO_MIN = 50             # contratos minimos para tentar entrada
-FATOR_AGRESSAO = 1.5          # agressao dominante precisa ser >= 1.5x o oposto
-PERNADAS_MIN = 8              # sem historico de pernada nao se arrisca
-CONFIRMACAO_REAL = "CONFIRMO"
+# --- parametros: FONTE ÚNICA em `dominio/parametros.py` ------------------
+# Antes estes números eram REDECLARADOS aqui, em paralelo a
+# `dominio/parametros.py` e a `aplicacao/sessao.py`. Três cópias dos mesmos
+# valores: mudar o alvo em um lugar não mudava nos outros, e a estratégia
+# "medida" deixava de ser a estratégia que rodava.
+# Agora só há um lugar — e ele avisa, no próprio docstring, que estes números
+# NÃO são configuráveis por ambiente.
+from .dominio.parametros import (  # noqa: F401  (reexport p/ compat)
+    AGRESSAO_MIN,
+    ALVO_PCT,
+    CAMPO,
+    CONFIRMACAO_REAL,
+    CUSTO,
+    FATOR_AGRESSAO,
+    FILTRO_ZIG,
+    JANELA_AGRESSAO,
+    JAN_DIA,
+    JAN_DIA_MAX,
+    JAN_MEMORIA,
+    PERNADAS_MIN,
+    STOP_PCT,
+    TICK,
+)
 
 
-def pct(arr, p):
-    """Percentil com interpolacao linear — identico a pct() do estrategia.js."""
-    if not arr:
-        return None
-    s = sorted(arr)
-    k = (len(s) - 1) * (p / 100.0)
-    lo = int(k)  # floor para k >= 0
-    hi = -(-int(k * 1000) // 1000)  # ceil seguro
-    if lo == hi:
-        return float(s[lo])
-    return s[lo] + (s[hi] - s[lo]) * (k - lo)
+# --- regras puras: FONTE ÚNICA no domínio -------------------------------
+# Antes deste bloco existia aqui uma SEGUNDA CÓPIA de pct/zigzag/zonas_de/
+# decisao_entrada/amplitude_percentual. As cópias divergiram: esta usava
+# `tend = 0` / `tend >= 0` (o defeito portado do estrategia.js, 245 pernadas)
+# e `dominio/a9.py` usa `tend = 1` / `tend > 0` (corrigido, 339 pernadas no
+# mesmo fixture). Como `test_paridade_js.py` importava DAQUI, a suíte de
+# paridade validava o código legado enquanto `SessaoA9` rodava o domínio —
+# uma correção no domínio passava sem teste.
+#
+# DECISÃO ARQUITETURAL (21/11/2026): `dominio/a9.py` é a fonte de verdade
+# oficial, inclusive por ser a versão corrigida. Este módulo só REEXPORTA,
+# para não quebrar `from winbookcore.estrategia import zigzag`.
+#
+# O que NÃO foi movido: `MotorA9` continua aqui (ver abaixo).
+from .dominio.a9 import (  # noqa: F401  (reexport — API pública preservada)
+    amplitude_percentual,
+    arredonda_tick,
+    decisao_entrada,
+    pct,
+    zigzag,
+    zonas_de,
+)
 
 
-def zigzag(mid, limiar=FILTRO_ZIG):
-    """Amplitudes de pernada: |pivo - pivo anterior|.
-
-    PORTE LITERAL de zigzag() do estrategia.js, INCLUSIVE UM DEFEITO CONHECIDO.
-    Nao "conserte" isso sem medir: o A9 (04-HIPOTESES, 05-RESULTADOS) foi
-    validado com ESTE comportamento, e trocar muda o historico de pernadas de
-    forma silenciosa.
-
-    O defeito, medido em 18/11/2026 sobre os 83 mil snapshots do dia:
-      - `tend` comeca em 0 e 0 satisfaz `>= 0` E `<= 0`, entao as duas secoes
-        rodam na mesma barra. Enquanto `tend == 0`, o ramo de baixa executa
-        `ext = v` em toda barra de ALTA, rebaixando o extremo: o preco sobe e
-        `ext` o acompanha, a distancia nunca chega a `limiar`;
-      - por isso a primeira perna so e detectada depois que um movimento forte
-        o bastante vence o rebaixamento (nos dados de hoje: indice 19202);
-      - o pivo que fecha a reversao e registrado como o FUNDO ja rebaixado,
-        nao como o topo real.
-    Efeito medido: 245 pernadas contra 339 de um zigzag de direcao explicita
-    (-28%), mas p60/p30/mediana IDENTICOS (100/70/90). Como o A9 so usa os
-    percentis, a decisao nao muda com o dado de hoje — e por isso o porte e
-    fiel, com o defeito registrado em vez de corrigido as escondidas.
-    """
-    n = len(mid)
-    if n < 3:
-        return []
-    pivos = []
-    tend = 0
-    ext = mid[0]
-    for i in range(1, n):
-        v = mid[i]
-        if tend >= 0:
-            if v > ext:
-                ext = v
-            elif ext - v >= limiar:
-                pivos.append(ext)
-                tend = -1
-                ext = v
-        if tend <= 0:
-            if v < ext:
-                ext = v
-            elif v - ext >= limiar:
-                pivos.append(ext)
-                tend = 1
-                ext = v
-    amps = []
-    for i in range(1, len(pivos)):
-        d = abs(pivos[i] - pivos[i - 1])
-        if d > 0:
-            amps.append(d)
-    return amps
-
-
-def arredonda_tick(v):
-    """`Math.round(v/TICK)*TICK` do JS — half-up, nao banker's.
-
-    `round()` do Python arredonda .5 para o par: round(2.5)=2, enquanto
-    Math.round(2.5)=3. No WIN o spread costuma ser impar, entao o mid cai em
-    .5 quase sempre: medido em 18/11, 80.708 de 83.114 mids (97,1%) terminam
-    em .5. Com `round()` do Python, 2 das 5 zonas do dia sumiam.
-    """
-    q = v / TICK
-    return int(math.floor(q + 0.5)) * TICK
-
-
-def zonas_de(mids):
-    """Zonas por densidade de tempo: precos onde o mid passou > 1.5x a media.
-
-    PORTE LITERAL de zonasDe() do estrategia.js. Dois comportamentos do
-    original que parecem bug mas estao fixados por teste (dado real de 18/11
-    produz 5 zonas coerentes, entao funcionam na pratica):
-
-    1. O limiar e `n > media * 1.5`, onde a media inclui TODOS os precos
-       visitados. Se a distribuicao for uniforme, nenhum preco passa e nao ha
-       zona nenhuma — e o esperado.
-    2. Nao ha limite superior de largura. Todos os precos "fortes" do dia viram
-       uma unica zona de `min` a `max`, mesmo com centenas de pontos entre
-       eles. Preco denso em 172.300 e 172.800 (500 pts distantes) gera UMA
-       zona [172300, 172800], e a estrategia trata as duas bordas como se
-       fossem do mesmo acumulo. Isso e o original; mudar altera o A9.
-    """
-    if not mids:
-        return []
-    cont = {}
-    for m in mids:
-        p = arredonda_tick(m)
-        cont[p] = cont.get(p, 0) + 1
-    if not cont:
-        return []
-    vals = list(cont.values())
-    media = sum(vals) / len(vals)
-    fortes = sorted(p for p, n in cont.items() if n > media * 1.5)
-    zonas = []
-    atual = []
-    for p in fortes:
-        if atual and p - atual[-1] > TICK * 2:
-            zonas.append([min(atual), max(atual)])
-            atual = []
-        atual.append(p)
-    if atual:
-        zonas.append([min(atual), max(atual)])
-    return [z for z in zonas if z[1] - z[0] >= TICK * 2]
-
-
-def amplitude_percentual(mids_dia):
-    """Conveniencia: (alvo_p60, stop_p30, n_pernadas) a partir do dia."""
-    pern = zigzag(mids_dia, FILTRO_ZIG)
-    if len(pern) < PERNADAS_MIN:
-        return None, None, len(pern)
-    return pct(pern, ALVO_PCT), pct(pern, STOP_PCT), len(pern)
-
-
-def decisao_entrada(mid, comp, vend, zonas, alvo, stop):
-    """Devolve (dir, borda) ou (0, None). Porte de procuraEntrada().
-
-    dir = +1 quando o mid esta na borda de CIMA da zona com compra >= 1.5x
-    venda; dir = -1 na borda de BAIXO com venda >= 1.5x compra. Isso e o que
-    `estrategia.js` fazia — nao inverter: o A9 foi medido assim.
-    """
-    if comp + vend < AGRESSAO_MIN:
-        return 0, None
-    if alvo is None or stop is None:
-        return 0, None
-    for lo, hi in zonas:
-        na_hi = abs(mid - hi) <= CAMPO
-        na_lo = abs(mid - lo) <= CAMPO
-        if not na_hi and not na_lo:
-            continue
-        if na_hi and comp >= vend * FATOR_AGRESSAO:
-            return 1, hi
-        if na_lo and vend >= comp * FATOR_AGRESSAO:
-            return -1, lo
-    return 0, None
 
 
 class MotorA9:

@@ -49,10 +49,16 @@ function pct(arr, p) {
 function zigzag(mid, limiar) {
   if (mid.length < 3) return [];
   const pivos = [];
-  let tend = 0, ext = mid[0];
+  // CORRIGIDO em 21/11/2026: era `let tend = 0` com `if (tend >= 0)`, o que
+  // fazia as DUAS seções rodarem na mesma barra enquanto tend==0 (o ramo de
+  // baixa rebaixava o extremo em toda barra de alta). O Python corrigido
+  // (`winbookcore/dominio/a9.py`) usa `tend = 1` / `tend > 0` e produz 339
+  // pernadas contra 245 do defeituoso no mesmo dia. Como `dominio/a9.py` é a
+  // fonte de verdade oficial desde 21/11/2026, a referência JS acompanha.
+  let tend = 1, ext = mid[0];
   for (let i = 1; i < mid.length; i++) {
     const v = mid[i];
-    if (tend >= 0) {
+    if (tend > 0) {
       if (v > ext) ext = v;
       else if (ext - v >= limiar) { pivos.push(ext); tend = -1; ext = v; }
     }

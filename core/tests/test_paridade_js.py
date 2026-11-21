@@ -19,7 +19,7 @@ import pytest
 AQUI = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(AQUI, "..", "python"))
 
-from winbookcore.estrategia import (  # noqa: E402
+from winbookcore.dominio.a9 import (  # noqa: E402
     ALVO_PCT, FILTRO_ZIG, STOP_PCT, pct, zigzag, zonas_de,
 )
 
