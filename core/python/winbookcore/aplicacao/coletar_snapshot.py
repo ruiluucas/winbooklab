@@ -17,11 +17,18 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
+from datetime import date
 
 from ..dominio.lado import LADO_ASK, LADO_BID, lado_inferido
 from ..dominio.mercado import AgregadoSegundo, Snapshot, Tick
 from ..dominio.parametros import JAN_MEMORIA
 from .sessao import SessaoA9
+
+#: Teto da fita que o `EstadoDeMercado` guarda para o bookmap/gravação.
+#: Mesmo valor do default de `ColetarSnapshot.max_ticks` — declarado aqui
+#: porque o `EstadoDeMercado` é construído antes e precisa do teto no `deque`.
+TICKS_MAX_PADRAO = 20_000
 
 
 class EstadoDeMercado:
@@ -35,15 +42,25 @@ class EstadoDeMercado:
         self.lock = threading.RLock()
         self.snapshot: Snapshot | None = None
         self.ladder: dict[tuple, int] = {}     # {(lado, preco): volume}
-        self.mids: list[float] = []            # espelho p/ diagnóstico
-        self.ticks: list[Tick] = []
+        # `deque` com teto, não `list` com `del [0]`: remover o primeiro item
+        # de uma lista de 20 mil custa 20 mil movimentos de memória a CADA
+        # tick. `deque(maxlen=...)` descarta o mais antigo em O(1).
+        # `list(...)` continua funcionando em todas as leituras (slicing,
+        # iteração, `len`) — o contrato público não muda.
+        self.mids: deque[float] = deque(maxlen=JAN_MEMORIA)   # espelho p/ diagnóstico
+        self.ticks: deque[Tick] = deque(maxlen=TICKS_MAX_PADRAO)
         self.agregado: dict[int, AgregadoSegundo] = {}
         self.n_snap = 0
         self.n_tick = 0
         self.n_reconexao = 0
-        self.latencias_ms: list[float] = []
+        self.latencias_ms: deque[float] = deque(maxlen=500)
         self.erros: list[str] = []
         self.ultimo_tick_ts = 0.0
+        # Data do pregão corrente (BRT). `None` até o primeiro evento: não se
+        # inventa dia antes de ver o dado.
+        self.data_pregao_atual: date | None = None
+        # Fechamento do último pregão encerrado — o que sobra para D-1.
+        self.fechamento_d_anterior: float | None = None
         # Períodos em que só um dos fluxos estava chegando. Registrar aqui é
         # o que permite, depois, dizer "este trecho não tem book" sem
         # adivinhar pelo buraco na tabela: o dado faltante é DECLARADO na
@@ -51,6 +68,40 @@ class EstadoDeMercado:
         self.degradados: list[dict] = []
         self.janela_dia = janela_dia
         self.inicio = time.time()
+
+    def vira_o_dia(self, data_evento: date) -> bool:
+        """Detecta virada de pregão e limpa os acumuladores intradiários.
+
+        POR QUE EXISTE
+            Até 21/11/2026 não havia NENHUMA detecção de virada de dia: o
+            `mids_dia` é `deque(maxlen=200_000)` e atravessava a noite. Zonas e
+            pernadas do pregão seguinte eram calculadas com preço do dia
+            anterior — corrupção silenciosa no início de todo pregão.
+
+        O QUE FAZ
+            Quando a data BRT do evento difere da `data_pregao_atual`, guarda o
+            último mid como fechamento de D-1 e LIMPA `mids`/`ticks`/`agregado`
+            antes de o novo evento ser processado.
+
+        O QUE NÃO FAZ
+            Não toca no `SessaoA9` — quem zera a sessão é `ColetarSnapshot`,
+            que é o dono único dos dois estados (ver docstring do módulo).
+
+        Devolve True se houve virada. Thread-safe.
+        """
+        with self.lock:
+            if self.data_pregao_atual is None:
+                self.data_pregao_atual = data_evento
+                return False
+            if data_evento == self.data_pregao_atual:
+                return False
+            if self.mids:
+                self.fechamento_d_anterior = self.mids[-1]
+            self.mids.clear()
+            self.ticks.clear()
+            self.agregado.clear()
+            self.data_pregao_atual = data_evento
+            return True
 
     def registra_degradado(self, qual: str) -> None:
         """Anota que `qual` ('book' ou 'tick') parou e o outro continua.
@@ -97,27 +148,40 @@ class ColetarSnapshot:
         self.max_ticks = max_ticks
 
     # ----------------------------------------------------------- escritas
+    def _vira_se_preciso(self, ts) -> bool:
+        """Chama a virada de dia do estado e, se virou, zera a sessão.
+
+        A limpeza do `EstadoDeMercado` e do `SessaoA9` acontece AQUI porque
+        este caso de uso é o dono único dos dois estados (ver docstring do
+        módulo). Sem isto a sessão continuaria com `mids_dia` da véspera e o
+        primeiro `passo()` do dia seguinte calcularia zonas sobre o preço de
+        ontem.
+        """
+        data_ev = ts.date() if hasattr(ts, "date") else ts
+        if not self.estado.vira_o_dia(data_ev):
+            return False
+        self.sessao.zera_dia()
+        return True
+
     def aplicar_snapshot(self, snap: Snapshot) -> bool:
         """Grava o snapshot e alimenta a sessão. False se o book é inválido."""
         if not snap.valido:
             return False
+        self._vira_se_preciso(snap.ts)
         with self.estado.lock:
             self.estado.snapshot = snap
             self.estado.ladder = snap.ladder_por_nivel()
             self.estado.n_snap += 1
-            self.estado.mids.append(snap.mid)
-            if len(self.estado.mids) > JAN_MEMORIA:
-                del self.estado.mids[0]
+            self.estado.mids.append(snap.mid)          # deque: teto é implícito
             self.estado.agregado[int(snap.ts.timestamp())] = _agrega_snapshot(
                 self.estado.agregado.get(int(snap.ts.timestamp())), snap)
         self.sessao.empurra(snap.mid, snap.ts.timestamp())
         return True
 
     def aplicar_tick(self, tick: Tick) -> None:
+        self._vira_se_preciso(tick.ts)
         with self.estado.lock:
-            self.estado.ticks.append(tick)
-            if len(self.estado.ticks) > self.max_ticks:
-                del self.estado.ticks[0]
+            self.estado.ticks.append(tick)             # deque: teto é implícito
             self.estado.n_tick += 1
             self.estado.ultimo_tick_ts = tick.ts.timestamp()
             seg = int(tick.ts.timestamp())

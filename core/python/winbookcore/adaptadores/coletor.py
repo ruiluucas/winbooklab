@@ -93,9 +93,9 @@ class ThreadBook(_Leitor):
                     continue
                 self.falhas = 0
                 self.aplica.aplicar_snapshot(snap)
+                # `latencias_ms` é `deque(maxlen=500)` — o teto é implícito,
+                # sem `del [0]` (ver EstadoDeMercado.__init__).
                 self.aplica.estado.latencias_ms.append((t1 - t0) / 1e6)
-                if len(self.aplica.estado.latencias_ms) > 500:
-                    del self.aplica.estado.latencias_ms[0]
             except ErroDeFonte as e:
                 if not self._trata_falha("book", e):
                     return

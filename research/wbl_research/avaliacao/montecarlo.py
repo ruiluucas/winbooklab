@@ -44,6 +44,13 @@ class TradeDeSimulacao:
     saida: float = 0.0
     direcao: int = 0
     motivo: str = ""
+    # Instantes da entrada e da saida. Sem eles nao da para saber QUANTO tempo
+    # a posicao durou — e a duracao e o dado que separou os dias ruins dos bons
+    # (medido: 55-57% dos trades duram <1 min nos dias negativos e 25% no dia
+    # positivo). Vem do `ts` do evento no replay, no fuso do dado (-03).
+    # Default None para nao invalidar trade gravado antes deste campo.
+    ts_entrada: str | None = None
+    ts_saida: str | None = None
 
     @property
     def em_r(self) -> float:
