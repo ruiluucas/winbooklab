@@ -34,8 +34,15 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
                   stats_coleta: dict, stats_arquivo: dict,
                   ciclo_ms: float = 0.0, ciclos: int = 0,
                   relogio: Relogio | None = None,
-                  volume_agressao: tuple[float, float] | None = None) -> dict:
-    """Dict completo do contrato. Puro: não toca em I/O."""
+                  volume_agressao: tuple[float, float] | None = None,
+                  microestrutura: dict | None = None) -> dict:
+    """Dict completo do contrato. Puro: não toca em I/O.
+
+    `microestrutura` vem de `RastreadorMicroestrutura.leitura().como_dict()`.
+    É opcional para não quebrar chamadores antigos (testes, replay): quando
+    ausente a chave existe e vem `None`, nunca omitida — contrato estável é
+    o que o app depende.
+    """
     import time
     agora = (relogio or time.time)()
 
@@ -81,6 +88,12 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
         "coleta": stats_coleta,
         "arquivo": stats_arquivo,
         "motor": {"ciclo_ms": round(ciclo_ms, 2), "ciclos": ciclos},
+        # MOTOR DE MICROESTRUTURA (Fase 3, 21/11/2026).
+        # Volume Profile (sessão + D-1), Delta, Microprice, Book Skew, OFI e
+        # detectores de absorção/exaustão. Calculado em O(1) por evento no
+        # `RastreadorMicroestrutura`; aqui só se COPIA o retrato.
+        # Chave sempre presente: `None` quando o motor não foi passado.
+        "microestrutura": microestrutura,
         "erro": estado_a9.get("erro"),
         # HÁ QUANTO TEMPO O DADO PAROU (segundos), ou null se está fluindo.
         #

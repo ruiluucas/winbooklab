@@ -1,0 +1,273 @@
+"""Microestrutura pura: microprice, book skew, OFI, absorção e exaustão.
+
+SEM I/O, SEM RELÓGIO
+    Toda função recebe `Snapshot`/`Tick`/preço e devolve número ou booleano.
+    Quem chama é dono do tempo.
+
+ONDE O OFI VEM
+    Cont, Kukanov & Stoikov (2014), "The Price Impact of Order Book Events".
+    A conta é sobre o TOPO (nível 0) entre dois snapshots consecutivos, e é
+    assimétrica de propósito: uma fila de bid que CRESCE no mesmo preço soma
+    +Q, mas uma fila que cresce porque o preço SUBIU vale +Q_novo — não a
+    diferença. Confundir os dois transforma o OFI num sinal de preço.
+
+LEILÃO FORA
+    Snapshot cruzado (`em_leilao`) não entra em nenhuma conta: `LADO_BID` e
+    `LADO_ASK` trocam de posição relativa e as fórmulas perdem sentido.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+
+from .lado import LADO_ASK, LADO_BID
+from .mercado import Snapshot, Tick
+
+#: Distância (pts) para considerar que o preço está "na zona".
+TOLERANCIA_ZONA = 15.0
+
+#: Janelas do OFI rolante, em segundos.
+JANELAS_OFI = (1.0, 5.0)
+
+#: Volume agressivo mínimo (contratos) na janela curta para falar de absorção.
+#: Abaixo disto é fluxo normal, não evento.
+AGRESSAO_MIN_ABSORCAO = 50
+
+
+# ------------------------------------------------------------- book
+def _topo(snap: Snapshot) -> tuple[float, float, float, float]:
+    """(P_bid, Q_bid, P_ask, Q_ask) do nível 0. (0,0,0,0) se não houver."""
+    p_bid = q_bid = p_ask = q_ask = 0.0
+    tem_bid = tem_ask = False
+    for lado, preco, vol in snap.ladder:
+        if lado == LADO_BID:
+            if not tem_bid or preco > p_bid:
+                p_bid, q_bid, tem_bid = float(preco), float(vol), True
+        elif lado == LADO_ASK:
+            if not tem_ask or preco < p_ask:
+                p_ask, q_ask, tem_ask = float(preco), float(vol), True
+    return p_bid, q_bid, p_ask, q_ask
+
+
+def utilizavel(snap: Snapshot | None) -> bool:
+    """Book que pode entrar em conta de microestrutura."""
+    return (snap is not None and not snap.em_leilao
+            and snap.bid > 0 and snap.ask > 0)
+
+
+def microprice(snap: Snapshot | None) -> float | None:
+    """Microprice L1: preço justo ponderado pelo desequilíbrio do topo.
+
+        I = Q_bid / (Q_bid + Q_ask)
+        microprice = I * ask + (1 - I) * bid
+
+    Interpretação: fila grande no bid significa que quem quer comprar não
+    consegue — o "próximo preço" tende para o ask. Com I = 0,5 volta ao mid.
+
+    Q_bid + Q_ask = 0 -> devolve o mid (não há desequilíbrio para medir).
+    """
+    if not utilizavel(snap):
+        return None
+    _, q_bid, _, q_ask = _topo(snap)  # type: ignore[arg-type]
+    soma = q_bid + q_ask
+    if soma <= 0:
+        return (snap.bid + snap.ask) / 2.0  # type: ignore[union-attr]
+    i = q_bid / soma
+    return i * snap.ask + (1.0 - i) * snap.bid  # type: ignore[union-attr]
+
+
+def book_skew(snap: Snapshot | None) -> float | None:
+    """Desequilíbrio de liquidez em todos os níveis: [-1, +1].
+
+        (ΣQ_bid - ΣQ_ask) / (ΣQ_bid + ΣQ_ask)
+
+    +1 = só bid no livro (pressão de compra passiva), -1 = só ask.
+    Diferente do microprice, olha os 5 níveis — mede profundidade, não topo.
+    """
+    if not utilizavel(snap):
+        return None
+    q_bid = q_ask = 0.0
+    for lado, _, vol in snap.ladder:  # type: ignore[union-attr]
+        if lado == LADO_BID:
+            q_bid += float(vol)
+        elif lado == LADO_ASK:
+            q_ask += float(vol)
+    soma = q_bid + q_ask
+    if soma <= 0:
+        return 0.0
+    return (q_bid - q_ask) / soma
+
+
+def ofi(anterior: Snapshot | None, atual: Snapshot | None) -> float:
+    """Order Flow Imbalance de UM passo (Cont/Kukanov/Stoikov).
+
+        ΔW_b = +Q_b(t)              se P_b(t) > P_b(t-1)   (bid subiu: entrou fila)
+               Q_b(t) - Q_b(t-1)    se P_b(t) == P_b(t-1)  (mesma fila)
+               -Q_b(t-1)            se P_b(t) < P_b(t-1)   (bid sumiu)
+
+        ΔW_a = -Q_a(t-1)            se P_a(t) > P_a(t-1)   (ask subiu: fila saiu)
+               Q_a(t) - Q_a(t-1)    se P_a(t) == P_a(t-1)
+               +Q_a(t)              se P_a(t) < P_a(t-1)   (ask desceu: entrou fila)
+
+        OFI = ΔW_b - ΔW_a
+
+    Positivo = pressão compradora. Sem anterior, devolve 0 (não há o que
+    comparar; inventar um valor inicial contaminaria o acumulador).
+    """
+    if not utilizavel(anterior) or not utilizavel(atual):
+        return 0.0
+    pb0, qb0, pa0, qa0 = _topo(anterior)  # type: ignore[arg-type]
+    pb1, qb1, pa1, qa1 = _topo(atual)     # type: ignore[arg-type]
+
+    if pb1 > pb0:
+        dw_b = qb1
+    elif pb1 == pb0:
+        dw_b = qb1 - qb0
+    else:
+        dw_b = -qb0
+
+    if pa1 > pa0:
+        dw_a = -qa0
+    elif pa1 == pa0:
+        dw_a = qa1 - qa0
+    else:
+        dw_a = qa1
+
+    return dw_b - dw_a
+
+
+class OfiRolante:
+    """Acumula OFI por janela de tempo (1 s e 5 s por padrão).
+
+    Guarda (ts, ofi_do_passo) numa `deque` e expira o que sai da maior
+    janela. Cada consulta soma só a fatia pedida — O(n da janela), que é
+    pequeno (dezenas).
+    """
+
+    def __init__(self, janelas=JANELAS_OFI, guarda_s: float | None = None) -> None:
+        self.janelas = tuple(float(j) for j in janelas)
+        self._guarda_s = float(guarda_s if guarda_s is not None
+                               else max(self.janelas))
+        self._fila: deque[tuple[float, float]] = deque()
+        self._anterior: Snapshot | None = None
+
+    def empurra(self, snap: Snapshot | None, ts: float | None = None) -> float:
+        """Processa um snapshot novo e devolve o OFI do passo."""
+        if not utilizavel(snap):
+            return 0.0
+        passo = ofi(self._anterior, snap)
+        self._anterior = snap
+        t = float(ts if ts is not None else snap.ts.timestamp())  # type: ignore[union-attr]
+        self._fila.append((t, passo))
+        corte = t - self._guarda_s
+        while self._fila and self._fila[0][0] < corte:
+            self._fila.popleft()
+        return passo
+
+    def soma(self, janela_s: float, agora: float | None = None) -> float:
+        """Soma do OFI nos últimos `janela_s` segundos."""
+        if not self._fila:
+            return 0.0
+        t = float(agora if agora is not None else self._fila[-1][0])
+        corte = t - float(janela_s)
+        return sum(v for ts, v in self._fila if ts >= corte)
+
+    def zera(self) -> None:
+        self._fila.clear()
+        self._anterior = None
+
+
+# ------------------------------------------------- absorção / exaustão
+def distancia_zonas(preco: float, zonas: list[float]) -> float:
+    """Menor distância absoluta do preço a qualquer nível estrutural."""
+    if not zonas:
+        return float("inf")
+    return min(abs(preco - z) for z in zonas)
+
+
+def _zonas_ativas(poc, vah, val, poc_d1, vah_d1, val_d1, hvn) -> list[float]:
+    z = [p for p in (poc, vah, val, poc_d1, vah_d1, val_d1) if p]
+    return z + list(hvn or ())
+
+
+@dataclass
+class LeituraFluxo:
+    """O que o detector precisa saber de uma janela curta."""
+
+    vol_compra: float
+    vol_venda: float
+    preco_ini: float
+    preco_fim: float
+    q_bid: float          # fila passiva no topo, agora
+    q_bid_antes: float
+    q_ask: float
+    q_ask_antes: float
+    ofi_1s: float = 0.0
+
+
+def absorcao(leitura: LeituraFluxo, dist_zona: float,
+             tol: float = TOLERANCIA_ZONA) -> str | None:
+    """"compra" / "venda" / None — quem agrediu e não conseguiu andar.
+
+    ABSORÇÃO DE COMPRA (agressão compradora absorvida)
+        volume de compra alto na janela curta + preço que NÃO subiu (ΔP <= 0)
+        + o lado oposto repõe lotes no topo (ask aumentou).
+
+        Mecanismo: alguém vendeu grande na oferta. Cada compra foi preenchida
+        e a oferta voltou. Se o preço não andou, a venda era maior.
+
+    ABSORÇÃO DE VENDA (agressão vendedora absorvida)
+        espelho: volume de venda alto, ΔP >= 0, bid aumentou.
+
+    EXIGE ZONA
+        Sem `dist_zona <= tol` não há estrutura para absorver. Fluxo alto em
+        qualquer lugar é só fluxo alto.
+    """
+    if dist_zona > tol:
+        return None
+    dp = leitura.preco_fim - leitura.preco_ini
+    if (leitura.vol_compra >= AGRESSAO_MIN_ABSORCAO
+            and leitura.vol_compra > leitura.vol_venda
+            and dp <= 0
+            and leitura.q_ask >= leitura.q_ask_antes):
+        return "compra"
+    if (leitura.vol_venda >= AGRESSAO_MIN_ABSORCAO
+            and leitura.vol_venda > leitura.vol_compra
+            and dp >= 0
+            and leitura.q_bid >= leitura.q_bid_antes):
+        return "venda"
+    return None
+
+
+def exaustao(leitura: LeituraFluxo, dist_zona: float,
+             agressao_antes: float, tol: float = TOLERANCIA_ZONA
+             ) -> str | None:
+    """"alta" / "baixa" / None — fluxo que morreu depois de empurrar.
+
+    EXAUSTÃO DE ALTA
+        agressão compradora que caiu forte em relação à janela anterior
+        (`agressao_antes`), E o OFI virou negativo, E o preço está em zona
+        estrutural. É a subida sem combustível.
+
+    EXAUSTÃO DE BAIXA
+        espelho: agressão vendedora caiu, OFI virou positivo, preço em zona.
+
+    POR QUE OFI ENTRA AQUI E NÃO NA ABSORÇÃO
+        Absorção é sobre VOLUME que não andou; exaustão é sobre FLUXO que
+        parou. São coisas diferentes: absorção tem volume alto, exaustão tem
+        volume CAINDO. Olhar só volume confunde as duas.
+    """
+    if dist_zona > tol:
+        return None
+    agora = leitura.vol_compra + leitura.vol_venda
+    if agressao_antes <= 0:
+        return None
+    if agora > agressao_antes * 0.5:
+        return None
+    if (leitura.vol_compra >= leitura.vol_venda
+            and leitura.ofi_1s < 0):
+        return "alta"
+    if (leitura.vol_venda > leitura.vol_compra
+            and leitura.ofi_1s > 0):
+        return "baixa"
+    return None

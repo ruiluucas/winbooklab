@@ -88,25 +88,23 @@ def test_flags_so_de_book_nao_classificam():
     assert lado_das_flags(apenas_book, 170_002.0, BID, ASK) == 0
 
 
-def test_fallback_em_book_cruzado_devolve_o_que_a_regra_diz():
-    """Book cruzado + sem flags: a inferência roda, e pode dar lado 'falso'.
+def test_fallback_em_book_cruzado_devolve_neutro():
+    """Book cruzado + sem flags: agora devolve 0 (corrigido em 21/11/2026).
 
-    ISTO É UM ACHADO, NÃO UM TESTE DE CONFORTO
-        Com `bid >= ask` (leilão), comparar `last` com `bid`/`ask` produz um
-        lado que NÃO significa agressão. Aqui `last = 170.000` e
-        `bid = 170.010`, então `last <= bid` → -1.
+    HISTÓRICO
+        Até a Fase 2 este teste documentava um ACHADO: com `bid=170010` e
+        `ask=170005`, um negócio a 170000 satisfazia `last <= bid` e saía como
+        -1 (VENDA) sem ninguém ter vendido. Delta falso em todo leilão.
 
-        Conclusão: quando o book está cruzado, o fallback por preço não é
-        confiável. É por isso que a sessão NÃO recebe mid durante leilão
-        (`Snapshot.valido` False) — mas o tick continua entrando com esse
-        `lado`. Quem for medir Delta precisa filtrar leilão antes.
-
-        Se o servidor mandar `TICK_FLAG_BUY`/`SELL` o problema some (as flags
-        vencem a inferência). O caso problemático é book cruzado E sem flag.
+        A Fase 3 corrigiu na raiz: `lado_inferido` devolve 0 quando o book é
+        inválido (`bid <= 0`, `ask <= 0` ou `bid >= ask`). Não há lado
+        observável por preço num livro cruzado.
     """
-    assert lado_das_flags(0, 170_000.0, 170_010.0, 170_005.0) == -1
-    # e com flag explícita o leilão é corretamente neutro
+    assert lado_das_flags(0, 170_000.0, 170_010.0, 170_005.0) == 0
     assert lado_das_flags(120, 170_000.0, 170_010.0, 170_005.0) == 0
+    # e o caso normal segue funcionando
+    assert lado_das_flags(0, 170_005.0, 170_000.0, 170_005.0) == 1
+    assert lado_das_flags(0, 170_000.0, 170_000.0, 170_005.0) == -1
 
 
 @pytest.mark.parametrize("flags,esperado", [

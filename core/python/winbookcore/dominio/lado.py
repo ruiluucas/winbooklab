@@ -67,17 +67,30 @@ def lado_das_flags(flags: int, last: float, bid: float, ask: float) -> int:
 def lado_inferido(last: float, bid: float, ask: float) -> int:
     """+1 compra agressiva, -1 venda agressiva, 0 indeterminado.
 
-    O MT5 não expõe flag de agressor e `copy_ticks_from` devolve 0 nesse
-    servidor, então a agressão é INFERIDA comparando o preço do negócio
-    com o book no mesmo instante:
+    O MT5 nem sempre expõe flag de agressor, então há um caminho de
+    INFERÊNCIA comparando o preço do negócio com o book do mesmo instante:
 
         last >= ask  ->  +1   (negócio bateu na oferta: alguém comprou)
         last <= bid  ->  -1   (negócio bateu na demanda: alguém vendeu)
         ao contrário ->   0   (negócio dentro do spread: lado não observável)
 
+    BOOK INVÁLIDO -> 0, SEM EXCEÇÃO (corrigido em 21/11/2026)
+        Quando `bid >= ask` o book está cruzado — leilão de abertura,
+        fechamento ou volatility call. Nesse estado `last >= ask` e
+        `last <= bid` deixam de significar agressão: com `bid=170010` e
+        `ask=170005`, um negócio a 170000 satisfazia `last <= bid` e saía
+        como VENDA (-1) sem ninguém ter vendido.
+
+        Isso injetava Delta negativo em todo leilão. Uma proporção grande do
+        histórico tem `flags_tick = 0`, então o fallback é o caminho padrão
+        nesses dias — e era ele que mentia.
+
     A coluna `tick.lado_inferido` no banco carrega essa inferência, e toda
     análise sobre ela tem de declarar isso — não é dado do servidor.
     """
+    # Book cruzado ou ausente: não há lado observável por preço.
+    if bid <= 0 or ask <= 0 or bid >= ask:
+        return 0
     if last >= ask:
         return 1
     if last <= bid:
