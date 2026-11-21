@@ -23,10 +23,10 @@
  *    era a causa das linhas quase invisíveis. Aqui a escala é 1:1 com a tela e
  *    `vectorEffect` não é necessário.
  *
- * LIMITAÇÃO CONHECIDA: o eixo Y usa a faixa de preço do BLOCO, não a do zoom
- *    atual do Bookmap. Depois de um zoom vertical forte, as marcações podem
- *    não coincidir com a linha de preço. Sincronizar exigiria o Bookmap
- *    publicar a faixa visível (o `onStatus` já a expõe como texto).
+ * LIMITAÇÃO: nenhuma conhecida no eixo de escala. A janela visível vem do
+ *    `Bookmap.onFaixa`, que publica `{tIni, tFim, pMin, pMax}` a cada gesto de
+ *    zoom/pan. Antes desta prop o overlay usava a faixa do bloco inteiro e as
+ *    marcações não acompanhavam o zoom.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { TradeA9 } from './Replay.tipos';
@@ -57,11 +57,17 @@ function useTamanho() {
 const ts = (iso: string) => new Date(iso).getTime() / 1000;
 
 export function Camadas({
-  refDia, trades, bloco,
+  refDia, trades, bloco, faixa: faixaVisivel,
 }: {
   refDia: { poc: number; hvn: number[]; lvn: number[] } | null;
   trades: TradeA9[];
   bloco: BlocoInfo | null;
+  /**
+   * Janela REALMENTE visível no canvas (publicada pelo `Bookmap.onFaixa`).
+   * Enquanto for `null` — primeira pintura, antes do primeiro quadro — cai na
+   * faixa do bloco, que é o palpite seguro.
+   */
+  faixa?: { tIni: number; tFim: number; pMin: number; pMax: number } | null;
 }) {
   const { ref, tam } = useTamanho();
   const { w, h } = tam;
@@ -83,16 +89,21 @@ export function Camadas({
   const yTopo = mT;
   const alturaPlot = Math.max(1, geo.gh);
 
-  // escala horizontal = tempo do bloco; vertical = faixa de preço do bloco
-  const t0 = bloco ? ts(bloco.inicio) : 0;
-  const t1 = bloco ? ts(bloco.fim) : 1;
-  const dur = Math.max(1, t1 - t0);
-  const pMin = bloco?.precoMin ?? 0;
-  const pMax = bloco?.precoMax ?? 1;
-  const faixa = Math.max(1, pMax - pMin);
+  // ───── escala: usa a janela VISÍVEL quando disponível.
+  //
+  // Antes usava sempre a faixa do bloco inteiro (t0..t1, precoMin..precoMax).
+  // Com zoom, o canvas passa a desenhar um subconjunto e o overlay continuava
+  // na escala antiga: o gráfico movia e as marcações ficavam paradas.
+  // `faixaVisivel` vem do `Bookmap.onFaixa` e manda quando existe.
+  const t0 = faixaVisivel?.tIni ?? (bloco ? ts(bloco.inicio) : 0);
+  const t1 = faixaVisivel?.tFim ?? (bloco ? ts(bloco.fim) : 1);
+  const dur = Math.max(1e-6, t1 - t0);
+  const pMin = faixaVisivel?.pMin ?? bloco?.precoMin ?? 0;
+  const pMax = faixaVisivel?.pMax ?? bloco?.precoMax ?? 1;
+  const amplitude = Math.max(1e-6, pMax - pMin);
 
   const X = (t: number) => xEsq + ((t - t0) / dur) * larguraPlot;
-  const Y = (p: number) => yTopo + ((pMax - p) / faixa) * alturaPlot;
+  const Y = (p: number) => yTopo + ((pMax - p) / amplitude) * alturaPlot;
 
   return (
     <div ref={ref} className="pointer-events-none absolute inset-0">
@@ -119,7 +130,12 @@ export function Camadas({
           )}
 
           {/* ───── trades: cada um no SEU intervalo de tempo */}
-          {trades.map((t) => {
+          {trades
+            // com zoom, só os trades que tocam a janela visível; os de fora
+            // desenhariam coordenadas negativas (ou além da largura) e o
+            // contorno apareceria colado na borda fingindo um trade ali.
+            .filter((t) => ts(t.ts_saida) >= t0 && ts(t.ts_entrada) <= t1)
+            .map((t) => {
             const ok = t.pontos_liquidos > 0;
             const cor = ok ? '#10b981' : '#ef4444';
             const xe = X(ts(t.ts_entrada));

@@ -57,9 +57,20 @@ export function useBookmap(
     if (arrastando.current && arrastouX.current !== null) {
       const { gwT } = geometria(el.clientWidth, el.clientHeight);
       const jan = janela(cols.length, nJan, zoom.current, pan.current);
-      const dCols = Math.round((arrastouX.current - p.x) / (gwT / Math.max(1, jan.i1 - jan.i0)));
+      const visiveis = Math.max(1, jan.i1 - jan.i0);
+      const porPixel = gwT / visiveis;
+      // DIREÇÃO DO ARRASTO.
+      // Arrastar para a DIREITA puxa o PASSADO para a tela — como pegar o papel
+      // e trazer para o lado: a janela recua (pan aumenta). Arrastar para a
+      // ESQUERDA avança (pan diminui).
+      //
+      // A versão anterior usava `(arrastouX - p.x)`, que é o sinal CONTRÁRIO:
+      // arrastar para a direita gerava dCols negativo, `pan` já era 0, e o
+      // `max(0, ...)` zerava tudo — o arrasto não fazia nada. Verificado com o
+      // bloco real: `dCols = round(-380 * 0.70) = -266`, `pan` travado em 0.
+      const dCols = Math.round((p.x - arrastouX.current) * porPixel);
       if (dCols !== 0) {
-        const maxPan = Math.max(0, cols.length - (cols.length - nJan) - (jan.i1 - jan.i0));
+        const maxPan = Math.max(0, cols.length - visiveis);
         pan.current = Math.max(0, Math.min(maxPan, pan.current + dCols));
         arrastouX.current = p.x;
         invalidar();

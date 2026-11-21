@@ -227,12 +227,157 @@ está no limite do dado.
 
 ---
 
+## Zoom: as marcações agora acompanham
+
+O usuário: *"se eu dar zoom os trades não acompanham"*.
+
+Certo — e o código tinha um comentário meu declarando isso como limitação
+aceita. Não era aceitável: um overlay parado sobre um gráfico que se move é pior
+que não ter overlay, porque dá a impressão de que o trade aconteceu ali.
+
+### Por que acontecia
+
+O `Bookmap` guarda o estado de zoom em `refs` (`zoom`, `pan`) e calcula a janela
+visível **dentro do desenho** (`pintarAtual`). Nada disso saía do componente. O
+overlay, por fora, só tinha a faixa do **bloco inteiro** — então desenhava na
+escala antiga enquanto o canvas mostrava outra.
+
+### A correção
+
+Nova prop no `Bookmap`:
+
+```ts
+onFaixa?: (f: { tIni: number; tFim: number; pMin: number; pMax: number }) => void
+```
+
+Publicada de dentro do `pintarAtual`, onde a janela já é calculada:
+
+```ts
+const tIni = visiveis[0].ts;
+const tFim = visiveis[visiveis.length - 1].ts;
+```
+
+**Só dispara quando a faixa muda.** O desenho roda em rAF com throttle de
+`cadenciaMs`; publicar a cada quadro provocaria setState em série. Comparo com a
+última antes de chamar.
+
+Do lado do overlay: `faixaVisivel?.tIni ?? bloco.inicio` — a faixa visível manda
+quando existe, o bloco é o palpite da primeira pintura.
+
+### Um efeito colateral que precisou de cuidado
+
+Com zoom, trades fora da janela caíam em coordenadas **negativas** ou além da
+largura. O contorno aparecia colado na borda, fingindo um trade ali. Filtro
+adicionado:
+
+```ts
+.filter((t) => ts(t.ts_saida) >= t0 && ts(t.ts_entrada) <= t1)
+```
+
+---
+
+## Pan morto: a correção que exigiu duas descobertas
+
+O usuário: *"não consigo mover pro lado com zoom habilitado tbm"*.
+
+### Descoberta 1 — `pan` era anulado pela própria conta
+
+```js
+base = total - nJanela
+i1   = base + visiveis
+i0   = max(base, i1 - visiveis - panCol)
+```
+
+`i1 - visiveis` é **sempre** `base`. A conta vira `max(base, base - panCol)` —
+que é `base` para qualquer `panCol ≥ 0`. O `- panCol` era anulado pelo limite
+inferior que deveria protegê-lo.
+
+Verificado com números: `i0` saía **0 para pan 0, 100 e 1500**. O arrasto nunca
+moveu nada, em nenhum caso, desde que o componente existe.
+
+Correção:
+
+```js
+const i0 = Math.max(0, Math.min(base, i1Fim - visiveis - Math.max(0, panCol)));
+```
+
+Piso `0` (não há coluna antes do começo), teto `base` (não faz sentido mostrar
+além do fim). Agora `pan` desloca de verdade.
+
+Também `maxPan` no `useBookmap` estava errado:
+
+```js
+// antes: cols.length - (cols.length - nJan) - (jan.i1 - jan.i0)
+// depois:
+const maxPan = Math.max(0, cols.length - visiveis);
+```
+
+### Descoberta 2 — não havia espaço para arrastar
+
+Mesmo com a conta certa, o arrasto continuava sem efeito visível nos blocos
+reais. Medido:
+
+| bloco | colunas | duração | janela padrão | `base` |
+|---|---|---|---|---|
+| `20261116/bloco_00` | 1800 | 30,0 min | 30 min → 1800 col | **0** |
+| `20261116/bloco_01` | 1800 | 30,0 min | 30 min → 1800 col | **0** |
+
+Os blocos têm **exatamente** 30 min e a janela padrão era **30 min**. `base = 0`
+significa que não sobra coluna fora da tela — pan é matematicamente impossível.
+
+Correção: janela padrão do replay passa a **15 min**. O bloco tem o dobro do
+necessário e o arrasto funciona desde o primeiro segundo.
+
+### Descoberta 3 — o sinal do arrasto estava invertido
+
+Com `janela()` corrigida e janela de 15 min, o arrasto **continuava** inerte.
+Simulei a conta exata do `noMove` com o bloco real:
+
+```
+bloco: 1800 colunas · nJan(15min) = 900 · gwT = 632 px
+início: i0=900 i1=1800 pan=0
+arrasto de 400 px para a direita:
+  dCols = round((antes - agora) * porPixel) = round(-380 * 0.70) = -266
+  pan = max(0, min(900, 0 + (-266))) = 0      ← travado
+```
+
+`(arrastouX - p.x)` dá o sinal **contrário**. Arrastar para a direita tentava
+**diminuir** `pan`, que já era 0 — e o `max(0, ...)` anulava.
+
+Correção: `(p.x - arrastouX.current)`. Arrastar para a direita puxa o passado
+(pan aumenta), para a esquerda avança (pan diminui).
+
+O bug anterior (`i0 = max(base, ...)`) mascarava este: com `pan` sempre anulado
+em `janela`, ninguém chegava a ver o sinal errado do outro lado.
+
+### Três defeitos em série, um sintoma só
+
+| # | defeito | efeito |
+|---|---|---|
+| 1 | `i0 = max(base, ...)` anulava `pan` | arrasto nunca moveu, em nenhum caso |
+| 2 | janela de 30 min num bloco de 30 min | `base = 0`, sem espaço para arrastar |
+| 3 | `(arrastouX - p.x)` invertia o sinal | com 1 e 2 corrigidos, ainda não movia |
+
+Só o terceiro apareceu depois de corrigir os dois primeiros. É o padrão clássico
+de bug em camadas: o sintoma visível é o último da fila.
+
+Este bug sobreviveu porque `janela()` **não tinha teste nenhum**. Função pura de
+geometria não falha com exceção — devolve o mesmo valor e ninguém nota.
+
+`Bookmap.geometria.test.ts` (11 casos) agora cobre: pan move `i0` para trás, é
+monotônico, não sai dos limites, bloco inteiro na janela = pan sem efeito (o
+caso real), e `colunasDaJanela` na cadência de 1 s e de 300 ms.
+
+Suíte: **123 testes** (era 112).
+
+---
+
 ## Limitações — as honestas
 
-1. **O SVG usa a faixa de preço do BLOCO, não a do zoom atual.** Com zoom
-   vertical acentuado, as linhas de POC/HVN e as molduras de trade podem sair da
-   área visível. Para resolver, o `Bookmap` precisa publicar sua faixa — o
-   `onStatus` já a expõe como texto, falta tipar e consumir.
+1. **~~O SVG usa a faixa de preço do BLOCO, não a do zoom atual.~~ RESOLVIDO:**
+   o `Bookmap.onFaixa` publica a janela visível a cada gesto. Resta o caso da
+   primeira pintura, antes do primeiro quadro, em que o overlay usa a faixa do
+   bloco por uma fração de segundo.
 
 2. **Uma coluna por segundo.** O app ao vivo usa ~300 ms. Reduzi para 1 s para
    caber em disco sem inflar demais. Eventos abaixo de 1 s somem.

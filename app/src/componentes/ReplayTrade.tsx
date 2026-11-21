@@ -15,6 +15,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmap } from '../componentes/Bookmap';
+import type { FaixaVisivel } from '../componentes/Bookmap';
 import type { Coluna } from '../componentes/Bookmap.tipos';
 import { useReplay } from '../hooks/useReplay';
 import { Camadas } from './ReplayCamadas';
@@ -32,7 +33,21 @@ export function ReplayTrade() {
 
   const [mostrarVP, setMostrarVP] = useState(true);
   const [mostrarTrades, setMostrarTrades] = useState(true);
-  const [janelaMin, setJanelaMin] = useState(30);
+  /**
+   * Janela de tempo visível, em minutos.
+   *
+   * PADRÃO 15, NÃO 30 — e isso importa. Os blocos exportados têm 30 min de
+   * dado. Se a janela também for de 30 min, `janela()` calcula `base = 0` e
+   * `visiveis = total`: não sobra coluna fora da tela, o pan não tem para onde
+   * irar e arrastar não faz nada (mesmo com a conta corrigida). Com 15 min, o
+   * bloco tem sempre o dobro do necessário e o arrasto funciona desde o início.
+   * O usuário também pode escolher 1/5/15/30/60 no cabeçalho.
+   */
+  const [janelaMin, setJanelaMin] = useState(15);
+  // Faixa que o Bookmap está mostrando AGORA (após zoom/pan). Sem isso, o
+  // overlay desenhava na escala do bloco inteiro e as marcações não
+  // acompanhavam o zoom — o gráfico movia, as setas ficavam.
+  const [faixa, setFaixa] = useState<FaixaVisivel | null>(null);
 
   // abre o dia mais recente na primeira carga
   useEffect(() => {
@@ -153,11 +168,13 @@ export function ReplayTrade() {
             onJanelaChange={setJanelaMin}
             conectado={colunas.length > 0}
             altura="clamp(380px,64vh,760px)"
+            onFaixa={setFaixa}
           />
           <Camadas
             refDia={mostrarVP ? refDia : null}
             trades={tradesDoBloco}
             bloco={bloco}
+            faixa={faixa}
           />
         </div>
         </Painel>

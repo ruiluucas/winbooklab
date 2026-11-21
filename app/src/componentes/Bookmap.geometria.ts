@@ -38,7 +38,23 @@ export interface Janela {
 
 // Indices [i0, i1) visiveis. `total` = tamanho do ring; `nJanela` = colunas que
 // a janela de tempo comporta; `zoomCols` null = enquadra a janela inteira;
-// `panCol` empurra o inicio para tras (arrastar).
+// `panCol` = quantas colunas recuar a partir da BORDA DIREITA (fim do bloco).
+//
+// POR QUE `panCol` ESTAVA MORTO
+//   A versão anterior fazia:
+//       base = total - nJanela
+//       i1   = base + visiveis
+//       i0   = max(base, i1 - visiveis - panCol)
+//   Como `i1 - visiveis === base`, a conta vira `max(base, base - panCol)`, que
+//   é SEMPRE `base`: o `- panCol` era anulado pelo próprio limite inferior.
+//   Resultado: arrastar não movia nada e `i0` saía igual para pan 0, 100 ou
+//   1500 (verificado). O sintoma que o usuário relatou foi "não consigo mover
+//   pro lado com zoom habilitado".
+//
+//   Agora o limite é `min(base, max(0, base - panCol))`: `panCol > 0` empurra
+//   a janela para TRÁS (para o passado), `panCol = 0` deixa no fim. O teto é
+//   `base` porque não faz sentido mostrar além do fim do bloco, e o piso é 0
+//   porque não há coluna antes do começo.
 export function janela(
   total: number,
   nJanela: number,
@@ -47,11 +63,12 @@ export function janela(
 ): Janela {
   if (!total) return { i0: 0, i1: 0, base: 0, n: 0, total: 0 };
   const base = Math.max(0, total - nJanela);
-  const disponiveis = total - base;
-  const visiveis = Math.min(disponiveis, zoomCols || disponiveis);
-  const i1 = Math.max(base + visiveis, base + 1);
-  const i0 = Math.max(base, i1 - visiveis - panCol);
-  return { i0, i1: Math.min(total, i0 + visiveis), base, n: visiveis, total };
+  const disponiveis = Math.max(1, total - base);
+  const visiveis = Math.max(1, Math.min(disponiveis, zoomCols || disponiveis));
+  const i1Fim = Math.min(total, base + visiveis);
+  const i0 = Math.max(0, Math.min(base, i1Fim - visiveis - Math.max(0, panCol)));
+  const i1 = Math.min(total, i0 + visiveis);
+  return { i0, i1, base, n: i1 - i0, total };
 }
 
 // Quantas colunas a janela de `minutos` comporta, na cadencia observada.

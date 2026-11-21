@@ -32,20 +32,45 @@ export interface BookmapProps {
    * cresce com o pai, e a página inteira rola sozinha (já ocorreu).
    */
   altura?: string;
+  /**
+   * Publica a janela realmente visível depois de cada zoom/pan.
+   *
+   * Existe para quem desenha POR CIMA do canvas (o modo replay desenha setas de
+   * entrada, círculos de saída e linhas de POC/HVN). Antes esse overlay usava a
+   * faixa do bloco inteiro, então ao dar zoom as marcações continuavam no lugar
+   * antigo enquanto o gráfico se movia — o usuário via "os trades não
+   * acompanham".
+   *
+   * Só é chamado quando a faixa MUDA (comparação com a última), porque o
+   * desenho roda em rAF e publicar a cada quadro causaria setState em série.
+   */
+  onFaixa?: (f: FaixaVisivel) => void;
+}
+
+/** O que está na tela agora: intervalo de tempo e de preço, em unidades reais. */
+export interface FaixaVisivel {
+  tIni: number;
+  tFim: number;
+  pMin: number;
+  pMax: number;
 }
 
 const JANELAS = [1, 5, 15, 30, 60] as const;
 
 export function Bookmap({
   colunas, janelaMin, cadenciaMs = 300, conectado = false, onStatus, onJanelaChange, className,
-  altura = 'clamp(220px,38vh,420px)',
+  altura = 'clamp(220px,38vh,420px)', onFaixa,
 }: BookmapProps) {
   const dados = useRef(colunas);
   dados.current = colunas;
-  const estado = useRef({ janelaMin, conectado, onStatus });
-  estado.current = { janelaMin, conectado, onStatus };
+  const estado = useRef({ janelaMin, conectado, onStatus, onFaixa });
+  estado.current = { janelaMin, conectado, onStatus, onFaixa };
 
   const pintarAtual = useRef<((ctx: CanvasRenderingContext2D, w: number, h: number) => void) | null>(null);
+  // Guarda a última faixa publicada para não disparar re-render a cada quadro:
+  // o desenho roda em rAF (~throttle de `cadenciaMs`), mas o zoom só muda em
+  // gesto. Comparar antes de chamar `onFaixa` evita centenas de setState/s.
+  const ultimaFaixa = useRef<FaixaVisivel | null>(null);
 
   const { ref, invalidar } = useCanvas((ctx, w, h) => {
     if (!pintarAtual.current) return;
@@ -55,7 +80,7 @@ export function Bookmap({
   const gestos = useBookmap(dados, janelaMin, ref, invalidar);
 
   pintarAtual.current = (ctx, w, h) => {
-    const { janelaMin: jm, conectado: on, onStatus: cb } = estado.current;
+    const { janelaMin: jm, conectado: on, onStatus: cb, onFaixa: pub } = estado.current;
     const cols = dados.current;
     const jan = janela(cols.length, colunasDaJanela(cols, jm), gestos.zoom.current, gestos.pan.current);
     const visiveis = cols.slice(Math.max(0, jan.i0), Math.min(cols.length, jan.i1));
@@ -63,6 +88,19 @@ export function Bookmap({
     gestos.geo.current = { i0: 0, i1: visiveis.length, pMin, pMax };
     desenharBookmap(ctx, w, h, { colunas: visiveis, pMin, pMax, hover: gestos.hover.current, conectado: on });
     cb?.({ colunas: visiveis.length, faixa: `${Math.round(pMin)}–${Math.round(pMax)}` });
+
+    // Publica a janela visível para quem desenha por cima (overlay). Só quando
+    // muda de fato: comparar contra a última evita setState a cada quadro.
+    if (pub && visiveis.length) {
+      const tIni = visiveis[0].ts;
+      const tFim = visiveis[visiveis.length - 1].ts;
+      const u = ultimaFaixa.current;
+      const mudou = !u || u.pMin !== pMin || u.pMax !== pMax || u.tIni !== tIni || u.tFim !== tFim;
+      if (mudou) {
+        ultimaFaixa.current = { tIni, tFim, pMin, pMax };
+        pub({ tIni, tFim, pMin, pMax });
+      }
+    }
   };
 
   useEffect(() => { invalidar(); }, [invalidar, colunas, janelaMin]);
