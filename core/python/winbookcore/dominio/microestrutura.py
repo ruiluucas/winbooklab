@@ -113,6 +113,74 @@ def book_skew(snap: Snapshot | None) -> float | None:
     return (q_bid - q_ask) / soma
 
 
+def profundidade_l1(snap: Snapshot | None) -> float:
+    """Profundidade média do topo: (Q_bid_0 + Q_ask_0) / 2.
+
+    É o denominador do impacto de preço em Cont/Kukanov/Stoikov: o mesmo
+    desequilíbrio move mais o preço quando o livro está raso. Sem normalizar,
+    um OFI de +50 vale coisas diferentes num livro de 10 e num de 500.
+
+    Devolve 0.0 quando não há profundidade mensurável (livro vazio, leilão),
+    para o chamador decidir — não se inventa profundidade.
+    """
+    if not utilizavel(snap):
+        return 0.0
+    _, q_bid, _, q_ask = _topo(snap)  # type: ignore[arg-type]
+    return (q_bid + q_ask) / 2.0
+
+
+def ofi_normalizado(ofi_bruto: float, profundidade_media: float) -> float:
+    """OFI dividido pela profundidade média do topo na janela.
+
+    Interpretação: fração do livro consumida por segundo. +0,5 significa que
+    o fluxo comeu metade da profundidade disponível; +3,0 que ele consumiu o
+    livro três vezes.
+
+    Profundidade <= 0 -> 0.0. Dividir por zero daria infinito e envenenaria
+    qualquer média que o app calcule depois.
+    """
+    if profundidade_media <= 0:
+        return 0.0
+    return ofi_bruto / profundidade_media
+
+
+def recomposicao_passiva(anterior: Snapshot | None,
+                         atual: Snapshot | None) -> float:
+    """Volume REPOSTO no topo sem o preço andar.
+
+    Distingue absorção real de simples consumo de fila:
+
+      - fila diminui e preço não anda  -> consumo (alguém comeu e não repôs);
+      - fila diminui E volta           -> recomposição (houve absorção);
+      - fila aumenta no mesmo preço    -> alguém repondo sem ser comido.
+
+    Devolve o volume acrescentado no topo do bid e do ask quando o preço
+    NÃO mudou. Preço andando significa que o nível antigo morreu — não é
+    recomposição, é deslocamento, e nesse caso o retorno é 0.
+
+    Soma os dois lados: para saber o LADO da recomposição, o chamador precisa
+    de `recomposicao_por_lado`.
+    """
+    soma_b, soma_a = recomposicao_por_lado(anterior, atual)
+    return soma_b + soma_a
+
+
+def recomposicao_por_lado(anterior: Snapshot | None,
+                          atual: Snapshot | None) -> tuple[float, float]:
+    """(recomposição no bid, recomposição no ask). Ver `recomposicao_passiva`.
+
+    Cada lado só conta quando o SEU preço não mudou. Se o bid subiu, a fila
+    do topo é outra — repor ali é o preço novo, não recarga do antigo.
+    """
+    if not utilizavel(anterior) or not utilizavel(atual):
+        return 0.0, 0.0
+    pb0, qb0, pa0, qa0 = _topo(anterior)  # type: ignore[arg-type]
+    pb1, qb1, pa1, qa1 = _topo(atual)     # type: ignore[arg-type]
+    rec_b = max(0.0, qb1 - qb0) if pb1 == pb0 else 0.0
+    rec_a = max(0.0, qa1 - qa0) if pa1 == pa0 else 0.0
+    return rec_b, rec_a
+
+
 def ofi(anterior: Snapshot | None, atual: Snapshot | None) -> float:
     """Order Flow Imbalance de UM passo (Cont/Kukanov/Stoikov).
 
@@ -157,6 +225,12 @@ class OfiRolante:
     Guarda (ts, ofi_do_passo) numa `deque` e expira o que sai da maior
     janela. Cada consulta soma só a fatia pedida — O(n da janela), que é
     pequeno (dezenas).
+
+    TAMBÉM ACUMULA PROFUNDIDADE E RECOMPOSIÇÃO
+        `ofi_norm_1s` precisa da profundidade MÉDIA do topo na janela, não da
+        instantânea: a média suaviza um snapshot de livro raso isolado sem
+        distorcer o resultado. `taxa_recomposicao_l1` soma o volume reposto
+        no topo sem deslocamento de preço no mesmo intervalo.
     """
 
     def __init__(self, janelas=JANELAS_OFI, guarda_s: float | None = None) -> None:
@@ -164,6 +238,8 @@ class OfiRolante:
         self._guarda_s = float(guarda_s if guarda_s is not None
                                else max(self.janelas))
         self._fila: deque[tuple[float, float]] = deque()
+        self._prof: deque[tuple[float, float]] = deque()
+        self._rec: deque[tuple[float, float]] = deque()
         self._anterior: Snapshot | None = None
 
     def empurra(self, snap: Snapshot | None, ts: float | None = None) -> float:
@@ -171,24 +247,56 @@ class OfiRolante:
         if not utilizavel(snap):
             return 0.0
         passo = ofi(self._anterior, snap)
+        # Recomposição ANTES de sobrescrever `_anterior`.
+        rec = recomposicao_passiva(self._anterior, snap)
+        prof = profundidade_l1(snap)  # type: ignore[arg-type]
         self._anterior = snap
         t = float(ts if ts is not None else snap.ts.timestamp())  # type: ignore[union-attr]
         self._fila.append((t, passo))
+        self._prof.append((t, prof))
+        self._rec.append((t, rec))
         corte = t - self._guarda_s
-        while self._fila and self._fila[0][0] < corte:
-            self._fila.popleft()
+        for fila in (self._fila, self._prof, self._rec):
+            while fila and fila[0][0] < corte:
+                fila.popleft()
         return passo
 
     def soma(self, janela_s: float, agora: float | None = None) -> float:
         """Soma do OFI nos últimos `janela_s` segundos."""
-        if not self._fila:
+        return self._soma_de(self._fila, janela_s, agora)
+
+    def profundidade_media(self, janela_s: float = 1.0,
+                           agora: float | None = None) -> float:
+        """Média da profundidade L1 na janela. 0.0 se não houver amostra."""
+        vals = self._fatia(self._prof, janela_s, agora)
+        if not vals:
             return 0.0
-        t = float(agora if agora is not None else self._fila[-1][0])
+        positivos = [v for v in vals if v > 0]
+        if not positivos:
+            return 0.0
+        return sum(positivos) / len(positivos)
+
+    def recomposicao(self, janela_s: float = 1.0,
+                     agora: float | None = None) -> float:
+        """Volume reposto no topo sem deslocamento, na janela."""
+        return self._soma_de(self._rec, janela_s, agora)
+
+    @staticmethod
+    def _fatia(fila: deque, janela_s: float, agora: float | None) -> list[float]:
+        if not fila:
+            return []
+        t = float(agora if agora is not None else fila[-1][0])
         corte = t - float(janela_s)
-        return sum(v for ts, v in self._fila if ts >= corte)
+        return [v for ts, v in fila if ts >= corte]
+
+    def _soma_de(self, fila: deque, janela_s: float,
+                 agora: float | None) -> float:
+        return sum(self._fatia(fila, janela_s, agora))
 
     def zera(self) -> None:
         self._fila.clear()
+        self._prof.clear()
+        self._rec.clear()
         self._anterior = None
 
 
