@@ -3,6 +3,7 @@
 // Cada painel pega do store SÓ o que pinta, no seu throttle. O Layout não
 // segura dado ao vivo: se segurasse, um frame de 10 Hz re-renderizaria a grade
 // e todos os filhos (o erro que o vanilla já pagou, CONTRATO-UI §2).
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMercado } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
 import { useGrafico } from '../store/grafico';
@@ -14,6 +15,8 @@ import { Metricas } from './Metricas';
 import { PainelTrades } from './PainelTrades';
 import { PainelLog } from './PainelLog';
 import { PainelStack } from './PainelStack';
+import { PainelMicroestrutura } from './PainelMicroestrutura';
+import { CamadaVP } from './CamadaVP';
 import { Info, Painel } from './Tooltip';
 import type { Coluna } from './Bookmap.tipos';
 import type { MercadoState } from '../store/mercado';
@@ -66,6 +69,38 @@ export function Layout({ config }: { config: ConfigApp }) {
   const trades = useMercado('ladder', selTrades);
   const log = useConexao((s) => s.log);
 
+  // --- Volume Profile sobre o bookmap -----------------------------------
+  // A faixa de preço visível vem do `onFaixa` do canvas. O motor de
+  // microestrutura já vem pronto do payload; aqui só se repassa.
+  const micro = useMercado('status', (s) => s.atual?.microestrutura ?? null);
+  const [faixaPreco, setFaixaPreco] = useState<{ pMin: number; pMax: number; altura: number } | null>(null);
+  const [larguraBookmap, setLarguraBookmap] = useState(0);
+  const caixaBookmap = useRef<HTMLDivElement | null>(null);
+
+  // `onFaixa` publica só a faixa de PREÇO (tIni/tFim/pMin/pMax). A altura do
+  // canvas é do DOM, não do contrato — por isso é lida aqui e fixada junto.
+  const aoMudarFaixa = useCallback((f: { pMin: number; pMax: number }) => {
+    const h = caixaBookmap.current?.clientHeight ?? 0;
+    setFaixaPreco((atual) =>
+      atual && atual.pMin === f.pMin && atual.pMax === f.pMax && atual.altura === h
+        ? atual
+        : { pMin: f.pMin, pMax: f.pMax, altura: h });
+  }, []);
+
+  // Largura/altura reais do canvas: o SVG de VP precisa das mesmas. Em vez de
+  // medir no render (a coluna é redimensionável), observa o elemento.
+  useEffect(() => {
+    const el = caixaBookmap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      setLarguraBookmap(e.contentRect.width);
+      const h = e.contentRect.height;
+      setFaixaPreco((atual) => (atual && atual.altura === h ? atual : atual ? { ...atual, altura: h } : null));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // UMA coluna só. Antes era `xl:grid-cols-[minmax(0,1fr)_340px]`, mas o <main>
   // recebe UMA <section>: a segunda coluna de 340px ficava vazia e o conteúdo
   // parava ~390px antes da borda (medido: section=1099, main=1485). A coluna
@@ -76,6 +111,13 @@ export function Layout({ config }: { config: ConfigApp }) {
         {/* Ligar/derrubar a stack: fica no topo porque é a primeira coisa a
             fazer quando o app abre e diz "desconectado". */}
         <PainelStack />
+
+        {/* Volume Profile + microestrutura. Fica logo abaixo do controle da
+            stack porque é informação de contexto para ler o bookmap, não
+            decisão: nada aqui age sozinho. */}
+        <div className="rounded-[10px] border border-panel-border bg-panel">
+          <PainelMicroestrutura />
+        </div>
 
         {/* PAINÉIS REDIMENSIONÁVEIS (react-resizable-panels).
             A divisão era fixa: `grid-cols-[minmax(0,1fr)_320px]`. Quem tem
@@ -104,13 +146,25 @@ export function Layout({ config }: { config: ConfigApp }) {
               {colunas.length ? `${colunas.length} colunas` : '—'}
             </span>
           </div>
-          <Bookmap
-            colunas={colunas as Coluna[]}
-            janelaMin={janelaMin}
-            onJanelaChange={setJanela}
-            cadenciaMs={config.bm}
-            conectado={conectado}
-          />
+          <div className="relative" ref={caixaBookmap}>
+            <Bookmap
+              colunas={colunas as Coluna[]}
+              janelaMin={janelaMin}
+              onJanelaChange={setJanela}
+              cadenciaMs={config.bm}
+              conectado={conectado}
+              onFaixa={aoMudarFaixa}
+            />
+            {/* Linhas de Volume Profile por cima do canvas. `pointer-events-none`
+                no SVG: o scroll/pan continua indo para o bookmap. */}
+            {faixaPreco && (
+              <CamadaVP
+                micro={micro}
+                faixa={{ pMin: faixaPreco.pMin, pMax: faixaPreco.pMax, altura: faixaPreco.altura }}
+                largura={larguraBookmap}
+              />
+            )}
+          </div>
         </Painel>
 
         {metricas

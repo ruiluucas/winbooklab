@@ -53,6 +53,31 @@ export interface VolAgressivo {
 // `ponte` e boolean depois do contrato (o servidor antigo mandava texto); false
 // = nao esta lendo o MT5. `ativo` = a regra esta autorizada a decidir. O botao
 // so fica "ligado" quando os dois concordam (AGENTS.md §3).
+/** Motor de microestrutura (Fase 3, 21/11/2026).
+ *
+ *  Volume Profile da sessão (POC/VAH/VAL), referência de D-1, microprice,
+ *  desequilíbrio do livro, OFI curto e detectores de absorção/exaustão.
+ *  `null` quando o core não tiver o motor — nunca se inventa valor. */
+export interface Microestrutura {
+  poc: number | null;
+  vah: number | null;
+  val: number | null;
+  delta_total: number;
+  poc_d1: number | null;
+  vah_d1: number | null;
+  val_d1: number | null;
+  /** true = o preço AINDA NÃO tocou o POC de ontem neste pregão. */
+  poc_d1_virgem: boolean;
+  microprice: number | null;
+  /** [-1, +1]: +1 só bid no livro, -1 só ask. */
+  book_skew: number | null;
+  ofi_1s: number;
+  ofi_5s: number;
+  absorcao: 'compra' | 'venda' | null;
+  exaustao: 'alta' | 'baixa' | null;
+  dist_zona: number | null;
+}
+
 export interface EstadoWS {
   ts: number; // segundos (hora do servidor MT5, GMT-3)
   mid: number | null;
@@ -74,6 +99,8 @@ export interface EstadoWS {
    *  de mercado fechado, em que tudo parecia verde e o preço estava velho. */
   semDadoS?: number | null;
   volAgressivo: VolAgressivo | null;
+  /** Volume Profile + microestrutura. `null` se o core não mandou. */
+  microestrutura?: Microestrutura | null;
 }
 
 export interface EnvelopeWS {

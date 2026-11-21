@@ -23,15 +23,30 @@ from dataclasses import dataclass
 from .lado import LADO_ASK, LADO_BID
 from .mercado import Snapshot, Tick
 
-#: Distância (pts) para considerar que o preço está "na zona".
+# --- microestrutura: absorção / exaustão ---------------------------------
+# CALIBRADO EM DADO REAL (21/11/2026) — ver scripts/calibrar_microestrutura.py
+#
+# Distribuição medida da janela de 3 s, nos 3 dias (16/17/18-nov, WINZ26):
+#   vol_compra 3s: p50=45  p90=83  p99=138 | max=342
+#   vol_total  3s: p50=89  p90=140 p99=222 | max=544
+#
+# O valor anterior (50) estava em p50 — o MEIO da distribuição. Por isso a
+# absorção disparava 3.005 vezes no dia 16 (uma a cada 75 ticks) e o
+# deslocamento medido era +0,0 pts em 5/15/30 s: sinal nenhum.
+# 150 é p99: acontece ~1% das janelas, que é o que dá para chamar de evento.
+AGRESSAO_MIN_ABSORCAO = 150
+
+#: Queda de agressão (fração da janela anterior) que caracteriza exaustão.
+#: 0.5 = o fluxo caiu para menos da metade. Com n=11 disparos em 3 dias e
+#: deslocamento de +50/-55 pts em 30 s, este limiar está conservador — mas
+#: 11 eventos não bastam para apertar nem afrouxar. Mantido e documentado.
+QUEDA_AGRESSAO_EXAUSTAO = 0.5
+
+#: Distância (pts) para considerar o preço "na zona" estrutural.
 TOLERANCIA_ZONA = 15.0
 
 #: Janelas do OFI rolante, em segundos.
 JANELAS_OFI = (1.0, 5.0)
-
-#: Volume agressivo mínimo (contratos) na janela curta para falar de absorção.
-#: Abaixo disto é fluxo normal, não evento.
-AGRESSAO_MIN_ABSORCAO = 50
 
 
 # ------------------------------------------------------------- book
@@ -262,7 +277,7 @@ def exaustao(leitura: LeituraFluxo, dist_zona: float,
     agora = leitura.vol_compra + leitura.vol_venda
     if agressao_antes <= 0:
         return None
-    if agora > agressao_antes * 0.5:
+    if agora > agressao_antes * QUEDA_AGRESSAO_EXAUSTAO:
         return None
     if (leitura.vol_compra >= leitura.vol_venda
             and leitura.ofi_1s < 0):
