@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from .mercado import Snapshot, Tick
 from .microestrutura import (
     LeituraFluxo, OfiRolante, absorcao, book_skew, distancia_zonas, exaustao,
-    microprice,
+    microprice, ofi_normalizado,
 )
 from .perfil_volume import RollingProfile, SessionProfile
 
@@ -51,6 +51,12 @@ class Microestrutura:
     book_skew: float | None = None
     ofi_1s: float = 0.0
     ofi_5s: float = 0.0
+    #: OFI da janela de 1 s dividido pela profundidade média do topo.
+    #: 0.0 quando não há profundidade (livro vazio/leilão) — não é infinito.
+    ofi_norm_1s: float = 0.0
+    #: Volume reposto no melhor bid/ask SEM deslocamento de preço, na janela
+    #: de 1 s. Distingue absorção real (recarga) de simples consumo de fila.
+    taxa_recomposicao_l1: float = 0.0
     absorcao: str | None = None
     exaustao: str | None = None
     dist_zona: float | None = None
@@ -74,6 +80,8 @@ class Microestrutura:
             "book_skew": self.book_skew,
             "ofi_1s": self.ofi_1s,
             "ofi_5s": self.ofi_5s,
+            "ofi_norm_1s": self.ofi_norm_1s,
+            "taxa_recomposicao_l1": self.taxa_recomposicao_l1,
             "absorcao": self.absorcao,
             "exaustao": self.exaustao,
             "dist_zona": self.dist_zona,
@@ -231,6 +239,11 @@ class RastreadorMicroestrutura:
             book_skew=book_skew(snap),
             ofi_1s=self.ofi.soma(1.0, self._ts_ultimo or None),
             ofi_5s=self.ofi.soma(5.0, self._ts_ultimo or None),
+            ofi_norm_1s=ofi_normalizado(
+                self.ofi.soma(1.0, self._ts_ultimo or None),
+                self.ofi.profundidade_media(1.0, self._ts_ultimo or None)),
+            taxa_recomposicao_l1=self.ofi.recomposicao(
+                1.0, self._ts_ultimo or None),
             absorcao=self.absorcao_atual,
             exaustao=self.exaustao_atual,
             dist_zona=d if d != float("inf") else None,

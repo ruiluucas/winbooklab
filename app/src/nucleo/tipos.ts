@@ -73,6 +73,12 @@ export interface Microestrutura {
   book_skew: number | null;
   ofi_1s: number;
   ofi_5s: number;
+  /** OFI de 1 s normalizado pela profundidade média do topo.
+   *  Fração do livro consumida por segundo; 0 quando não há profundidade. */
+  ofi_norm_1s?: number;
+  /** Volume reposto no melhor bid/ask SEM o preço andar, na janela de 1 s.
+   *  Separa absorção real (recarga de lote) de simples consumo de fila. */
+  taxa_recomposicao_l1?: number;
   absorcao: 'compra' | 'venda' | null;
   exaustao: 'alta' | 'baixa' | null;
   dist_zona: number | null;
