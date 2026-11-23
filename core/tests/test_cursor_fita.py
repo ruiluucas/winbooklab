@@ -100,12 +100,33 @@ def test_ms_novo_aceita_tudo_mesmo_com_assinatura_repetida():
     assert len(novos) == 1, "mesmo preço/lote em ms diferente é outro negócio"
 
 
-def test_desde_pede_um_segundo_antes():
-    """A busca recua 1 s para que o último ms conhecido venha na janela."""
-    cur = CursorFita()
-    assert cur.desde() == 0, "sem leitura ainda, pede desde o começo"
+def test_desde_pede_janela_curta_terminando_agora():
+    """A busca é uma janela curta que termina no relógio do SERVIDOR.
+
+    HISTÓRICO (23/11/2026 — coleta travava em ~500 negócios)
+        Tentativa 1: `T0 - 1` ("1 s de folga"). Com poll de 50 ms o último
+        negócio tem menos de 1 s, então a janela nunca avançava.
+
+        Tentativa 2: `T0` (segundo do último aceito). Pior: com
+        `COUNT_TICKS=500`, o MT5 devolve os 500 negócios MAIS ANTIGOS a partir
+        daquele segundo. Num pico há mais de 500 no mesmo segundo — os novos
+        ficam no fim da lista, `novos()` descarta tudo, o cursor não avança.
+        Medido: 500 ticks e congelamento, sem erro.
+
+        Agora: janela de `JANELA_PEDIDO_S` terminando em `agora_s` (o relógio
+        do servidor, atualizado a cada poll). Nunca satura e sempre inclui o
+        negócio mais recente.
+    """
+    from winbookcore.dominio.cursor_fita import JANELA_PEDIDO_S
+
+    cur = CursorFita(fallback_s=T0)
+    assert cur.desde() == T0 - JANELA_PEDIDO_S, "sem leitura: janela no fallback"
+
     cur.novos([_t(1000, time_s=T0)])
-    assert cur.desde() == T0 - 1
+    cur.agora_s = T0 + 10
+    assert cur.desde() == T0 + 10 - JANELA_PEDIDO_S
+    # o segundo do último negócio NÃO manda mais: manda o relógio
+    assert cur.desde() > cur.ultimo_time_s - JANELA_PEDIDO_S
 
 
 def test_esquecer_zera_na_virada_de_dia():

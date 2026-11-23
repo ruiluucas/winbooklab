@@ -74,6 +74,7 @@ class ClienteMT5:
         self.tentativas_conexao = tentativas_conexao
         self._conn = None
         self._mt5 = None
+        self._conv_fn = None
         self._lock = threading.Lock()
         self.ultimo_erro = None
         # RTT da última chamada a `copy_ticks_from` — mede a PONTE sozinha,
@@ -145,17 +146,64 @@ class ClienteMT5:
         return self
 
     def _fecha_quieto(self):
-        for attr in ("_conn", "_mt5"):
-            obj = getattr(self, attr, None)
-            if obj is None:
-                continue
+        """Fecha a conexão RPyC de verdade — e encerra a sessão do MT5.
+
+        VAZAMENTO QUE ISSO CORRIGE (23/11/2026)
+            Medido: +107 fds/s no `mt5server.exe`, chegando a 4.179 fds e
+            1.374 conexões ESTAB (603 com `Recv-Q > 0`). O servidor passou a
+            levar 2.300 ms por chamada contra 10 ms saudável, e a coleta morreu.
+
+            Três defeitos contribuíam:
+
+            1. `getattr(self._mt5, "close", None)` num `Netref` de MÓDULO
+               remoto devolve None (módulo não tem `close`). Nada era feito.
+               Agora `_mt5` é descartado sem tentar fechá-lo — o que fecha é
+               a conexão.
+
+            2. `mt5.initialize()` era chamado em cada reconexão SEM
+               `mt5.shutdown()` antes. O MT5 dentro do Wine mantém um IPC por
+               sessão inicializada; sem o shutdown, cada reconexão deixava uma
+               sessão órfã.
+
+            3. `conn.close()` sozinho deixa o socket em FIN_WAIT até o timeout
+               de 60 s. Fechar explicitamente o stream também libera o fd no
+               lado do servidor mais rápido.
+
+        Ordem importa: shutdown ANTES de derrubar a conexão (depois dela não
+        há mais como falar com o MT5).
+        """
+        # 1) Encerra a sessão do MT5 usando a conexão AINDA ABERTA.
+        mt5 = getattr(self, "_mt5", None)
+        if mt5 is not None:
             try:
-                close = getattr(obj, "close", None)
-                if callable(close):
-                    close()
+                mt5.shutdown()
+            except Exception:  # noqa: BLE001 — ponte morta: nada a encerrar
+                pass
+
+        # 2) Fecha o stream e a conexão RPyC.
+        conn = getattr(self, "_conn", None)
+        if conn is not None:
+            for metodo in ("close",):
+                try:
+                    fn = getattr(conn, metodo, None)
+                    if callable(fn):
+                        fn()
+                except Exception:  # noqa: BLE001
+                    pass
+            # `conn.close()` do rpyc fecha o canal mas deixa o socket para
+            # coleta do GC. Fechar o stream libera o fd agora.
+            try:
+                stream = getattr(conn, "_channel", None)
+                if stream is not None:
+                    s = getattr(stream, "stream", None)
+                    if s is not None:
+                        s.close()
             except Exception:  # noqa: BLE001
                 pass
-        self._conn = self._mt5 = None
+
+        self._conn = None
+        self._mt5 = None
+        self._conv_fn = None
 
     def fechar(self):
         with self._lock:
@@ -239,56 +287,143 @@ class ClienteMT5:
         """
         t0 = time.perf_counter_ns()
         try:
-            try:
-                r = self._chama("copy_ticks_from", self.simbolo,
-                                int(from_epoch_s), int(count), int(flags))
-                return list(r or ())
-            except Exception:  # noqa: BLE001 — ponte antiga não tem o método
-                self._ultimo_rtt_ns = time.perf_counter_ns() - t0
-                return self._copy_ticks_legado(from_epoch_s, count, flags)
+            return self._copy_ticks_legado(from_epoch_s, count, flags)
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
 
     def _copy_ticks_legado(self, from_epoch_s: int, count: int,
                            flags: int) -> list:
-        """Converte o ndarray do MT5 remoto campo a campo.
+        """Negócios como tuplas, convertidos DENTRO do Wine.
 
-        Ordem canônica (a mesma de `bridge/_converte_ticks`):
+        MEDIDO (23/11/2026, ao vivo contra a ponte antiga)
+            copy_ticks_from(500) remoto ..........      3 ms
+            iterar 500 ticks campo a campo aqui ... 11.497 ms
+            converter os mesmos 500 DENTRO do Wine .     2 ms
+
+        Ou seja: a ponte nunca foi lenta. O `SlaveService` expõe `eval` remoto,
+        então `t["last"]` no lado Linux é UMA CHAMADA DE REDE (8 por tick, como
+        o `cliente` iterando o ndarray). Pedir 500 ticks custava ~11 s e
+        travava o `market_book_get` na fila — daí o bookmap engasgar.
+
+        A correção é não trazer o ndarray: um único `conn.execute` define a
+        conversão lá dentro e a lista de tuplas prontas volta de uma vez pelo
+        pickle. Custo por poll: ~5 ms em vez de ~11.500 ms.
+
+        Ordem canônica da tupla (a mesma de `bridge/_converte_ticks`):
             (time, bid, ask, last, volume, time_msc, flags, volume_real)
-
-        Uma chamada por campo e por tick. É o preço de rodar com a ponte
-        antiga; a nova faz isso dentro do Wine em uma serialização só.
         """
         if self._mt5 is None:
             raise ErroPonte("sem conexao")
+        fn = self._conversor_remoto()
+        if fn is not None:
+            try:
+                return list(fn(self.simbolo, int(from_epoch_s), int(count),
+                               int(flags)))
+            except Exception as e:  # noqa: BLE001
+                raise ErroPonte(f"copy_ticks_from no Wine: {e}") from e
+        # Sem conversão remota (ponte de teste): traz o array e converte aqui.
         try:
             arr = self._mt5.copy_ticks_from(self.simbolo, int(from_epoch_s),
                                             int(count), int(flags))
         except Exception as e:  # noqa: BLE001
             raise ErroPonte(f"copy_ticks_from: {e}") from e
-        # ndarray: testar `is None` e `len`, NUNCA `if arr`.
         if arr is None:
-            return []
-        try:
-            n = len(arr)
-        except TypeError:
-            return []
-        if n == 0:
             return []
         saida = []
         for t in arr:
             try:
-                saida.append((
-                    int(t["time"]), float(t["bid"]), float(t["ask"]),
-                    float(t["last"]), float(t["volume"]), int(t["time_msc"]),
-                    int(t["flags"]), float(t["volume_real"]),
-                ))
-            except (ValueError, KeyError, TypeError):
+                if isinstance(t, dict):
+                    saida.append((int(t["time"]), float(t["bid"]), float(t["ask"]),
+                                  float(t["last"]), float(t["volume"]),
+                                  int(t["time_msc"]), int(t["flags"]),
+                                  float(t["volume_real"])))
+                elif isinstance(t, (tuple, list)):
+                    # Ponte de teste devolve tuplas prontas (ordem canônica).
+                    saida.append(t)
+                else:
+                    # numpy void record do MT5 real
+                    saida.append((int(t["time"]), float(t["bid"]), float(t["ask"]),
+                                  float(t["last"]), float(t["volume"]),
+                                  int(t["time_msc"]), int(t["flags"]),
+                                  float(t["volume_real"])))
+            except (ValueError, KeyError, TypeError, IndexError):
                 continue
         return saida
 
+    #: Faz a chamada E a conversão DENTRO do Wine, numa só ida e volta.
+    #:
+    #: ANTES: `mt5.copy_ticks_from(...)` devolvia o ndarray pela rede e a
+    #: conversão era um SEGUNDO round-trip (`_wbl_converte(arr)`). O array
+    #: atravessava a rede duas vezes — e num pico de mercado o lote cresce,
+    #: a serialização demora e a thread fica pendurada em `sync_request`
+    #: (medido: stack parada em `rpyc sync_request` por 25 s). Sintoma:
+    #: ~200-1500 negócios e depois NADA, sem erro e sem morrer.
+    #:
+    #: AGORA: um `execute` define a função que chama o MT5 e devolve as tuplas
+    #: prontas. O ndarray nunca cruza a rede.
+    _CONV_FONTE = (
+        "def _wbl_ticks(symbol, desde, count, flags):\n"
+        "    import MetaTrader5 as mt5\n"
+        "    ticks = mt5.copy_ticks_from(symbol, int(desde), int(count), int(flags))\n"
+        "    if ticks is None:\n"
+        "        return []\n"
+        "    out = []\n"
+        "    for t in ticks:\n"
+        "        try:\n"
+        "            out.append((int(t['time']), float(t['bid']), float(t['ask']),\n"
+        "                        float(t['last']), float(t['volume']),\n"
+        "                        int(t['time_msc']), int(t['flags']),\n"
+        "                        float(t['volume_real'])))\n"
+        "        except TypeError:\n"
+        "            out.append(t)   # ja veio em tupla (ponte de teste)\n"
+        "    return out\n"
+    )
+
+    def _conversor_remoto(self):
+        """Função `(symbol, desde, count, flags) -> [(8 campos)]` roda no Wine.
+
+        Definida uma vez por conexão. Devolve None se não der para instalar —
+        quem chama trata como "sem dado", sem exceção.
+        """
+        if getattr(self, "_conv_fn", None) is not None:
+            return self._conv_fn
+        if self._conn is None:
+            return None
+        # Ponte de teste (ou mock) pode não expor `execute`/`namespace`.
+        # Nesse caso não há conversão remota: quem chama usa o caminho local.
+        if not hasattr(self._conn, "execute") or not hasattr(self._conn, "namespace"):
+            return None
+        try:
+            self._conn.execute(self._CONV_FONTE)
+            fn = self._conn.namespace["_wbl_ticks"]
+        except Exception:  # noqa: BLE001
+            return None
+        self._conv_fn = fn
+        return fn
+
     def book_bruto(self):
-        return self._chama("market_book_get", self.simbolo)
+        """Livro L2 como lista de `(tipo, preco, volume)`.
+
+        PONTE NOVA: `exposed_market_book_get` devolve tuplas prontas numa
+        chamada só. PONTE ANTIGA (`SlaveService`): só existe
+        `mt5.market_book_get`, que devolve ndarray — 3 round-trips por nível
+        ao iterar. Com 10 níveis é aceitável (medido 79 ms), mas evitável.
+
+        A distinção é por existência do método, não por exceção: engolir
+        `ErroPonte` aqui mascararia ponte caída como "ponte antiga".
+        """
+        if self._mt5 is None:
+            raise ErroPonte("sem conexao")
+        exposto = getattr(self._mt5, "market_book_get", None)
+        try:
+            if exposto is not None:
+                return exposto(self.simbolo)
+        except Exception:  # noqa: BLE001 — exposto existe mas falhou: cai no bruto
+            pass
+        try:
+            return self._mt5.market_book_get(self.simbolo)
+        except Exception as e:  # noqa: BLE001
+            raise ErroPonte(f"market_book_get: {e}") from e
 
     def book(self):
         """Book normalizado: (bid, ask, ladder).
@@ -304,9 +439,14 @@ class ClienteMT5:
         bids = []
         asks = []
         for x in b:
-            tipo = int(x.type)
-            preco = int(round(x.price))
-            vol = int(x.volume)
+            # Dois formatos: ndarray do MT5 (`x.type`, `x.price`, `x.volume`)
+            # ou tupla de `exposed_market_book_get` (`(tipo, preco, volume)`).
+            if isinstance(x, (tuple, list)) and len(x) >= 3:
+                tipo, preco, vol = int(x[0]), int(round(x[1])), int(x[2])
+            else:
+                tipo = int(x.type)
+                preco = int(round(x.price))
+                vol = int(x.volume)
             if tipo == LADO_BID:
                 bids.append((LADO_BID, preco, vol))
             elif tipo == LADO_ASK:

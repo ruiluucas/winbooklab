@@ -30,6 +30,23 @@ from .sessao import SessaoA9
 #: porque o `EstadoDeMercado` é construído antes e precisa do teto no `deque`.
 TICKS_MAX_PADRAO = 20_000
 
+#: Quantos segundos de volume agressivo o bookmap recebe no frame.
+#: 300 s = 5 min de histórico. Cobre a janela padrão do Bookmap (15 min é
+#: configurável, mas o app pede de novo a cada frame — o buffer só precisa
+#: cobrir o que pode aparecer numa tela). Cada segundo custa 2 floats.
+VOL_SEGUNDOS = 300
+
+#: Teto da fila de snapshots para o gravador. 600 = 1 min a 10 Hz.
+#: `arquiva()` roda a 5 Hz; a fila absorve o descompasso sem perder dado no
+#: caso normal e sem crescer sem limite se o banco travar.
+FILA_SNAP_MAX = 600
+
+#: Idade máxima (segundos) para considerar um fluxo vivo.
+#: 5 s = 50 snapshots do book ou 100 ticks perdidos. Rápido o bastante para
+#: avisar antes do operador perder uma entrada, folgado o bastante para não
+#: piscar em mercado calmo.
+LIMITE_S = 5.0
+
 
 class EstadoDeMercado:
     """Memória compartilhada: o que o app desenha e o gravador arquiva.
@@ -50,6 +67,10 @@ class EstadoDeMercado:
         self.mids: deque[float] = deque(maxlen=JAN_MEMORIA)   # espelho p/ diagnóstico
         self.ticks: deque[Tick] = deque(maxlen=TICKS_MAX_PADRAO)
         self.agregado: dict[int, AgregadoSegundo] = {}
+        # Volume agressivo DISCRETO por segundo: {epoch_s: [compra, venda]}.
+        # Separado de `agregado` (que acumula o dia para o Volume Profile)
+        # porque o bookmap precisa do valor DAQUELE segundo, não do acumulado.
+        self.vol_por_segundo: dict[int, list[float]] = {}
         self.n_snap = 0
         self.n_tick = 0
         self.n_reconexao = 0
@@ -140,13 +161,35 @@ class EstadoDeMercado:
     def stats(self) -> dict:
         with self.lock:
             lat = sorted(self.latencias_ms)
+            agora = time.time()
+            # SAÚDE POR FLUXO (23/11/2026)
+            # `n_tick` e `n_snap` são acumuladores: crescem desde o boot e
+            # nunca diminuem. Se um fluxo morre, o número CONGELA — e congelar
+            # é indistinguível de "está tudo bem" num painel que só mostra
+            # total. Foi exatamente o que aconteceu hoje: 130.520 ticks
+            # parados desde 10:04 e a tela parecendo saudável.
+            #
+            # Aqui publicamos a IDADE do último dado de cada fluxo, que é o
+            # número que responde "está chegando agora?".
+            idade_tick = (round(agora - self.ultimo_tick_ts, 1)
+                          if self.ultimo_tick_ts else None)
+            ult_book = self.ultimo_book_ts or 0.0
+            idade_book = round(agora - ult_book, 1) if ult_book else None
             return {
                 "n_snap": self.n_snap,
                 "n_tick": self.n_tick,
                 "n_reconexao": self.n_reconexao,
                 "lat_med": round(lat[len(lat) // 2], 1) if lat else None,
                 "lat_p95": round(lat[int(len(lat) * 0.95)], 1) if lat else None,
-                "uptime": round(time.time() - self.inicio, 1),
+                "uptime": round(agora - self.inicio, 1),
+                # `*_ok` = chegou algo nos últimos LIMITE_S. Um fluxo morto
+                # vira False em segundos, sem esperar o fim do dia.
+                "tick_ok": idade_tick is not None and idade_tick < LIMITE_S,
+                "book_ok": idade_book is not None and idade_book < LIMITE_S,
+                "idade_tick_s": idade_tick,
+                "idade_book_s": idade_book,
+                # Últimos erros (o `_trata_falha` mantém no máximo 20).
+                "erros": list(self.erros[-5:]),
             }
 
 
@@ -157,6 +200,8 @@ class ColetarSnapshot:
                  max_ticks: int = 20_000):
         self.estado = estado
         self.sessao = sessao
+        #: Fila de snapshots ainda não gravados. Ver `aplicar_snapshot`.
+        self._fila_snap: deque = deque(maxlen=FILA_SNAP_MAX)
         self.max_ticks = max_ticks
 
     # ----------------------------------------------------------- escritas
@@ -193,6 +238,14 @@ class ColetarSnapshot:
         self._vira_se_preciso(snap.ts)
         with self.estado.lock:
             self.estado.snapshot = snap
+            # Fila para o gravador: `arquiva()` roda a 5 Hz e o book chega a
+            # 10 Hz — sem fila, metade dos snapshots era sobrescrita antes de
+            # ser gravada (medido: 7.482 em memória, 345 no banco).
+            self._fila_snap.append(snap)
+            if len(self._fila_snap) > FILA_SNAP_MAX:
+                # Gravador parado há muito: descarta o mais antigo em vez de
+                # crescer sem limite. Mesma política do buffer do banco.
+                self._fila_snap.popleft()
             self.estado.ladder = snap.ladder_por_nivel()
             self.estado.n_snap += 1
             if em_leilao:
@@ -220,9 +273,63 @@ class ColetarSnapshot:
             seg = int(tick.ts.timestamp())
             self.estado.agregado[seg] = _agrega_tick(
                 self.estado.agregado.get(seg), tick)
+            # Volume agressivo DISCRETO por segundo — o que o bookmap desenha.
+            # O(1): soma num dict e poda o segundo que saiu da janela.
+            self._soma_vol_segundo(seg, tick.lado, tick.volume)
             # Volume Profile / Delta / janela de fluxo. O(1) por tick.
             self.estado.micro.empurra_tick(tick)
         self.sessao.empurra_tick(tick.ts.timestamp(), tick.lado, tick.volume)
+
+    def _soma_vol_segundo(self, seg: int, lado: int, volume: float) -> None:
+        """Acumula volume agressivo no balde do SEGUNDO — chamado sob o lock.
+
+        POR QUE POR SEGUNDO E NÃO JANELA MÓVEL (23/11/2026)
+            O bookmap desenha uma coluna por snapshot. Se cada coluna recebe a
+            soma acumulada dos últimos 30 s, as colunas formam uma RAMPA: os
+            segundos antigos vão expirando e o valor cai sozinho, sem que o
+            mercado tenha mudado. Pior: as colunas mais à direita zeram quando
+            a janela ainda não encheu, deixando um vazio no presente.
+
+            Aqui cada segundo tem seu próprio balde. A coluna mostra o que foi
+            NEGOCIADO naquele segundo — nem rampa de expiração, nem vazio à
+            direita.
+
+        Limite de memória: `VOL_SEGUNDOS` baldes. Só o bookmap usa.
+        """
+        if not lado:
+            return      # neutro (leilão/cross) não é agressão de nenhum lado
+        balde = self.estado.vol_por_segundo.get(seg)
+        if balde is None:
+            balde = [0.0, 0.0]
+            self.estado.vol_por_segundo[seg] = balde
+            # Poda preguiçosa: o custo amortiza porque cada segundo é criado
+            # uma vez só. Remove o que ficou fora da janela do bookmap.
+            if len(self.estado.vol_por_segundo) > VOL_SEGUNDOS * 2:
+                corte = seg - VOL_SEGUNDOS
+                for k in [k for k in self.estado.vol_por_segundo if k < corte]:
+                    del self.estado.vol_por_segundo[k]
+        if lado > 0:
+            balde[0] += float(volume or 0.0)
+        else:
+            balde[1] += float(volume or 0.0)
+
+    def vol_agressivo_recente(self, agora: float | None = None) -> list[tuple[int, float, float]]:
+        """Últimos segundos como `[(epoch_s, compra, venda)]`, do mais antigo.
+
+        O app usa isto para pintar cada coluna com o volume do SEU segundo.
+        Segundos sem negócio ficam de fora: ausência de dado não é zero, e
+        preencher com zero desenharia barra vazia num segundo que só não teve
+        agressão.
+        """
+        t = agora if agora is not None else (
+            self.estado.snapshot.ts.timestamp() if self.estado.snapshot else 0.0)
+        if not t:
+            return []
+        corte = int(t) - VOL_SEGUNDOS
+        with self.estado.lock:
+            itens = [(s, v[0], v[1]) for s, v in self.estado.vol_por_segundo.items()
+                     if s >= corte]
+        return sorted(itens)
 
     def repoe_agressao(self) -> None:
         """Repassa à sessão os ticks dentro da janela de agressão.
@@ -254,6 +361,19 @@ class ColetarSnapshot:
     def saudavel(self, limite_s: float = 5.0) -> bool:
         import time
         return (time.time() - self.estado.ultimo_book_ts) < limite_s
+
+    def drenar_snapshots(self) -> list[Snapshot]:
+        """Saca todos os snapshots pendentes para o gravador.
+
+        Existe porque o leitor de book roda a ~10 Hz e `arquiva()` a 5 Hz.
+        Sem a fila, o snapshot anterior era sobrescrito em `estado.snapshot`
+        antes de ser gravado — o heatmap recebia ~2 s por linha e desenhava
+        degraus planos onde havia book andando.
+        """
+        with self.estado.lock:
+            pendentes = list(self._fila_snap)
+            self._fila_snap.clear()
+        return pendentes
 
     def drenar_agregados(self, antes_de_seg: int) -> list[AgregadoSegundo]:
         """Saca os segundos já fechados para o arquivo. Sem isso o dict cresce."""

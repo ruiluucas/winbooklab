@@ -42,6 +42,14 @@ from collections import defaultdict
 #: ser desambiguado por contagem.
 FOLGA_S = 1
 
+#: Quantos segundos para trás pedir a cada poll.
+#:
+#: NÃO é folga de desambiguação (isso é o `novos()` que faz). É o tamanho da
+#: janela de segurança: se o relógio do último negócio atrasar, ou o poll
+#: demorar, ainda há mercado coberto. `COUNT_TICKS` limita o volume: 500
+#: negócios ≈ 70 s de WIN em pico, então 3 s de janela nunca satura.
+JANELA_PEDIDO_S = 3
+
 #: Índices na tupla que a ponte devolve.
 #: (time, bid, ask, last, volume, time_msc, flags, volume_real)
 I_TIME, I_BID, I_ASK, I_LAST, I_VOL, I_MS, I_FLAGS, I_VOL_REAL = range(8)
@@ -78,6 +86,9 @@ class CursorFita:
     def __init__(self, fallback_s: int = 0) -> None:
         self.ultimo_msc = 0
         self.ultimo_time_s = 0
+        #: Segundo atual NO RELÓGIO DO SERVIDOR. Quem lê atualiza a cada poll;
+        #: é a base de `desde()`. Zero = ainda não medido, usa `fallback_s`.
+        self.agora_s = 0
         #: Segundo a usar quando ainda não há negócio conhecido. Quem cria
         #: passa aqui `agora_do_servidor` — não `time.time()`.
         self.fallback_s = int(fallback_s or 0)
@@ -89,12 +100,34 @@ class CursorFita:
     def desde(self) -> int:
         """Segundo epoch (relógio DO SERVIDOR) a pedir ao MT5.
 
-        Pede 1 s ANTES do último ms conhecido: o último ms pode ter recebido
-        mais negócios entre os dois polls, e sem essa folga eles não viriam.
+        Pede `agora - JANELA_PEDIDO_S`, e não o segundo do último negócio.
+
+        BUG CORRIGIDO (23/11/2026 — coleta travava em ~500-1500 negócios)
+            Antes: `desde()` devolvia o segundo do último aceito. Com
+            `COUNT_TICKS=500`, o MT5 devolve os 500 negócios MAIS ANTIGOS a
+            partir daquele segundo. Num pico (abertura, leilão), há mais de
+            500 negócios no mesmo segundo: a lista enchia com os antigos, os
+            novos ficavam no FIM e nunca chegavam. `novos()` descartava tudo
+            e o cursor não avançava — a thread ficava re-lendo o mesmo lote
+            para sempre. Medido: 500 ticks e congelamento, sem erro.
+
+            Segunda tentativa que também falhou: recuar 1 s (`- FOLGA_S`).
+            Mesmo efeito, janela ainda mais atrás.
+
+        Pede uma janela CURTA terminando no relógio do SERVIDOR. A
+        desambiguação de repetidos continua sendo do `novos()` (assinatura +
+        contagem), então repetir negócios na janela não duplica nada.
+
+        `agora_s` é o segundo ATUAL medido no servidor (ver
+        `FonteMT5.agora_servidor`), não o do último negócio: se o mercado
+        parou de negociar, o do último negócio ficaria velho e a janela
+        congelaria junto.
         """
-        if not self.ultimo_time_s:
-            return max(0, int(self.fallback_s))
-        return max(0, int(self.ultimo_time_s) - FOLGA_S)
+        base = int(self.agora_s) if self.agora_s else (
+            self.ultimo_time_s or int(self.fallback_s))
+        if not base:
+            return 0
+        return max(0, base - JANELA_PEDIDO_S)
 
     # ----------------------------------------------------------- consumo
     def novos(self, lote) -> list:

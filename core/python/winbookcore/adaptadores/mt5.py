@@ -28,23 +28,37 @@ BRT = timezone(timedelta(hours=-3))
 COPY_TICKS_ALL = -1
 COPY_TICKS_TRADE = 2
 
-#: Quantos negócios pedir por poll. PEQUENO de propósito.
-#: Na ponte ANTIGA cada tick custa 8 round-trips RPyC: medido 200 ticks = 5 s.
-#: Com 40 fica ~1 s, dentro do passo de 50 ms do laço na maioria dos casos.
-#: Atrasar não PERDE dado — o cursor pede de novo a partir do último visto.
-COUNT_TICKS = 40
+#: Quantos negócios pedir por poll.
+#: A conversão acontece DENTRO do Wine (1 round-trip): 500 ticks = ~5 ms medido.
+#: 500 cobre ~70 s de negócios no WIN (~7/s) — folga de sobra para um poll de
+#: 50 ms, e o cursor recompõe se algum dia faltar.
+COUNT_TICKS = 500
 
 
 def _normaliza_linha(x) -> tuple:
-    """Aceita a tupla da ponte (8 campos) OU a do `mt5_cliente` reordenada.
+    """Aceita a tupla da ponte (8 campos) e devolve a MESMA ordem canônica.
 
-    Ordem canônica, definida em `bridge/server.py::_converte_ticks`:
+    Ordem canônica, definida em `bridge/server.py::_converte_ticks` e replicada
+    em `mt5_cliente._CONV_FONTE`:
         (time, bid, ask, last, volume, time_msc, flags, volume_real)
+
+    BUG QUE ISSO CORRIGE (23/11/2026)
+        Esta função REORDENAVA para `(time, bid, ask, last, volume,
+        volume_real, time_msc, flags)` — trocava `time_msc` de lugar. Mas o
+        `CursorFita` lê `I_MS = 5`, a ordem canônica. Resultado: o cursor
+        guardava `volume_real` (24.0) como se fosse `time_msc`.
+
+        Efeito observável: `desde()` nunca avançava (ficava pedindo a mesma
+        janela), a thread do tick capturava os primeiros ~200 negócios e
+        PARAVA — sem erro, sem log, sem morrer. O `n_tick` congelava enquanto
+        o book seguia. Custou 3 dias de coleta.
+
+    Não reordenar é o contrato: uma ordem só, em todo o caminho.
     """
     if len(x) == 8:
         t_time, bid, ask, last, vol, msc, flags, vol_real = x
         return (int(t_time), float(bid), float(ask), float(last), float(vol),
-                float(vol_real), int(msc), int(flags))
+                int(msc), int(flags), float(vol_real))
     raise ValueError(f"linha de tick com {len(x)} campos; esperado 8")
 
 
@@ -85,8 +99,13 @@ class FonteMT5:
             pass
 
     def reconectar(self, parar=None) -> bool:
+        """Reconecta com backoff exponencial e teto.
+
+        O `conectar()` abaixo já chama `_fecha_quieto()`, que encerra a sessão
+        do MT5 e fecha o socket — a reconexão não deixa fd órfão.
+        """
         try:
-            return self._c.reconectar(parar=parar)
+            return self._c.reconectar(parar=parar, teto=30.0, base=2.0)
         except Exception:  # noqa: BLE001
             return False
 
@@ -171,10 +190,27 @@ class FonteMT5:
 
         Chamado SÓ para os negócios que o cursor aceitou. Mede a latência no
         instante da conversão (o dado acabou de sair da ponte).
+
+        FUSO DO `ts` (bug de 23/11/2026 — volume agressivo zerado)
+            O `time` da tupla vem do servidor MT5, que nesta instalação roda
+            3 h atrás do host. `fromtimestamp(t_time, BRT)` interpreta esse
+            epoch como UTC e subtrai 3 h — resultando num `ts` 3 h no PASSADO
+            do relógio local.
+
+            Consequência: `repoe_agressao()` compara `tick.ts >= book.ts - 30`
+            e NUNCA casava (tick 06:42 vs book 09:51). `_ticks_vol` ficava
+            vazio, `volume_agressao()` devolvia (0.0, 0.0) e o bookmap exibia
+            "volume agressivo: o core ainda não manda" — apesar de os ticks
+            estarem chegando com flags corretas.
+
+            Correção: o `ts` é ancorado no relógio LOCAL no instante da
+            leitura. O que importa para a sessão é "quando este negócio
+            aconteceu da minha perspectiva", e todas as outras marcas de
+            tempo do estado (book, ciclo, sessão) já são locais.
         """
-        (t_time, bid, ask, last, vol, vol_real, msc, flags) = linha
+        (t_time, bid, ask, last, vol, msc, flags, vol_real) = linha
         agora_ns = time.perf_counter_ns()
-        return Tick(ts=datetime.fromtimestamp(t_time, BRT) if t_time else datetime.now(BRT),
+        return Tick(ts=datetime.now(BRT),
                     symbol=self.simbolo, time_msc=msc,
                     bid=bid, ask=ask, last=last,
                     volume=vol_real or vol,

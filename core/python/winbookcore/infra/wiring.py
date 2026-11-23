@@ -144,6 +144,10 @@ class Aplicacao:
             ciclos=self._ciclos,
             volume_agressao=self.sessao.volume_agressao(),
             microestrutura=micro,
+            # Volume DISCRETO por segundo: cada coluna do bookmap pega o seu.
+            # `volume_agressao` (janela de 30 s) continua no frame para o
+            # painel; o bookmap usa este.
+            vol_por_segundo=self.coletar.vol_agressivo_recente(),
         )
 
     _ciclo_ms: float = 0.0
@@ -169,12 +173,23 @@ class Aplicacao:
             self.gravador_decisoes.gravar_evento(evento)
 
     def arquiva(self) -> None:
-        """Empurra o que acabou de ser lido para o gravador. Último passo."""
+        """Empurra o que acabou de ser lido para o gravador. Último passo.
+
+        FILA DE SNAPSHOTS, NÃO SÓ O CORRENTE (bug de 23/11/2026)
+            Antes gravava apenas `estado.snapshot` — o ÚLTIMO. Mas o
+            `ThreadBook` lê a ~10 Hz e `arquiva()` roda a cada 200 ms no laço
+            do `main`: os snapshots intermediários eram SOBRESCRITOS antes de
+            serem gravados.
+
+            Medido ao vivo: n_snap=7.482 em memória, 2.280 gravados, 345
+            distintos no banco. Perda de ~95%. O heatmap recebia uma linha a
+            cada ~2 s em vez de 10/s — daí os degraus planos.
+
+            Agora o coletor mantém uma fila e `arquiva()` drena TODA ela.
+        """
         if self.gravador is None:
             return
-        snap = self.estado.snapshot
-        if snap is not None and snap.t_recv_ns != getattr(self, "_ultimo_arquivado", None):
-            self._ultimo_arquivado = snap.t_recv_ns
+        for snap in self.coletar.drenar_snapshots():
             self.gravador.gravar_book(snap)
         with self.estado.lock:
             ticks = list(self.estado.ticks)

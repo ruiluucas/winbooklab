@@ -124,6 +124,40 @@ describe('números', () => {
   });
 });
 
+describe('saúde por fluxo (tick_ok / book_ok)', () => {
+  // INCIDENTE 23/11: o tick parou às 10:04 e o contador `n_tick` ficou em
+  // 130.520, congelado. Com `n_tick > 0` o veredito antigo dizia CAPTURANDO.
+  // Os booleanos derivam da IDADE do último dado, então pegam o congelamento.
+
+  test('tick parado é detectado mesmo com contador alto', () => {
+    montar({ ...COLETA_OK, n_tick: 130520, tick_ok: false, idade_tick_s: 1240 });
+    const t = screen.getByTestId('captura-veredito').textContent ?? '';
+    expect(t).toContain('TICK MORTO');
+    expect(t).toContain('1240');
+  });
+
+  test('book parado com tick vivo', () => {
+    montar({ ...COLETA_OK, book_ok: false, idade_book_s: 12 });
+    expect(screen.getByTestId('captura-veredito').textContent).toContain('BOOK MORTO');
+  });
+
+  test('ambos mortos = NADA CHEGANDO', () => {
+    montar({ ...COLETA_OK, tick_ok: false, book_ok: false });
+    expect(screen.getByTestId('captura-veredito').textContent).toBe('NADA CHEGANDO');
+  });
+
+  test('ambos vivos = CAPTURANDO', () => {
+    montar({ ...COLETA_OK, tick_ok: true, book_ok: true });
+    expect(screen.getByTestId('captura-veredito').textContent).toBe('CAPTURANDO');
+  });
+
+  test('erros do coletor aparecem no painel', () => {
+    montar({ ...COLETA_OK, erros: ['tick: timeout na ponte', 'book: reconexao'] });
+    const el = screen.getByTestId('captura-erros-coletor');
+    expect(el.textContent).toContain('timeout na ponte');
+  });
+});
+
 describe('compatibilidade', () => {
   test('core antigo sem `coleta` mostra indisponível em vez de quebrar', () => {
     // O app tem de rodar contra core velho: a Fase 1 só passou a publicar isso.

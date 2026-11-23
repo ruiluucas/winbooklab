@@ -51,6 +51,24 @@ pytestmark = pytest.mark.skipif(
     not _ponte_ok(),
     reason=f"ponte MT5 {HOST}:{PORTA} nao responde (MT5 fechado ou sem IPC)")
 
+#: Estes testes falam com a PONTE REAL, em modo `SlaveService`/`Service`.
+#: Durante o pregão o `wbl-core` já está conectado nela: duas conexões
+#: concorrentes disputam os mesmos handles do MT5 dentro do Wine e o book
+#: volta vazio de forma intermitente (medido 23/11/2026: passam isolados,
+#: falham na suíte completa com o core rodando).
+#:
+#: Rodar só com o core parado:
+#:     pytest tests/test_integracao.py -m integracao
+integracao = pytest.mark.integracao
+
+# PONTE REAL EM CONCORRÊNCIA (23/11/2026)
+#   `test_coletor_popula_estado_e_motor_ve_mid` e `test_ws_entrega_estado_valido`
+#   abrem um `Coletor` próprio contra a 18812 enquanto o `wbl-core` já está
+#   conectado. O MT5 dentro do Wine não atende duas conexões confiáveis ao
+#   mesmo tempo: o book volta vazio e o teste falha sem que haja bug.
+#   Marcados como `integracao` (ver pytest.ini) para não poluir a suíte.
+pytestmark = [pytestmark, integracao]
+
 
 # ------------------------------------------------------------------ book
 def test_book_tem_10_niveis_com_semantica_do_v5():

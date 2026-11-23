@@ -47,11 +47,38 @@ export function estado(msg: unknown): T.EstadoWS | null {
     volAgressivo: ehObj(vol)
       ? { compra: num(vol.compra, 0) as number, venda: num(vol.venda, 0) as number }
       : null,
+    // VOLUME DISCRETO POR SEGUNDO — o que o bookmap desenha por coluna.
+    volPorSegundo: volPorSegundo(d.volPorSegundo),
     // SAUDE DA CAPTURA. Sem isto o app nao sabe responder "esta gravando?" —
     // em 23/11 o tick ficou 3 dias morto e a tela parecia normal.
     coleta: coleta(d.coleta),
     arquivo: arquivo(d.arquivo),
   }
+}
+
+/**
+ * Volume agressivo por segundo: `[[epoch_s, compra, venda], ...]`.
+ *
+ * DISCRETO, não acumulado — é o que torna a coluna do bookmap honesta. A
+ * janela móvel (`volAgressivo`) faz rampa porque o valor cai sozinho quando
+ * os segundos antigos expiram. Aqui cada segundo carrega o que foi negociado
+ * NELE.
+ *
+ * Entradas malformadas são descartadas uma a uma: um frame ruim não pode
+ * zerar o histograma inteiro.
+ */
+function volPorSegundo(v: unknown): Array<[number, number, number]> | null {
+  if (!Array.isArray(v)) return null
+  const out: Array<[number, number, number]> = []
+  for (const item of v) {
+    if (!Array.isArray(item) || item.length < 3) continue
+    const s = num(item[0])
+    const c = num(item[1])
+    const vd = num(item[2])
+    if (s === null || c === null || vd === null) continue
+    out.push([s, c, vd])
+  }
+  return out
 }
 
 /** Contadores de captura. `null` se o core for antigo e nao mandar. */
@@ -64,6 +91,13 @@ function coleta(v: unknown): T.Coleta | null {
     lat_med: num(v.lat_med, 0) as number,
     lat_p95: num(v.lat_p95, 0) as number,
     uptime: num(v.uptime, 0) as number,
+    // Saúde por fluxo. `undefined` quando o core é antigo — o painel então
+    // cai no critério de contador (que não pega congelamento).
+    tick_ok: typeof v.tick_ok === 'boolean' ? v.tick_ok : undefined,
+    book_ok: typeof v.book_ok === 'boolean' ? v.book_ok : undefined,
+    idade_tick_s: num(v.idade_tick_s),
+    idade_book_s: num(v.idade_book_s),
+    erros: Array.isArray(v.erros) ? v.erros.filter((x) => typeof x === 'string') : [],
   }
 }
 

@@ -52,12 +52,35 @@ except ImportError:  # pragma: no cover
     sys.exit("ERRO: rpyc nao instalado. Rode dentro de um venv com rpyc>=6.")
 
 
-class MT5Service(rpyc.SlaveService):
-    """Servico RPyC exposto a ponte. SlaveService = exec/getattr remotos."""
+class MT5Service(rpyc.Service):
+    """Serviço RPyC RESTRITO — só os métodos abaixo, mais nada.
+
+    POR QUE NÃO `SlaveService` (mudança de 23/11/2026)
+        `SlaveService` expõe `execute`, `eval` e `getattr` remotos: quem
+        alcança a porta roda CÓDIGO PYTHON ARBITRÁRIO dentro do Wine, com o
+        MT5 logado. Não era problema enquanto a porta ficava em 127.0.0.1, mas
+        era RCE por design esperando um bind errado.
+
+        Aqui cada operação é declarada. Não há como chamar nada que não esteja
+        nesta lista, mesmo com acesso à porta.
+
+        BÔNUS DE DESEMPENHO: com métodos explícitos o `copy_ticks_from` já
+        devolve tuplas prontas numa chamada só, em vez de o cliente iterar o
+        ndarray campo a campo (8 round-trips por tick, medido ~11 s por 500).
+    """
+
+    def on_connect(self, conn):
+        print(f">>> cliente conectado: {conn}", flush=True)
+
+    def on_disconnect(self, conn):
+        print(f">>> cliente saiu: {conn}", flush=True)
+
+    def exposed_ping(self) -> str:
+        return "pong"
 
     def exposed_copy_ticks_from(self, symbol: str, from_epoch_s: int,
                                 count: int, flags: int):
-        """Negocios a partir de `from_epoch_s`, JA convertidos para tuplas.
+        """Negócios a partir de `from_epoch_s`, JA convertidos para tuplas.
 
         `from_epoch_s` em SEGUNDOS epoch (o MT5 quer segundos aqui, nao ms).
         `flags`: COPY_TICKS_TRADE (2) so negocios, ALL (-1) inclui bid/ask.
@@ -71,6 +94,60 @@ class MT5Service(rpyc.SlaveService):
         ticks = mt5.copy_ticks_from(symbol, int(from_epoch_s), int(count),
                                     int(flags))
         return _converte_ticks(ticks)
+
+    def exposed_market_book_get(self, symbol: str):
+        """Livro L2: lista de (tipo, preco, volume). tipo 1=ASK, 2=BID."""
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        livro = mt5.market_book_get(symbol)
+        if livro is None:
+            return []
+        try:
+            return [(int(x["type"]), float(x["price"]), float(x["volume"]))
+                    for x in livro]
+        except (ValueError, KeyError, TypeError):
+            return []
+
+    def exposed_symbol_info_tick(self, symbol: str) -> dict | None:
+        """Último tick conhecido, como dict simples (ou None)."""
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        t = mt5.symbol_info_tick(symbol)
+        if t is None:
+            return None
+        return {"time": int(t.time), "bid": float(t.bid), "ask": float(t.ask),
+                "last": float(t.last), "volume": float(t.volume),
+                "time_msc": int(t.time_msc), "flags": int(t.flags),
+                "volume_real": float(getattr(t, "volume_real", 0.0) or 0.0)}
+
+    def exposed_terminal_info(self) -> dict | None:
+        """Estado do terminal (None = MT5 fechado/não logado)."""
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        info = mt5.terminal_info()
+        if info is None:
+            return None
+        return {"connected": bool(info.connected), "path": info.path,
+                "company": info.company, "build": int(info.build or 0)}
+
+    def exposed_agora_servidor(self) -> int:
+        """Segundo epoch NO RELÓGIO DO SERVIDOR (o único que o MT5 aceita).
+
+        O cliente usa para converter `time.time()` local em hora do servidor
+        sem precisar de um tick.
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415
+        import time
+
+        try:
+            symbol = self._simbolo
+        except AttributeError:
+            symbol = None
+        if symbol:
+            t = mt5.symbol_info_tick(symbol)
+            if t is not None and t.time:
+                return int(t.time)
+        return int(time.time())
 
 
 # Constantes do MT5 para `copy_ticks_from`. Redefinidas aqui porque o servico
@@ -140,7 +217,13 @@ def main() -> int:
         MT5Service,
         hostname=args.host,
         port=args.port,
-        protocol_config={"allow_public_attrs": True, "allow_pickle": True},
+        # SEM `allow_public_attrs` nem `allow_pickle`.
+        # O primeiro deixa o cliente acessar QUALQUER atributo do serviço
+        # (inclusive `_simbolo`, `__class__`, módulos) — é o vetor clássico de
+        # escape do RPyC mesmo com `Service` restrito. O segundo deixa o
+        # cliente mandar pickle arbitrário, que executa no `__reduce__`.
+        # Os métodos abaixo devolvem só tipos primitivos, então não precisa.
+        protocol_config={"allow_public_attrs": False, "allow_pickle": False},
     )
     try:
         server.start()
