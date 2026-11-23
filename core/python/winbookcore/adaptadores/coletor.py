@@ -54,6 +54,9 @@ PRAZO_PARADA_S = 5.0
 RECONEXAO_ESPERA_BASE_S = 2.0
 RECONEXAO_ESPERA_TETO_S = 30.0
 
+#: Piso entre reassinaturas do MESMO fluxo. Ver `Coletor.reassinar`.
+COOLDOWN_REASSINAR_S = 30.0
+
 
 class _Leitor(threading.Thread):
     """Base das duas threads de leitura. Para por Event, não por daemon.
@@ -335,6 +338,8 @@ class Coletor:
         self.erro: str | None = None
         self._fonte_book = fonte_book
         self._fonte_tick = fonte_tick
+        #: Última reassinatura por fluxo (epoch). Ver `reassinar`.
+        self._ultima_reassinatura: dict[str, float] = {}
 
     def _constroi_fontes(self):
         if self._fonte_book is None or self._fonte_tick is None:
@@ -395,14 +400,34 @@ class Coletor:
             aconteceu em 19/11: o book parou, a ponta inteira fechou e
             perderam-se 6 h de ticks que estavam chegando.
 
+        COOLDOWN DE 30 s (23/11/2026 — rajada de reassinaturas)
+            Em 13:08 houve DEZ reassinaturas em 44 s, cada uma fechando e
+            abrindo conexão. O tick não voltava porque o problema era o poll
+            lento (lote saturado), não a conexão; reassinar só reabria o
+            mesmo ciclo e multiplicava sockets.
+
+            Agora há um piso de `COOLDOWN_REASSINAR_S` entre reassinaturas do
+            MESMO fluxo. Uma reassinatura real (MT5 caiu) acontece; uma
+            rajada causada por sintoma não.
+
         Devolve {"ok", "qual", "msg"} e NUNCA levanta: quem chama e o vigia,
         que nao pode morrer por causa de uma reassinatura.
         """
         if qual not in ("book", "tick"):
             return {"ok": False, "qual": qual, "msg": "fluxo desconhecido"}
+        agora = time.time()
+        ultimo = self._ultima_reassinatura.get(qual, 0.0)
+        if agora - ultimo < COOLDOWN_REASSINAR_S:
+            restante = COOLDOWN_REASSINAR_S - (agora - ultimo)
+            return {"ok": False, "qual": qual,
+                    "msg": f"cooldown: {restante:.0f}s restantes"}
+        self._ultima_reassinatura[qual] = agora
+
         alvo = self._fonte_book if qual == "book" else self._fonte_tick
         if alvo is None:
             return {"ok": False, "qual": qual, "msg": "fonte nao construida"}
+        # Fecha ANTES de abrir: encadear as duas sem fechar deixa socket
+        # orfao no servidor até o timeout de 60 s.
         try:
             alvo.fechar()
         except Exception:  # noqa: BLE001

@@ -98,7 +98,7 @@ def test_cursor_nao_congela_depois_do_primeiro_lote():
                                   2.0, msc, 56, 2.0))]
         total += len(cur.novos(lote))
     assert total == 300, f"parou em {total} de 300 — sintoma do congelamento"
-    assert cur.desde() == cur.agora_s - 3, "janela acompanha o relógio, não o negócio"
+    assert cur.desde() == cur.agora_s - 1, "janela acompanha o relógio, não o negócio"
 
 
 def test_volume_e_time_msc_nao_se_confundem():

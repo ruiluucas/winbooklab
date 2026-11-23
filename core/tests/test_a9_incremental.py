@@ -1,0 +1,158 @@
+"""Equivalência numérica: incremental vs. varredura completa.
+
+GATE DE FIDELIDADE (23/11/2026)
+    `_recalcula` custava ~156 ms por chamada sobre os 150.379 mids do dia e
+    o motor roda a 10 Hz (orçamento de 100 ms) — estourava sempre.
+
+    A otimização só é aceitável se produzir EXATAMENTE o mesmo resultado:
+    o A9 foi validado sobre o zigzag com defeito congelado, e "consertar"
+    muda o histórico de pernadas em silêncio.
+
+    Aqui a prova é por comparação direta: para cada caso, a versão
+    incremental e a função pura original têm de dar a mesma lista.
+
+O QUE ESTES TESTES NÃO COBREM
+    Janela deslizante (`mids_dia` no teto de 200.000). Nesse caso o
+    acumulador incremental continua somando mids que saíram da janela, e o
+    resultado DIVERGE da varredura. Está documentado em
+    `SessaoA9._recalc_incremental_valido` e no teste
+    `test_janela_cheia_usa_varredura`.
+"""
+from __future__ import annotations
+
+import os
+import random
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
+
+from winbookcore.dominio import a9  # noqa: E402
+from winbookcore.dominio.a9_incremental import (  # noqa: E402
+    DesvioIncremental, ZigZagIncremental, ZonasIncrementais,
+)
+
+
+def _serra(n: int, passo: int = 5, seed: int = 7) -> list[float]:
+    """Preço oscilando — gera pernadas de verdade."""
+    rng = random.Random(seed)
+    v = 170_000.0
+    out = []
+    for _ in range(n):
+        v += rng.choice([-passo, passo, 0, passo * 2, -passo * 2])
+        out.append(v)
+    return out
+
+
+def _tendencia(n: int, passo: float = 2.5) -> list[float]:
+    return [170_000 + i * passo for i in range(n)]
+
+
+@pytest.mark.parametrize("mids", [
+    _serra(500),
+    _serra(5_000),
+    _tendencia(2_000),
+    [170_000.0] * 300,                      # parado: nenhuma pernada
+    [170_000, 170_100, 170_000],            # V puro
+    [170_000, 169_900, 170_000],            # Λ puro
+])
+def test_zigzag_incremental_identico(mids):
+    """A máquina de estados alimentada aos poucos = varredura do começo."""
+    z = ZigZagIncremental(a9.FILTRO_ZIG)
+    for m in mids:
+        z.add(m)
+    assert z.pernadas() == a9.zigzag(mids, a9.FILTRO_ZIG)
+
+
+def test_zigzag_incremental_identico_em_dado_real_sintetico():
+    """10 mil mids com ruído: comparação completa, não só o tamanho."""
+    mids = _serra(10_000, passo=5, seed=42)
+    z = ZigZagIncremental(a9.FILTRO_ZIG)
+    for m in mids:
+        z.add(m)
+    assert z.pernadas() == a9.zigzag(mids, a9.FILTRO_ZIG)
+
+
+@pytest.mark.parametrize("mids", [
+    _serra(500),
+    _serra(3_000),
+    _tendencia(1_000),
+    [170_000.0] * 100,
+])
+def test_zonas_incremental_identico(mids):
+    """Histograma alimentado aos poucos = contagem sobre a lista inteira."""
+    zn = ZonasIncrementais()
+    for m in mids:
+        zn.add(m)
+    assert zn.zonas() == a9.zonas_de(mids)
+
+
+def test_zonas_incremental_preserva_ordem_e_largura():
+    """Zonas são listas [min, max] ordenadas, com gap > 2 ticks separando."""
+    zn = ZonasIncrementais()
+    for m in _serra(4_000, seed=11):
+        zn.add(m)
+    zs = zn.zonas()
+    for lo, hi in zs:
+        assert lo <= hi
+        assert hi - lo >= a9.TICK * 2
+    assert zs == a9.zonas_de(_serra(4_000, seed=11))
+
+
+def test_desvio_incremental_igual_a_varredura():
+    """Soma/soma² difere só no ruído de float (tolerância relativa 1e-9)."""
+    mids = _serra(20_000, seed=3)
+    d = DesvioIncremental()
+    for m in mids:
+        d.add(m)
+
+    n = len(mids)
+    media = sum(mids) / n
+    var = sum((x - media) ** 2 for x in mids) / n
+    assert d.sigma() == pytest.approx(var ** 0.5, rel=1e-9)
+
+
+def test_desvio_com_poucos_pontos_nao_quebra():
+    d = DesvioIncremental()
+    assert d.sigma() == 0.0
+    d.add(170_000.0)
+    assert d.sigma() == 0.0
+    d.add(170_010.0)
+    assert d.sigma() == pytest.approx(5.0)
+
+
+def test_percentis_nao_mudam():
+    """O que o A9 consome: p60 e p30 das pernadas."""
+    mids = _serra(8_000, seed=5)
+    z = ZigZagIncremental(a9.FILTRO_ZIG)
+    for m in mids:
+        z.add(m)
+    inc = z.pernadas()
+    ref = a9.zigzag(mids, a9.FILTRO_ZIG)
+
+    assert a9.pct(inc, a9.ALVO_PCT) == a9.pct(ref, a9.ALVO_PCT)
+    assert a9.pct(inc, a9.STOP_PCT) == a9.pct(ref, a9.STOP_PCT)
+
+
+def test_incremental_custa_o_do_mid_novo_nao_o_dia():
+    """Regressão de performance: alimentar 100 mil mids não pode re-varrer.
+
+    Limite generoso (2 s para 100 mil = 20 µs/mid). A varredura completa
+    chamada 100 mil vezes levaria horas. Se alguém reintroduzir o
+    recálculo do zero aqui, este teste estoura.
+    """
+    import time
+    mids = _serra(100_000, seed=9)
+    z = ZigZagIncremental(a9.FILTRO_ZIG)
+    zn = ZonasIncrementais()
+    d = DesvioIncremental()
+
+    t0 = time.perf_counter()
+    for m in mids:
+        z.add(m)
+        zn.add(m)
+        d.add(m)
+    dt = time.perf_counter() - t0
+
+    assert dt < 2.0, f"100 mil mids em {dt:.2f}s — deixou de ser O(1)"
