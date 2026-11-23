@@ -28,6 +28,12 @@ BRT = timezone(timedelta(hours=-3))
 COPY_TICKS_ALL = -1
 COPY_TICKS_TRADE = 2
 
+#: Quantos negócios pedir por poll. PEQUENO de propósito.
+#: Na ponte ANTIGA cada tick custa 8 round-trips RPyC: medido 200 ticks = 5 s.
+#: Com 40 fica ~1 s, dentro do passo de 50 ms do laço na maioria dos casos.
+#: Atrasar não PERDE dado — o cursor pede de novo a partir do último visto.
+COUNT_TICKS = 40
+
 
 def _normaliza_linha(x) -> tuple:
     """Aceita a tupla da ponte (8 campos) OU a do `mt5_cliente` reordenada.
@@ -150,7 +156,7 @@ class FonteMT5:
             # `copy_ticks_from(from_epoch_s, count, flags)` — o símbolo é do
             # cliente (ver `ClienteMT5.copy_ticks_from`). NÃO é a assinatura
             # da API do MT5, que levaria `symbol` primeiro.
-            linhas = self._c.copy_ticks_from(desde_s, count=2000,
+            linhas = self._c.copy_ticks_from(desde_s, count=COUNT_TICKS,
                                              flags=COPY_TICKS_TRADE)
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
@@ -176,6 +182,29 @@ class FonteMT5:
                     t_recv_ns=agora_ns, t_ponte_ns=agora_ns,
                     t_commit_ns=agora_ns, rtt_ponte_ns=self.ultimo_rtt_ns,
                     flags_tick=flags)
+
+    def agora_servidor(self) -> int:
+        """Segundo atual NO RELÓGIO DO MT5 (epoch).
+
+        `copy_ticks_from`/`copy_ticks_range` comparam o `from` com o relógio
+        do SERVIDOR, não com o local. Nesta instalação o servidor estava 3 h
+        atrás (UTC vs BRT), e passar `time.time()` fazia a janela começar no
+        futuro — o MT5 devolvia 0 negócios e o coletor achava que o mercado
+        estava parado.
+
+        O valor vem de um tick REAL (`symbol_info_tick().time`), então o
+        offset não é presumido: se o servidor mudar de fuso (horário de
+        verão) ou trocar de corretora, isso acompanha.
+
+        Devolve 0 se não houver tick — quem chama decide o fallback.
+        """
+        try:
+            t = self._c.tick()
+        except Exception:  # noqa: BLE001
+            return 0
+        if t is None:
+            return 0
+        return int(getattr(t, "time", 0) or 0)
 
     def ler_tick(self) -> Tick | None:
         """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`).

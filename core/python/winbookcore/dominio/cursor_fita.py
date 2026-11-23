@@ -61,24 +61,39 @@ class CursorFita:
     `ultimo_msc` em 0 significa "nunca leu": a primeira chamada devolve tudo
     que o servidor tiver na janela, e `novos()` aceita tudo. Semear isso no
     start do dia evita perder a abertura.
+
+    FUSO DO SERVIDOR (bug de 23/11/2026 — coleta parada)
+        `copy_ticks_from` compara `from` com o relógio DO SERVIDOR MT5, que
+        aqui roda 3 h atrás do relógio local (UTC vs BRT). Usar `time.time()`
+        local fazia a busca começar no FUTURO e o MT5 devolver 0 negócios —
+        indistinguível de "mercado parado", e a thread do tick morria em loop
+        tentando reconectar.
+
+        `ultimo_time_s`/`desde()` são baseados no `time` dos negócios que o
+        servidor devolveu, nunca no relógio local. Enquanto não houver negócio,
+        `desde()` devolve `fallback_s` (calculado pelo chamador com o offset
+        medido), e não o relógio local.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, fallback_s: int = 0) -> None:
         self.ultimo_msc = 0
         self.ultimo_time_s = 0
+        #: Segundo a usar quando ainda não há negócio conhecido. Quem cria
+        #: passa aqui `agora_do_servidor` — não `time.time()`.
+        self.fallback_s = int(fallback_s or 0)
         # time_msc -> {assinatura: ocorrências já consumidas}
         self._vistos: dict[int, dict[tuple, int]] = {}
         self.total = 0
 
     # ------------------------------------------------------------- cursor
     def desde(self) -> int:
-        """Segundo epoch a pedir ao MT5.
+        """Segundo epoch (relógio DO SERVIDOR) a pedir ao MT5.
 
         Pede 1 s ANTES do último ms conhecido: o último ms pode ter recebido
         mais negócios entre os dois polls, e sem essa folga eles não viriam.
         """
         if not self.ultimo_time_s:
-            return 0
+            return max(0, int(self.fallback_s))
         return max(0, int(self.ultimo_time_s) - FOLGA_S)
 
     # ----------------------------------------------------------- consumo

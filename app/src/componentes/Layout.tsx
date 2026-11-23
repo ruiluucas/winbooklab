@@ -16,6 +16,7 @@ import { PainelTrades } from './PainelTrades';
 import { PainelLog } from './PainelLog';
 import { PainelStack } from './PainelStack';
 import { PainelMicroestrutura } from './PainelMicroestrutura';
+import { PainelCaptura } from './PainelCaptura';
 import { CamadaVP } from './CamadaVP';
 import { Info, Painel } from './Tooltip';
 import type { Coluna } from './Bookmap.tipos';
@@ -111,6 +112,13 @@ export function Layout({ config }: { config: ConfigApp }) {
         {/* Ligar/derrubar a stack: fica no topo porque é a primeira coisa a
             fazer quando o app abre e diz "desconectado". */}
         <PainelStack />
+
+        {/* SAÚDE DA CAPTURA. Fica ANTES de tudo que é de leitura de mercado:
+            se o tick não está chegando, o bookmap bonito ao lado é de dado
+            morto. Em 23/11 o tick ficou 3 dias parado e a tela não dizia. */}
+        <div className="rounded-[10px] border border-panel-border bg-panel">
+          <PainelCaptura />
+        </div>
 
         {/* Volume Profile + microestrutura. Fica logo abaixo do controle da
             stack porque é informação de contexto para ler o bookmap, não

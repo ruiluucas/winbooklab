@@ -47,6 +47,42 @@ export function estado(msg: unknown): T.EstadoWS | null {
     volAgressivo: ehObj(vol)
       ? { compra: num(vol.compra, 0) as number, venda: num(vol.venda, 0) as number }
       : null,
+    // SAUDE DA CAPTURA. Sem isto o app nao sabe responder "esta gravando?" —
+    // em 23/11 o tick ficou 3 dias morto e a tela parecia normal.
+    coleta: coleta(d.coleta),
+    arquivo: arquivo(d.arquivo),
+  }
+}
+
+/** Contadores de captura. `null` se o core for antigo e nao mandar. */
+function coleta(v: unknown): T.Coleta | null {
+  if (!ehObj(v)) return null
+  return {
+    n_snap: num(v.n_snap, 0) as number,
+    n_tick: num(v.n_tick, 0) as number,
+    n_reconexao: num(v.n_reconexao, 0) as number,
+    lat_med: num(v.lat_med, 0) as number,
+    lat_p95: num(v.lat_p95, 0) as number,
+    uptime: num(v.uptime, 0) as number,
+  }
+}
+
+/** Estado do gravador. `erro` preenchido = dado chegando e NAO gravando. */
+function arquivo(v: unknown): T.Arquivo | null {
+  if (!ehObj(v)) return null
+  const g = ehObj(v.gravados) ? (v.gravados as Record<string, unknown>) : {}
+  const gravados: Record<string, number> = {}
+  for (const k of Object.keys(g)) {
+    const n = num(g[k])
+    if (n !== null) gravados[k] = n
+  }
+  return {
+    buffer: num(v.buffer, 0) as number,
+    decisoes: num(v.decisoes, 0) as number,
+    descartados: num(v.descartados, 0) as number,
+    gravados,
+    erro: texto(v.erro, null),
+    conectado: v.conectado === true,
   }
 }
 

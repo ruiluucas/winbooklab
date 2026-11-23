@@ -55,6 +55,21 @@ class PontaDeMercado(Protocol):
         """Fecha tudo: sinaliza, faz join com prazo, fecha as fontes."""
         ...
 
+    def reassinar(self, qual: str) -> dict:
+        """Reassina UM fluxo (book ou tick) sem derrubar o outro.
+
+        O Protocol declarava só prepara/iniciar/parar, mas `main.py` chamava
+        `ponta.reassinar(qual)` no vigia — e `LigarPonta` não tinha o método:
+        `AttributeError: 'LigarPonta' object has no attribute 'reassinar'`.
+        O vigia detectava o tick parado, tentava recuperar, e a recuperação
+        morria com exceção. Resultado em 23/11: book parou de gravar às 09:06
+        e o tick nunca começou.
+
+        Declarar aqui é o contrato: quem implementa `PontaDeMercado` precisa
+        oferecer isso, e o type checker passa a cobrar.
+        """
+        ...
+
 
 def _tipo(e: Exception) -> str:
     """"ErroDeFonte: conexao ...: [Errno 111]" fica "conexao ...: [Errno 111]"."""
@@ -170,6 +185,31 @@ class LigarPonta:
         return {"ok": r.get("ok", False), "msg": f"ponte: {r.get('msg', '')}"}
 
     # ------------------------------------------------------- religar pendente
+    def reassinar(self, qual: str) -> dict:
+        """Delega ao coletor, que é quem tem threads.
+
+        `LigarPonta` é o caso de uso de ligar/desligar; quem reassina um fluxo
+        é o `Coletor`. Sem este método o vigia do `main.py` levantava
+        `AttributeError` a cada tentativa de recuperação, e um fluxo parado
+        nunca voltava.
+
+        Devolve dict e NUNCA levanta: quem chama é o vigia, que não pode
+        morrer por causa de uma reassinatura. Se não houver ponta montada,
+        devolve o erro como dado — não como exceção.
+        """
+        if self.ponta is None:
+            return {"ok": False, "qual": qual, "msg": "sem ponta montada"}
+        fn = getattr(self.ponta, "reassinar", None)
+        if fn is None:
+            # Fonte que não sabe reassinar (ex.: fake de teste). Não é
+            # silencioso: o vigia registra degrado e o operador vê.
+            return {"ok": False, "qual": qual,
+                    "msg": f"{type(self.ponta).__name__} nao suporta reassinar"}
+        try:
+            return fn(qual)
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "qual": qual, "msg": str(e)[:200]}
+
     def pedir_reabrir(self) -> None:
         """O OPERADOR clicou em ligar e o MT5 não respondeu.
 
