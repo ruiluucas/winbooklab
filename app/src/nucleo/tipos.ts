@@ -104,7 +104,13 @@ export interface EstadoWS {
    *  A faixa usa isto para dizer "sem dado há X" com a ponte LIGADA — o caso
    *  de mercado fechado, em que tudo parecia verde e o preço estava velho. */
   semDadoS?: number | null;
+  /** Volume agressivo. `volAgressivo` é janela móvel de 30 s (painel);
+   *  `volPorSegundo` é DISCRETO por segundo — é o que o bookmap desenha. */
   volAgressivo: VolAgressivo | null;
+  /** `[[epoch_s, compra, venda], ...]` do mais antigo ao mais recente.
+   *  Ausente em core antigo — o bookmap então cai na janela móvel e mostra
+   *  a rampa, mas não quebra. */
+  volPorSegundo?: Array<[number, number, number]> | null;
   /** Volume Profile + microestrutura. `null` se o core não mandou. */
   microestrutura?: Microestrutura | null;
   /** Saúde da CAPTURA — quantos dados chegaram e quantos foram gravados.
@@ -134,6 +140,15 @@ export interface Coleta {
   lat_p95: number;
   /** Segundos desde o boot do core. */
   uptime: number;
+  /** ALGUM dado nos últimos segundos. `n_tick` é acumulador e congela em
+   *  silêncio quando o fluxo morre — estes booleanos não. */
+  tick_ok?: boolean;
+  book_ok?: boolean;
+  /** Idade do último dado de cada fluxo, em segundos. */
+  idade_tick_s?: number | null;
+  idade_book_s?: number | null;
+  /** Últimos erros registrados pelo coletor (máx. 5). */
+  erros?: string[];
 }
 
 /** Estado do gravador. `erro` preenchido é o caso que trava tudo em silêncio. */

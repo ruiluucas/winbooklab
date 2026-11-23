@@ -84,6 +84,40 @@ describe('buffer (invariantes)', () => {
 
   test('deEstado converte o estado normalizado em entrada do ring', () => {
     const e = estado({ ts: 9, mid: 100, ladder: [['bid', 99, 3]], volAgressivo: { compra: 1, venda: 2 } })!
-    expect(deEstado(e)).toEqual({ ts: 9, mid: 100, ladder: [[2, 99, 3]], volAgressivo: { compra: 1, venda: 2 } })
+    expect(deEstado(e)).toEqual({
+      ts: 9, mid: 100, ladder: [[2, 99, 3]], volAgressivo: { compra: 1, venda: 2 },
+      volPorSegundo: null,   // core antigo não manda: fica null, não undefined
+    })
+  })
+
+  // VOLUME DISCRETO POR SEGUNDO (23/11/2026)
+  // O bookmap plotava a janela móvel de 30 s em cada coluna: rampa
+  // decrescente e vazio à direita. Agora cada coluna pega o balde do SEU
+  // segundo.
+  test('coluna usa o volume do SEU segundo, não a janela móvel', () => {
+    const b = new BufferColunas(10)
+    // três segundos, volumes bem diferentes
+    b.push({ ts: 100.2, volPorSegundo: [[100, 50, 10], [101, 5, 40], [102, 99, 1]] })
+    b.push({ ts: 101.4, volPorSegundo: [[100, 50, 10], [101, 5, 40], [102, 99, 1]] })
+    b.push({ ts: 102.7, volPorSegundo: [[100, 50, 10], [101, 5, 40], [102, 99, 1]] })
+
+    expect([b.em(0)!.compra, b.em(0)!.venda]).toEqual([50, 10])
+    expect([b.em(1)!.compra, b.em(1)!.venda]).toEqual([5, 40])
+    expect([b.em(2)!.compra, b.em(2)!.venda]).toEqual([99, 1])
+  })
+
+  test('segundo sem negócio pinta zero, não herda o anterior', () => {
+    const b = new BufferColunas(10)
+    // o segundo 101 não existe na lista: ninguém agrediu ali
+    b.push({ ts: 101.0, volPorSegundo: [[100, 50, 10], [102, 99, 1]] })
+    const c = b.ultima()!
+    expect([c.compra, c.venda]).toEqual([0, 0])
+  })
+
+  test('sem volPorSegundo cai na janela móvel (core antigo)', () => {
+    const b = new BufferColunas(10)
+    b.push({ ts: 50, volAgressivo: { compra: 7, venda: 3 } })
+    const c = b.ultima()!
+    expect([c.compra, c.venda]).toEqual([7, 3])
   })
 })

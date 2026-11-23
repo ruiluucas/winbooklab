@@ -32,5 +32,6 @@ export function deEstado(e: EstadoWS): EntradaBuffer {
     mid: e.mid,
     ladder: normalizarLadder(e.ladder),
     volAgressivo: e.volAgressivo || null,
+    volPorSegundo: e.volPorSegundo || null,
   }
 }

@@ -150,7 +150,10 @@ services:
     container_name: wbl-db
     restart: unless-stopped
     ports:
-      - "${WBL_DB_PORT:-5434}:5432"
+      # SÓ LOOPBACK. Sem o `127.0.0.1:` o Docker publica em 0.0.0.0 e o banco
+      # fica alcançável de qualquer aparelho da LAN (testado: conectava pelo
+      # IP da wlan). A senha protege, mas exposição desnecessária é exposição.
+      - "127.0.0.1:${WBL_DB_PORT:-5434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./core/sql:/docker-entrypoint-initdb.d:ro

@@ -70,6 +70,28 @@ function Linha({
 /** Veredito em uma linha — a primeira coisa que o olho precisa achar. */
 function veredito(c: Coleta, a: Arquivo | null): { txt: string; saude: Saude } {
   if (a?.erro) return { txt: `GRAVADOR COM ERRO — ${a.erro}`, saude: 'parado' };
+  // SAÚDE POR FLUXO TEM PRECEDÊNCIA sobre os contadores.
+  // `n_tick` é acumulador: congela quando a thread morre, e congelar parece
+  // saudável. `tick_ok` é derivado da IDADE do último dado — em 23/11 o tick
+  // parou às 10:04 e o contador ficou em 130.520, mudo, por 20 minutos.
+  if (c.tick_ok === false && c.book_ok === false) {
+    return { txt: 'NADA CHEGANDO', saude: 'parado' };
+  }
+  if (c.tick_ok === false) {
+    const s = c.idade_tick_s;
+    return {
+      txt: `BOOK OK / TICK MORTO${s != null ? ` (${Math.round(s)}s)` : ''}`,
+      saude: 'parado',
+    };
+  }
+  if (c.book_ok === false) {
+    const s = c.idade_book_s;
+    return {
+      txt: `TICK OK / BOOK MORTO${s != null ? ` (${Math.round(s)}s)` : ''}`,
+      saude: 'parado',
+    };
+  }
+  // Core antigo (sem os booleanos): cai no critério de contador.
   if (c.n_tick === 0 && c.n_snap === 0) return { txt: 'NADA CHEGANDO', saude: 'parado' };
   if (c.n_tick === 0) return { txt: 'BOOK OK / TICK MORTO', saude: 'parado' };
   if (c.n_snap === 0) return { txt: 'TICK OK / BOOK MORTO', saude: 'parado' };
@@ -174,6 +196,17 @@ export function PainelCaptura() {
         {a?.erro && (
           <div className="mt-1 rounded bg-rose-500/20 px-1 py-0.5 text-[10px] text-rose-300" data-testid="captura-erro">
             {a.erro}
+          </div>
+        )}
+        {/* Últimos erros do COLETOR (reconexão, ponte, laço). Sem isto o
+            operador vê "TICK MORTO" e não sabe por quê. */}
+        {c.erros && c.erros.length > 0 && (
+          <div className="mt-1 space-y-0.5" data-testid="captura-erros-coletor">
+            {c.erros.slice(-2).map((e, i) => (
+              <div key={i} className="truncate rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-300" title={e}>
+                {e}
+              </div>
+            ))}
           </div>
         )}
       </div>

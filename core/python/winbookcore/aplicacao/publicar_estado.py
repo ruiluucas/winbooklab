@@ -35,7 +35,8 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
                   ciclo_ms: float = 0.0, ciclos: int = 0,
                   relogio: Relogio | None = None,
                   volume_agressao: tuple[float, float] | None = None,
-                  microestrutura: dict | None = None) -> dict:
+                  microestrutura: dict | None = None,
+                  vol_por_segundo: list | None = None) -> dict:
     """Dict completo do contrato. Puro: não toca em I/O.
 
     `microestrutura` vem de `RastreadorMicroestrutura.leitura().como_dict()`.
@@ -85,6 +86,22 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
         "agressao": list(agressao),
         "volAgressivo": {"compra": round(volume_agressao[0], 1) if volume_agressao else 0.0,
                          "venda": round(volume_agressao[1], 1) if volume_agressao else 0.0},
+        # VOLUME POR SEGUNDO — o que o bookmap deve desenhar por coluna.
+        #
+        # `volAgressivo` acima é a soma de uma JANELA MÓVEL de 30 s. Plotar
+        # isso em cada coluna produz rampa: a janela vai expirando e o valor
+        # cai sozinho, mesmo sem o mercado mudar; e as colunas do presente
+        # ficam vazias enquanto a janela não enche.
+        #
+        # `volPorSegundo` é discreto: `[[epoch_s, compra, venda], ...]` do mais
+        # antigo ao mais recente. Cada coluna do bookmap pega o balde do SEU
+        # segundo — zero rampa, zero vazio à direita.
+        #
+        # Lista de listas (não dict) porque a ordem importa e o JSON fica
+        # menor: dict com chave numérica vira string no JSON e o app teria de
+        # reordenar a cada frame.
+        "volPorSegundo": [[int(s), round(c, 1), round(v, 1)]
+                          for s, c, v in (vol_por_segundo or [])],
         "coleta": stats_coleta,
         "arquivo": stats_arquivo,
         "motor": {"ciclo_ms": round(ciclo_ms, 2), "ciclos": ciclos},

@@ -54,8 +54,10 @@ class Config(BaseSettings):
     mt5_host: str = Field(default="mt5", alias="MT5_HOST")
     mt5_port: int = Field(default=8001, alias="MT5_PORT")
 
-    # O WS escuta em 0.0.0.0 dentro do container: escutar em 127.0.0.1
-    # deixaria a porta mapeada pelo compose inútil.
+    # O WS escuta em 0.0.0.0 DENTRO do container, e o compose publica só em
+    # loopback (`127.0.0.1:8765:8765`). Escutar em 127.0.0.1 aqui dentro
+    # deixaria a porta publicada inútil: o container só o vê em loopback dele.
+    # O que protege é o PUBLISHED, não o bind interno.
     ws_host: str = Field(default="0.0.0.0", alias="WBL_WS_HOST")
     ws_port: int = Field(default=8765, alias="WBL_WS_PORT_CONTAINER")
     ws_max_msg_mb: int = Field(default=4, alias="WBL_WS_MAX_MSG")

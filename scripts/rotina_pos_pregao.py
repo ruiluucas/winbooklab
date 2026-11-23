@@ -64,11 +64,25 @@ def _pct(dados, p):
     return d[min(int(len(d) * p), len(d) - 1)]
 
 
-def audita(cur, dia: date) -> dict:
-    """Qualidade da coleta de UM dia. Devolve o dict que vai para o JSONL."""
-    ini = datetime.combine(dia, datetime.min.time())
-    fim = ini + timedelta(days=1)
-    r: dict[str, object] = {"data": str(dia)}
+def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
+    """Qualidade da coleta de uma FAIXA de horas do dia.
+
+    JANELA DE PROPÓSITO (`h_ini`/`h_fim`)
+        A coleta desenhada é 1–2 h/dia por 21–28 dias (menos horas, mais dias:
+        `n_eff` manda no desenho amostral — ver `ETAPA12_TETO.md`). Auditar o
+        dia inteiro quando só se capturou a manhã faz o critério de cobertura
+        reprovar dia bom: o book tem 24 h de histórico e o tick só 2 h, então
+        `cobertura = min/max` cairia para ~8% e todo dia seria DESCARTADO.
+
+        O padrão 0–24 mantém o comportamento antigo (dia inteiro). Quando o
+        chamador passa 9–11, os percentuais são calculados DENTRO da janela:
+        cobertura, flags e latência passam a medir a sessão que existiu.
+
+    `ts` está em horário local (BRT); `h_ini`/`h_fim` são horas locais.
+    """
+    ini = datetime.combine(dia, datetime.min.time()) + timedelta(hours=h_ini)
+    fim = datetime.combine(dia, datetime.min.time()) + timedelta(hours=h_fim)
+    r: dict[str, object] = {"data": str(dia), "janela": f"{h_ini:02d}:00-{h_fim:02d}:00"}
 
     cur.execute("""
         select count(*),
@@ -134,8 +148,14 @@ def audita(cur, dia: date) -> dict:
     return r
 
 
-def pareado(dia: date) -> dict:
-    """Roda o controle pareado só para o dia e devolve o consolidado."""
+def pareado(dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
+    """Roda o controle pareado só para o dia (e a janela) e devolve o consolidado.
+
+    A janela é aplicada DEPOIS do processamento: `cp.processa` precisa do dia
+    inteiro para montar o Volume Profile (POC/VAH/VAL da sessão) e para sortear
+    controles válidos. Filtrar eventos por hora é o que muda o resultado — o
+    perfil é contexto, não amostra.
+    """
     import random
     import calibrar_microestrutura as cal
     import controle_pareado_microestrutura as cp
@@ -145,7 +165,17 @@ def pareado(dia: date) -> dict:
     if data is None or data != dia:
         return {"erro": "sem dado para o dia"}
     rng = random.Random(cp.SEMENTE)
-    linhas = cp.processa(cur, data, rng)
+    linhas = cp.processa(cur, data, rng) or []
+    if (h_ini, h_fim) != (0, 24):
+        # `x["ts"]` é EPOCH (float), não datetime — `cp.processa` devolve o
+        # instante do disparo como segundos. Converter antes de olhar a hora.
+        def dentro(x) -> bool:
+            t = x.get("ts")
+            if t is None:
+                return False
+            hora = datetime.fromtimestamp(float(t)).hour
+            return h_ini <= hora < h_fim
+        linhas = [x for x in linhas if dentro(x)]
     if not linhas:
         return {"n_eventos": 0}
 
@@ -198,19 +228,32 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="",
                     help="AAAA-MM-DD (padrão: hoje)")
+    ap.add_argument("--de", type=int, default=0, metavar="H",
+                    help="hora inicial local da sessão (ex.: 9). Padrão 0 = dia inteiro")
+    ap.add_argument("--ate", type=int, default=24, metavar="H",
+                    help="hora final local, exclusiva (ex.: 11). Padrão 24 = dia inteiro")
+    ap.add_argument("--matinal", action="store_true",
+                    help="atalho para --de 9 --ate 11 (janela operacional de 2 h)")
     ap.add_argument("--sem-pareado", action="store_true",
                     help="pula o controle pareado (só auditoria)")
     ap.add_argument("--forcar", action="store_true",
                     help="anexa mesmo se DESCARTADO (para registro)")
     a = ap.parse_args()
 
+    h_ini, h_fim = (9, 11) if a.matinal else (a.de, a.ate)
+    if not (0 <= h_ini < h_fim <= 24):
+        print(f"janela inválida: {h_ini}h–{h_fim}h")
+        return 2
+
     dia = (date.fromisoformat(a.data) if a.data else date.today())
     print("=" * 66)
     print(f"PÓS-PREGÃO — {dia}  ({SYM})")
+    print(f"janela: {h_ini:02d}:00–{h_fim:02d}:00 (local)"
+          + ("  [dia inteiro]" if (h_ini, h_fim) == (0, 24) else ""))
     print("=" * 66)
 
     cur = _conecta().cursor()
-    aud = audita(cur, dia)
+    aud = audita(cur, dia, h_ini, h_fim)
 
     print("\n1. QUALIDADE DA COLETA")
     print(f"   ticks            : {aud['n_tick']}")
@@ -227,7 +270,7 @@ def main() -> int:
 
     if not a.sem_pareado:
         print("\n2. CONTROLE PAREADO (alpha por horizonte)")
-        p = pareado(dia)
+        p = pareado(dia, h_ini, h_fim)
         aud["pareado"] = p
         if "erro" in p:
             print(f"   {p['erro']}")

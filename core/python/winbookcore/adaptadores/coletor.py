@@ -35,6 +35,25 @@ INTERVALO_TICK_S = 0.05     # polling do tick (20 Hz)
 FALHAS_PARA_RECONECTAR = 3
 PRAZO_PARADA_S = 5.0
 
+#: Backoff entre reconexões CONSECUTIVAS. Dobra a cada ciclo até o teto.
+#:
+#: POR QUE (23/11/2026 — realimentação positiva que matou a coleta)
+#:     `_trata_falha` reconectava a cada 3 falhas, sem espera acumulada. Com
+#:     o laço a 20 Hz isso dava ~6 reconexões por segundo. Cada uma abria um
+#:     socket novo no `mt5server.exe`, e o `close()` do cliente não fazia o
+#:     servidor liberar o fd na hora (fica pendente até o timeout de 60 s).
+#:
+#:     Resultado medido: +107 fds/s no servidor, 1.374 conexões ESTAB, 603
+#:     com `Recv-Q > 0`. O servidor passou a levar 2.300 ms por chamada (contra
+#:     10 ms saudável), o laço não conseguia mais drenar, falhava mais, e
+#:     reconectava ainda mais rápido. O dia acabou com 130.520 ticks e zero
+#:     depois das 10:04.
+#:
+#:     Com teto de 30 s o pior caso vira 2 tentativas por minuto — lento o
+#:     bastante para o servidor respirar, rápido o bastante para voltar.
+RECONEXAO_ESPERA_BASE_S = 2.0
+RECONEXAO_ESPERA_TETO_S = 30.0
+
 
 class _Leitor(threading.Thread):
     """Base das duas threads de leitura. Para por Event, não por daemon.
@@ -50,28 +69,71 @@ class _Leitor(threading.Thread):
         self.fonte = fonte
         self.parar_ev = parar
         self.falhas = 0
+        #: Espera acumulada entre reconexões. Cresce até o teto e zera na
+        #: primeira leitura bem-sucedida. Ver `RECONEXAO_ESPERA_BASE_S`.
+        self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
 
     def _reconectar(self):
-        log.warning("[%s] %d falhas seguidas, reconectando", self.name, self.falhas)
+        log.warning("[%s] %d falhas seguidas, reconectando (espera %.0fs)",
+                    self.name, self.falhas, self._espera_reconexao)
         ok = getattr(self.fonte, "reconectar", None)
         if ok is None or not ok(parar=self.parar_ev):
             raise ErroDeFonte(f"{self.name}: reconexao esgotada")
         self.falhas = 0
 
     def _trata_falha(self, rotulo: str, e: Exception) -> bool:
-        """Conta a falha e decide se continua. False = encerra a thread."""
+        """Conta a falha e decide se continua. False = encerra a thread.
+
+        BACKOFF EXPONENCIAL (23/11/2026)
+            Antes, `falhas >= 3` reconectava imediatamente. Num laço de 20 Hz
+            isso significava até 6 reconexões por segundo, e cada uma abria um
+            socket novo no servidor. Foi assim que a coleta morreu: +107 fds/s
+            até o `mt5server.exe` levar 2.300 ms por chamada.
+
+            Agora cada reconexão espera — 2 s, 4 s, 8 s… até 30 s. Um incidente
+            real (MT5 fechado) continua sendo recuperado; um soluço passageiro
+            não vira tempestade de conexões.
+        """
         self.falhas += 1
-        self.aplica.estado.erros.append(f"{rotulo}: {str(e)[:120]}")
+        self._registra_erro(f"{rotulo}: {str(e)[:120]}")
         if self.falhas < FALHAS_PARA_RECONECTAR:
             self.parar_ev.wait(0.5)
             return True
+        # Espera ANTES de reconectar, e aumenta para a próxima.
+        if self.parar_ev.wait(self._espera_reconexao):
+            return False
         try:
             self._reconectar()
         except ErroDeFonte as e2:
             self.aplica.estado.erros.append(str(e2)[:200])
+            del self.aplica.estado.erros[:-20]
             self.parar_ev.set()
             return False
+        self._espera_reconexao = min(self._espera_reconexao * 2,
+                                     RECONEXAO_ESPERA_TETO_S)
         return True
+
+    def _sucesso(self) -> None:
+        """Leitura boa: zera contadores e o backoff."""
+        self.falhas = 0
+        self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
+
+    def _registra_erro(self, msg: str) -> None:
+        """Anota um erro na lista do estado, com teto e sem repetição.
+
+        `estado.erros` era uma lista sem limite. Num laço de 20 Hz com a ponte
+        caída, ela crescia milhares de entradas por minuto — memória indo embora
+        e o WebSocket mandando megabytes de texto repetido a cada frame.
+
+        Teto de 20, deduplicado: o operador precisa saber o que está falhando,
+        não quantas vezes.
+        """
+        erros = self.aplica.estado.erros
+        if msg in erros:
+            return
+        erros.append(msg)
+        if len(erros) > 20:
+            del erros[:-20]
 
     def _espera(self, inicio_ns: int, periodo_s: float) -> None:
         resto = periodo_s - (time.time_ns() - inicio_ns) / 1e9
@@ -92,7 +154,7 @@ class ThreadBook(_Leitor):
                     # book vazio logo após market_book_add é normal: não é falha
                     self.parar_ev.wait(INTERVALO_MS / 1000)
                     continue
-                self.falhas = 0
+                self._sucesso()
                 # Grava SEMPRE — inclusive leilão. `aplicar_snapshot` devolve
                 # False quando não alimentou a sessão (book cruzado), mas o
                 # snapshot já entrou em `estado.snapshot`; se `arquiva()` pula
@@ -145,6 +207,22 @@ class ThreadTick(_Leitor):
     #: Negativo = servidor atrás. Medido uma vez no start.
     _offset_srv_s: int | None = None
 
+    def _relogio_servidor(self) -> int:
+        """Segundo atual NO RELÓGIO DO MT5, a partir da âncora do start.
+
+        O offset é medido UMA vez (`_agora_do_servidor`, de um tick real) e
+        depois só somado ao relógio local. Medir a cada poll custaria um
+        round-trip 20×/s sem ganho: o offset entre servidor e host não muda
+        dentro do pregão.
+        """
+        if self._offset_srv_s is None:
+            agora_srv = self._agora_do_servidor()
+            if agora_srv > 0:
+                self._offset_srv_s = agora_srv - int(time.time())
+            else:
+                return int(time.time())
+        return int(time.time()) + self._offset_srv_s
+
     def _agora_do_servidor(self) -> int:
         """Segundo atual NO RELÓGIO DO MT5 — o único que `copy_ticks_from` aceita.
 
@@ -179,9 +257,17 @@ class ThreadTick(_Leitor):
         while not self.parar_ev.is_set():
             t0 = time.time_ns()
             try:
+                # Relógio do SERVIDOR, não local: `copy_ticks_from` compara com
+                # a hora dele (medido: +3 h de offset nesta instalação). Reusa
+                # a âncora medida no start — o offset não muda dentro do
+                # pregão, e um round-trip por poll pagaria 20×/s à toa.
+                self.cursor.agora_s = self._relogio_servidor()
                 lote = self.fonte.ler_ticks_janela(self.cursor.desde(),
                                                    self.cursor.ultimo_msc)
-                self.falhas = 0
+                # SUCESSO = a chamada respondeu. Pode ter vindo lote vazio
+                # (mercado parado) — isso NÃO é falha de conexão e não pode
+                # disparar reconexão. Ver RECONEXAO_ESPERA_BASE_S.
+                self._sucesso()
                 novos = self.cursor.novos(lote or [])
                 for linha in novos:
                     self.aplica.aplicar_tick(
@@ -208,7 +294,7 @@ class ThreadTick(_Leitor):
             t0 = time.time_ns()
             try:
                 t = self.fonte.ler_tick()
-                self.falhas = 0
+                self._sucesso()
                 if t is None:
                     self.parar_ev.wait(INTERVALO_TICK_S)
                     continue
