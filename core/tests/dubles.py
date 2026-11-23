@@ -166,3 +166,13 @@ class PontaFalsa:
     def parar(self):
         self.chamadas.append("parar")
         return self
+
+    def reassinar(self, qual: str) -> dict:
+        """Registra a reassinatura — o vigia do core depende deste método.
+
+        Sem ele a `PontaFalsa` deixava de satisfazer o Protocol (e o bug de
+        23/11, `'LigarPonta' object has no attribute 'reassinar'`, passava
+        despercebido porque nenhum dublê cobria esse caminho).
+        """
+        self.chamadas.append(f"reassinar:{qual}")
+        return {"ok": True, "qual": qual, "msg": "reassinado (falsa)"}

@@ -222,19 +222,70 @@ class ClienteMT5:
         """Negócios a partir de `from_epoch_s`, medindo o RTT da chamada.
 
         Devolve lista de tuplas `(time, bid, ask, last, volume, time_msc,
-        flags, volume_real)` — a ponte já converteu o ndarray do numpy (ver
-        `bridge/server.py::_converte_ticks`).
+        flags, volume_real)`.
 
-        O `rtt_ns` fica em `self.ultimo_rtt_ns` para quem quiser medir a
-        ponte sem contar o custo de desempacotar a lista.
+        DUAS PONTES, UM CONTRATO (23/11/2026)
+            Ponte NOVA: expõe `exposed_copy_ticks_from`, que já converte o
+            ndarray dentro do Wine (evita milhares de round-trips).
+
+            Ponte ANTIGA (binário `mt5server.exe` desatualizado): só tem o
+            módulo `MetaTrader5` remoto. Aí o ndarray vem cru e é convertido
+            AQUI. Custa N round-trips, mas funciona — e sem isso o coletor
+            levantava `ValueError: truth value of an array is ambiguous` e a
+            thread do tick morria em loop.
+
+        `list(r or ())` estava errado para ndarray: o `or` testa o valor
+        booleano da array, que é ambíguo com mais de um elemento.
         """
         t0 = time.perf_counter_ns()
         try:
-            r = self._chama("copy_ticks_from", self.simbolo,
-                            int(from_epoch_s), int(count), int(flags))
+            try:
+                r = self._chama("copy_ticks_from", self.simbolo,
+                                int(from_epoch_s), int(count), int(flags))
+                return list(r or ())
+            except Exception:  # noqa: BLE001 — ponte antiga não tem o método
+                self._ultimo_rtt_ns = time.perf_counter_ns() - t0
+                return self._copy_ticks_legado(from_epoch_s, count, flags)
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
-        return list(r or ())
+
+    def _copy_ticks_legado(self, from_epoch_s: int, count: int,
+                           flags: int) -> list:
+        """Converte o ndarray do MT5 remoto campo a campo.
+
+        Ordem canônica (a mesma de `bridge/_converte_ticks`):
+            (time, bid, ask, last, volume, time_msc, flags, volume_real)
+
+        Uma chamada por campo e por tick. É o preço de rodar com a ponte
+        antiga; a nova faz isso dentro do Wine em uma serialização só.
+        """
+        if self._mt5 is None:
+            raise ErroPonte("sem conexao")
+        try:
+            arr = self._mt5.copy_ticks_from(self.simbolo, int(from_epoch_s),
+                                            int(count), int(flags))
+        except Exception as e:  # noqa: BLE001
+            raise ErroPonte(f"copy_ticks_from: {e}") from e
+        # ndarray: testar `is None` e `len`, NUNCA `if arr`.
+        if arr is None:
+            return []
+        try:
+            n = len(arr)
+        except TypeError:
+            return []
+        if n == 0:
+            return []
+        saida = []
+        for t in arr:
+            try:
+                saida.append((
+                    int(t["time"]), float(t["bid"]), float(t["ask"]),
+                    float(t["last"]), float(t["volume"]), int(t["time_msc"]),
+                    int(t["flags"]), float(t["volume_real"]),
+                ))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return saida
 
     def book_bruto(self):
         return self._chama("market_book_get", self.simbolo)

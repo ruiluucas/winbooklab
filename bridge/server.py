@@ -99,6 +99,8 @@ def _converte_ticks(ticks) -> list:
 
     Devolve [] quando nao ha tick (MT5 devolve None ou array vazio).
     """
+    # `if ticks:` estoura com ndarray ("truth value of an array is ambiguous").
+    # É preciso testar `is None` PRIMEIRO e usar `len()`, nunca o `if` direto.
     if ticks is None:
         return []
     try:

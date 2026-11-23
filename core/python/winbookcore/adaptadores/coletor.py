@@ -135,11 +135,39 @@ class ThreadTick(_Leitor):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.cursor = CursorFita()
+        self.cursor = CursorFita(fallback_s=self._agora_do_servidor())
         self.usa_janela = callable(getattr(self.fonte, "ler_ticks_janela", None))
         if not self.usa_janela:
             log.warning("[tick] fonte sem copy_ticks_from: usando polling de "
                         "symbol_info_tick (perde rajadas no mesmo ms)")
+
+    #: Offset (segundos) entre o relógio do servidor MT5 e o local.
+    #: Negativo = servidor atrás. Medido uma vez no start.
+    _offset_srv_s: int | None = None
+
+    def _agora_do_servidor(self) -> int:
+        """Segundo atual NO RELÓGIO DO MT5 — o único que `copy_ticks_from` aceita.
+
+        BUG QUE ISSO CORRIGE (23/11/2026)
+            O cursor usava `time.time()` local. O servidor MT5 estava 3 h
+            atrás (UTC vs BRT), então a busca começava no FUTURO e
+            `copy_ticks_from` devolvia 0 negócios — para sempre. A thread do
+            tick entrava em loop de reconexão e nada era gravado.
+
+            Aqui o offset é MEDIDO a partir de um tick real do servidor
+            (`symbol_info_tick().time`), não presumido: fuso pode mudar com
+            horário de verão ou servidor diferente.
+        """
+        ler = getattr(self.fonte, "agora_servidor", None)
+        if callable(ler):
+            try:
+                t = int(ler() or 0)  # type: ignore[arg-type]
+                if t > 0:
+                    return t
+            except Exception:  # noqa: BLE001
+                pass
+        # sem medição: cai no relógio local (comportamento antigo)
+        return int(time.time())
 
     def run(self):
         if self.usa_janela:

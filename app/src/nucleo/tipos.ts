@@ -107,6 +107,43 @@ export interface EstadoWS {
   volAgressivo: VolAgressivo | null;
   /** Volume Profile + microestrutura. `null` se o core não mandou. */
   microestrutura?: Microestrutura | null;
+  /** Saúde da CAPTURA — quantos dados chegaram e quantos foram gravados.
+   *  `null`/ausente quando o core não mandou (versão antiga). */
+  coleta?: Coleta | null;
+  /** Estado do gravador (buffer, gravados, erro). */
+  arquivo?: Arquivo | null;
+}
+
+/**
+ * Contadores de captura que o core publica a cada frame.
+ *
+ * Por que isto existe: sem esses números não há como responder "estou
+ * capturando?" no app. Em 23/11 o tick ficou 3 dias parado e a tela não
+ * dizia nada — o preço do book continuava andando e parecia saudável.
+ */
+export interface Coleta {
+  /** Snapshots de book recebidos desde o boot. */
+  n_snap: number;
+  /** Negócios recebidos desde o boot. Zero com book subindo = tick morto. */
+  n_tick: number;
+  /** Quantas vezes o colega reconectou — sinal de ponte instável. */
+  n_reconexao: number;
+  /** Latência mediana de chegada, em ms. */
+  lat_med: number;
+  /** Latência no percentil 95, em ms. */
+  lat_p95: number;
+  /** Segundos desde o boot do core. */
+  uptime: number;
+}
+
+/** Estado do gravador. `erro` preenchido é o caso que trava tudo em silêncio. */
+export interface Arquivo {
+  buffer: number;
+  decisoes: number;
+  descartados: number;
+  gravados: Record<string, number>;
+  erro: string | null;
+  conectado: boolean;
 }
 
 export interface EnvelopeWS {
