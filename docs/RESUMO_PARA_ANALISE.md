@@ -235,6 +235,78 @@ depois. Não foi anexado ao `historico_pareado.jsonl`.
 4. O zigzag com defeito congelado distorce o alvo/stop para o WIN atual? Os
    percentis p60/p30 vieram de dados de novembro; o mercado mudou.
 5. Qual o horizonte mínimo em que o efeito bate o custo (7,5 pts round trip)?
+6. O detector de absorção de produção (`dist_zona <= 15`) gera só **163 eventos
+   num bloco de 4 h** — o filtro de zona descarta 94% dos snapshots (dist_zona
+   p10 = 27,5 / p50 = 127,5 / p90 = 557,5 pts, porque o perfil do dia é
+   achatado). Relaxar para `--sem-filtro-zona` gera 1.483 eventos e já produziu
+   a primeira célula OOS positiva do projeto (absorção de venda, p ≥ 0,60,
+   n = 82, líquido **+2,04 pts/trade**, acerto 64,6%). **Mas essa rodada usa um
+   detector afrouxado, não o de produção** — não vale como validação da regra,
+   só como indicação de que a direção merece ser testada com n adequado.
+
+---
+
+## 9.1 Backlog de features — rodada multi-dias (10–15 pregões)
+
+A acumular antes de treinar qualquer meta-modelo. Nenhuma destas está
+implementada; entram no `--dias` quando houver amostra.
+
+### Níveis âncora institucionais e psicológicos
+
+O preço do WIN não se move num vácuo: ele reage a referências que todo
+participante vê ao mesmo tempo. Ausentes das features atuais — que olham só
+microestrutura do instante.
+
+| feature | definição | por que importa |
+|---|---|---|
+| `pa_d1` | Ajuste Diário de D−1 | referência de abertura e de stop institucional |
+| `fech_d1` | Fechamento de D−1 | base de cálculo de variação do dia |
+| `dist_pa` | `mid − pa_d1` em pts | distância ao ajuste, contínua |
+| `dist_fech` | `mid − fech_d1` em pts | idem para o fechamento |
+
+### Bandas de variação percentual
+
+Sobre **Ajuste** e sobre **Fechamento D−1**, ambas as bases — porque o mercado
+usa as duas em momentos diferentes (abertura usa o ajuste, intradiário usa o
+fechamento):
+
+```
+±0,5%   ±1,0%   ±1,5%   ±2,0%
+```
+
+Para cada banda: `dist_banda` (pts até a borda mais próxima) e `dentro_da_banda`
+(booleano). São 16 features se cruzadas as duas bases com as 4 bandas — candidatas
+naturais a seleção L1.
+
+### Números redondos / psicológicos
+
+Múltiplos de **500** e **1.000 pontos** no WIN (166.500, 167.000, 167.500…).
+Mecanismo: ordens limitadas e stops se aglomeram em número redondo. Features:
+
+- `dist_redondo_500` e `dist_redondo_1000` (pts até o múltiplo mais próximo);
+- `no_redondo` (booleano, `dist <= 5`, um tick).
+
+Atenção ao testar: com o WIN a ~167.000 pontos, múltiplos de 500 ficam a cada
+500 pts — no bloco de 4 h do dia 23 (amplitude 1.850 pts) haveria ~4 níveis
+ativos. Isso é pouco para estimar efeito por nível; tratar como distância
+contínua, não como categoria.
+
+### Volume Profile de D−1
+
+`POC_d1`, `VAH_d1`, `VAL_d1` — fixos durante todo o dia, calculados com o dado
+do pregão anterior. Complementam o `perfil_dev` móvel, que muda de valor
+conforme o dia avança.
+
+**Cuidado de vazamento:** `POC_d1`/`VAH_d1`/`VAL_d1` só podem existir a partir do
+segundo pregão da amostra, e precisam ser calculados com o dia **imediatamente
+anterior na amostra** — não com um dia aleatório.
+
+### Nota de método
+
+Todas as features acima dependem de dado que o sistema **não coleta hoje**:
+Ajuste Diário e Fechamento D−1 precisam ser lidos do MT5 (`symbol_info`) e
+persistidos por dia. Sem isso, o backlog fica bloqueado — é pré-requisito da
+rodada multi-dias, não consequência dela.
 
 ---
 
@@ -247,6 +319,8 @@ research/ETAPA5_AUDITORIA_DELTA.md    por que o delta não funciona como está
 research/CONTROLE_PAREADO.md           método de controle por bucket
 research/A9_NAO_REPRODUZ.md           a divergência não explicada
 research/CHECKLIST_COLETA.md          protocolo de coleta
+research/EXPERIMENTO_ML.md            resultado do experimento de barras + TB
+research/meta_labeling_absorcao.py    meta-labeling sobre eventos de absorção
 docs/MANUAL_ESTADO_ATUAL.md           mapa do código (633 linhas)
 docs/historico_pareado.jsonl          série incremental (vazia até hoje)
 ```
