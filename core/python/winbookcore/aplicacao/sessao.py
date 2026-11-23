@@ -23,6 +23,9 @@ from __future__ import annotations
 from collections import deque
 
 from ..dominio import a9
+from ..dominio.a9_incremental import (
+    DesvioIncremental, ZigZagIncremental, ZonasIncrementais,
+)
 from ..dominio.parametros import (
     ALVO_PCT, CONFIRMACAO_REAL, CUSTO, FILTRO_ZIG, JANELA_AGRESSAO,
     JAN_DIA, JAN_DIA_MAX, JAN_MEMORIA, PERNADAS_MIN, STOP_PCT,
@@ -56,6 +59,12 @@ class SessaoA9:
 
         self.mids = deque(maxlen=JAN_MEMORIA)      # janela curta (zonas)
         self.mids_dia = deque(maxlen=JAN_DIA_MAX)  # dia (pernadas)
+        # Acumuladores O(1): o dia so cresce, entao zigzag/zonas/desvio sao
+        # atualizaveis por mid novo em vez de re-varridos. Ver `_recalcula`.
+        self._zig = ZigZagIncremental(FILTRO_ZIG)
+        self._zonas = ZonasIncrementais()
+        self._desvio = DesvioIncremental()
+        self._mid_inseridos = 0    # quantos entraram na janela do dia
         self._ticks = deque()                      # (t_seg, lado) p/ agressão (CONTAGEM)
         self._ticks_vol = deque()                  # (t_seg, lado, volume) p/ o bookmap
 
@@ -116,6 +125,12 @@ class SessaoA9:
         """
         self.mids.clear()
         self.mids_dia.clear()
+        # Acumuladores do dia: zerar junto, senão o preço de ontem continua
+        # no zigzag e nas zonas do pregão novo.
+        self._zig = ZigZagIncremental(FILTRO_ZIG)
+        self._zonas = ZonasIncrementais()
+        self._desvio = DesvioIncremental()
+        self._mid_inseridos = 0
         self._ticks.clear()
         self._ticks_vol.clear()
         self.zonas = []
@@ -154,6 +169,16 @@ class SessaoA9:
         self.mids.clear()
         self.mids.extend(janela[-JAN_MEMORIA:])
         self.ultimo_mid = janela[-1]
+        # Reconstroi os acumuladores sobre a janela final. Aquecer é uma vez
+        # por start: varrer aqui custa o preço de um `_recalcula` antigo, o
+        # que é aceitável — o que não pode é pagar isso 10×/s.
+        self._zig = ZigZagIncremental(FILTRO_ZIG)
+        self._zonas = ZonasIncrementais()
+        self._desvio = DesvioIncremental()
+        self._mid_inseridos = 0
+        for m in self.mids_dia:
+            self._alimenta_incremental(m)
+
         self._ultimo_mid_push = janela[-1]
         self._recalcula()
         # `_recalcula()` acabou de rodar para este mid; sem isto o primeiro
@@ -173,6 +198,7 @@ class SessaoA9:
         if mid != self._ultimo_mid_push:
             self.mids.append(mid)
             self.mids_dia.append(mid)
+            self._alimenta_incremental(mid)
             self._ultimo_mid_push = mid
         self._poda_agressao(ts)
 
@@ -285,15 +311,57 @@ class SessaoA9:
         # total cai pela metade; com o dia inteiro a mediana e +74,5. A janela
         # curta reflete so a ultima meia hora, entao no fim do pregao as zonas
         # ficam para tras enquanto o preco ja saiu delas.
-        # O zigzag ja usava mids_dia (linha abaixo) — as zonas eram a excecao.
-        self.zonas = a9.zonas_de(list(self.mids_dia))
-        self.pernadas = a9.zigzag(list(self.mids_dia), FILTRO_ZIG)
+        #
+        # INCREMENTAL DESDE 23/11/2026
+        #   Antes: tres varreduras sobre `mids_dia` a cada mudanca de mid.
+        #   Medido com os 150.379 mids do dia:
+        #       zonas_de  89 ms   (arredonda_tick chamado 150 mil vezes: 159 ms
+        #                          dentro do laco, o gargalo REAL)
+        #       zigzag    29 ms
+        #       _desvio   38 ms
+        #   Total ~156 ms por chamada a 10 Hz = ciclo_ms de 56-229 ms (o laco
+        #   tem 100 ms de orcamento). O motor gastava 100% de um nucleo.
+        #
+        #   Agora o mesmo estado e alimentado por mid NOVO (0,48 us no zigzag,
+        #   1,0 us nas zonas) e aqui so se LE o resultado:
+        #       zigzag  + pct ~ 0,56 ms
+        #       zonas()        ~ 0,13 ms
+        #   Resultado identico: 741 pernadas, 4 zonas, p60=96 / p30=70.
+        #   Ver tests/test_a9_incremental.py e test_referencia_a9.py.
+        if self._incremental_valido():
+            self.pernadas = self._zig.pernadas()
+            self.zonas = self._zonas.zonas()
+            self.sigma = self._desvio.sigma()
+        else:
+            # Janela deslizante: `mids_dia` expulsou o mid mais antigo e o
+            # acumulador ainda o conta. A varredura e a unica fiel aqui.
+            mids = list(self.mids_dia)
+            self.zonas = a9.zonas_de(mids)
+            self.pernadas = a9.zigzag(mids, FILTRO_ZIG)
+            self.sigma = _desvio(mids)
         if len(self.pernadas) >= PERNADAS_MIN:
             self.alvo = a9.pct(self.pernadas, ALVO_PCT)
             self.stop = a9.pct(self.pernadas, STOP_PCT)
         else:
             self.alvo = self.stop = None
-        self.sigma = _desvio(self.mids_dia)
+
+    def _incremental_valido(self) -> bool:
+        """O acumulador cobre exatamente o que esta em `mids_dia`?
+
+        Falso quando a janela encheu e passou a deslizar: nesse ponto o
+        acumulador conta mids que sairam, e o resultado divergiria da
+        varredura em silencio. O teto e JAN_DIA_MAX (200 mil); num pregao
+        de ~150 mil mids, cabe. Quando estourar, volta para a varredura —
+        mais lenta, mas correta.
+        """
+        return self._mid_inseridos < JAN_DIA_MAX
+
+    def _alimenta_incremental(self, mid: float) -> None:
+        """Um mid novo entra nos tres acumuladores. O(1) cada."""
+        self._zig.add(mid)
+        self._zonas.add(mid)
+        self._desvio.add(mid)
+        self._mid_inseridos += 1
 
     def passo(self) -> dict | None:
         """Avalia o snapshot corrente. Devolve evento criado ou None.

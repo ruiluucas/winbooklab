@@ -16,9 +16,14 @@ o protocolo seria inviavel. Por isso a ponte E um processo Python dentro do Wine
 
 O que este servico expoe
 ------------------------
-Um `SlaveService` (o same do `rpyc_classic --mode threaded`): o cliente faz
-`conn.execute("import MetaTrader5 as mt5")` e a partir dai chama a API no lado
-remoto. Nada de logica de negocio aqui — so a ligacao com o terminal MT5.
+Um `rpyc.Service` RESTRITO: so os metodos `exposed_*` declarados em
+`MT5Service`, mais nada. Antes era `SlaveService`, que expoe
+`execute`/`eval`/`getattr` remotos — RCE por design para quem alcanca a
+porta, com o MT5 logado. Ver o docstring da classe.
+
+`allow_public_attrs` e `allow_pickle` = False: sozinhos, os dois reabrem o
+escape mesmo com `Service` restrito (`__class__`, `__reduce__`).
+Nada de logica de negocio aqui — so a ligacao com o terminal MT5.
 
 Pegadinha do pickling (POR QUE `_plain`)
 ----------------------------------------

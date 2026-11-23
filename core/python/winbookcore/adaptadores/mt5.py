@@ -29,10 +29,16 @@ COPY_TICKS_ALL = -1
 COPY_TICKS_TRADE = 2
 
 #: Quantos negócios pedir por poll.
-#: A conversão acontece DENTRO do Wine (1 round-trip): 500 ticks = ~5 ms medido.
-#: 500 cobre ~70 s de negócios no WIN (~7/s) — folga de sobra para um poll de
-#: 50 ms, e o cursor recompõe se algum dia faltar.
-COUNT_TICKS = 500
+#:
+#: MEDIDO 23/11/2026 (o lote saturava e o tick perdia o laço)
+#:     COUNT_TICKS=500 -> poll de 200 ms com lote SEMPRE cheio em 500.
+#:     O laço pede 50 ms. Atraso crescente, cursor não alcança, o vigia
+#:     declara o tick parado e reassina; cada reassinatura reabre conexão.
+#:     Foi isso que produziu os buracos de 60 s e o de 1h41.
+#:
+#:     150 cobre ~1,2 s de mercado a 123 ticks/s (a taxa de hoje). Com a
+#:     janela de pedido em 1 s e poll abaixo de 40 ms, o cursor acompanha.
+COUNT_TICKS = 150
 
 
 def _normaliza_linha(x) -> tuple:

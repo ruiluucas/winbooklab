@@ -44,11 +44,12 @@ FOLGA_S = 1
 
 #: Quantos segundos para trás pedir a cada poll.
 #:
-#: NÃO é folga de desambiguação (isso é o `novos()` que faz). É o tamanho da
-#: janela de segurança: se o relógio do último negócio atrasar, ou o poll
-#: demorar, ainda há mercado coberto. `COUNT_TICKS` limita o volume: 500
-#: negócios ≈ 70 s de WIN em pico, então 3 s de janela nunca satura.
-JANELA_PEDIDO_S = 3
+#: De 3 s para 1 s (23/11/2026). Com 3 s de janela a 123 ticks/s o MT5
+#: devolvia ~370 negócios por poll e batia no teto de `COUNT_TICKS`, que
+#: re-serializa tudo a cada chamada. 1 s ≈ 123 negócios, cabe em 150 com
+#: folga e o poll fica curto. A desambiguação de repetidos é do `novos()`,
+#: então sobreposição não duplica nada.
+JANELA_PEDIDO_S = 1
 
 #: Índices na tupla que a ponte devolve.
 #: (time, bid, ask, last, volume, time_msc, flags, volume_real)
