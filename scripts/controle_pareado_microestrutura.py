@@ -101,12 +101,25 @@ def _retorno(ticks, tempos, ts: float, h: int, direcao: int):
     return (p1 - p0) * direcao
 
 
-def _detecta(cur, data):
-    """Roda o motor e devolve os disparos com o contexto do instante."""
+def _detecta(cur, data, excluir=None):
+    """Roda o motor e devolve os disparos com o contexto do instante.
+
+    `excluir` = lista de (inicio, fim) em `datetime` local. Ticks e snapshots
+    dentro dessas janelas são descartados ANTES da detecção: um buraco de
+    gravação (bateria, ponte caída) não é dado de mercado, e deixá-lo na base
+    faz o detector disparar na reconexão e o controle sortear instante vazio.
+    """
     from winbookcore.dominio.mercado import Snapshot, Tick
     from winbookcore.dominio.rastreador import RastreadorMicroestrutura
 
     eventos, ticks = cal._carrega_dia(cur, data)
+    if excluir:
+        def _dentro(ts):
+            return any(ini <= ts < fim for ini, fim in excluir)
+        antes = len(eventos)
+        eventos = [e for e in eventos if not _dentro(e[0])]
+        print(f"    [excluir] {antes - len(eventos)} snapshots fora "
+              f"({len(eventos)} restantes) ", end="", flush=True)
     if not eventos:
         return [], [], None, []
 
@@ -205,8 +218,8 @@ def _media(vals):
     return sum(v) / len(v) if v else None
 
 
-def processa(cur, data, rng: random.Random):
-    disparos, ticks, resumo, _ = _detecta(cur, data)
+def processa(cur, data, rng: random.Random, excluir=None):
+    disparos, ticks, resumo, _ = _detecta(cur, data, excluir=excluir)
     if not disparos:
         return None
     tempos = _indice_tempo(ticks)
@@ -273,7 +286,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dias", default="16,17,18")
     ap.add_argument("--json", default="")
+    ap.add_argument("--excluir", default="",
+                    help="janelas a descartar, formato HH:MM-HH:MM[,HH:MM-HH:MM]. "
+                         "Ex.: --excluir 09:48-10:30 (buraco de bateria em 24/11). "
+                         "Ticks e snapshots dentro da janela saem ANTES da detecção.")
     a = ap.parse_args()
+
+    excluir = []
+    if a.excluir:
+        for par in a.excluir.split(","):
+            ini_s, fim_s = par.strip().split("-")
+            excluir.append((ini_s.strip(), fim_s.strip()))
+        print(f"janelas excluídas: {excluir}")
 
     cur = cal._conecta().cursor()
     rng = random.Random(SEMENTE)
@@ -282,8 +306,13 @@ def main() -> int:
         data = cal._dia_alvo(cur, d)
         if data is None:
             continue
+        # HH:MM -> datetime absoluto do dia analisado, no MESMO fuso dos dados
+        # (BRT): comparar naive com tz-aware levanta TypeError.
+        janelas = [(datetime.combine(data, datetime.strptime(i, "%H:%M").time(), BRT),
+                    datetime.combine(data, datetime.strptime(f, "%H:%M").time(), BRT))
+                   for i, f in excluir] if excluir else None
         print(f"\n{data} (detectando…) ", end="", flush=True)
-        linhas = processa(cur, data, rng)
+        linhas = processa(cur, data, rng, excluir=janelas)
         if not linhas:
             print("sem eventos")
             continue

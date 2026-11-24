@@ -113,27 +113,37 @@ por evento, semente 20261121, mesmo dia e mesmo bucket de 30 min, exclusão ±18
 
 #### Absorção de compra
 
-| horizonte | 23/11 alpha (t, n=2.191) | 24/11 alpha (t, n=2.169) |
+| horizonte | 23/11 alpha (t, n=2.191) | 24/11 alpha (t, n=3.572) |
 |---|---|---|
-| 15 s | **+11,6** (10,60) | +0,2 (0,17) |
-| 30 s | **+12,3** (8,27) | +0,4 (0,34) |
-| 60 s | **+13,7** (6,85) | +2,5 (1,34) |
-| 180 s | **+41,3** (11,00) | +11,4 (2,88) |
+| 15 s | **+11,6** (10,60) | +0,9 (1,39) |
+| 30 s | **+12,3** (8,27) | +1,3 (1,40) |
+| 60 s | **+13,7** (6,85) | +0,9 (0,66) |
+| 180 s | **+41,3** (11,00) | −1,3 (−0,49) |
+
+```
+# 23/11
+env -u PYTHONPATH ~/Projetos/quant-lab/.venv/bin/python \
+  scripts/controle_pareado_microestrutura.py --dias 23
+
+# 24/11 — janela do buraco de bateria excluída ANTES da detecção
+env -u PYTHONPATH ~/Projetos/quant-lab/.venv/bin/python \
+  scripts/controle_pareado_microestrutura.py --dias 24 --excluir 09:47-10:31
+```
 
 **NÃO REPLICA.** Fortíssima em 23/11, ausente em 24/11 até 60 s. Comportamento de
 dia, não de mecanismo.
 
 #### Absorção de venda
 
-| horizonte | 23/11 alpha (t, n=2.097) | 24/11 alpha (t, n=2.327) |
+| horizonte | 23/11 alpha (t, n=2.097) | 24/11 alpha (t, n=3.674) |
 |---|---|---|
-| 15 s | −9,2 (−8,06) | −6,4 (−7,19) |
-| 30 s | −7,6 (−4,70) | **−10,1** (−7,65) |
-| 60 s | −3,7 (−1,75) | −8,9 (−4,71) |
-| 180 s | **+16,7** (+4,47) | **+13,5** (+3,30) |
+| 15 s | −9,2 (−8,06) | **−4,2** (−6,47) |
+| 30 s | −7,6 (−4,70) | **−6,6** (−6,86) |
+| 60 s | −3,7 (−1,75) | **−6,6** (−4,85) |
+| 180 s | **+16,7** (+4,47) | +5,7 (+2,01) |
 
-**REPLICA.** Preço cai em 15–60 s nos dois dias, e **inverte em 180 s** nos dois
-dias. É o único padrão consistente encontrado até aqui.
+**REPLICA em 15–30 s** nos dois dias com t forte. A inversão em 180 s também aparece
+nos dois, mais fraca em 24/11. É o padrão mais consistente encontrado até aqui.
 
 #### Leitura obrigatória
 
