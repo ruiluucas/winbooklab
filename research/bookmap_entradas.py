@@ -180,7 +180,11 @@ def desenha(dia: str, estrategia: str, trades: list, celulas, mids,
     if nz.size:
         topo = float(np.percentile(nz, 99))
         g = np.clip(g / topo, 0, 1) if topo > 0 else g
-    g[grade < 1.0] = np.nan      # célula vazia fica transparente, não preta
+    # Célula VAZIA fica transparente. A máscara tem de ser feita sobre `grade`
+    # (volume bruto), NUNCA sobre `g` — `g` já está normalizado em 0..1 e
+    # comparar com 1.0 apagava quase tudo. Foi o que deixou o dia 24 preto:
+    # sobravam 99 células de 265.036.
+    g[grade <= 0] = np.nan
 
     fig, ax = plt.subplots(figsize=(18, 9), dpi=110)
     cmap = LinearSegmentedColormap.from_list(
@@ -190,11 +194,10 @@ def desenha(dia: str, estrategia: str, trades: list, celulas, mids,
               extent=[t_ini, t_fim, p_ini, p_fim],
               interpolation="nearest")
 
-    # mid
+    # mid — fino e translúcido: o heatmap é o dado principal, o mid é referência
     mt = np.array([m[0] for m in mids], dtype=float)
     mp = np.array([m[1] for m in mids], dtype=float)
-    ax.plot(mt, mp, color="#ffffff", lw=0.9, alpha=0.85, zorder=4,
-            label="mid")
+    ax.plot(mt, mp, color="#ffffff", lw=0.6, alpha=0.55, zorder=4, label="mid")
 
     # POC / VAH / VAL
     for valor, rot, cor, ls in ((poc, f"POC {poc:,.0f}", "#ffd166", "-"),
@@ -213,15 +216,18 @@ def desenha(dia: str, estrategia: str, trades: list, celulas, mids,
         ax.text((e0 + e1) / 2, p_fim - pad * 0.6, "buraco de gravação",
                 ha="center", va="top", fontsize=9, color="#ffffff", zorder=7)
 
-    # entradas
+    # entradas — marcador grande o suficiente para ler num canvas de 1980 px.
+    # s=110 num PNG de 18 pol @110 dpi some: medido 46 triângulos renderizavam
+    # como 6-7 pontos visíveis. s=260 com contorno branco resolve.
     for t in trades:
         te = para_epoch(t["ts_ent"])
         pe = float(t["preco_ent"])
         liq = float(t["pnl"]) - CUSTO
         cor = "#00e676" if liq > 0 else "#ff5252"
         marcador = "^" if int(t["dir"]) > 0 else "v"
-        ax.scatter([te], [pe], marker=marcador, s=110, c=cor,
-                   edgecolors="black", linewidths=0.6, zorder=8)
+        ax.scatter([te], [pe], marker=marcador, s=260, c=cor,
+                   edgecolors="white", linewidths=0.9, zorder=9,
+                   alpha=0.95)
 
     lucro = sum(1 for t in trades if float(t["pnl"]) - CUSTO > 0)
     total = sum(float(t["pnl"]) - CUSTO for t in trades)
@@ -242,6 +248,14 @@ def desenha(dia: str, estrategia: str, trades: list, celulas, mids,
     ax.set_xlim(t_ini, t_fim)
     ax.set_ylim(p_ini, p_fim)
     ax.grid(alpha=0.12, lw=0.5)
+    # barra de cor: sem ela não dá para ler que intensidade = liquidez
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import Normalize
+    sm = ScalarMappable(cmap=cmap, norm=Normalize(vmin=0, vmax=1))
+    sm.set_array([])
+    cb = fig.colorbar(sm, ax=ax, pad=0.01, fraction=0.025)
+    cb.set_label("liquidez no bid (log, normalizada p99)", fontsize=9)
+    cb.ax.tick_params(labelsize=8)
     fig.tight_layout()
     fig.savefig(destino, dpi=110, facecolor="#0d1117")
     plt.close(fig)
