@@ -263,7 +263,25 @@ class ClienteMT5:
             return False
 
     def tick(self):
-        return self._chama("symbol_info_tick", self.simbolo)
+        """Último tick do símbolo, re-selecionando se ele sumiu do Market Watch.
+
+        MEDIDO em 25/11/2026: o notebook reiniciou, o MT5 voltou com o Market
+        Watch vazio e `symbol_info_tick("WINZ26")` passou a devolver `None`
+        para sempre. A ponte respondia, `terminal_info()` era válido, e a
+        coleta ficou 12 h zerada. `symbol_select` só era chamado UMA vez, no
+        `conectar()` — depois disso, nada reselecionava.
+
+        Aqui: se vier `None`, tenta o `select` uma vez e reconsulta. Custa uma
+        chamada RPyC a mais só quando já está quebrado.
+        """
+        r = self._chama("symbol_info_tick", self.simbolo)
+        if r is None:
+            try:
+                self._chama("symbol_select", self.simbolo, True)
+                r = self._chama("symbol_info_tick", self.simbolo)
+            except ErroPonte:
+                raise
+        return r
 
     def copy_ticks_from(self, from_epoch_s: int, count: int = 2000,
                         flags: int = COPY_TICKS_TRADE) -> list:

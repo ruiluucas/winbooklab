@@ -188,28 +188,32 @@ class Core:
             # ou esta ligação a sistema). LIGAR encurta isto; este laço não
             # enfileira uma segunda tentativa atrás dele.
             if s.ponte == "desligada":
-                self._tentativas_rapidas += 1
-                if self._tentativas_rapidas > TENTATIVAS_SEM_ESPERA:
-                    # A ponte não responde: tentar a cada 100 ms só faz fila de
-                    # `Connection refused` no log. Espera um ciclo de vigia —
-                    # o usuário sobe o MT5 em segundos, não em milissegundos.
-                    self._tentativas_rapidas = 0
-                    await asyncio.sleep(CHECAGEM_LEITURA_S)
-                # Pedido do operador (clicou em ligar e o MT5 não respondeu)
-                # tem prioridade: ele mesmo fez a primeira tentativa.
+                # RELIGAÇÃO CONTÍNUA, não só no boot.
+                #
+                # Antes: `if self._ponta_tentada is None` — a religação
+                # automática acontecia UMA vez, no boot. Se a ponte (MT5/Wine)
+                # ainda não estivesse de pé naquele instante, o core ficava
+                # 12 h com `n_tick=0` e a única forma de voltar era alguém
+                # clicar no app. Medido em 25/11: uptime 43.280 s, zero
+                # tentativas, `ponta=None`, coleta parada a manhã inteira.
+                #
+                # Agora: enquanto a ponte estiver fora, tenta de novo a cada
+                # `CHECAGEM_LEITURA_S`, para sempre. O log só escreve quando a
+                # mensagem muda (`_ponta_tentada`), então não vira spam.
                 reab = (await self._com_heartbeat(app.ponta.religar_pendente)
                         if app.ponta is not None else None)
                 if reab is not None:
                     log.info("religando a pedido do operador: %s", reab.get("msg"))
                     continue
                 if app.ponta is not None and app.ponta.tem_pedido():
-                    continue        # pedido pendente: não é o boot quem religa
-                # Religação automática: só no boot, e só enquanto ela ainda
-                # não deu certo. Depois disso, ligar é do operador (ou do
-                # vigia, que deixa pedido em `pedir_reabrir`).
-                if (self._ponta_tentada is None
-                        and self._tentativas_rapidas <= TENTATIVAS_SEM_ESPERA):
-                    self._liga_ponta_a_sistema()
+                    continue        # pedido pendente: não é o laço quem religa
+                # PARADA MANUAL: o operador clicou em PARAR no app. Religar
+                # aqui desfaria a decisão dele em 2 s.
+                if app.ponta is not None and app.ponta.parado_manual():
+                    await asyncio.sleep(CHECAGEM_LEITURA_S)
+                    continue
+                self._liga_ponta_a_sistema()
+                await asyncio.sleep(CHECAGEM_LEITURA_S)
                 continue
             pendente = app.ponta.armar_pendente() if app.ponta is not None else None
             if pendente is not None:
