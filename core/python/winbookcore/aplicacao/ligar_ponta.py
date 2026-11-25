@@ -96,6 +96,9 @@ class LigarPonta:
         # ficasse no mesmo campo, o laço do main leria como intenção do
         # operador — foi o que produziu 79 religamentos em 6 h no dia 20/11.
         self._reabrir_vigia: tuple[str, str | None] | None = None
+        # "O operador clicou em PARAR": o laço de religação contínua respeita.
+        # Sem isto, PARAR no app seria desfeito em ~2 s pelo laço do core.
+        self._parado_manual: bool = False
         # Abrir/fechar de threads DIFERENTES (comando no thread pool do WS,
         # ligação a sistema no laço do main). Sem o lock, a thread do comando
         # via `ponte = ligando` do laço e respondia "parado" com o fechamento
@@ -155,6 +158,10 @@ class LigarPonta:
         s = self.sessao
         if status_do_operador:
             self._reabrir_depois = None
+            # Marca de PARADA MANUAL: o laço não religa por conta própria.
+            # O encerramento do core passa `False` e NÃO marca — religar no
+            # próximo boot é o esperado.
+            self._parado_manual = True
         # "Desligado" é estado limpo: o erro de uma tentativa anterior de
         # ligar não pode continuar no painel com a ponta já fechada.
         s.ponte_erro = None
@@ -246,6 +253,17 @@ class LigarPonta:
         """Há um "ligar" do OPERADOR esperando a ponte?"""
         return self._reabrir_depois is not None
 
+    def parado_manual(self) -> bool:
+        """O operador clicou em PARAR e o laço de religação deve respeitar.
+
+        Sem isto, a religação contínua (`main.py`, laço do core) desfaria o
+        "parar" do operador em `CHECAGEM_LEITURA_S` segundos — o app mostraria
+        "parado", e 2 s depois estaria coletando de novo.
+
+        DESLIGAR continua ligando: `abrir()` limpa a marca.
+        """
+        return self._parado_manual
+
     def tem_pedido_vigia(self) -> bool:
         """Há uma recuperação automática do vigia esperando?"""
         return self._reabrir_vigia is not None
@@ -278,6 +296,8 @@ class LigarPonta:
             err_antes = self.sessao.ponte_erro
             self._reabrir_depois = None
             self._reabrir_vigia = None      # operador manda mais
+            # Operador pediu para ligar: não é mais parada manual.
+            self._parado_manual = False
             r = self._abrir(modo, confirmacao)
             s = self.sessao
             if s.ponte == "ligada" and s.ativo:
