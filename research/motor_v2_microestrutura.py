@@ -447,7 +447,15 @@ def main() -> int:
     ap.add_argument("--hora-ini", default="09:00")
     ap.add_argument("--hora-fim", default="16:10")
     ap.add_argument("--json", default="")
+    ap.add_argument("--alvo", type=float, default=ALVO_PTS,
+                    help=f"barreira de alvo em pts (padrão {ALVO_PTS})")
+    ap.add_argument("--stop", type=float, default=STOP_TECNICO,
+                    help=f"barreira de stop em pts (padrão {STOP_TECNICO})")
+    ap.add_argument("--horizonte", type=int, default=HORIZONTE_S,
+                    help=f"horizonte máximo em segundos (padrão {HORIZONTE_S})")
     a = ap.parse_args()
+    global ALVO_PTS, STOP_TECNICO, HORIZONTE_S
+    ALVO_PTS, STOP_TECNICO, HORIZONTE_S = a.alvo, a.stop, a.horizonte
     dias = [d.strip() for d in a.dias.split(",") if d.strip()]
 
     import random
@@ -568,6 +576,30 @@ def main() -> int:
     print("-" * 78)
     print("ALPHA = bruto do gatilho − bruto do controle pareado por horário.")
     print("Se ALPHA ≈ 0, o gatilho não acrescenta nada ao horário.")
+
+    # ── RECORTE POR DIA ──────────────────────────────────────────────────
+    # O teste que separa GATILHO de SORTE DE CALENDÁRIO. Com 4 dias, uma média
+    # agregada pode ser um dia só puxando. Aqui cada dia aparece sozinho: se
+    # o alpha de um gatilho vier de 1 dia em 4, não é gatilho.
+    print("\n" + "=" * 78)
+    print("RECORTE POR DIA — o alpha sobrevive em cada dia separado?")
+    print("=" * 78)
+    print(f"{'gatilho':<11}{'dia':<12}{'lado':<7}{'n':>4}{'bruto':>9}"
+          f"{'ctrl':>8}{'ALPHA':>9}")
+    print("-" * 78)
+    for g in ("absorcao", "sweep", "exaustao"):
+        for dia in sorted(df[df["gatilho"] == g]["dia"].unique()):
+            dd = df[(df["gatilho"] == g) & (df["dia"] == dia)]
+            for lado, nome_lado in ((1, "LONG"), (-1, "SHORT")):
+                sl = dd[dd["lado"] == lado]
+                c = sl["ctrl"].dropna()
+                if len(sl) < 8 or not len(c):
+                    continue
+                r = sl["ret"].to_numpy()
+                print(f"{g:<11}{dia[-5:]:<12}{nome_lado:<7}{len(sl):>4}"
+                      f"{r.mean():>+9.2f}{c.mean():>+8.2f}"
+                      f"{r.mean()-c.mean():>+9.2f}")
+        print("-" * 78)
 
     # ── CONTROLE DE DRIFT: o dia ter subido explica o resultado? ──────────
     # O controle por horário não separa "o gatilho acertou" de "o dia subiu e
