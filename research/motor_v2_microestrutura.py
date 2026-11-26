@@ -442,6 +442,9 @@ def controle(precos: pd.DataFrame, indice_ts, direcao, poc, vwap, rng, n):
 
 
 def main() -> int:
+    # `global` tem de vir ANTES de qualquer uso: os `default=` abaixo leem as
+    # constantes de módulo, e declarar global depois disso é SyntaxError.
+    global ALVO_PTS, STOP_TECNICO, HORIZONTE_S
     ap = argparse.ArgumentParser()
     ap.add_argument("--dias", default="2026-11-23,2026-11-24,2026-11-25,2026-11-26")
     ap.add_argument("--hora-ini", default="09:00")
@@ -454,7 +457,6 @@ def main() -> int:
     ap.add_argument("--horizonte", type=int, default=HORIZONTE_S,
                     help=f"horizonte máximo em segundos (padrão {HORIZONTE_S})")
     a = ap.parse_args()
-    global ALVO_PTS, STOP_TECNICO, HORIZONTE_S
     ALVO_PTS, STOP_TECNICO, HORIZONTE_S = a.alvo, a.stop, a.horizonte
     dias = [d.strip() for d in a.dias.split(",") if d.strip()]
 
