@@ -72,6 +72,11 @@ JANELA_EVENTO_S = 3.0
 TB_ALVO_PTS = 25.0
 TB_STOP_PTS = -25.0
 TB_HORIZONTE_S = 60
+# Sobrescritos por --alvo / --stop / --horizonte. Ficam em variável de módulo
+# porque `rotula()` é chamada de dois lugares (taxa base e treino).
+ALVO_ATUAL = TB_ALVO_PTS
+STOP_ATUAL = TB_STOP_PTS
+HORIZONTE_ATUAL = TB_HORIZONTE_S
 SIGMA_K = 1.5
 
 TREINO_FRAC = 0.70
@@ -317,7 +322,7 @@ def rotula(ev: pd.DataFrame, ticks: pd.DataFrame, alvo: float,
     ret = np.zeros(len(ev))
     for i, (_, r) in enumerate(ev.iterrows()):
         ini = r["ts"]
-        fim = ini + pd.Timedelta(seconds=TB_HORIZONTE_S)
+        fim = ini + pd.Timedelta(seconds=HORIZONTE_ATUAL)
         jan = preco.loc[(preco.index > ini) & (preco.index <= fim)]
         if jan.empty:
             continue
@@ -473,6 +478,30 @@ def treina_avalia(ev: pd.DataFrame, ticks: pd.DataFrame, lado: int,
         for linha in cm:
             print(f"       {linha}")
         print(f"     precisão: {prec:.3f} | taxa base (sempre operar): {base:.3f}")
+
+        # RECORTE DENTRO vs FORA DA VALUE AREA, no mesmo modelo e thresholds.
+        # `regime_va`: 1 = dentro da VA (VAL<=mid<=VAH), 0/2 = fora.
+        # A pergunta é se o mecanismo muda com a estrutura — absorção DENTRO
+        # da VA é rotação (reversão à média); FORA é rompimento/continuação.
+        # Misturar os dois foi o que produziu os números confusos do dia 26.
+        va_te = sub["regime_va"].to_numpy()[te]
+        print(f"\n     RECORTE POR VALUE AREA (mesmo modelo):")
+        print(f"       {'onde':<12}{'p>=':<6}{'trades':>8}{'acerto':>9}"
+              f"{'bruto':>10}{'líq':>10}")
+        for rotulo_va, mask_va in (("dentro", va_te == 1),
+                                    ("fora", va_te != 1)):
+            for corte_p in (0.50, 0.60):
+                sel = (p >= corte_p) & mask_va
+                n_sel = int(sel.sum())
+                if n_sel < 5:
+                    print(f"       {rotulo_va:<12}{corte_p:<6.2f}{n_sel:>8}"
+                          f"{'n<5':>9}{'—':>10}{'—':>10}")
+                    continue
+                ac = float((yte[sel] == 1).mean() * 100)
+                br = float(ret_te[sel].mean())
+                lq = br - CUSTO_ROUND_TRIP
+                print(f"       {rotulo_va:<12}{corte_p:<6.2f}{n_sel:>8}"
+                      f"{ac:>8.1f}%{br:>+10.2f}{lq:>+10.2f}")
         saida[nome] = curva
     return saida
 
@@ -500,11 +529,19 @@ def main() -> int:
                          "Dias com coleta fora desse horário são descartados.")
     ap.add_argument("--hora-fim", default=H_FIM,
                     help=f"fim do recorte diário (padrão {H_FIM})")
+    ap.add_argument("--alvo", type=float, default=TB_ALVO_PTS,
+                    help=f"barreira de alvo em pts (padrão {TB_ALVO_PTS})")
+    ap.add_argument("--stop", type=float, default=TB_STOP_PTS,
+                    help=f"barreira de stop em pts (padrão {TB_STOP_PTS})")
+    ap.add_argument("--horizonte", type=int, default=TB_HORIZONTE_S,
+                    help=f"horizonte máximo em segundos (padrão {TB_HORIZONTE_S})")
     args = ap.parse_args()
     # `global`: sem isto a atribuição cria variável LOCAL em `main` e as
     # funções de carga continuam lendo o default 11:00-15:00.
-    global HORA_INI_ATUAL, HORA_FIM_ATUAL
+    global HORA_INI_ATUAL, HORA_FIM_ATUAL, ALVO_ATUAL, STOP_ATUAL, HORIZONTE_ATUAL
     HORA_INI_ATUAL, HORA_FIM_ATUAL = args.hora_ini, args.hora_fim
+    ALVO_ATUAL, STOP_ATUAL = args.alvo, args.stop
+    HORIZONTE_ATUAL = args.horizonte
     dias = [d.strip() for d in args.dias.split(",") if d.strip()]
 
     print("=" * 72)
@@ -573,9 +610,9 @@ def main() -> int:
         print(f"\nbarreiras ±{SIGMA_K}σ: σ(60s)={s:.2f} pts → "
               f"alvo {alvo:+.1f} / stop {stop:+.1f}")
     else:
-        alvo, stop = TB_ALVO_PTS, TB_STOP_PTS
+        alvo, stop = ALVO_ATUAL, STOP_ATUAL
         print(f"\nbarreiras simétricas: alvo {alvo:+.0f} / stop {stop:+.0f} "
-              f"/ horizonte {TB_HORIZONTE_S}s")
+              f"/ horizonte {HORIZONTE_ATUAL}s")
 
     if args.sem_filtro_zona:
         print("\n⚠  --sem-filtro-zona ATIVO: o detector aceita absorção fora da "
