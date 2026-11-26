@@ -162,6 +162,39 @@ function matarPonte() {
   });
 }
 
+/**
+ * Encerra o Wine do prefixo do MT5 (`wineserver -k`).
+ *
+ * POR QUE ISSO EXISTE (medido em 25/11/2026)
+ *   Fechar o app pelo X só fazia `app.quit()`: o `wineserver` ficava de pé e
+ *   RELANÇAVA o `terminal64.exe` a cada ~4 s, para sempre. Provado matando o
+ *   terminal e amostrando o PID: 857253 → 857473 → 857662 → 857888 → 858188,
+ *   um novo a cada 4 s. Quando a scope do app morreu, parou sozinho.
+ *
+ *   Matar SÓ a ponte não bastava: testado, o terminal sobreviveu com o mesmo
+ *   PID. É o wineserver que mantém o prefixo vivo.
+ *
+ * O prefixo é o mesmo que o `start_server.sh` lê do processo do terminal —
+ * aqui não temos como ler, então usamos a env `WBL_WINE_PREFIX` e, na falta
+ * dela, o prefixo que o próprio stack exporta ao subir a ponte.
+ */
+function matarWine() {
+  const prefixo = process.env.WBL_WINE_PREFIX || '/mnt/Data/Windows';
+  const wine = process.env.WBL_WINE_BIN
+    || '/mnt/Data/Jogos/Steam/compatibilitytools.d/GE-Proton11-12-x86_64/files/bin/wine';
+  return new Promise((resolve) => {
+    if (!require('fs').existsSync(wine)) {
+      resolve({ ok: true, saida: 'wine não encontrado: nada a encerrar' });
+      return;
+    }
+    execFile(wine, ['wineserver', '-k'], { env: { ...process.env, WINEPREFIX: prefixo } },
+      (err) => resolve({
+        ok: true,
+        saida: err ? 'wineserver já estava parado' : 'wine encerrado',
+      }));
+  });
+}
+
 /** Estado de cada peça, na ordem da subida. */
 /**
  * Estado de cada peça.
@@ -289,6 +322,13 @@ async function derrubar(opcoes = {}) {
       continue;
     }
     passos.push({ peca: nome, ...r });
+  }
+  // ÚLTIMO passo: encerrar o Wine. Sem isto o `wineserver` fica de pé e
+  // relança o terminal64 a cada ~4 s — medido em 25/11, PID novo a cada
+  // ciclo, para sempre. `matarPonte()` sozinho não resolve: testado, o
+  // terminal sobreviveu com a ponte morta.
+  if (opcoes.comWine !== false) {
+    passos.push({ peca: 'wine', ...(await matarWine()) });
   }
   return { ok: true, passos, estado: await estado() };
 }

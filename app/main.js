@@ -151,3 +151,38 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+/**
+ * FECHAR O APP LIMPA O AMBIENTE.
+ *
+ * Antes: o X caía direto em `app.quit()`. O `wineserver` continuava de pé e
+ * RELANÇAVA o `terminal64.exe` a cada ~4 s — o MT5 "abria sozinho" para
+ * sempre. Medido em 25/11/2026: PID 857253 → 857473 → 857662 → 857888 → 858188,
+ * um novo a cada ciclo; parou quando a scope do app morreu.
+ *
+ * Agora, ao fechar: derruba core/ponte e encerra o Wine (`wineserver -k`).
+ * Se algo falhar, o app fecha mesmo assim — travar a saída do usuário por
+ * causa de um `pkill` que voltou 1 seria pior que o bug.
+ *
+ * O banco NÃO é derrubado: é o TimescaleDB em container, e manter os dados
+ * vivos entre sessões é o que permite analisar depois.
+ */
+let encerrando = false;
+app.on('before-quit', (evento) => {
+  if (encerrando) return;
+  const st = require('./lib/stack');
+  // Só vale a pena se algo do stack está no ar; sem isto o fechamento de um
+  // app já limpo pagaria 2 s de espera à toa.
+  st.estado().then((e) => {
+    // `estado()` devolve { core: {noAr,...}, ponte: {...}, ... } — não
+    // `{pecas: [...]}`. Ler a chave errada deixava o fechamento sempre
+    // "vazio" e a limpeza nunca rodava.
+    const temAlgo = Object.values(e || {}).some((p) => p && p.noAr);
+    if (!temAlgo) return;
+    evento.preventDefault();
+    encerrando = true;
+    st.derrubar({ comBanco: false })
+      .catch(() => { /* fecha de qualquer forma */ })
+      .finally(() => app.quit());
+  }).catch(() => { /* estado falhou: não bloqueia o fechamento */ });
+});
