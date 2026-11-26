@@ -54,6 +54,11 @@ DSN = os.getenv("WBL_RESEARCH_DSN") or \
     "postgresql://postgres:wbl_local_570402@127.0.0.1:5435/mercado"
 SIMB = "WINZ26"
 H_INI, H_FIM = "11:00", "15:00"
+# Janela de recorte. NÃO é fixa: o dia 26/11 foi coletado 09:03-10:34 e a
+# janela dura 11-15 descartava o dia inteiro em silêncio ("sem dados").
+# Sobrescrita por --hora-ini / --hora-fim.
+HORA_INI_ATUAL = H_INI
+HORA_FIM_ATUAL = H_FIM
 
 TICK = 5
 CUSTO_ROUND_TRIP = 7.5
@@ -79,6 +84,17 @@ FEATURES = [
 ]
 REGIMES = ["fora_abaixo_val", "dentro_va", "fora_acima_vah"]
 
+# BURACOS DE COLETA por dia: (dia, inicio, fim). Saem ANTES da detecção e da
+# rotulagem — uma barreira de 60 s que pula uma lacuna de 5 min mede o preço
+# de outro momento, e o rótulo vira ficção.
+#   24/11: bateria do notebook, 42min54s sem dado
+#   26/11: 338 s sem dado
+BURACOS = [
+    ("2026-11-24", "09:47", "10:31"),
+    ("2026-11-26", "09:27", "09:35"),
+]
+BRT = "America/Sao_Paulo"
+
 
 # ═══════════════════════════════════════════════════════════ dados
 def conecta():
@@ -98,7 +114,7 @@ def carrega_ticks(cur, dias: list[str]) -> pd.DataFrame:
           and ts::time >= %s and ts::time < %s
           and last is not null and volume > 0
         order by ts, time_msc
-    """, (SIMB, [pd.Timestamp(d).date() for d in dias], H_INI, H_FIM))
+    """, (SIMB, [pd.Timestamp(d).date() for d in dias], HORA_INI_ATUAL, HORA_FIM_ATUAL))
     df = pd.DataFrame(cur.fetchall(), columns=["ts", "last", "volume", "lado"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert("America/Sao_Paulo")
     return df
@@ -124,7 +140,7 @@ def carrega_book(cur, dias: list[str]) -> pd.DataFrame:
         where symbol=%s and ts::date = any(%s)
           and ts::time >= %s and ts::time < %s
         group by ts order by ts
-    """, (SIMB, [pd.Timestamp(d).date() for d in dias], H_INI, H_FIM))
+    """, (SIMB, [pd.Timestamp(d).date() for d in dias], HORA_INI_ATUAL, HORA_FIM_ATUAL))
     df = pd.DataFrame(cur.fetchall(), columns=[
         "ts", "bid", "ask", "q_bid", "q_ask", "q_bid0", "q_ask0"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert("America/Sao_Paulo")
@@ -340,8 +356,28 @@ def split_temporal(ts: pd.Series, frac: float = TREINO_FRAC,
     return tr, te
 
 
+def split_por_dia(ev: pd.DataFrame, dias_treino: list[str],
+                  dias_teste: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Treino em dias inteiros, teste em dias inteiros. SEM misturar.
+
+    Diferença para `split_temporal`: aqui a fronteira é o DIA, não uma fração
+    do tempo. Se o split fosse por proporção, os primeiros 70% do relógio
+    cairiam dentro do dia de teste — o modelo veria metade do dia 26 antes de
+    ser avaliado nele, e o "fora da amostra" viraria mentira.
+
+    Nenhum scaler, threshold ou hiperparâmetro é tocado depois disto: tudo é
+    ajustado só com `dias_treino`.
+    """
+    dia_col = pd.to_datetime(ev["ts"]).dt.strftime("%Y-%m-%d")
+    tr = np.where(dia_col.isin(dias_treino).to_numpy())[0]
+    te = np.where(dia_col.isin(dias_teste).to_numpy())[0]
+    return tr, te
+
+
 def treina_avalia(ev: pd.DataFrame, ticks: pd.DataFrame, lado: int,
-                  nome_lado: str, alvo: float, stop: float) -> dict:
+                  nome_lado: str, alvo: float, stop: float,
+                  dias_treino: list[str] | None = None,
+                  dias_teste: list[str] | None = None) -> dict:
     """Treina os 2 modelos para um lado e devolve a curva de seletividade."""
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import confusion_matrix, precision_score
@@ -357,10 +393,16 @@ def treina_avalia(ev: pd.DataFrame, ticks: pd.DataFrame, lado: int,
         return {}
 
     y, ret = rotula(sub, ticks, alvo, stop)
-    tr, te = split_temporal(sub["ts"])
-    if len(te) < 20 or len(tr) < 40:
-        print(f"  treino={len(tr)} teste={len(te)} — insuficiente, pulando")
-        return {}
+    if dias_treino and dias_teste:
+        tr, te = split_por_dia(sub, dias_treino, dias_teste)
+        if len(tr) < 40 or len(te) < 20:
+            print(f"  treino={len(tr)} teste={len(te)} — insuficiente nos dias pedidos")
+            return {}
+    else:
+        tr, te = split_temporal(sub["ts"])
+        if len(te) < 20 or len(tr) < 40:
+            print(f"  treino={len(tr)} teste={len(te)} — insuficiente, pulando")
+            return {}
 
     print(f"  n={len(sub)} eventos | y=1: {int(y.sum())} "
           f"({y.mean()*100:.1f}%) | y=0: {int((1-y).sum())}")
@@ -446,7 +488,23 @@ def main() -> int:
                     help="não exige dist_zona <= 15: regime_va e as distâncias "
                          "para POC/VAH/VAL viram features contínuas do modelo. "
                          "Aumenta n, mas o detector deixa de ser o de produção.")
+    ap.add_argument("--treino", default="",
+                    help="dias de treino separados por vírgula, ex.: "
+                         "2026-11-23,2026-11-24,2026-11-25. Com `--teste`, o "
+                         "split passa a ser POR DIA: nada do teste entra no "
+                         "ajuste de scaler, modelo ou threshold.")
+    ap.add_argument("--teste", default="",
+                    help="dia(s) de teste fora da amostra, ex.: 2026-11-26")
+    ap.add_argument("--hora-ini", default=H_INI,
+                    help=f"início do recorte diário (padrão {H_INI}). "
+                         "Dias com coleta fora desse horário são descartados.")
+    ap.add_argument("--hora-fim", default=H_FIM,
+                    help=f"fim do recorte diário (padrão {H_FIM})")
     args = ap.parse_args()
+    # `global`: sem isto a atribuição cria variável LOCAL em `main` e as
+    # funções de carga continuam lendo o default 11:00-15:00.
+    global HORA_INI_ATUAL, HORA_FIM_ATUAL
+    HORA_INI_ATUAL, HORA_FIM_ATUAL = args.hora_ini, args.hora_fim
     dias = [d.strip() for d in args.dias.split(",") if d.strip()]
 
     print("=" * 72)
@@ -470,6 +528,23 @@ def main() -> int:
         bd = book[book["ts"].dt.date == dd]
         if td.empty or bd.empty:
             print(f"\n  {d}: sem dados completos, pulando")
+            continue
+        # BURACO DE COLETA: remove o trecho ANTES de detectar e de rotular.
+        # Uma janela de 60 s que atravessa um buraco de 5 min "atravessa" o
+        # preço de outro momento — o rótulo viraria ficção.
+        for bdia, h_ini, h_fim in BURACOS:
+            if bdia != d:
+                continue
+            ini = pd.Timestamp(f"{d} {h_ini}", tz=BRT)
+            fim = pd.Timestamp(f"{d} {h_fim}", tz=BRT)
+            n_t = int(((td["ts"] >= ini) & (td["ts"] < fim)).sum())
+            n_b = int(((bd["ts"] >= ini) & (bd["ts"] < fim)).sum())
+            td = td[~((td["ts"] >= ini) & (td["ts"] < fim))]
+            bd = bd[~((bd["ts"] >= ini) & (bd["ts"] < fim))]
+            print(f"\n  {d}: buraco {h_ini}-{h_fim} excluído "
+                  f"({n_t:,} ticks, {n_b:,} snapshots)")
+        if td.empty or bd.empty:
+            print(f"  {d}: vazio depois de excluir o buraco, pulando")
             continue
         # Volume Profile POR DIA — usar o VP de outro dia vazaria futuro
         poc, vah, val = volume_profile(td)
@@ -522,9 +597,18 @@ def main() -> int:
               f"líquido {r.mean() - CUSTO_ROUND_TRIP:+7.2f}")
 
     resultados = {}
+    d_tr = [x.strip() for x in args.treino.split(",") if x.strip()]
+    d_te = [x.strip() for x in args.teste.split(",") if x.strip()]
+    if d_tr and d_te:
+        print(f"\n{'═' * 70}")
+        print(f"SPLIT POR DIA — treino: {', '.join(d_tr)}")
+        print(f"                teste : {', '.join(d_te)}  (fora da amostra)")
+        print(f"{'═' * 70}")
+        print("  Nenhum scaler, threshold ou hiperparâmetro vê o dia de teste.")
     for lado, nome in ((1, "absorção de compra → LONG"),
                        (-1, "absorção de venda → SHORT")):
-        r = treina_avalia(ev, ticks, lado, nome, alvo, stop)
+        r = treina_avalia(ev, ticks, lado, nome, alvo, stop,
+                          dias_treino=d_tr or None, dias_teste=d_te or None)
         if r:
             resultados[nome] = r
 
