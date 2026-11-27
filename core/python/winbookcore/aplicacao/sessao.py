@@ -20,6 +20,7 @@ REGRAS QUE NÃO SE DOBRAM (A9 medido — não são "boas práticas", são o mode
 """
 from __future__ import annotations
 
+import threading
 from collections import deque
 
 from ..dominio import a9
@@ -67,6 +68,20 @@ class SessaoA9:
         self._mid_inseridos = 0    # quantos entraram na janela do dia
         self._ticks = deque()                      # (t_seg, lado) p/ agressão (CONTAGEM)
         self._ticks_vol = deque()                  # (t_seg, lado, volume) p/ o bookmap
+
+        # LOCK DA FITA — os dois deques acima são escritos pelo laço de coleta
+        # e lidos pelo laço do WebSocket, em threads diferentes.
+        #
+        # MEDIDO: sem este lock, `RuntimeError: deque mutated during iteration`
+        # apareceu 7 vezes num pregão e derrubou o core; no log de 27/11 o
+        # traceback saiu tanto em `agressao()` (linha 285) quanto em
+        # `volume_agressao()` (300), sempre com a escrita concorrente em
+        # `_alimenta_incremental`/`empurra_tick`.
+        #
+        # `deque` é thread-safe para append/popleft ISOLADOS, mas iterar
+        # enquanto outra thread faz `clear()` ou `popleft()` não é. O lock
+        # cobre a iteração inteira e os blocos que mexem e percorrem.
+        self._lock_fita = threading.Lock()
 
         self.zonas: list[list[float]] = []
         self.pernadas: list[float] = []
@@ -131,8 +146,9 @@ class SessaoA9:
         self._zonas = ZonasIncrementais()
         self._desvio = DesvioIncremental()
         self._mid_inseridos = 0
-        self._ticks.clear()
-        self._ticks_vol.clear()
+        with self._lock_fita:
+            self._ticks.clear()
+            self._ticks_vol.clear()
         self.zonas = []
         self.pernadas = []
         self.alvo = None
@@ -244,8 +260,9 @@ class SessaoA9:
         bookmap desenha.
         """
         if lado:
-            self._ticks.append((ts, lado))
-            self._ticks_vol.append((ts, lado, float(volume or 0.0)))
+            with self._lock_fita:
+                self._ticks.append((ts, lado))
+                self._ticks_vol.append((ts, lado, float(volume or 0.0)))
         self._poda_agressao(ts)
 
     def repoe_agressao(self, ticks) -> None:
@@ -255,8 +272,9 @@ class SessaoA9:
         Antes isso era feito escrevendo em `motor._ticks` de fora — o
         orquestrador furava o encapsulamento. Esta é a porta de entrada.
         """
-        self._ticks.clear()
-        self._ticks_vol.clear()
+        with self._lock_fita:
+            self._ticks.clear()
+            self._ticks_vol.clear()
         for item in ticks:
             ts, lado = item[0], item[1]
             vol = item[2] if len(item) > 2 else 0.0
@@ -268,10 +286,11 @@ class SessaoA9:
 
     def _poda_agressao(self, agora: float) -> None:
         corte = agora - JANELA_AGRESSAO
-        while self._ticks and self._ticks[0][0] < corte:
-            self._ticks.popleft()
-        while self._ticks_vol and self._ticks_vol[0][0] < corte:
-            self._ticks_vol.popleft()
+        with self._lock_fita:
+            while self._ticks and self._ticks[0][0] < corte:
+                self._ticks.popleft()
+            while self._ticks_vol and self._ticks_vol[0][0] < corte:
+                self._ticks_vol.popleft()
 
     def agressao(self) -> tuple[int, int]:
         """Agressão que a REGRA usa: CONTAGEM de negócios na janela.
@@ -282,11 +301,12 @@ class SessaoA9:
         Para o volume (bookmap), use `volume_agressao()`.
         """
         comp = vend = 0
-        for _, lado in self._ticks:
-            if lado > 0:
-                comp += 1
-            elif lado < 0:
-                vend += 1
+        with self._lock_fita:
+            for _, lado in self._ticks:
+                if lado > 0:
+                    comp += 1
+                elif lado < 0:
+                    vend += 1
         return comp, vend
 
     def volume_agressao(self) -> tuple[float, float]:
@@ -297,11 +317,12 @@ class SessaoA9:
         não é contado em nenhum dos dois (o v5 fazia igual).
         """
         comp = vend = 0.0
-        for _, lado, vol in self._ticks_vol:
-            if lado > 0:
-                comp += vol
-            elif lado < 0:
-                vend += vol
+        with self._lock_fita:
+            for _, lado, vol in self._ticks_vol:
+                if lado > 0:
+                    comp += vol
+                elif lado < 0:
+                    vend += vol
         return comp, vend
 
     # ------------------------------------------------------------ recálculo

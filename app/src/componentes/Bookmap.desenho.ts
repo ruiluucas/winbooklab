@@ -100,15 +100,25 @@ function pintarVolume(
     ctx.fillText('volume agressivo: o core ainda não manda', mLx + 8, yVol + ghVol / 2);
     return;
   }
-  let vmaxVol = 1;
-  for (const c of cols) vmaxVol = Math.max(vmaxVol, c.compra, c.venda);
+  // CLIPPING NO P95, não no máximo.
+  // Medido: um único segundo com agressão atípica (abertura, leilão, notícia)
+  // chega a 10x a mediana e, com `vmax = max`, achata todas as outras barras
+  // em nada — o painel fica vazio com um pico solitário, que é ilegível.
+  // Usar o p95 da janela visível normaliza pela distribuição real e deixa o
+  // pico estourar o topo do painel (ele é raro, é ele que deve saltar).
+  const picoDe = (v: number[]) =>
+    v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * 0.95))] : 1;
+  const vmaxVolP95 = Math.max(1, picoDe(cols.map((c) => Math.max(c.compra, c.venda))));
+
   const meio = yVol + ghVol / 2;
   const meiaAlt = ghVol / 2 - 2;
   for (let k = 0; k < cols.length; k++) {
     const c = cols[k];
     const x = mLx + k * cwVis;
-    const hc = (c.compra / vmaxVol) * meiaAlt;
-    const hv = (c.venda / vmaxVol) * meiaAlt;
+    // clip no teto: a barra que passa do p95 encosta no topo em vez de
+    // reescalar todo o painel
+    const hc = Math.min(c.compra / vmaxVolP95, 1) * meiaAlt;
+    const hv = Math.min(c.venda / vmaxVolP95, 1) * meiaAlt;
     if (hc > 0.4) { ctx.fillStyle = 'rgba(63,185,80,0.85)'; ctx.fillRect(x, meio - hc, Math.max(1, cwVis), hc); }
     if (hv > 0.4) { ctx.fillStyle = 'rgba(248,81,73,0.85)'; ctx.fillRect(x, meio, Math.max(1, cwVis), hv); }
   }
