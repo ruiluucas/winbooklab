@@ -210,21 +210,35 @@ export function Camadas({
             // coordenadas reais) e garanto só uma largura mínima visível para
             // o contorno não sumir. Se esticar a caixa, ela mentiria sobre
             // quando o trade terminou.
-            const larg = Math.max(6, Math.abs(xs - xe));
+            //
+            // PISO DE 12 px, não 6: com 6 o retângulo virava um traço e o Rui
+            // não conseguia distinguir caixa de linha de entrada. 12 px é a
+            // menor largura em que a cor de fundo (alvo/stop) se lê como
+            // BLOCO, mantendo a âncora no instante real da entrada.
+            const larg = Math.max(12, Math.abs(xs - xe));
             const x0 = Math.min(xe, xs);
             const y0 = Math.min(ye, ys);
-            const alt = Math.max(4, Math.abs(ys - ye));
+            // altura mínima 10 px: um trade de 2 pts num bloco de 400 pts de
+            // amplitude daria 1 px e a caixa colapsaria numa linha
+            const alt = Math.max(10, Math.abs(ys - ye));
 
             return (
               <g key={`${t.sessao_id}-${t.ordem_na_sessao}`}>
-                {/* caixa do trade */}
+                {/* caixa do trade — preenchimento forte: é ELE que o usuário
+                    lê como "esta operação deu alvo/stop". Com opacity 0.22
+                    sobre o heatmap escuro o bloco sumia. */}
                 <rect x={x0} y={y0} width={larg} height={alt}
-                      fill={cor} fillOpacity={0.22}
-                      stroke={cor} strokeOpacity={0.9} strokeWidth={1.2} />
+                      fill={cor} fillOpacity={0.45}
+                      stroke={cor} strokeOpacity={1} strokeWidth={1.8} />
 
                 {/* linha de entrada, ancorada em xe */}
-                <line x1={xe} x2={Math.max(xs, xe + 6)} y1={ye} y2={ye}
-                      stroke={cor} strokeWidth={2.4} strokeOpacity={0.95} />
+                <line x1={xe} x2={Math.max(xs, xe + 12)} y1={ye} y2={ye}
+                      stroke="#ffffff" strokeWidth={1.6} strokeOpacity={0.95} />
+
+                {/* linha de saída (tracejada) — distingue onde terminou */}
+                <line x1={xe} x2={Math.max(xs, xe + 12)} y1={ys} y2={ys}
+                      stroke={cor} strokeWidth={2.2} strokeOpacity={1}
+                      strokeDasharray="4 2" />
 
                 {/* triângulo de ENTRADA — 14 px para ser visível a 700 px */}
                 <path

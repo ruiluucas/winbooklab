@@ -33,6 +33,18 @@ log = logging.getLogger("core.coletor")
 INTERVALO_MS = 100          # alvo de polling do book (~10 snap/s)
 INTERVALO_TICK_S = 0.05     # polling do tick (20 Hz)
 FALHAS_PARA_RECONECTAR = 3
+
+#: Leituras vazias SEGUIDAS antes de considerar a ponte morta.
+#:
+#: Um lote vazio isolado é mercado parado e não deve custar reconexão. Mas a
+#: ponte morta também devolve `[]` sem erro — e cada vazio chamava `_sucesso()`,
+#: zerando `falhas` e o backoff, de modo que `FALHAS_PARA_RECONECTAR` nunca era
+#: atingido e o core ficava preso num socket morto, mostrando na tela
+#: "fd cannot be a negative integer" e "release unlocked lock".
+#:
+#: 120 leituras ≈ 60 s a 2 Hz: silêncio de um minuto num futuro líquido em
+#: pregão não é mercado parado.
+SILENCIO_MAX_LOTES = 120
 PRAZO_PARADA_S = 5.0
 
 #: Backoff entre reconexões CONSECUTIVAS. Dobra a cada ciclo até o teto.
@@ -75,6 +87,8 @@ class _Leitor(threading.Thread):
         #: Espera acumulada entre reconexões. Cresce até o teto e zera na
         #: primeira leitura bem-sucedida. Ver `RECONEXAO_ESPERA_BASE_S`.
         self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
+        #: Leituras vazias seguidas. Ver SILENCIO_MAX_LOTES.
+        self._silencioso_junto = 0
 
     def _reconectar(self):
         log.warning("[%s] %d falhas seguidas, reconectando (espera %.0fs)",
@@ -270,6 +284,25 @@ class ThreadTick(_Leitor):
                 # SUCESSO = a chamada respondeu. Pode ter vindo lote vazio
                 # (mercado parado) — isso NÃO é falha de conexão e não pode
                 # disparar reconexão. Ver RECONEXAO_ESPERA_BASE_S.
+                #
+                # MAS: sucesso repetido com lote vazio durante muito tempo é
+                # sinônimo de socket MORTO, não de mercado parado. A ponte para
+                # de responder e devolve `[]` sem erro — e cada `[]` chamava
+                # `_sucesso()`, que ZERAVA `self.falhas` e o backoff. Resultado
+                # medido (27/11): o coletor nunca chegava a
+                # FALHAS_PARA_RECONECTAR=3 e ficava preso num socket morto,
+                # exibindo na tela "tick: ... fd cannot be a negative integer"
+                # e "book: release unlocked lock".
+                #
+                # Correção: lote vazio NÃO zera o contador de silêncio; se o
+                # silêncio passar do limite, trata como falha e deixa o
+                # backoff reconectar.
+                self._silencioso_junto = 0 if (lote or []) else self._silencioso_junto + 1
+                if self._silencioso_junto > SILENCIO_MAX_LOTES:
+                    self._silencioso_junto = 0
+                    raise ErroDeFonte(
+                        f"tick: {SILENCIO_MAX_LOTES} leituras vazias seguidas "
+                        f"(ponte provavelmente morta)")
                 self._sucesso()
                 novos = self.cursor.novos(lote or [])
                 for linha in novos:

@@ -189,9 +189,10 @@ def desenha(x, eventos, t0, t1, titulo):
     app = pg.mkQApp("bookmap")
     pg.setConfigOptions(antialias=True, background="#0a0a0c", foreground="#c9d1d9")
 
-    win = pg.GraphicsLayoutWidget(title=titulo, size=(1500, 900))
+    win = pg.GraphicsLayoutWidget(title=titulo, size=(1500, 1000))
     win.setBackground("#0a0a0c")
     ax = win.addPlot(row=0, col=0)
+    ax2 = win.addPlot(row=1, col=0)          # painel de agressão
     ax.setLabel("left", "preço (pts WIN)")
     ax.setLabel("bottom", "segundos desde o início da janela")
     ax.showGrid(x=True, y=True, alpha=0.08)
@@ -243,6 +244,30 @@ def desenha(x, eventos, t0, t1, titulo):
                 pen=pg.mkPen("#ffffff", width=2.0))
         ax.plot([x_e, x_s], [e["saida"]] * 2,
                 pen=pg.mkPen(cor, width=2.5, style=QtCore.Qt.DashLine))
+
+    # ── HISTOGRAMA DE AGRESSÃO (painel inferior)
+    # `vol_compra`/`vol_venda` vêm do motor (volume agressor por segundo, já
+    # separado por `flags_tick`). Compra para cima em verde, venda para baixo
+    # em vermelho — a leitura de delta que o bookmap usa.
+    comp = np.nan_to_num(sub["vol_compra"].to_numpy())
+    vend = np.nan_to_num(sub["vol_venda"].to_numpy())
+    vmax = max(float(comp.max()) if len(comp) else 0.0,
+               float(vend.max()) if len(vend) else 0.0, 1.0)
+    # BarGraphItem: uma barra por segundo, espelhada em torno do zero
+    w = max(0.8, dur / max(len(xs), 1) * 0.9)
+    ax2.addItem(pg.BarGraphItem(x=xs, height=comp / vmax, width=w,
+                                brush="#2ed684", pen=None))
+    ax2.addItem(pg.BarGraphItem(x=xs, height=-vend / vmax, width=w,
+                                brush="#ec4a52", pen=None))
+    ax2.addLine(y=0, pen=pg.mkPen("#555555", width=1))
+    for e in eventos:
+        ax2.addLine(x=(e["ts"] - t0).total_seconds(),
+                    pen=pg.mkPen("#ffffff", width=1, style=QtCore.Qt.DotLine))
+    ax2.setLabel("left", "agressão\n(contratos)", size="8pt")
+    ax2.setYRange(-1.15, 1.15, padding=0)
+    ax2.setXLink(ax)             # mesmo eixo de tempo, zoom junto
+    ax2.showGrid(x=True, y=False, alpha=0.06)
+    ax2.getAxis("left").setWidth(70)
 
     ax.setTitle(titulo, color="#e6edf3", size="11pt")
     ax.setXRange(0, dur, padding=0)
