@@ -8,6 +8,7 @@ import { Titlebar } from './componentes/Titlebar';
 import { FaixaAviso } from './componentes/FaixaAviso';
 import { Layout } from './componentes/Layout';
 import { ReplayTrade } from './componentes/ReplayTrade';
+import { LimiteErro } from './componentes/LimiteErro';
 import { ModalConfig, CONFIG_PADRAO, type ConfigApp } from './componentes/ModalConfig';
 import { useConexao } from './store/conexao';
 import { useConexaoWS } from './hooks/useConexao';
@@ -137,10 +138,10 @@ export default function App() {
         <FaixaAviso onConfig={() => setModal(true)} onRestaurar={restaurarPadrao} />
       )}
       {modo === 'ao-vivo'
-        ? <Layout config={config} />
+        ? <LimiteErro onde="ao vivo"><Layout config={config} /></LimiteErro>
         : (
           <main className="flex min-h-0 flex-1 flex-col">
-            <ReplayTrade />
+            <LimiteErro onde="replay"><ReplayTrade /></LimiteErro>
           </main>
         )}
       <ModalConfig

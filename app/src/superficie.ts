@@ -16,7 +16,7 @@ import { useStoreMercado } from './store/mercado';
 import { useConexao, enviar, type Comando } from './store/conexao';
 
 /** Métricas vivas do desenho, para o smoke provar que o rAF rodou. */
-export const desenho = { frames: 0 };
+export const desenho = { frames: 0, erro: null as string | null };
 
 interface SuperficieApp {
   Estado: {
