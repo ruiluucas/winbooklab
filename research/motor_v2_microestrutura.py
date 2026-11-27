@@ -392,6 +392,59 @@ def trava_espacial(ev: list) -> list:
     return saida
 
 
+def uma_posicao_por_vez(ev: list, precos: pd.DataFrame,
+                        alvo: float = ALVO_PTS,
+                        stop: float = STOP_TECNICO,
+                        horizonte_s: float = HORIZONTE_S) -> list:
+    """Enquanto houver operação aberta, disparo novo é DESCARTADO.
+
+    DEFEITO QUE ISSO CORRIGE (medido 27/11, 26/11)
+        `trava_espacial` bloqueia por PREÇO e TEMPO (±35 pts / 180 s), não por
+        posição. Dois eventos em preços diferentes disparavam juntos.
+
+        Medido nos 255 eventos exportados: 173 sobreposições, com até
+        7 POSIÇÕES ABERTAS SIMULTANEAMENTE.
+
+        Isso não é só um defeito de desenho. Toda a medição da v2/v3 tratou os
+        eventos como operações independentes — o alpha de +3,01 por trade somava
+        risco que uma conta real jamais teria. Com 7 simultâneas, o número por
+        operação não é o número por conta.
+
+    REGRA
+        Um trade aberto bloqueia QUALQUER disparo novo, em qualquer preço,
+        até ele fechar (alvo, stop ou horizonte). É a regra de uma conta de
+        tamanho fixo com uma posição — a mesma que o A9 usa.
+
+        Ordem de avaliação preservada: o evento mais antigo tem prioridade.
+        Um evento descartado NÃO consome cooldown de preço.
+    """
+    saida = []
+    livre_em = None
+    ts = precos.index
+    mid = precos["mid"].to_numpy()
+    for e in ev:
+        if livre_em is not None and e["ts"] < livre_em:
+            continue                      # posição aberta: descarta
+        i = int(e["i"])
+        lado = int(e["lado"])
+        i_fim = min(int(ts.searchsorted(e["ts"] + timedelta(seconds=horizonte_s))),
+                    len(mid))
+        if i_fim <= i:
+            continue
+        mov = (mid[i:i_fim] - mid[i]) * lado
+        ia = np.flatnonzero(mov >= alvo)
+        is_ = np.flatnonzero(mov <= -stop)
+        if len(ia) and (not len(is_) or ia[0] < is_[0]):
+            k = int(ia[0])                # alvo
+        elif len(is_):
+            k = int(is_[0])               # stop
+        else:
+            k = len(mov) - 1              # horizonte
+        saida.append(e)
+        livre_em = ts[i + k]
+    return saida
+
+
 # ═══════════════════════════════ 4. AVALIAÇÃO
 def mede(precos: pd.DataFrame, i0: int, direcao: int, poc, vwap,
          alvo=ALVO_PTS, stop=STOP_TECNICO) -> float | None:

@@ -80,6 +80,16 @@ def eventos_dia(cur, dia: str):
     s = M.monta_sensores(tk, pb)
     poc, vah, val = M.estruturas(tk)
     ev = M.trava_espacial(sorted(M.gatilho_exaustao(s), key=lambda x: x["ts"]))
+    # UMA POSIÇÃO POR VEZ. `trava_espacial` só bloqueia por preço/tempo; sem
+    # isto, 173 dos 255 eventos de 26/11 se sobrepunham (até 7 simultâneos).
+    #
+    # `horizonte_s=HORIZONTE` é OBRIGATÓRIO aqui. A primeira versão usava o
+    # default do motor (240 s) enquanto este script mede a saída em 180 s. A
+    # regra achava o trade aberto por 60 s a mais do que o exportador
+    # registrava, e as entradas caíam nesse vão — medido: 166 sobreposições
+    # sobrevivendo a uma função que deveria garantir zero.
+    ev = M.uma_posicao_por_vez(ev, s, alvo=ALVO, stop=STOP,
+                               horizonte_s=HORIZONTE)
     if not ev:
         return None
     # filtro de gap: evento com lacuna na janela de medição não é medível
@@ -294,7 +304,8 @@ def plota_panoramica(dados, dia: str, destino: Path):
 
 
 # ═══════════════════════════════════════════════════════ replay
-def exporta_replay_dia(dia: str, eventos: list, raiz: Path):
+def exporta_replay_dia(dia: str, eventos: list, raiz: Path,
+                       precos: pd.DataFrame | None = None):
     """Formato do Replay Electron: indice.json + bloco_XX.json.
 
     Reaproveita `exporta_replay.colunas()` — a MESMA função que gerou os
@@ -350,6 +361,21 @@ def exporta_replay_dia(dia: str, eventos: list, raiz: Path):
                 return mids[k]
         return None
 
+    # ORÇAMENTO DE ERRO: `entrada` tem de ser o MESMO preço que o heatmap pinta.
+    #
+    # MEDIDO (26/11, 255 eventos): 60 deles (24%) tinham a caixa flutuando mais
+    # de 2 pts acima da linha do book, com desvios de até 75 pts (#189: entrada
+    # 174.582,5 contra mid da coluna 174.507,5).
+    #
+    # Causa: `entrada` vinha do sensor de pesquisa (`s["mid"]`), que é
+    # `avg((bid+ask)/2)` sobre TODOS os ticks do segundo. A coluna exportada
+    # traz o mid do SNAPSHOT de book escolhido naquele segundo. Mesmo instante,
+    # preços diferentes — e o canvas desenha o segundo, não o primeiro. A caixa
+    # ficava desalinhada de tudo: heatmap, linha de preço e Volume Profile.
+    #
+    # Correção: a caixa ancora no mid da coluna. O preço do sensor fica como
+    # referência de auditoria, não como geometria.
+
     trades = []
     nao_anc = 0
     for n_, e in enumerate(eventos, 1):
@@ -367,6 +393,18 @@ def exporta_replay_dia(dia: str, eventos: list, raiz: Path):
         else:
             ts_sai = e["ts"] + timedelta(seconds=HORIZONTE)
             pts = round(e["mfe"] if e["mfe"] > 0 else 0.0, 1)
+        # `barra` é ÍNDICE de posição no array de movimentos, não segundos.
+        #
+        # MEDIDO: `barra=9` num trade de 0,9 s. O `timedelta(seconds=barra)`
+        # somava 9 SEGUNDOS e o replay mostrava trades de 9, 6, 11 s onde a
+        # barreira fechou em menos de 1 s. Como os `ts_saida` inflados
+        # passavam por cima das entradas seguintes, o replay exibia 166
+        # sobreposições mesmo com a regra de uma posição ativa.
+        #
+        # O instante real é `s.index[i + barra]`.
+        if (e["resultado"] in ("alvo", "stop") and e["barra"] is not None
+                and precos is not None):
+            ts_sai = precos.index[int(e["i"]) + int(e["barra"])]
         ms = mid_em(ts_sai)
         if ms is None:
             ms = me + d * pts
@@ -473,7 +511,8 @@ def main() -> int:
     print(f"\nexportando replay de {a.replay_dia}…", flush=True)
     if a.replay_dia in por_dia:
         pasta_rep = exporta_replay_dia(a.replay_dia, por_dia[a.replay_dia]["eventos"],
-                                       SAIDA / "replay")
+                                       SAIDA / "replay",
+                                       precos=por_dia[a.replay_dia]["s"])
         gerados.append(pasta_rep / "indice.json")
     else:
         pasta_rep = None
