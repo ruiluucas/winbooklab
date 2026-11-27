@@ -237,7 +237,7 @@ export function ReplayTrade() {
                       <span>
                         {t.entrada.toFixed(0)} → {t.saida.toFixed(0)}
                       </span>
-                      <span>{t.motivo.split(':').pop()}</span>
+                      <span>{t.motivo?.split(':').pop() ?? '—'}</span>
                     </div>
                   </li>
                 );
