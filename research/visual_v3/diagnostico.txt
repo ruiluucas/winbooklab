@@ -1,0 +1,69 @@
+2026-11-23…
+  155 eventos
+2026-11-24…
+  237 eventos
+2026-11-25…
+  118 eventos
+2026-11-26…
+  262 eventos
+==============================================================================
+DIAGNÓSTICO DE MECANISMO — melhores vs piores
+==============================================================================
+eventos válidos (sem gap na janela): 772
+alvo 277 | stop 495 | expirou 0
+
+==============================================================================
+3. MFE DOS EVENTOS QUE TERMINARAM EM STOP
+   (a pergunta: eles andam a favor antes de voltar?)
+==============================================================================
+n = 495
+  chegaram a +10 pts antes do stop:  456 ( 92.1%)
+  chegaram a +20 pts antes do stop:  411 ( 83.0%)
+  chegaram a +25 pts antes do stop:  390 ( 78.8%)
+  chegaram a +30 pts antes do stop:  368 ( 74.3%)
+  chegaram a +35 pts antes do stop:  355 ( 71.7%)
+  chegaram a +40 pts antes do stop:  346 ( 69.9%)
+  chegaram a +50 pts antes do stop:  302 ( 61.0%)
+
+  MFE mediano dos stops: +80.0 pts
+  MFE médio dos stops:   +124.4 pts
+  p75 / p90:             +175.0 / +305.0
+
+  tempo até o MFE (mediana): 111 s
+  -> se a mediana de MFE for alta, o problema é SAÍDA, não direção
+
+==============================================================================
+1. TAXA DE ACERTO POR REGIME (tendência nos 60 s antes)
+   (a pergunta: a exaustão dispara no respiro de uma tendência?)
+==============================================================================
+regime           n   alvo%   stop%   mfe med   mae med
+------------------------------------------------------------------------------
+a_favor        229   40.6%   59.4%    +157.5     -90.0
+lateral        101   34.7%   65.3%    +105.0     -87.5
+contra         442   33.7%   66.3%    +100.0    -116.2
+
+==============================================================================
+2. O QUE DIFERE NOS 60 s ANTES — melhores vs piores
+==============================================================================
+métrica                   melhores        piores         dif
+------------------------------------------------------------------------------
+inclinação a favor            37.8         -76.0      +113.8
+liquidez defendida            52.4          69.8       -17.4
+liquidez oposta               37.1          70.4       -33.3
+razão liq def/op               2.2           1.0        +1.2
+agressão 60 s (contr)      804183.5      544945.5   +259238.0
+MFE                          732.0           0.0      +732.0
+MAE                          -47.8        -426.5      +378.8
+Traceback (most recent call last):
+  File "/home/rui/Projetos/winbooklab/research/diagnostico_mecanismo.py", line 273, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/rui/Projetos/winbooklab/research/diagnostico_mecanismo.py", line 254, in main
+    ax.boxplot([a, b], labels=[f"melhores\n(n={len(a)})",
+  File "/home/rui/Projetos/quant-lab/.venv/lib/python3.12/site-packages/matplotlib/_api/deprecation.py", line 477, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/rui/Projetos/quant-lab/.venv/lib/python3.12/site-packages/matplotlib/__init__.py", line 1531, in inner
+    return func(
+           ^^^^^
+TypeError: Axes.boxplot() got an unexpected keyword argument 'labels'
