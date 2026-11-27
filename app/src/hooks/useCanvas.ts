@@ -41,6 +41,9 @@ export function useCanvas(pintar: Pintar, cadenciaMs = 300): CanvasHandle {
   const sujo = useRef(false);
   const pedido = useRef(false);
   const ultimo = useRef(0);
+  // Última mensagem de erro já mostrada. Comparar evita que um pintar que
+  // falha a cada frame encha o console com milhares de linhas idênticas.
+  const ultimoErro = useRef<string | null>(null);
 
   const redimensionar = useCallback((): CanvasRenderingContext2D | null => {
     const canvas = ref.current;
@@ -66,10 +69,32 @@ export function useCanvas(pintar: Pintar, cadenciaMs = 300): CanvasHandle {
     if (!canvas) return;
     const ctx = redimensionar();
     if (!ctx) return;
-    pintarRef.current(ctx, canvas.clientWidth, canvas.clientHeight);
-    ultimo.current = Date.now();
-    sujo.current = false;
-    desenho.frames++; // prova de rAF vivo para o smoke E2E (ver superficie.ts)
+    // SUJO SÓ DEPOIS DE PINTAR COM SUCESSO.
+    //
+    // Este era o defeito da "tela preta que pisca e apaga": `redimensionar()`
+    // zera o canvas ao trocar `canvas.width`, e se `pintar()` lançasse, o
+    // `finally` liberava `pedido` mas `sujo` continuava `true` — então o rAF
+    // tentava pintar de novo no frame seguinte, lançava de novo, e o canvas
+    // ficava permanentemente preto. O `finally` sozinho não resolvia porque
+    // ele NÃO limpa `sujo` (só a linha após o pintar bem-sucedido limpa).
+    //
+    // Agora a exceção é capturada e logada UMA vez por mensagem distinta, e o
+    // quadro não entra em laço de erro: `sujo` volta a false para o rAF dormir
+    // até o próximo dado, em vez de girar a 60 Hz contra um canvas morto.
+    try {
+      pintarRef.current(ctx, canvas.clientWidth, canvas.clientHeight);
+      ultimo.current = Date.now();
+      desenho.frames++; // prova de rAF vivo para o smoke E2E (ver superficie.ts)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== ultimoErro.current) {
+        ultimoErro.current = msg;
+        desenho.erro = msg;
+        console.error('[bookmap] falha ao pintar:', e);
+      }
+    } finally {
+      sujo.current = false;
+    }
   }, [redimensionar]);
 
   // Laco: um unico rAF vivo. Fica dormindo (sem custo) ate alguem invalidar.
