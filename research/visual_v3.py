@@ -370,14 +370,33 @@ def exporta_replay_dia(dia: str, eventos: list, raiz: Path):
         ms = mid_em(ts_sai)
         if ms is None:
             ms = me + d * pts
+        # SAÍDA = PREÇO DA BARREIRA, não o mid do timestamp.
+        #
+        # `mid_em(ts_sai)` devolve o mid do SEGUNDO da saída, e o preço andou
+        # dentro dele. Medido nos 255 eventos de 26/11: `pontos_liquidos` ia de
+        # -482 a +554 quando a barreira é +50/-25, e 31% passavam de +51. Um
+        # gráfico com operação de +252 num alvo de 50 é mentira sobre a regra.
+        #
+        # A barreira decidiu por um preço exato: entrada + direção × pts. É ele
+        # que vai para o desenho; o mid do segundo fica só como conferência.
+        saida_barreira = me + d * pts
         trades.append({
             "sessao_id": dia, "ordem_na_sessao": n_,
             "ts_entrada": e["ts"].isoformat(),
             "ts_saida": ts_sai.isoformat(),
-            "entrada": round(me, 1), "saida": round(ms, 1),
+            "entrada": round(me, 1), "saida": round(saida_barreira, 1),
             "direcao": d, "resultado": e["resultado"],
+            # `motivo` e `risco_pts` são OBRIGATÓRIOS no contrato `TradeA9` de
+            # `app/src/componentes/Replay.tipos.ts`. A primeira versão não os
+            # gerava e o replay estourava com
+            #   "Cannot read properties of undefined (reading 'split')"
+            # em `ReplayTrade.tsx:240` (`t.motivo.split(':')`). O componente
+            # está certo em exigir; quem estava errado era o exportador.
+            "motivo": (f"exaustao:{e['resultado']}" if e["resultado"] != "expirou"
+                       else "exaustao:expirado"),
+            "risco_pts": STOP,
             "mfe": round(e["mfe"], 1), "mae": round(e["mae"], 1),
-            "pontos_liquidos": round((ms - me) * d, 1),
+            "pontos_liquidos": round(pts, 1),
             "reancorado": True, "origem": "exaustao_v2",
         })
 
