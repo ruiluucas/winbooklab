@@ -291,9 +291,24 @@ class ExecutorMT5:
         try:
             r = self._fonte._c.envia_ordem(etapa, direcao, volume, preco,
                                            simbolo=symbol)
-            retcode = getattr(r, "retcode", None)
-            ok = retcode is None or retcode == 10009   # DONE
-            return ResultadoOrdem(etapa, ok, None if ok else f"retcode={retcode}")
+            # DICT (ponte restrita) ou objeto (ponte antiga): mesmo campo.
+            if isinstance(r, dict):
+                retcode = r.get("retcode")
+                comentario = r.get("comment") or ""
+            else:
+                retcode = getattr(r, "retcode", None)
+                comentario = getattr(r, "comment", "") or ""
+            # FALHA FECHADA (auditoria 01/12/2026)
+            #   Antes era `retcode is None or retcode == 10009` — ou seja,
+            #   resposta SEM retcode era tratada como ordEM EXECUTADA. Se a
+            #   ponte devolvesse None, dict vazio ou objeto inesperado, o
+            #   sistema registrava sucesso e seguia como se tivesse posição.
+            #   Só 10009 (TRADE_RETCODE_DONE) é execução.
+            ok = retcode == 10009
+            if ok:
+                return ResultadoOrdem(etapa, True, None)
+            motivo = f"retcode={retcode} {comentario}".strip()
+            return ResultadoOrdem(etapa, False, motivo[:200])
         except Exception as e:  # noqa: BLE001
             return ResultadoOrdem(etapa, False, str(e)[:200])
 

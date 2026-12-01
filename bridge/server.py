@@ -57,6 +57,25 @@ except ImportError:  # pragma: no cover
     sys.exit("ERRO: rpyc nao instalado. Rode dentro de um venv com rpyc>=6.")
 
 
+def _plano(obj):
+    """Serializa para STRING JSON antes de atravessar o RPyC.
+
+    POR QUE (01/12/2026)
+        Sem isto, um `dict` devolvido por `exposed_initialize` chega ao cliente
+        como `netref` (`<netref class 'rpyc.core.netref.builtins.dict'>`), e
+        cada `.get()` vira chamada remota que o servidor RECUSA
+        (`AttributeError: cannot access 'get'`) — porque a ponte é restrita de
+        propósito. O erro aparece no traceback do Wine e engana quem depura
+        olhando o lado Linux.
+
+        JSON atravessa como texto, desserializa localmente, e não reabre nada:
+        continua sem `eval`, sem `execute`, sem pickle do cliente.
+    """
+    import json  # noqa: PLC0415
+
+    return json.dumps(obj, default=str)
+
+
 class MT5Service(rpyc.Service):
     """Serviço RPyC RESTRITO — só os métodos abaixo, mais nada.
 
@@ -82,6 +101,108 @@ class MT5Service(rpyc.Service):
 
     def exposed_ping(self) -> str:
         return "pong"
+
+    # --------------------------------------------------------- ciclo de vida --
+    # Os quatro abaixo fecham a lista que o `mt5_cliente.py` chama. Sem eles o
+    # core só funcionava contra `SlaveService`, que paga `execute`/`eval`
+    # remotos (RCE) em troca de acesso irrestrito ao módulo.
+
+    def exposed_initialize(self) -> dict:
+        """`mt5.initialize()` → {ok, erro}. Nunca levanta: erro é dado.
+
+        `last_error()` é chamado SEMPRE, mesmo no sucesso, para o cliente
+        poder registrar o código — o MT5 deixa lixo de chamadas anteriores
+        na fila de erro e o cliente usa isso para diagnosticar.
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            ok = bool(mt5.initialize())
+        except Exception as e:  # noqa: BLE001 — DLL ausente, Wine sem X, etc.
+            return _plano({"ok": False, "erro": f"initialize levantou: {e}"})
+        try:
+            codigo, msg = mt5.last_error()
+        except Exception:  # noqa: BLE001
+            codigo, msg = 0, ""
+        return _plano({"ok": ok, "erro_codigo": int(codigo or 0),
+                       "erro_msg": msg or ""})
+
+    def exposed_last_error(self) -> tuple:
+        """`(codigo, mensagem)` da última falha do MT5."""
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            codigo, msg = mt5.last_error()
+            return _plano([int(codigo or 0), msg or ""])
+        except Exception as e:  # noqa: BLE001
+            return _plano([-1, f"last_error falhou: {e}"])
+
+    def exposed_shutdown(self) -> bool:
+        """`mt5.shutdown()`. Fecha a sessão do MT5 DENTRO do Wine.
+
+        Chamado no `parar()` do coletor. Devolve False se já estava fechado,
+        que é estado normal em reassinatura — não é erro.
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            return bool(mt5.shutdown())
+        except Exception:  # noqa: BLE001
+            return False
+
+    # ------------------------------------------------------------- símbolo --
+
+    def exposed_symbol_select(self, symbol: str, ativa: bool = True) -> bool:
+        """Põe/tira o símbolo do Market Watch. Sem isto `symbol_info_tick`
+        devolve None para sempre — defeito observado em 25/11/2026, quando o
+        MT5 reiniciou com o Market Watch vazio."""
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            return bool(mt5.symbol_select(symbol, bool(ativa)))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def exposed_market_book_add(self, symbol: str) -> bool:
+        """Assina o livro L2. Sem assinatura o `market_book_get` devolve None."""
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            return bool(mt5.market_book_add(symbol))
+        except Exception:  # noqa: BLE001
+            return False
+
+    # --------------------------------------------------------------- ordem ---
+
+    def exposed_order_send(self, request: dict) -> dict:
+        """`mt5.order_send(request)` → dict com o retcode e o que deu.
+
+        O request atravessa como dict puro (não `MqlTradeRequest`), então o
+        cliente monta os campos aqui. `retcode == 10009` (DONE) é a única
+        resposta que significa ordem executada; o resto é recusa e o texto
+        importa para o log de auditoria.
+
+        SEGURANÇA: este método NÃO valida autorização — quem autoriza é o
+        domínio (`dois_cadeados`). Ele é o braço, não o cérebro; e é por isso
+        que a exposição aqui é aceitável onde `execute` não era.
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            r = mt5.order_send(request)
+        except Exception as e:  # noqa: BLE001
+            return _plano({"retcode": -1,
+                           "comment": f"order_send levantou: {e}"})
+        if r is None:
+            codigo, msg = mt5.last_error()
+            return _plano({"retcode": int(codigo or -1),
+                           "comment": f"None: {msg}"})
+        return _plano({"retcode": int(getattr(r, "retcode", -1)),
+                       "deal": int(getattr(r, "deal", 0) or 0),
+                       "order": int(getattr(r, "order", 0) or 0),
+                       "volume": float(getattr(r, "volume", 0.0) or 0.0),
+                       "price": float(getattr(r, "price", 0.0) or 0.0),
+                       "comment": str(getattr(r, "comment", "") or "")})
 
     def exposed_copy_ticks_from(self, symbol: str, from_epoch_s: int,
                                 count: int, flags: int):
@@ -120,10 +241,11 @@ class MT5Service(rpyc.Service):
         t = mt5.symbol_info_tick(symbol)
         if t is None:
             return None
-        return {"time": int(t.time), "bid": float(t.bid), "ask": float(t.ask),
-                "last": float(t.last), "volume": float(t.volume),
-                "time_msc": int(t.time_msc), "flags": int(t.flags),
-                "volume_real": float(getattr(t, "volume_real", 0.0) or 0.0)}
+        return _plano({
+            "time": int(t.time), "bid": float(t.bid), "ask": float(t.ask),
+            "last": float(t.last), "volume": float(t.volume),
+            "time_msc": int(t.time_msc), "flags": int(t.flags),
+            "volume_real": float(getattr(t, "volume_real", 0.0) or 0.0)})
 
     def exposed_terminal_info(self) -> dict | None:
         """Estado do terminal (None = MT5 fechado/não logado)."""
@@ -132,8 +254,8 @@ class MT5Service(rpyc.Service):
         info = mt5.terminal_info()
         if info is None:
             return None
-        return {"connected": bool(info.connected), "path": info.path,
-                "company": info.company, "build": int(info.build or 0)}
+        return _plano({"connected": bool(info.connected), "path": info.path,
+                       "company": info.company, "build": int(info.build or 0)})
 
     def exposed_agora_servidor(self) -> int:
         """Segundo epoch NO RELÓGIO DO SERVIDOR (o único que o MT5 aceita).
@@ -222,13 +344,23 @@ def main() -> int:
         MT5Service,
         hostname=args.host,
         port=args.port,
-        # SEM `allow_public_attrs` nem `allow_pickle`.
-        # O primeiro deixa o cliente acessar QUALQUER atributo do serviço
-        # (inclusive `_simbolo`, `__class__`, módulos) — é o vetor clássico de
-        # escape do RPyC mesmo com `Service` restrito. O segundo deixa o
-        # cliente mandar pickle arbitrário, que executa no `__reduce__`.
-        # Os métodos abaixo devolvem só tipos primitivos, então não precisa.
-        protocol_config={"allow_public_attrs": False, "allow_pickle": False},
+        # `allow_exposed_attrs`: o cliente pode tocar APENAS nomes `exposed_*`.
+        #   Sem isto, devolver um DICT já quebra: o RPyC tenta `d.get(...)` no
+        #   cliente e `_check_attr` recusa (`cannot access 'get'`), porque a
+        #   config padrão só libera `exposed_*` se `allow_exposed_attrs` está
+        #   ligado. O comentário anterior ("devolvem só tipos primitivos, então
+        #   não precisa") estava errado — exposed_initialize devolve dict.
+        #
+        # O QUE CONTINUA FECHADO (era o ponto de `allow_public_attrs False`):
+        #   atributo PÚBLICO não-exposto continua negado, então `__class__`,
+        #   `__reduce__` e `_simbolo` seguem inalcançáveis — que é o vetor de
+        #   escape que importa. `allow_pickle` fica False: pickle arbitrário do
+        #   cliente é execução no `__reduce__`.
+        protocol_config={
+            "allow_exposed_attrs": True,
+            "allow_public_attrs": False,
+            "allow_pickle": False,
+        },
     )
     try:
         server.start()
