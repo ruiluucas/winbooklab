@@ -101,7 +101,13 @@ def test_zonas_incremental_preserva_ordem_e_largura():
 
 
 def test_desvio_incremental_igual_a_varredura():
-    """Soma/soma² difere só no ruído de float (tolerância relativa 1e-9)."""
+    """Igual a `sessao._desvio`: variância AMOSTRAL (n-1) e 1 decimal.
+
+    O teste antigo comparava com a variância POPULACIONAL (n) e sem
+    arredondar — ou seja, cravava a definição errada. Era ele que divergia
+    de `_desvio`, não o acumulador. Ver auditoria de 01/12/2026 e o teste de
+    equivalência ponta a ponta em `research/testes/test_a9_equivalencia.py`.
+    """
     mids = _serra(20_000, seed=3)
     d = DesvioIncremental()
     for m in mids:
@@ -109,8 +115,8 @@ def test_desvio_incremental_igual_a_varredura():
 
     n = len(mids)
     media = sum(mids) / n
-    var = sum((x - media) ** 2 for x in mids) / n
-    assert d.sigma() == pytest.approx(var ** 0.5, rel=1e-9)
+    var = sum((x - media) ** 2 for x in mids) / (n - 1)
+    assert d.sigma() == round(var ** 0.5, 1)
 
 
 def test_desvio_com_poucos_pontos_nao_quebra():
@@ -119,7 +125,9 @@ def test_desvio_com_poucos_pontos_nao_quebra():
     d.add(170_000.0)
     assert d.sigma() == 0.0
     d.add(170_010.0)
-    assert d.sigma() == pytest.approx(5.0)
+    # Variância AMOSTRAL: sqrt(50) = 7,07 -> 7,1. Com a populacional seria 5,0
+    # — que era o valor cravado pelo teste antigo (auditoria 01/12/2026).
+    assert d.sigma() == 7.1
 
 
 def test_percentis_nao_mudam():

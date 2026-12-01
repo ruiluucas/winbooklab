@@ -149,30 +149,41 @@ class ZonasIncrementais:
 class DesvioIncremental:
     """Sigma por soma e soma de quadrados, O(1) por mid.
 
-    Diferença de 1,35e-04 num sigma de 420 contra a varredura completa:
-    é ruído de float, não mudança de resultado. Se um dia importar, o
-    desvio é recalculável a partir da lista — mas `sigma` só alimenta
-    diagnóstico, não a decisão.
+    IGUALDADE COM `_desvio()` (auditoria 01/12/2026)
+        A varredura batch (`sessao._desvio`) usa a variância AMOSTRAL
+        (`n-1`) e arredonda a 1 decimal. Esta classe usava `E[x²] - m²`
+        (populacional, sem arredondar) — duas definições diferentes da mesma
+        grandeza. O docstring anterior chamava a diferença de "ruído de
+        float"; medido no teste de equivalência, a divergência era de
+        0,055 pts (67,54 vs 67,6), e é fórmula, não ponto flutuante.
+
+        O acumulador guarda a média de forma progressiva (Welford) para não
+        perder precisão: com mid ~170.000, `E[x²] - m²` cancela ~5 ordens de
+        magnitude, e a variância pode ficar negativa em preços maiores.
+
+    Efeito: `sigma` só alimenta diagnóstico, não a decisão — mas o número
+    publicado tem de ser o mesmo que a varredura daria, senão o teste que
+    autoriza o motor rápido não prova nada.
     """
 
-    __slots__ = ("_n", "_s", "_s2")
+    __slots__ = ("_n", "_media", "_m2")
 
     def __init__(self) -> None:
         self._n = 0
-        self._s = 0.0
-        self._s2 = 0.0
+        self._media = 0.0
+        self._m2 = 0.0
 
     def add(self, v: float) -> None:
         self._n += 1
-        self._s += v
-        self._s2 += v * v
+        delta = v - self._media
+        self._media += delta / self._n
+        self._m2 += delta * (v - self._media)
 
     def sigma(self) -> float:
         if self._n < 2:
             return 0.0
-        m = self._s / self._n
-        var = self._s2 / self._n - m * m
-        return math.sqrt(var) if var > 0 else 0.0
+        var = self._m2 / (self._n - 1)
+        return round(math.sqrt(var) if var > 0 else 0.0, 1)
 
     def __len__(self) -> int:
         return self._n

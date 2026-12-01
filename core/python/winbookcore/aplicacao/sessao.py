@@ -235,7 +235,15 @@ class SessaoA9:
             return None
         self.empurra(snap.mid, ts if ts is not None else snap.ts.timestamp())
         p = self._pendente
-        if p is None or not self.ativo:
+        # A condição é `p is None`, não `p is None or not self.ativo`
+        # (auditoria 01/12/2026): `parar()` desliga `ativo`, mas o pendente
+        # ficava em pé para sempre — nenhum caminho o limpava, e a próxima
+        # sessão herdava uma ordem órfã. Se a regra foi desligada, a ordem
+        # pendente morre junto: descartada, não executada.
+        if p is None:
+            return None
+        if not self.ativo:
+            self._pendente = None
             return None
         agora = self._relogio()
         if agora < p["t_executa"]:

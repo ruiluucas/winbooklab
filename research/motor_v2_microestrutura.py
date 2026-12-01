@@ -264,24 +264,119 @@ def estruturas(ticks: pd.DataFrame):
     return float(idx[poc_i]), float(idx[hi]), float(idx[lo])
 
 
+def _value_area(h: dict[float, float]) -> tuple[float, float, float] | None:
+    """POC/VAH/VAL a partir de um histograma preço->volume. Puro."""
+    if not h:
+        return None
+    idx = sorted(h)
+    vols = [h[p] for p in idx]
+    poc_i = int(np.argmax(vols))
+    alvo = 0.70 * sum(vols)
+    lo = hi = poc_i
+    acum = vols[poc_i]
+    while acum < alvo and (lo > 0 or hi < len(idx) - 1):
+        ab = vols[lo - 1] if lo > 0 else -1.0
+        ac = vols[hi + 1] if hi < len(idx) - 1 else -1.0
+        if ac >= ab:
+            hi += 1
+            acum += ac
+        else:
+            lo -= 1
+            acum += ab
+    return float(idx[poc_i]), float(idx[hi]), float(idx[lo])
+
+
+def estruturas_progressivas(ticks: pd.DataFrame):
+    """Value Area CAUSAL: em cada segundo, só o volume até ali.
+
+    LOOK-AHEAD QUE ISSO CORRIGE (auditoria 01/12/2026)
+        `estruturas()` usa o dia inteiro. Como ela alimentava o gate de
+        distância a estrutura em TODOS os gatilhos, cada disparo às 10h05 era
+        condicionado a uma Value Area que só se conhece às 17h. Numa conta
+        real, o operador às 10h05 tem outra POC — e o sinal seria diferente.
+        Medir alpha assim é medir o futuro com nome de sinal.
+
+    Complexidade: O(n_ticks × n_preços). `np.argmax` sobre o histograma vivo
+    a cada tick é o gargalo; para 7 M ticks × ~200 níveis custa alguns
+    segundos por dia, o que é aceitável num harness offline. O resultado vai
+    em série alinhada ao índice de `ticks`.
+
+    Devolve três `pd.Series` (poc, vah, val) com o índice de `ticks`.
+    """
+    preco = np.round(ticks["last"].to_numpy() / TICK) * TICK
+    vol = ticks["volume"].to_numpy()
+
+    hist: dict[float, float] = {}
+    pocs = np.empty(len(preco), dtype=float)
+    vahs = np.empty(len(preco), dtype=float)
+    vals = np.empty(len(preco), dtype=float)
+
+    for i in range(len(preco)):
+        p = float(preco[i])
+        hist[p] = hist.get(p, 0.0) + float(vol[i])
+        r = _value_area(hist)
+        pocs[i], vahs[i], vals[i] = r if r is not None else (np.nan,) * 3
+
+    idx = ticks.index
+    return (pd.Series(pocs, index=idx), pd.Series(vahs, index=idx),
+            pd.Series(vals, index=idx))
+
+
+def percentil_progressivo(serie: pd.Series, pct: float,
+                          min_obs: int = 300) -> pd.Series:
+    """Percentil CAUSAL: em cada segundo, o percentil do que já aconteceu.
+
+    LOOK-AHEAD QUE ISSO CORRIGE (auditoria 01/12/2026)
+        O limiar de impacto (`np.percentile` do dia) era usado como gate de
+        absorção e sweep. Mesmo defeito de `estruturas()`: o limite de 10h é
+        calculado com a distribuição das 17h.
+
+        `min_obs` evita um p35 tirado de 20 observações no primeiro minuto —
+        abaixo disso o limiar é NaN e o gatilho não arma (conservador e
+        honesto: sem regime conhecido, não se dispara).
+    """
+    v = serie.replace([np.inf, -np.inf], np.nan).to_numpy(dtype=float)
+    out = np.full(len(v), np.nan)
+    vivos: list[float] = []
+    for i, x in enumerate(v):
+        if np.isfinite(x) and x > 0:
+            vivos.append(float(x))
+        if len(vivos) >= min_obs:
+            out[i] = float(np.percentile(vivos, pct))
+    return pd.Series(out, index=serie.index)
+
+
 # ═══════════════════════════ 3. MÁQUINAS DE ESTADO
 def gatilho_absorcao(s: pd.DataFrame, poc, vah, val, lim_imp_baixo):
     """ARMA: z alto + impacto baixo + reload positivo + perto de estrutura.
     DISPARA: agressão desacelerou E delta_microprice virou contra a agressão.
+
+    CAUSAL (auditoria 01/12/2026): `poc`/`vah`/`val`/`lim_imp_baixo` recebem
+    uma COLUNA de `s` (valor do instante) em vez de um escalar do dia. Escalar
+    seria look-ahead: o gate de 10h05 usaria a Value Area das 17h.
     """
+    def _no_instante(x, i):
+        if hasattr(x, "iloc") and len(getattr(x, "values", ())) == len(s):
+            return float(x.iloc[i])
+        return float(x)
+
     ev = []
     armado_c = armado_v = None
     for i in range(len(s)):
         r = s.iloc[i]
         if not np.isfinite(r["z_agressao"]):
             continue
-        perto = min(abs(r["mid"] - vah), abs(r["mid"] - val),
-                    abs(r["mid"] - poc)) <= TOL_ESTRUTURA
+        _poc, _vah, _val = _no_instante(poc, i), _no_instante(vah, i), _no_instante(val, i)
+        if not (np.isfinite(_poc) and np.isfinite(_vah) and np.isfinite(_val)):
+            continue
+        perto = min(abs(r["mid"] - _vah), abs(r["mid"] - _val),
+                    abs(r["mid"] - _poc)) <= TOL_ESTRUTURA
         if not perto:
             armado_c = armado_v = None
             continue
         z_alto = r["z_agressao"] >= Z_ALTO
-        imp_baixo = r["impacto_preco"] <= lim_imp_baixo
+        _lim_b = _no_instante(lim_imp_baixo, i)
+        imp_baixo = np.isfinite(_lim_b) and r["impacto_preco"] <= _lim_b
 
         # arma absorção de compra: compra agrediu, ask repôs
         if z_alto and imp_baixo and r["agr_2s_c"] > r["agr_2s_v"] \
@@ -313,22 +408,34 @@ def gatilho_absorcao(s: pd.DataFrame, poc, vah, val, lim_imp_baixo):
 def gatilho_sweep(s: pd.DataFrame, poc, vah, val, lim_imp_alto):
     """ARMA: rompeu VAH/VAL com impacto alto (atravessou LVN).
     DISPARA: preço voltou para dentro da Value Area.
+
+    CAUSAL (auditoria 01/12/2026): mesmo contrato de `gatilho_absorcao` —
+    VAH/VAL e o percentil de impacto são lidos NO INSTANTE.
     """
+    def _no_instante(x, i):
+        if hasattr(x, "iloc") and len(getattr(x, "values", ())) == len(s):
+            return float(x.iloc[i])
+        return float(x)
+
     ev = []
     fora_desde = None
     for i in range(len(s)):
         r = s.iloc[i]
         mid = r["mid"]
-        imp_alto = r["impacto_preco"] >= lim_imp_alto
+        _vah, _val = _no_instante(vah, i), _no_instante(val, i)
+        if not (np.isfinite(_vah) and np.isfinite(_val)):
+            continue
+        _lim_a = _no_instante(lim_imp_alto, i)
+        imp_alto = np.isfinite(_lim_a) and r["impacto_preco"] >= _lim_a
         if fora_desde is None:
-            if mid > vah and imp_alto:
+            if mid > _vah and imp_alto:
                 fora_desde = (i, 1, mid)
-            elif mid < val and imp_alto:
+            elif mid < _val and imp_alto:
                 fora_desde = (i, -1, mid)
         else:
             i0, lado, p0 = fora_desde
             # devolveu para dentro: dispara CONTRA o rompimento
-            if (lado == 1 and mid <= vah) or (lado == -1 and mid >= val):
+            if (lado == 1 and mid <= _vah) or (lado == -1 and mid >= _val):
                 ev.append({"ts": s.index[i], "lado": -lado, "mid": mid,
                            "gatilho": "sweep", "i": i})
                 fora_desde = None
@@ -547,10 +654,33 @@ def main() -> int:
 
         piv = pivot_book(bk)
         s = monta_sensores(tk, piv)
-        poc, vah, val = estruturas(tk)
-        vwap_fim = float(s["vwap"].dropna().iloc[-1]) if s["vwap"].notna().any() else poc
 
-        # percentis de impacto DO DIA (regime, não limiar fixo)
+        # ── SEM LOOK-AHEAD (auditoria 01/12/2026) ────────────────────────
+        #   Antes: `estruturas(tk)` e `np.percentile(imp, …)` eram calculados
+        #   sobre o DIA INTEIRO e usados como gate de cada segundo. O gatilho
+        #   de 10h era condicionado a uma Value Area que só existe às 17h —
+        #   o detector enxergava o futuro, e o alpha medido não é o alpha de
+        #   uma conta real.
+        #
+        #   Agora tudo é PROGRESSIVO: em cada segundo só se usa o que já
+        #   tinha acontecido. São três séries causais, alinhadas em `s`:
+        #
+        #     poc_t/vah_t/val_t  — Value Area até aquele segundo
+        #     lim_baixo_t/alto_t — percentil de impacto até aquele segundo
+        #
+        #   `estruturas()` continua existindo para o cabeçalho do relatório
+        #   (valor de FIM de dia é descritivo, não gate) — mas nunca entra em
+        #   decisão.
+        poc, vah, val = estruturas(tk)              # descritivo: fim do dia
+        vwap_fim = (float(s["vwap"].dropna().iloc[-1])
+                    if s["vwap"].notna().any() else poc)
+        poc_t, vah_t, val_t = estruturas_progressivas(tk)
+        s["poc_t"], s["vah_t"], s["val_t"] = poc_t, vah_t, val_t
+        s["lim_baixo_t"] = percentil_progressivo(s["impacto_preco"],
+                                                 IMPACTO_BAIXO_PCT)
+        s["lim_alto_t"] = percentil_progressivo(s["impacto_preco"],
+                                               IMPACTO_ALTO_PCT)
+
         imp = s["impacto_preco"].replace([np.inf, -np.inf], np.nan).dropna()
         imp = imp[imp > 0]
         lim_baixo = float(np.percentile(imp, IMPACTO_BAIXO_PCT)) if len(imp) else 0.0
@@ -562,9 +692,13 @@ def main() -> int:
               f"VWAP {vwap_fim:,.0f}")
         print(f"  impacto_preco: baixo≤{lim_baixo:.2f} alto≥{lim_alto:.2f}")
 
+        # ESTA É A LINHA QUE MUDA O RESULTADO: os gatilhos recebem as séries
+        # causais, não os escalares do fim do dia. (auditoria 01/12/2026)
         ev = []
-        ev += gatilho_absorcao(s, poc, vah, val, lim_baixo)
-        ev += gatilho_sweep(s, poc, vah, val, lim_alto)
+        ev += gatilho_absorcao(s, s["poc_t"], s["vah_t"], s["val_t"],
+                               s["lim_baixo_t"])
+        ev += gatilho_sweep(s, s["poc_t"], s["vah_t"], s["val_t"],
+                            s["lim_alto_t"])
         ev += gatilho_exaustao(s)
         for e in ev:
             e["dia"] = dia

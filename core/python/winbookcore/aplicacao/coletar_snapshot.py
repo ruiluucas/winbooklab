@@ -261,7 +261,15 @@ class ColetarSnapshot:
             self.estado.micro.empurra_snapshot(snap)
         if em_leilao:
             return False
-        self.sessao.empurra(snap.mid, snap.ts.timestamp())
+        # Caminho ÚNICO de execução com latência (auditoria 01/12/2026)
+        #   `empurra_snapshot` é o único método que preenche `_pendente`:
+        #   precisa do BID/ASK do instante (comprar no ask, vender no bid),
+        #   e só o mid não diz qual usar. Este laço chamava só `empurra()`,
+        #   então com `latencia_execucao_ms > 0` a ordem pendente nunca
+        #   preenchia — o A9 ficava mudo e o teste que cobria o caminho
+        #   exercitava um método que a produção não usava.
+        #   `empurra_snapshot` já faz `empurra()` + preenchimento.
+        self.sessao.empurra_snapshot(snap, snap.ts.timestamp())
         return True
 
     def aplicar_tick(self, tick: Tick) -> None:

@@ -53,15 +53,45 @@
     ultimoDesenho: { bm: 0, paineis: 0, chart: 0 },
 
     // Troca a capacidade do ring (configuracao). Perde o que exceder.
+    //
+    // DEFEITO QUE ISSO CORRIGE (auditoria 01/12/2026)
+    //   Antes, cada coluna era reinserida via `push({ts, mid, ladder})`, e o
+    //   `push` filtra com `if (e.ts < this.tsUltimo) return false`. Colunas
+    //   cujo `ts` era anterior ao último já inserido — ou seja, QUASE TODAS,
+    //   porque o laço reinsere da mais velha para a mais nova — eram
+    //   descartadas silenciosamente: o ring voltava com 1 coluna, `total`
+    //   recomeçava do zero e a próxima `push` real gravava no índice errado.
+    //   Abrir Configurações e salvar a mesma memória reconstruía o bookmap
+    //   como uma tira de colunas do passado pintada como se fosse o presente.
+    //
+    //   Agora a reconstrução é atômica: insere na ordem, direto nos `cols`,
+    //   preservando `inicio`/`total`/`tsUltimo`/`compra`/`venda`.
     redimensionarBuffer(capacidade) {
-      if (this.buffer.capacidade === capacidade) return;
+      const cap = Math.max(2, capacidade | 0);
+      if (this.buffer.capacidade === cap) return;
+
       const antigo = [];
-      for (let i = 0; i < this.buffer.tamanho; i++) antigo.push(this.buffer.em(i));
-      this.buffer = new BufferColunas(capacidade);
-      for (const c of antigo) {
-        // reinserindo cru: o ring nao tem "replay de estado", entao reconstruimos
-        this.buffer.push({ ts: c.ts, mid: c.mid, ladder: c.celulas });
+      for (let i = 0; i < this.buffer.tamanho; i++) {
+        const c = this.buffer.em(i);
+        if (c) antigo.push(c);
       }
+      // Mantém as MAIS NOVAS quando a nova capacidade é menor.
+      const mantidas = antigo.slice(Math.max(0, antigo.length - cap));
+
+      const novo = new BufferColunas(cap);
+      for (const c of mantidas) {
+        novo.cols[novo.total] = {
+          ts: c.ts,
+          mid: c.mid,
+          celulas: c.celulas,
+          compra: c.compra,
+          venda: c.venda,
+        };
+        novo.total++;
+      }
+      novo.inicio = 0;
+      novo.tsUltimo = mantidas.length ? mantidas[mantidas.length - 1].ts : -Infinity;
+      this.buffer = novo;
     },
 
     // Aplica um frame cru do WS. Devolve o normalizado (ou null se descartado).

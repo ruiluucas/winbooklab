@@ -195,6 +195,16 @@
       Estado.operacao = {
         estado: 'desconhecido', rotulo: '—', erro: null,
       };
+      // A memória de operação TAMBÉM tem de cair (auditoria 01/12/2026):
+      //   `Operacao.derivar` devolve a memória 'ligando' por VALIDADE_MS
+      //   quando o estado chega 'parado'. Sem limpar aqui, depois de uma
+      //   queda do WS o botão ficava preso em "ligando" e o clique seguinte
+      //   mandava `parar` em vez de `ligar` — o operador não conseguia
+      //   religar. Zerar a tela sem zerar a memória é meio conserto.
+      memoriaOperacao.estado = null;
+      memoriaOperacao.rotulo = null;
+      memoriaOperacao.erro = null;
+      memoriaOperacao.em = 0;
     }
     pintaOperacao();
 

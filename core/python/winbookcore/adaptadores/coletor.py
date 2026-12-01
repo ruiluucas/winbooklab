@@ -459,8 +459,33 @@ class Coletor:
         alvo = self._fonte_book if qual == "book" else self._fonte_tick
         if alvo is None:
             return {"ok": False, "qual": qual, "msg": "fonte nao construida"}
-        # Fecha ANTES de abrir: encadear as duas sem fechar deixa socket
-        # orfao no servidor até o timeout de 60 s.
+
+        # ORDEM OBRIGATÓRIA (auditoria 01/12/2026)
+        #   1. sinaliza a thread ANTIGA a parar e espera ela morrer
+        #   2. só então fecha/reabre a conexão que ELA estava usando
+        #   3. por último sobe a nova, com um Event PRÓPRIO
+        #
+        #   Antes, `fechar()`/`abrir()` rodavam com a thread antiga lendo por
+        #   cima: duas threads na MESMA conexão RPyC serializada (invariante e
+        #   do AGENTS.md) e `shutdown()` concorrente com `sync_request`, que é
+        #   exatamente o "fd cannot be a negative integer" que o cabeçalho
+        #   deste arquivo diz ter corrigido. O tick contava em dobro.
+        #
+        #   `parar_ev.clear()` no evento COMPARTILHADO também podia desfazer um
+        #   `parar()` em curso: o join de 5 s estourava e a fonte era fechada
+        #   por baixo de uma thread ainda viva.
+        antigas = [t for t in self._threads if t.name == qual]
+        self.parar_ev.set()
+        for t in antigas:
+            t.join(PRAZO_PARADA_S)
+        if any(t.is_alive() for t in antigas):
+            log.error("[%s] nao terminou antes da reassinatura", qual)
+            # Não reabre por baixo de uma leitura viva: seria o bug que esta
+            # função corrige. Restaura o sinal e recusa.
+            self.parar_ev.set()
+            return {"ok": False, "qual": qual,
+                    "msg": f"{qual} nao parou; reassinatura recusada"}
+
         try:
             alvo.fechar()
         except Exception:  # noqa: BLE001
@@ -472,21 +497,17 @@ class Coletor:
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "qual": qual, "msg": f"reabrir falhou: {e}"}
 
-        self.parar_ev.clear()
-        novas = []
-        for t in self._threads:
-            if t.name == qual:
-                nova = (ThreadBook("book", self.coletar, self._fonte_book, self.parar_ev)
-                        if qual == "book"
-                        else ThreadTick("tick", self.coletar, self._fonte_tick, self.parar_ev))
-                nova.start()
-                novas.append(nova)
-            else:
-                novas.append(t)
-        self._threads = novas
+        # Event NOVO por thread: uma reassinatura futura não pode reabrir
+        # (via `clear`) um `parar()` que o operador já pediu.
+        novo_ev = threading.Event()
+        nova = (ThreadBook("book", self.coletar, self._fonte_book, novo_ev)
+                if qual == "book"
+                else ThreadTick("tick", self.coletar, self._fonte_tick, novo_ev))
+        nova.start()
+        self._threads = [t for t in self._threads if t.name != qual] + [nova]
+        self.parar_ev = novo_ev
         log.info("reassinado: %s", qual)
         return {"ok": True, "qual": qual, "msg": f"{qual} reassinado"}
-        return self
 
     def saudavel(self) -> bool:
         return self.coletar.saudavel()
@@ -498,6 +519,11 @@ class Coletor:
             if t.is_alive():
                 log.error("thread %s nao terminou em %.1fs", t.name, prazo)
         self._threads = []
+        # DEPOIS do join, nunca antes (auditoria 01/12/2026): `_fecha_fontes`
+        # faz `mt5.shutdown()`. Fechar por baixo de uma thread ainda viva é o
+        # que produz "fd cannot be a negative integer" e socket reciclado.
+        # Hoje o join já garante isso; a ordem está explícita porque a
+        # reassinatura provou que ela não era óbvia.
         self._fecha_fontes()
         log.info("coletor parado: %s", self.estado.stats())
 

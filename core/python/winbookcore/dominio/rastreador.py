@@ -162,7 +162,22 @@ class RastreadorMicroestrutura:
     # ------------------------------------------------------------- saída
     def _expira_fluxo(self) -> None:
         corte = self._ts_ultimo - self.janela_fluxo_s
-        saiu: float | None = None
+        # A base de comparação da exaustão é o volume que ocupava a janela
+        # imediatamente antes do corte — capturado ANTES de qualquer remoção.
+        #
+        # DEFEITO QUE ISSO CORRIGE (auditoria 01/12/2026)
+        #   Antes, `_agressao_janela_anterior` recebia a soma do que expirou
+        #   NO LOTE. Depois de um buraco de fita (gap, reload lento), o
+        #   primeiro tick seguinte expirava 3 s + o gap inteiro de uma vez,
+        #   e a base virava aquele volume inflado. `exaustao()` então exigia
+        #   `agora <= agressao_antes * QUEDA`, que nunca era satisfeito:
+        #   a exaustão deixava de disparar pelo resto da sessão, em silêncio.
+        #
+        #   Também falhava no sentido oposto quando expirava um tick por vez:
+        #   a base virava aquele único tick (subestima) e a exaustão disparava
+        #   contra qualquer coisa.
+        if self._fluxo and self._fluxo[0][0] < corte:
+            self._agressao_janela_anterior = self._vol_janela
         while self._fluxo and self._fluxo[0][0] < corte:
             _, lado_s, vol, _ = self._fluxo.popleft()
             self._vol_janela -= vol
@@ -170,11 +185,6 @@ class RastreadorMicroestrutura:
                 self._vol_compra_janela -= vol
             elif lado_s < 0:
                 self._vol_venda_janela -= vol
-            saiu = vol if saiu is None else saiu + vol
-        if saiu is not None:
-            # A agressão da janela anterior é o que acabou de sair — é a base
-            # de comparação da exaustão.
-            self._agressao_janela_anterior = saiu
 
     def _agressao_atual(self) -> float:
         """Volume agressivo na janela. O(1): mantido em `_vol_janela`."""
