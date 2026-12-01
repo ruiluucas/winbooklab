@@ -99,6 +99,8 @@ class Core:
         self.config = config
         self.app = montar(config)
         self.coletor = None
+        #: Vigia o laço por batimento, de outra thread. None até `rodar()`.
+        self.watchdog = None
         self.parando = False
         self.n_eventos = 0
         self.ultimo_evento = None
@@ -160,6 +162,23 @@ class Core:
                 self._ponta_tentada = r.get("msg")
                 log.warning("ponta nao ligou: %s (tenta de novo)", r.get("msg"))
 
+    def _ao_travar(self, atraso_s: float) -> None:
+        """Chamado pelo watchdog quando o laço fica sem bater.
+
+        NÃO mata o processo e NÃO reinicia nada. No modo `real` um restart
+        cego pode reabrir posição ou perder o fio de uma ordem em voo —
+        trocar um travamento por uma ação cega de dinheiro é pior. O que
+        este callback faz é deixar o travamento AUDITÁVEL: log de erro com
+        o tempo exato, e o estado visível no contrato do app.
+        """
+        log.error("LACO TRAVADO: %.1f s sem batimento. Processo vivo; "
+                  "sem auto-restart (modo real exige decisao humana).",
+                  atraso_s)
+        try:
+            self.app.ultimo_travamento_s = atraso_s
+        except Exception:  # noqa: BLE001 — vigia nunca derruba o vigiado
+            pass
+
     async def rodar(self):
         app = self.app
 
@@ -174,6 +193,19 @@ class Core:
         if app.publicador is not None:
             await app.publicador.iniciar_async()
 
+        # WATCHDOG (02/12/2026, arquitetura): vigia o laço DE FORA.
+        #   A detecção de fluxo parado (`leitura_muda`) roda dentro deste
+        #   laço, a cada 2 s — cobre "a ponte parou e o laço gira". Não cobre
+        #   "o laço parou": aí a detecção morre junto, o painel congela no
+        #   último frame e parece mercado parado.
+        #   O callback NÃO mata o processo: no modo `real`, restart cego é
+        #   pior que travamento. Registra e deixa o operador decidir.
+        from winbookcore.infra.watchdog import Watchdog
+        self.watchdog = Watchdog(
+            limite_s=float(os.getenv("WBL_WATCHDOG_S", "15")),
+            ao_travar=self._ao_travar).iniciar()
+        app.watchdog = self.watchdog
+
         log.info("core ativo: %s | ponta liga a sistema; app pode desligar",
                  self.config.simbolo)
         ult_arquivo = ult_log = 0.0
@@ -182,6 +214,15 @@ class Core:
         self._proxima_checagem = time.time() + CHECAGEM_LEITURA_S
         while not self.parando:
             await asyncio.sleep(self.config.passo_s)
+            # BATIMENTO NO TOPO DA VOLTA (02/12/2026)
+            #   O que este watchdog vigia é "o laço está girando", não "há
+            #   dado chegando". Posto lá embaixo, depois do `continue` de
+            #   `n_snap == 0`, o laço podia girar por 94 s esperando o
+            #   primeiro snapshot e ainda assim o vigia lia 2,1 s de atraso
+            #   — diagnóstico errado da própria saúde.
+            #   Aqui é sinal de vida puro e barato (um float + um lock).
+            if self.watchdog is not None:
+                self.watchdog.bater()
             app = self.app          # o mesmo objeto; o `app` local vira cópia fácil
             s = app.sessao
             # `ligando` = outro thread está falando com o MT5 (comando do app
@@ -220,7 +261,14 @@ class Core:
                 log.info("autorizacao aplicada: %s", pendente.get("msg"))
             if time.time() >= self._proxima_checagem:
                 self._proxima_checagem = time.time() + CHECAGEM_LEITURA_S
-                muda = await asyncio.to_thread(app.leitura_muda)
+                # `pausa_s=0`: NÃO dormir. `leitura_muda` comparava dois
+                # instantes dormindo 2 s dentro da thread; com checagem a
+                # cada 2 s, o laço gastava 2 s esperando a cada 2 s.
+                # Medido em 02/12: 24 voltas em 12 s em vez de 119, e o maior
+                # intervalo entre voltas era 2,10 s — o próprio watchdog
+                # apontou. Em modo 0 ele compara com a amostra da checagem
+                # anterior, que o laço já coletou de graça.
+                muda = await asyncio.to_thread(app.leitura_muda, 0)
                 # `muda` é dict: {"book","tick","qualquer","algum"}.
                 # Antes era um bool olhando só o BOOK — e um book mudo
                 # fechava a ponta inteira, matando a fita que funcionava.
@@ -273,6 +321,12 @@ class Core:
         self.parando = True
         log.info("encerrando...")
         app = self.app
+        # Parar o watchdog ANTES do resto: senão o shutdown (que faz join de
+        # threads e pode levar segundos) seria reportado como travamento.
+        if self.watchdog is not None:
+            self.watchdog.parar()
+            self.watchdog = None
+            app.watchdog = None
         if app.publicador is not None:
             await app.publicador.parar_async()
         if app.ponta is not None:
