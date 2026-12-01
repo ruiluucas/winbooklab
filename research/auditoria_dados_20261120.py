@@ -16,7 +16,7 @@ import sys
 from collections import defaultdict
 from datetime import time as T
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ["WBL_RESEARCH_DSN"]
 PREGAO = (10, 17)          # 10:00 <= t < 17:00
@@ -26,7 +26,7 @@ TZ = "America/Sao_Paulo"
 
 
 def conecta():
-    return psycopg2.connect(DSN, connect_timeout=5)
+    return psycopg.connect(DSN, connect_timeout=5)
 
 
 # ---------------------------------------------------------------- Q1 qualidade bruta

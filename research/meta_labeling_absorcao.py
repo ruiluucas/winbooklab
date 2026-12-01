@@ -46,7 +46,7 @@ import warnings
 
 import numpy as np
 import pandas as pd
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 warnings.filterwarnings("ignore")
 
@@ -103,7 +103,7 @@ BRT = "America/Sao_Paulo"
 
 # ═══════════════════════════════════════════════════════════ dados
 def conecta():
-    return psycopg2.connect(DSN)
+    return psycopg.connect(DSN)
 
 
 def carrega_ticks(cur, dias: list[str]) -> pd.DataFrame:

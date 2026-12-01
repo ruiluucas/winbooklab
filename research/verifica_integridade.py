@@ -14,7 +14,7 @@ Verificacoes:
   8. snapshots identicos consecutivos (duplicata do coletor?)
   9. IDA E VOLTA: aplicar book_delta_v2 ao snapshot t reproduz o snapshot t+1
 """
-import sys, psycopg2, pandas as pd, numpy as np
+import sys, psycopg, pandas as pd, numpy as np  # psycopg3
 
 import os
 
@@ -24,7 +24,7 @@ DSN = os.environ.get(
     "MERCADO_DSN",
     "host=127.0.0.1 port=5435 dbname=mercado user=postgres "
     "password=" + os.environ.get("DB_PASSWORD", ""))
-conn = psycopg2.connect(DSN)
+conn = psycopg.connect(DSN)
 f = lambda x: f"{x:,.0f}".replace(",", " ")
 falhas = []
 

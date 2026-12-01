@@ -39,7 +39,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Rectangle
 
@@ -380,7 +380,7 @@ def main():
         sys.exit("nenhum trade para os dias pedidos")
 
     SAIDA.mkdir(parents=True, exist_ok=True)
-    cn = psycopg2.connect(DSN, connect_timeout=10)
+    cn = psycopg.connect(DSN, connect_timeout=10)
     cur = cn.cursor()
 
     # perfil de D-1 por dia (congelado)

@@ -10,7 +10,7 @@ import os
 
 import numpy as np
 import pandas as pd
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DB = dict(
     host=os.environ.get('WIN_DB_HOST', '127.0.0.1'),
@@ -26,7 +26,7 @@ CAMPO = 10         # beirada de zona = 2 ticks
 
 def conexao():
     """Conexao somente-leitura. Qualquer INSERT/UPDATE aqui levanta erro."""
-    cn = psycopg2.connect(**DB)
+    cn = psycopg.connect(**DB)
     cn.set_session(readonly=True, autocommit=True)
     return cn
 

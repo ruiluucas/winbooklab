@@ -7,14 +7,14 @@ POR QUE FORA DO execute_code
 """
 import sys, os, json
 sys.path.insert(0, '/app/python')
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 from winbookcore.aplicacao.sessao import SessaoA9
 from winbookcore.dominio.a9 import zonas_de
 
 dia = sys.argv[1]
 saida = sys.argv[2]
 
-cn = psycopg2.connect(os.environ["DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 cur.execute("""

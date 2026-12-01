@@ -28,7 +28,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 HORIZONTES = [20, 60, 300]
 LATENCIA_S = 0.05
@@ -37,7 +37,7 @@ REPOSICAO_PADRAO = 0.50
 JANELA_S = 0.20
 TOL_DIA = 0.2      # intervalo mediano maximo entre snapshots
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 

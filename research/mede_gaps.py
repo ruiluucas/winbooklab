@@ -22,13 +22,13 @@ import json
 import sys
 from datetime import datetime
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 LIMIAR = float(sys.argv[2]) if len(sys.argv) > 2 else 20.0   # pts
 TICK_WIN = 5.0
 
 import os
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 dados = json.loads(open(sys.argv[1]).read())

@@ -53,7 +53,7 @@ import sys
 from collections import defaultdict
 from datetime import timedelta
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -87,7 +87,7 @@ P = {
 
 
 def conecta():
-    return psycopg2.connect(DSN, connect_timeout=5)
+    return psycopg.connect(DSN, connect_timeout=5)
 
 
 def carrega():

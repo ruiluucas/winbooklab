@@ -13,7 +13,7 @@ import os
 import sys
 from datetime import datetime
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -31,7 +31,7 @@ VAL = {
     "flags_tick": 6,
 }
 
-cn = psycopg2.connect(DSN, connect_timeout=10)
+cn = psycopg.connect(DSN, connect_timeout=10)
 cur = cn.cursor()
 
 print("=" * 74)

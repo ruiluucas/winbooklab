@@ -34,7 +34,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -253,7 +253,7 @@ def main():
 
     trades_all = json.loads(Path(TRADES_JSON).read_text())["trades"]
 
-    cn = psycopg2.connect(DSN, connect_timeout=15)
+    cn = psycopg.connect(DSN, connect_timeout=15)
     cur = cn.cursor()
 
     print(f"exportando {len(dias)} dia(s) em blocos de {a.bloco_min} min", flush=True)

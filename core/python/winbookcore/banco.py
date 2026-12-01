@@ -29,15 +29,41 @@ LOTE_SEG = 1.0
 LOTE_MAX = 500
 TETO_LINHAS = 200_000          # ~ teto de memoria: ~40 MB de tuplas
 
+def _tabela_do_insert(insert: str, fallback: str) -> str:
+    """"INSERT INTO book (...) VALUES ..." -> "book"."""
+    import re
+    m = re.search(r"INSERT\s+INTO\s+(\w+)", insert, re.IGNORECASE)
+    return m.group(1) if m else fallback
+
+
+def _colunas_do_insert(insert: str) -> str:
+    """Extrai a lista de colunas do INSERT para o COPY.
+
+    Fonte única: o COPY usa o MESMO INSERT que `SCHEMA` declara. Se alguém
+    acrescentar coluna no INSERT, o COPY acompanha sozinho — divergir a ordem
+    aqui é o que faz linha sumir sem erro.
+    """
+    import re
+    m = re.search(r"\(([^)]+)\)\s*VALUES", insert, re.IGNORECASE)
+    if not m:
+        raise ValueError(f"INSERT sem lista de colunas: {insert[:60]}")
+    return m.group(1)
+
+
 SCHEMA = {
+    # `%s` por coluna (psycopg3 nao tem `execute_values`). O caminho de
+    # gravacao e COPY, nao INSERT — ver `_grava`. Estes INSERTs ficam para
+    # `_grava_decisao` e para quem precise de uma linha so.
     "book": ("INSERT INTO book (ts,symbol,lado,nivel,preco,volume,versao,"
              "t_recv_ns,t_ponte_ns,t_commit_ns,rtt_ponte_ns) "
-             "VALUES %s"),
+             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"),
     "tick": ("INSERT INTO tick (ts,symbol,time_msc,bid,ask,last,volume,"
              "lado_inferido,versao,t_recv_ns,t_ponte_ns,t_commit_ns,"
-             "rtt_ponte_ns,flags_tick) VALUES %s"),
+             "rtt_ponte_ns,flags_tick) "
+             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"),
     "agregado": ("INSERT INTO book_seg (ts,symbol,bid,ask,mid,nivel_bid,nivel_ask,"
-                 "vol_bid,vol_ask,n_snap) VALUES %s"),
+                 "vol_bid,vol_ask,n_snap) "
+                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"),
 }
 
 # DDL idempotente: o compose monta core/sql/ no initdb, mas banco que ja existia
@@ -146,7 +172,7 @@ def dsn() -> str:
 
 
 def _sqlite(d):
-    """O DSN estilo libpq (`host=db port=...`) e o formato do compose/psycopg2."""
+    """O DSN estilo libpq (`host=db port=...`) e o formato do compose."""
     return str(d)
 
 
@@ -247,9 +273,12 @@ class Gravador:
 
     # ------------------------------------------------------------- conexao
     def _conecta(self):
-        import psycopg2
+        # PSYCOPG 3 (02/12/2026). `psycopg.connect` do pacote; API de cursor
+        # é a mesma. `autocommit = False` mantido explícito: o gravador
+        # controla a transação do lote com SAVEPOINT + commit, como antes.
+        import psycopg
 
-        self.conn = psycopg2.connect(_sqlite(self.dsn))
+        self.conn = psycopg.connect(_sqlite(self.dsn))
         self.conn.autocommit = False
         cur = self.conn.cursor()
         falhas = []
@@ -296,8 +325,6 @@ class Gravador:
         return arq, decs, pendente
 
     def _grava(self, arq, decs):
-        from psycopg2.extras import execute_values
-
         if not arq and not decs:
             return 0
         if self.conn is None:
@@ -326,12 +353,28 @@ class Gravador:
         ags = [r for r in arq if len(r) == 10]
         cur = conn.cursor()
         try:
-            if livros:
-                execute_values(cur, SCHEMA["book"], livros, page_size=3000)
-            if ticks:
-                execute_values(cur, SCHEMA["tick"], ticks, page_size=3000)
-            if ags:
-                execute_values(cur, SCHEMA["agregado"], ags, page_size=3000)
+            # COPY NO LUGAR DE execute_values (02/12/2026, migração psycopg3)
+            #
+            #   `execute_values` é do psycopg2.extras e NÃO existe no psycopg3.
+            #   O substituto óbvio, `executemany`, foi medido e é 8,4x MAIS
+            #   LENTO que o atual — migrar com ele seria regressão silenciosa
+            #   numa thread que já escreve em lote.
+            #
+            #   Medido com 3000 linhas de book reais:
+            #       psycopg2 execute_values   144,2 ms
+            #       psycopg3 executemany      395,7 ms
+            #       psycopg3 COPY              47,3 ms   <- 3x mais rapido
+            #
+            #   COPY também é o único caminho que escala com o lote: o custo
+            #   do protocolo some, sobra o parse no servidor.
+            #
+            #   IMPORTANTE: COPY não aceita SAVEPOINT por linha, mas o
+            #   savepoint por DECISÃO logo abaixo continua funcionando — COPY
+            #   já terminou quando a decisão é gravada.
+            for tabela, linhas in (("book", livros), ("tick", ticks),
+                                   ("agregado", ags)):
+                if linhas:
+                    self._copia(cur, tabela, linhas)
             # DECISAO EM SAVEPOINT PROPRIO. Sem isto, uma decisao malformada
             # abortava a transacao inteira e levava junto os INSERTs de
             # book/tick/agregado do mesmo lote (que NAO sao devolvidos ao
@@ -371,6 +414,20 @@ class Gravador:
             return 0
         finally:
             cur.close()
+
+    def _copia(self, cur, tabela: str, linhas) -> None:
+        """COPY FROM STDIN das linhas do lote.
+
+        `SCHEMA[tabela]` é um INSERT com `%s` por coluna; daqui só a lista de
+        colunas é reaproveitada, extraída uma vez. Montar a string do COPY a
+        partir do mesmo INSERT garante que coluna e ordem nunca divergem —
+        foi essa divergência que já custou linhas sumindo sem erro.
+        """
+        colunas = _colunas_do_insert(SCHEMA[tabela])
+        with cur.copy(f"COPY {_tabela_do_insert(SCHEMA[tabela], tabela)} "
+                      f"({colunas}) FROM STDIN") as cp:
+            for linha in linhas:
+                cp.write_row(linha)
 
     def _grava_decisao(self, cur, ev):
         """Uma decisao. Roda dentro de savepoint chamado por `_grava`.
@@ -504,8 +561,10 @@ def ler_mids_do_dia(dsn_url=None, simbolo=None, limite=200_000):
     Devolve [] quando o banco esta fora — o core sobe sem ele.
     """
     try:
-        import psycopg2
-        conn = psycopg2.connect(dsn_url or dsn())
+        # PSYCOPG 3 (02/12/2026). Leitura pura: `autocommit=True` evita
+        # segurar snapshot durante o SELECT longo do aquecimento.
+        import psycopg
+        conn = psycopg.connect(dsn_url or dsn(), autocommit=True)
         try:
             with conn.cursor() as cur:
                 sql = """

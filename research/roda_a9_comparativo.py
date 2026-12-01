@@ -25,7 +25,7 @@ import json
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -102,7 +102,7 @@ def main():
     a = ap.parse_args()
     dia = f"2026-11-{a.dia.zfill(2)}"
 
-    cn = psycopg2.connect(DSN, connect_timeout=15)
+    cn = psycopg.connect(DSN, connect_timeout=15)
     cur = cn.cursor()
     cur.execute(
         """select ts,last,volume,lado_inferido from tick

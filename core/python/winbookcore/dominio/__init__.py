@@ -1,7 +1,7 @@
 """Entidades e objetos de valor do WIN Book Lab — PUROS.
 
 REGRA DE OURO DESTE PACOTE
-    Nada aqui importa biblioteca de fora (nem `psycopg2`, nem `rpyc`, nem
+    Nada aqui importa biblioteca de fora (nem `psycopg`, nem `rpyc`, nem
     `websockets`, nem `asyncio`, nem `numpy`). Só `dataclasses`, `enum`,
     `typing` e `math` da stdlib. Isso é verificado por
     `core/tests/test_arquitetura.py`, que falha se alguém furar a regra.

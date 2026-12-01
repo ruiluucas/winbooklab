@@ -25,13 +25,13 @@ import os
 import sys
 from datetime import datetime
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 COB_MIN = float(sys.argv[2]) if len(sys.argv) > 2 else 90.0
 TOL_BURACO = float(sys.argv[3]) if len(sys.argv) > 3 else 60.0
 PREGAO = (10 * 60, 17 * 60)   # minutos do dia
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 dados = json.loads(open(sys.argv[1]).read())

@@ -49,7 +49,7 @@ import sys
 from collections import defaultdict
 
 import numpy as np
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 from scipy import stats
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
@@ -66,7 +66,7 @@ BAD_FIM = "2026-11-18 14:46:15-03"
 
 
 def carrega():
-    cn = psycopg2.connect(DSN, connect_timeout=5)
+    cn = psycopg.connect(DSN, connect_timeout=5)
     cur = cn.cursor()
     cur.execute(f"""
       select (ts at time zone '{TZ}')::date d, ts, last, bid, ask, volume, lado_inferido

@@ -15,7 +15,7 @@ NAO altera dado. So leitura.
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -32,7 +32,7 @@ def sec(t):
     print("=" * 78)
 
 
-cn = psycopg2.connect(DSN, connect_timeout=5)
+cn = psycopg.connect(DSN, connect_timeout=5)
 cur = cn.cursor()
 
 

@@ -13,12 +13,12 @@ POR QUE NAO BASTA CONTAR LINHAS
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 MIN_BLOCO_S = 600      # 10 min
 TOL = 60               # buraco > 60 s quebra bloco
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 
