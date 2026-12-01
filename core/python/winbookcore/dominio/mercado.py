@@ -143,8 +143,28 @@ class AgregadoSegundo:
 
 @dataclass(frozen=True, slots=True)
 class ResultadoOrdem:
-    """O que voltou do executor. Nunca levanta: falha é dado, não exceção."""
+    """O que voltou do executor. Nunca levanta: falha é dado, não exceção.
+
+    CAMPOS DE RECONCILIAÇÃO (auditoria 02/12/2026, achado #3)
+        Antes só havia `ok` e `detalhe`. Com isso a sessão abria a posição
+        ANTES de saber se a ordem existiu, e fechava/limpava antes de saber se
+        o fechamento aconteceu. Se o envio falhava, o motor seguia
+        administrando uma posição que não existia na corretora.
+
+        `preco_exec` e `volume_exec` são o PREENCHIMENTO REAL vindo do MT5
+        (`price` e `volume` do retcode). São `None` quando a ordem não foi
+        executada — e `None` significa "não sei", nunca "assume o planejado".
+    """
 
     etapa: str
     ok: bool
     detalhe: str | None = field(default=None)
+    #: Preço efetivamente preenchido. None = não houve execução confirmada.
+    preco_exec: float | None = field(default=None)
+    #: Volume efetivamente preenchido. None = não houve execução confirmada.
+    volume_exec: float | None = field(default=None)
+
+    @property
+    def confirmada(self) -> bool:
+        """Só é execução confirmada quando o preenchimento veio e é válido."""
+        return bool(self.ok and self.preco_exec and self.preco_exec > 0)
