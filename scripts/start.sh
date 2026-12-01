@@ -87,10 +87,20 @@ fi
 mkdir -p "$DIR_LOG"
 echo
 echo "=== subindo winbooklab (docker compose) ==="
-info "docker compose up -d (mt5, db, core)"
+info "docker compose up -d (db, core)"
 if ! docker compose up -d 2>&1 | sed 's/^/     /'; then
   falha "docker compose up falhou"
   exit 1
+fi
+
+# O MT5 NÃO sobe por `docker compose up`: ele tem `profiles: [mt5]` e, no
+# caminho padrão, o core fala com o MT5 do HOST (Wine) via MT5_HOST=127.0.0.1.
+# Quando MT5_HOST=mt5, o container é obrigatório — e sem ele o core fica
+# healthy com o WebSocket aberto e NENHUM dado chegando, que é exatamente o
+# modo de falha que o vigia existe para pegar. (auditoria 01/12/2026)
+if [ "${MT5_HOST:-127.0.0.1}" = "mt5" ]; then
+  info "MT5_HOST=mt5: subindo o container do MT5 (profile mt5)"
+  docker compose --profile mt5 up -d mt5 2>&1 | sed 's/^/     /'
 fi
 
 # --- espera o healthcheck do core --------------------------------------
@@ -131,11 +141,42 @@ elif pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
   ok "Electron ja esta rodando"
 elif [ ! -f "$RAIZ/app/package.json" ]; then
   falha "app/package.json nao existe (o agente do app ainda nao entregou)"
+elif [ ! -x "$RAIZ/app/node_modules/.bin/electron" ] && \
+     [ ! -x "$RAIZ/node_modules/.bin/electron" ]; then
+  # NODE_MODULES AUSENTE (auditoria 01/12/2026)
+  #   Antes isto caía no `npm start`, que falhava com `electron: comando não
+  #   encontrado` (código 127) e mesmo assim o script imprimia
+  #   "[ok] Electron iniciado". O operador ficava com a tela do app ausente e
+  #   nenhuma pista. `node_modules` é gitignored: uma instalação limpa nunca
+  #   tem o Electron.
+  falha "app/node_modules ausente — rode: npm install (na raiz do projeto)"
+  info  "o stack (core + db) está no ar; só o app não abre"
 else
   info "abrindo Electron no host"
-  ( cd "$RAIZ/app" && nohup npm start >>"$DIR_LOG/app.log" 2>&1 & )
-  sleep 2
-  ok "Electron iniciado (log: logs/app.log)"
+  # WAYLAND (auditoria 01/12/2026)
+  #   Esta máquina roda KDE/Wayland (`XDG_SESSION_TYPE=wayland`). O `npm start`
+  #   chama `electron .` sem hint de plataforma e o binário morre com SIGTERM
+  #   antes de desenhar a janela, sem mensagem útil. `--ozone-platform-hint=auto`
+  #   deixa o Electron escolher Wayland nativo e cair em XWayland sozinho.
+  #
+  #   E o binário NÃO fica em `app/node_modules/.bin`: é um workspace único,
+  #   então o hoisting o deixa em `node_modules/.bin` na raiz.
+  ELECTRON_BIN="$RAIZ/node_modules/.bin/electron"
+  [ -x "$ELECTRON_BIN" ] || ELECTRON_BIN="$RAIZ/app/node_modules/.bin/electron"
+  ( cd "$RAIZ/app" && nohup "$ELECTRON_BIN" . --ozone-platform-hint=auto \
+      >>"$DIR_LOG/app.log" 2>&1 & )
+  # Espera o processo existir em vez de dormir 2 s e declarar sucesso:
+  # o `npm start` leva mais que isso quando o Vite ainda precisa subir.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
+      ok "Electron aberto"
+      break
+    fi
+    sleep 1
+  done
+  if ! pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
+    falha "Electron nao subiu — veja logs/app.log"
+  fi
 fi
 
 estado
