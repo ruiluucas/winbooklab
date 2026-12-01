@@ -10,11 +10,11 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:ts": "vitest run",
-    "electron:dev": "WBL_DEV=1 electron .",
-    "start": "electron .",
-    "mock": "node scripts/mock_ws.js",
-    "test": "node --test tests/",
-    "smoke": "node scripts/smoke.js"
+    "electron:dev": "WBL_DEV=1 bunx electron .",
+    "start": "bunx electron .",
+    "mock": "bun scripts/mock_ws.js",
+    "test": "bun test tests/",
+    "smoke": "bun scripts/smoke.js"
   },
   "author": "ruiluucas",
   "license": "MIT",

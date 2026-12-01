@@ -152,8 +152,8 @@ o research importa o core** por `dominio_compat.py` (caminho explícito).
 App (renderer puro, roda no Node):
 
 ```bash
-cd app && npm test                 # node --test tests/  (24 testes)
-cd app && npm run smoke            # Electron real + mock WS (UI de verdade)
+cd app && bun test                 # bun test tests/  (24 testes)
+cd app && bun run smoke            # Electron real + mock WS (UI de verdade)
 ```
 
 ### Stack completa

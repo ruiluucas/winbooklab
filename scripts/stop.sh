@@ -26,7 +26,7 @@ ok()    { printf '  \033[32m[ok]\033[0m %s\n' "$*"; }
 falha() { printf '  \033[31m[!!]\033[0m %s\n' "$*"; }
 info()  { printf '  \033[36m[..]\033[0m %s\n' "$*"; }
 
-# Electron abre filhos; encerrar so o npm deixa o renderer orfao
+# Electron abre filhos; encerrar so o bun deixa o renderer orfao
 mata_electron() {
   pgrep -f 'electron .*winbooklab' >/dev/null 2>&1 || return 1
   pkill -f 'electron .*winbooklab' 2>/dev/null || true
