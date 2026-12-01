@@ -50,7 +50,15 @@ estado() {
     done <<<"$saida"
   fi
   if porta_escutando "$WS_PORT"; then ok "WebSocket do core no host :$WS_PORT (ws://127.0.0.1:$WS_PORT)"; else falha "WebSocket :$WS_PORT nao publicado"; fi
-  if pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then ok "Electron"; else info "Electron nao esta aberto"; fi
+  # DETECTOR POR CWD (corrigido 02/12/2026): a linha de comando do Electron é
+  # `.../winbooklab/app/node_modules/electron -no-sandbox ...` — não tem a
+  # palavra "winbooklab" antes de "electron", então o padrão antigo nunca casava
+  # e o status dizia "Electron nao esta aberto" com a janela na tela.
+  local vivo=0
+  for pid in $(pgrep -x electron 2>/dev/null); do
+    [ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" = "$RAIZ/app" ] && vivo=1 && break
+  done
+  if [ "$vivo" = 1 ]; then ok "Electron"; else info "Electron nao esta aberto"; fi
   echo
 }
 

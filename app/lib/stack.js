@@ -382,6 +382,34 @@ async function estado() {
   return out;
 }
 
+/**
+ * Sobe o vigia do MT5, uma vez.
+ *
+ * O vigia (`abrir_mt5.py vigiar`) encerra o Wine quando o terminal morre sem
+ * ordem do app — sem ele, fechar o MT5 pelo X faz o `wineserver` religar em
+ * ~2 s, para sempre.
+ *
+ * Guarda o handle para não empilhar processos a cada `subir`: `subirTudo`
+ * pode ser chamado várias vezes pela tela.
+ */
+let _vigiaMt5 = null;
+
+async function iniciarVigiaMt5() {
+  // Já vivo? Não empilha. `exitCode === null` = ainda rodando.
+  if (_vigiaMt5 && _vigiaMt5.exitCode === null) return { ok: true, jaEstava: true };
+  try {
+    _vigiaMt5 = spawn('python3',
+      ['-m', 'winbookcore.abrir_mt5', 'vigiar'],
+      { cwd: path.join(RAIZ, 'core/python'), env: ambiente(),
+        detached: true, stdio: 'ignore' });
+    _vigiaMt5.unref();          // o app NÃO espera por ele ao sair
+    return { ok: true };
+  } catch (e) {
+    // Vigia é conveniência: nunca impede subir o MT5.
+    return { ok: false, saida: `vigia nao iniciou: ${e && e.message}` };
+  }
+}
+
 /** Sobe UMA peça. Idempotente: se já está no ar, devolve ok com "já no ar". */
 async function subir(nome) {
   const p = PECAS[nome];
@@ -406,6 +434,15 @@ async function subir(nome) {
     // `subir` do mt5 abre o terminal E a ponte e ESPERA os dois: 180 s cobre
     // a autenticação do terminal (medido ~15 s) com folga.
     r = await rodar(p.script, p.subir, 180000, p.cwd);
+    // VIGIA DE FECHAMENTO MANUAL (02/12/2026)
+    //   Fechar o MT5 pelo X mata o `terminal64.exe` mas deixa o `wineserver`
+    //   de pé — e ele RELANÇA o terminal em ~2 s, para sempre. O app só
+    //   tratava o caminho dele (`derrubar` -> `fechar`, que faz
+    //   `wineserver -k`); no fechamento pelo X nada rodava.
+    //
+    //   O vigia observa o terminal e, quando ele some sem ordem do app,
+    //   encerra o Wine. Destacado e com stdio mudo: não bloqueia nem polui.
+    if (nome === 'mt5' && r.ok) await iniciarVigiaMt5();
   }
   if (!r.ok) return r;
 

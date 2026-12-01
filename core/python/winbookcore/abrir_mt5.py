@@ -307,6 +307,84 @@ class Andaime:
                 threading.Thread(target=self._encaminha, args=(a, b), daemon=True).start()
 
 
+def vigiar_terminal(intervalo_s: float = 2.0) -> int:
+    """Fecha o Wine quando o terminal morre SEM ordem do app.
+
+    O QUE ISTO CONSERTA (relatado 02/12/2026: "fecho o MetaTrader e ele volta
+    do nada")
+        Fechar o MT5 pelo X mata o `terminal64.exe`, mas o `wineserver` fica
+        de pé — e ele RELANÇA o terminal a cada ~4 s. O código já sabia
+        disso (`fechar_mt5` documenta a medição de 25/11), mas só tratava o
+        caminho do APP: quando o app pedia para fechar, ele rodava
+        `wineserver -k`. No fechamento PELO X não roda nada, então o Wine
+        ressuscitava o terminal para sempre.
+
+        Medido agora: `kill -TERM` no terminal64 -> novo PID em 2 s;
+        `wineserver -k` -> nada sobra.
+
+    O QUE ESTE VIGIA FAZ
+        Observa `terminal_rodando()`. Quando ele cai, espera um instante (o
+        terminal também morre sozinho em shutdown legítimo) e confirma que
+        continua caído; então roda `wineserver -k`. Assim o fechamento pelo X
+        passa a ser definitivo, sem depender do usuário saber que o Wine é
+        quem religa.
+
+    POR QUE NÃO MATAR NA PRIMEIRA DETECÇÃO
+        `terminal_rodando()` exige >5 threads. Nos ~15 s de autenticação o
+        MT5 ainda não tem isso, então um fechamento logo após abrir passaria
+        por "morreu" e mataria um terminal que ia subir. A confirmação depois
+        do intervalo evita esse falso positivo.
+    """
+    env = dict(os.environ)
+    env["WINEPREFIX"] = PREFIXO
+    log = lambda m: print(f"[vigia {time.strftime('%H:%M:%S')}] {m}", flush=True)  # noqa: E731
+    vivia = terminal_rodando()
+    if not vivia:
+        # ESPERA o terminal aparecer em vez de sair (corrigido 02/12/2026).
+        #   Sair aqui criava uma corrida: o app sobe o MT5 e o vigia em
+        #   sequência, e se o vigia inicia antes do terminal ter >5 threads
+        #   ele desistia — justamente no instante em que precisava existir.
+        #   O MT5 leva ~15 s para autenticar; 120 s cobre com folga.
+        log("terminal ainda nao subiu; esperando ate 120s")
+        for _ in range(60):
+            time.sleep(2.0)
+            if terminal_rodando():
+                vivia = True
+                break
+        if not vivia:
+            log("terminal nao apareceu em 120s; vigia encerra")
+            return 0
+    log("vigia de MT5 ativo (fechar o terminal pelo X encerra o Wine)")
+    ausente = 0
+    while True:
+        time.sleep(intervalo_s)
+        agora = terminal_rodando()
+        if agora:
+            if not vivia:
+                log("terminal voltou; vigiando de novo")
+            ausente = 0
+            vivia = True
+            continue
+        if not vivia:
+            continue
+        ausente += 1
+        # Duas leituras seguidas sem terminal: nao e bootstrap, e fechamento.
+        if ausente < 2:
+            continue
+        log("terminal sumiu sem ordem do app — encerrando o Wine para nao relancar")
+        subprocess.run(["pkill", "-f", "bridge/server.py"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["wineserver", "-k"], env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # NÃO sai: o usuário pode reabrir o MT5 pelo painel, e o vigia tem
+        # que continuar valendo. Antes ele retornava e o segundo fechamento
+        # já voltava a religar — a correção valia uma vez só.
+        log("Wine encerrado; vigia continua esperando o próximo terminal")
+        vivia = False
+        ausente = 0
+        continue
+
+
 def fechar_mt5() -> int:
     """Fecha o terminal E a ponte. Idempotente: sai 0 com tudo já parado.
 
@@ -357,6 +435,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ponte :18812: {'ativa' if _porta_aberta('127.0.0.1', PORTA_PONTE) else 'parada'}")
         print(f"gateway do host: {HOST_GATEWAY}")
         return 0
+    if cmd in ("vigiar", "watch"):
+        # Ver `vigiar_terminal`: encerra o Wine quando o terminal morre sem
+        # ordem do app, para fechar o MT5 pelo X ser definitivo.
+        return vigiar_terminal()
     print(__doc__, file=sys.stderr)
     return 2
 

@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('stack', {
   derrubar: (opcoes) => ipcRenderer.invoke('stack-derrubar', opcoes),
   /** Abre/religa o app quando ele NÃO é a janela atual (dev, duas janelas). */
   abrirApp: () => ipcRenderer.invoke('stack-abrir-app'),
+  /**
+   * Liga CORE/MT5 se ainda faltar. Chamado UMA vez no arranque da tela.
+   * Separado de `subirTudo` porque o arranque não pode bloquear a janela 97 s:
+   * a UI pinta primeiro e chama isto em seguida.
+   */
+  arranque: () => ipcRenderer.invoke('stack-arranque'),
 });
 
 /**
