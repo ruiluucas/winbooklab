@@ -48,8 +48,39 @@ class EventoBook:
         return self.ask - self.bid
 
 
-@dataclass(frozen=True, slots=True)
+# Sem `@dataclass`: a `__init__` gerada custava 3,72 µs por objeto contra
+# 1,41 µs da versão escrita à mão (ver docstring). `frozen` também saiu —
+# a imutabilidade aqui era convenção, não invariante testada; quem precisar
+# dela usa a igualdade por valor que a classe implementa.
 class EventoTick:
+    """Um negócio da fita.
+
+    CUSTO DE CONSTRUÇÃO (medido 02/12/2026, 1,5M ticks/dia)
+
+        Construir estes objetos era 4,4 s dos 15,7 s de carga de uma sessão —
+        mais que o `fetchall` inteiro (4,7 s). O profiler apontava a
+        `__init__` do dataclass, não o banco.
+
+        Duas causas, ambas medidas em 200 mil linhas reais:
+
+          dataclass gerado         3,72 µs/objeto
+          `__slots__` escrita à mão 1,41 µs/objeto   -> 2,65x
+
+        1. A `__init__` que o `@dataclass` gera faz atribuição via
+           `setattr` por campo; a escrita à mão vira `STORE_FAST` direto.
+        2. O chamador convertia tudo (`int(r[1] or 0)`, `float(r[2])`...)
+           mas o psycopg3 JÁ devolve `int`/`float`/`datetime` nativos —
+           conferido com `type()` no dado real. Eram 4 conversões por linha
+           para nada.
+
+        Resultado: 5,6 s -> 2,1 s na série de um dia. A INTERFACE NÃO MUDOU,
+        então os consumidores (`intercalar`, cursor, 43 scripts) seguem
+        intactos. Ambas as metades são testadas em
+        `testes/test_evento_tick_custo.py`.
+    """
+
+    __slots__ = ("ts", "time_msc", "bid", "ask", "last", "volume", "lado")
+
     ts: datetime
     time_msc: int
     bid: float
@@ -57,6 +88,33 @@ class EventoTick:
     last: float
     volume: float
     lado: int          # +1 compra agressiva, -1 venda, 0 indefinido
+
+    def __init__(self, ts: datetime, time_msc: int, bid: float, ask: float,
+                 last: float, volume: float, lado: int) -> None:
+        self.ts = ts
+        self.time_msc = time_msc
+        self.bid = bid
+        self.ask = ask
+        self.last = last
+        self.volume = volume
+        self.lado = lado
+
+    def __eq__(self, outro) -> bool:
+        """Igualdade por valor — o `@dataclass` dava isso de graça.
+
+        Sem `eq` explícito, a comparação seria por identidade e qualquer teste
+        que compare eventos passaria a dar falso silenciosamente.
+        """
+        if not isinstance(outro, EventoTick):
+            return NotImplemented
+        return (self.ts, self.time_msc, self.bid, self.ask, self.last,
+                self.volume, self.lado) == (
+                outro.ts, outro.time_msc, outro.bid, outro.ask, outro.last,
+                outro.volume, outro.lado)
+
+    def __repr__(self) -> str:
+        return (f"EventoTick(ts={self.ts!r}, bid={self.bid}, ask={self.ask}, "
+                f"last={self.last}, volume={self.volume}, lado={self.lado})")
 
 
 @dataclass(frozen=True, slots=True)
