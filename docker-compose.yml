@@ -144,7 +144,10 @@ services:
 
   # ----------------------------------------------------------------- DB ----
   # TimescaleDB: arquivo morto (tick, book, book_delta_v2). NAO esta no caminho
-  # de decisao. Porta publicada em WBL_DB_PORT (default 5434) para psql/backtest.
+  # de decisao. Porta publicada em WBL_DB_PORT (default 5435) para psql/backtest.
+  # O default tem de bater com a linha 127 (DSN do core); em 01/12/2026 estava
+  # 5434 aqui e 5435 la — funcionava porque o .env fixa 5435, mas sumiria com
+  # ele. Calibracao (test_calibracao_banco) e o proximo a quebrar.
   db:
     image: timescale/timescaledb:latest-pg16
     container_name: wbl-db

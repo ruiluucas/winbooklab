@@ -15,4 +15,4 @@ chama o campo de `sym`.
 
 **Cuidado.** Estes adaptadores vestem o código original (provado em produção) —
 não o reescrevem. O transporte RPyC e o gravador em lote **não foram
-reimplementados** de propósito; ver `docs/AUDITORIA.md` §3.
+reimplementados** de propósito; ver `docs/DECISOES.md` (ADRs 0001–0011).

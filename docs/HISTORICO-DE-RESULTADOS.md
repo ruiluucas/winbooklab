@@ -1,0 +1,163 @@
+# HISTÓRICO DE RESULTADOS — o que foi medido e ainda vale
+
+> Documento VIVO. Substitui `ESTRATEGIA.md`, `MANUAL-SECAO-1-2.md`,
+> `MANUAL-SECOES-3-4-5.md`, `MANUAL_ESTADO_ATUAL.md`, `FASE1_RELATORIO.md`,
+> `FASE2_RELATORIO.md`, `CALIBRACAO_MICROESTRUTURA.md`, `CONTRATO-UI.md` e
+> `JANELA_INVALIDA_20261124.md`, removidos em 01/12/2026.
+>
+> POR QUE CONSOLIDAR: aqueles documentos fotografavam o código de 18–24/11
+> com número de linha (`estrategia.py:294`, `coletor.py:88`). O código mudou
+> de camada, `estrategia.py` foi apagado, e cada referência virou âncora
+> quebrada. O que sobrevive de um documento desses não é a árvore de
+> diretórios — é o NÚMERO MEDIDO e a DECISÃO que ele sustenta.
+>
+> Regra: só entra aqui o que ainda governa uma escolha. Método e resultado de
+> pesquisa vivem em `research/*.md`, que continuam no repositório.
+
+---
+
+## 1. A estratégia A9: referência vs. o que roda
+
+O achado mais importante do projeto, e ainda aberto.
+
+| sessão | referência (Python original) | core novo (`MotorA9`) | diff |
+|---|---:|---:|---:|
+| 2026-11-16 | **+1.595 pts** · n=91 · 53% | **−98,5 pts** · n=13 · 38% | **−1.693,5 pts** · −78 trades |
+| 2026-11-18 | **+914 pts** · n=48 · 54% | **+155,5 pts** · n=3 · 67% | **−758,5 pts** · −45 trades |
+
+**A estratégia medida não é a que roda.** O número do core não é "o mesmo
+sinal com menos amostra" — é outro estimador. Duas causas independentes:
+a janela de zonas e a regra de entrada.
+
+Consequência operacional: **não use `stats.total` do app como evidência de
+que o A9 funciona.** E `MotorA9` foi apagado em 01/12/2026 — a comparação
+acima é histórica; o que existe hoje é `SessaoA9`, e a divergência nunca foi
+fechada.
+
+### O que os parâmetros garantem
+
+`ALVO_PCT=60`, `STOP_PCT=30`, `CUSTO=7.5`, `CAMPO=10`, `FILTRO_ZIG=50`,
+`FATOR_AGRESSAO=1.5`, `AGRESSAO_MIN=50`, `PERNADAS_MIN=8` — todos batem com
+a referência e são travados por `test_constantes_do_a9_nao_mudaram`.
+
+`test_referencia_a9.py` congela pernadas e percentis por dia:
+
+| dia | pernadas | p60 (alvo) | p30 (stop) |
+|---|---:|---:|---:|
+| 2026-11-16 | 474 | 95,0 | 67,0 |
+| 2026-11-18 | 340 | 100,0 | 70,0 |
+
+### Números de referência — reprodutíveis
+
+Grade de 16/11 (linhas stop, colunas alvo), pico em p60/p30:
+
+```
+        alvo_p40  alvo_p50  alvo_p60  alvo_p70  alvo_p80
+stop 10     +337     +761     +1531     +1362     +1152
+stop 20     +296     +880     +1595     +1484     +1291
+stop 30     +219     +619     +1454      +964      +364
+```
+
+---
+
+## 2. Custo — o que qualquer resultado precisa vencer
+
+Spread medido no book (336.915 snapshots): **p50 = 5,0 pts (1 tick) em 97,1%**
+do tempo; 2,8% com 10 pts; cauda até 50 pts.
+
+```
+CUSTO = S + E + C + 2X
+S = spread           5,0 pts   [medido no book]
+E = emol+registro    2,56 pts  [tabela B3]
+C = corretagem       depende da nota [NÃO VERIFICADO]
+X = slippage além do toque   [NÃO MEDIDO]
+```
+
+| cenário | custo round trip |
+|---|---|
+| otimista (X=0, corretagem 0) | **7,6 pts** |
+| realista (X=half-tick) | **12,6 pts** |
+| pessimista (X=1 tick + R$1/ordem) | **22,6 pts** |
+
+**Medição de 01/12/2026 (MT5 ao vivo, 10h):** spread de **10 pts** (2 ticks).
+Se o pregão mantiver esse nível, o piso do custo sobe e nenhum alpha de
+gatilho abaixo de ~10 pts paga a conta.
+
+---
+
+## 3. A exaustão: o único gatilho que sobreviveu — e por que não opera
+
+Da v2, só a exaustão passou pelos três controles. Mas a re-medição de
+01/12 (`research/remedida_exaustao.py`) refez a conta com o que faltava:
+
+| | publicado (v2) | re-medido |
+|---|---|---|
+| eventos | 762 (tratados como independentes) | **189** (1 posição por vez) |
+| alpha vs controle | +3,01 | **+2,65** |
+| t | **+2,82** (por evento) | **1,32** por cluster de dia |
+| t crítico (4 dias, 5%) | — | **3,18** |
+| por dia | 4/4 positivos | 6,73 · 0,22 · 10,17 · **−2,14** |
+
+Com meio spread por lado: alpha **+0,15**, t 0,44. O **26/11 é negativo**.
+
+Poder: com alpha 2,65 e sd 34,9, são necessários **~2.730 eventos** =
+**~58 pregões** a 47 operações/dia. A meta anterior ("28 h em 6 dias") era
+insuficiente por um fator de ~10.
+
+**Veredito:** `[PASS]`. Não há evidência de edge na exaustão.
+Nível de evidência: `backtest`.
+
+---
+
+## 4. Hipóteses REFUTADAS — não repetir
+
+| hipótese | resultado |
+|---|---|
+| Reversão de delta (M1) | **significativamente NEGATIVO** — fluxo prevê continuação |
+| Absorção em POC/HVN (M2) | **pior que placebo** (−4,38 dif) |
+| Continuação de fluxo (M3) | IC cruza zero, instável entre dias |
+| Reposição de book / iceberg (M4) | sinal **inverte** entre dias; placebo supera |
+| Delta prevê reversão | efeito é **bid-ask bounce**; ~0 na execução real |
+| Rompimento de HVN, rejeição de POC | sem evidência |
+| Volume Profile acrescenta informação | não demonstrado |
+| BB re-entry, RSI, volume como filtro | sem edge |
+| LSTM / arquitetura gate+direção | AUC 0,626 = moeda |
+| Trades curtos são piores | IC95 cruza zero **e** é look-ahead |
+| Horário de entrada importa | Kruskal-Wallis p=0,445 |
+| 18/11 é outlier | sem ele: −34,4 pts em 38 trades — o problema é o conjunto |
+
+---
+
+## 5. Dados perdidos (01/12/2026)
+
+O volume do TimescaleDB com 23–26/11 **foi perdido**. O volume atual
+(`winbooklab_pgdata`) foi criado do zero e tinha 0 linhas; não há dump, CSV
+nem outro volume com os dados.
+
+O que sobrou: `research/visual_v3/eventos_validos.json` (762 eventos
+derivados) e os artefatos em `research/`. **Os números da v2/v3 não são
+reproduzíveis a partir do bruto.**
+
+Dias com problema conhecido, registrados antes da perda:
+
+- **19/11** — book corrompido (só lado 1 nos níveis 5–9, lado 2 nos 0–4;
+  4.882 snapshots sem topo). Nunca usar.
+- **24/11** — bateria acabou, MT5 caiu; buraco de 09:47–10:31.
+- **26/11** — 5 lacunas, sendo 09:27–09:35 a maior.
+
+---
+
+## 6. Como medir qualquer coisa daqui pra frente
+
+Nenhum número entra em conclusão sem os três controles:
+
+1. **pareado por horário** — mesmo bucket de 30 min (e não ±2 min, que é o
+   que a v3 fazia e não captura regime)
+2. **drift** — instantes aleatórios do mesmo dia, mesma direção
+3. **recorte por dia** — o alpha sobrevive em cada dia separado?
+
+E o portão estatístico: eventos sobrepostos não são independentes. Uma
+posição por vez (a regra da conta real) ou cluster por dia. `t` por evento
+com 762 disparos sobrepostos infla o número em ~1 ordem de grandeza.
+
+Ver `PLACAR.md` (vereditos) e `RESEARCH.md` (protocolo).

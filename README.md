@@ -107,7 +107,6 @@ sinal segue e o gravador acumula/descarta conforme a política de buffer.
 
 - [`AGENTS.md`](AGENTS.md) — **comece aqui**: mapa, como rodar/testar, invariantes
 - [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — fluxo, latências por salto, MT5 em container, por que o banco é arquivo morto
-- [`docs/AUDITORIA.md`](docs/AUDITORIA.md) — diagnóstico que antecedeu a refatoração
 - [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) — pernada, zona, absorção, OBI, PFD… com número
 - [`docs/DECISOES.md`](docs/DECISOES.md) — ADRs curtos com o porquê
 - metodologia, hipóteses e medições vivem em `win-estrategia/docs/` (repo de pesquisa, separado)

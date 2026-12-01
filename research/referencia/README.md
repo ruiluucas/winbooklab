@@ -25,7 +25,7 @@ testável sem depender de um repo que não é mais tocado.
 - `scripts/grade_frequencia.py` — o script que produziu +1.595 / +914.
 - `scripts/paper_a9.py` — paper trader ao vivo pela ponte RPyC. **Nunca envia
   ordem.** Tem `tend = 0` (zigzag literal) e `FATOR_AGRESSAO = 1.2`, ou seja:
-  `1.2×` e não `1.5×` — divergência registrada em `docs/ESTRATEGIA.md` D1.
+  `1.2×` e não `1.5×` — divergência registrada em `docs/HISTORICO-DE-RESULTADOS.md` §1.
 
 > **Atenção:** `paper_a9.py` abre conexão em `port: 5434`. O banco do
 > `winbooklab` hoje está em **5435**. Se for rodar, ajuste a porta.
@@ -73,6 +73,6 @@ cópia de **trabalho**, não um backup: o backup é o repo.
 | +1.595 pts · n=91 (16/11) | referência Python | `win-estrategia/scripts/grade_frequencia.py` |
 | +914 pts · n=48 (18/11) | referência Python | idem |
 | −0,271 R/op (baseline core) | `research/` deste repo | `research/experimentos/a9-baseline-*.json` |
-| 245 vs 339 pernadas | zigzag literal vs corrigido | `docs/ESTRATEGIA.md` §4.6 P2 |
+| 245 vs 339 pernadas | zigzag literal vs corrigido | `docs/HISTORICO-DE-RESULTADOS.md` §1 |
 
 Se um número não estiver nesta lista, ele não foi medido — é inferência.

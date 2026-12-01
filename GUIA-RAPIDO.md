@@ -75,7 +75,7 @@ python scripts/auditoria/compara_variantes.py
 
 ## Estado da pesquisa
 
-Leia `docs/ESTRATEGIA.md` e `docs/REMEDICAO_A9.md` antes de citar número.
+Leia `docs/HISTORICO-DE-RESULTADOS.md` antes de citar número.
 
 - **A9 (frequência):** replicou em 2 sessões **com a regra antiga**; há
   divergência conhecida entre a doc da hipótese e o código que mediu o número.
@@ -91,4 +91,4 @@ Leia `docs/ESTRATEGIA.md` e `docs/REMEDICAO_A9.md` antes de citar número.
 - Duas instâncias de MT5 brigam pelo mesmo `wineserver`.
 - `docker compose up` sem variáveis explícitas não publica portas.
 
-Lista completa em `docs/BECOS-SEM-SAIDA.md`.
+Becos sem saída são registrados em `research/PLACAR.md` (hipóteses refutadas).

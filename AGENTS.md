@@ -78,8 +78,9 @@ research/                     HARNESS DE PESQUISA — reusa o A9 do core (não c
   wbl_research/avaliacao/     Monte Carlo por blocos + portão que REPROVA
   wbl_research/*_incremental  zigzag/zonas/desvio O(1): 38x, equivalência exata
   testes/                     80 testes; os de equivalência exigem igualdade exata
-docs/                         ARQUITETURA (fluxo/latência) · AUDITORIA · GLOSSARIO · DECISOES
-bridge/                       legado (ponte RPyC do host). NÃO é usado.
+docs/                         ARQUITETURA · DECISOES (ADRs) · GLOSSARIO ·
+                              HISTORICO-DE-RESULTADOS · RESEARCH · CONTROLE_PAREADO
+bridge/                       servidor RPyC da ponte (roda DENTRO do Wine)
 ```
 
 **A seta de dependência aponta só para dentro.** `infra → adaptadores →
@@ -218,11 +219,14 @@ lógica lá** — se precisar de comportamento, ele pertence à camada real.
 ## 7. Dívida conhecida (não é surpresa)
 
 - **O código antigo ainda está na raiz do pacote** (`banco.py`,
-  `servidor_ws.py`, `mt5_cliente.py`, `estrategia.py`). Os `adaptadores/` e
-  `compat/` delegam para eles. A remoção é um passo separado, depois que a
-  fachada provar estabilidade — ver `docs/AUDITORIA.md` §4.
-  `coletor.py` **já foi removido** (era cópia morta de `compat/coletor.py`);
-  `winbookcore/coletor.py` hoje é shim de 3 reexports.
+  `servidor_ws.py`, `mt5_cliente.py`). Os `adaptadores/` e `compat/` delegam
+  para eles. A remoção é um passo separado, depois que a fachada provar
+  estabilidade — ver `docs/DECISOES.md` ADR-0007.
+  **`estrategia.py` foi removido em 01/12/2026**: era o `MotorA9`, substituído
+  por `SessaoA9` e sem importador em produção. A cobertura dele foi resgatada
+  em `core/tests/test_agressao_sessao.py`.
+  `coletor.py` **também já foi removido** (era cópia morta de
+  `compat/coletor.py`); `winbookcore/coletor.py` hoje é shim de 3 reexports.
 - **D1 — `trade` tem duas autorias** (`banco.py::DDL_COMANDOS` e
   `core/sql/01-schema.sql`). Elas foram **alinhadas** e agora andam juntas por
   teste (`test_gravador.py`), mas continuam sendo dois arquivos que descrevem
