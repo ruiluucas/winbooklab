@@ -158,6 +158,45 @@ blocos discretos, devolve razão 0,5033 e dispara
 (`core/tests/test_exaustao_rastreador.py`). O que não acontece é a queda
 discreta no fluxo contínuo.
 
+### 3.2 As duas regras são diferentes — não é só a janela
+
+Os 762 eventos da v2 saíram de `motor_v2_microestrutura.gatilho_exaustao`.
+Comparando as duas implementações sobre o MESMO dia:
+
+| | produção (`microestrutura.exaustao`) | v2 (`motor_v2…gatilho_exaustao`) |
+|---|---|---|
+| base da queda | janela de **30 s** antes de expirar | máx do `agr_2s` nos **5 passos** anteriores |
+| janela curta | 30 s | **2 s** |
+| limiar | queda ≤ 50% | queda ≤ 50% (igual) |
+| zona estrutural | **obrigatória**, 15 pts | **não existe** |
+| confirmação | OFI contra | fila oposta cresce **e** agressão contrária |
+| estado | sem memória | **arma**, dispara depois, desarma em 300 s |
+| **disparos em 01/12** | **0** | **89** (16 após uma-posição-por-vez) |
+
+O limiar de 50% é o único parâmetro em comum. Zona obrigatória e máquina de
+estados explicam praticamente toda a diferença.
+
+### 3.3 A regra da v2 medida na série nova: alpha zero
+
+`research/exaustao_regra_v2.py`, 1 dia, uma posição por vez, barreira ±50/240 s:
+
+```
+n = 16 operações
+retorno bruto  : -6,25 pts
+alpha vs ctrl  : +0,00 pts   (t = +0,00)
+alpha vs drift : +12,50 pts  (t = +0,62)
+sd             : 51,23 pts
+alpha_ctrl - meio spread (2,5)  = -2,50 pts
+alpha_ctrl - custo total (7,56) = -7,56 pts
+```
+
+**Alpha idêntico ao controle.** Com 16 operações de desvio 51 pts, isso não
+distingue nada — mas também não há sinal a favor. O número publicado da v2
+(+2,65) não se reproduz no dado novo.
+
+Não há como calcular t por cluster com 1 dia. Isso é diagnóstico, não
+evidência. Para decidir seria preciso repetir em ~58 pregões.
+
 ---
 
 ## 4. Hipóteses REFUTADAS — não repetir
