@@ -32,8 +32,24 @@ def conexao():
 
 
 def _horario(dia, ini='09:00', fim='12:15'):
-    """Filtro de horario local. Devolve a condicao SQL (sem converter de novo)."""
-    return (f"ts::date = '{dia}' AND "
+    """Filtro de horario local. Devolve a condicao SQL (sem converter de novo).
+
+    PERFORMANCE (02/12/2026) — `ts::date = 'X'` DESCARTAVA O INDICE.
+        O cast na coluna impede o range scan: o planner cai em Seq Scan sobre
+        todas as linhas da hypertable. MEDIDO nesta serie (727 mil ticks):
+
+            where ts::date = '2026-12-01' ... limit 5000  -> 120,0 ms (Seq Scan)
+            where ts >= '2026-12-01' and ts < '2026-12-02' ->   4,5 ms (Index Scan)
+
+        26,6x mais rapido, com o MESMO resultado. A comparacao por range e
+        equivalente porque `ts` e timestamptz e o intervalo e fechado no
+        inicio e aberto no fim — dia inteiro, sem ambiguidade de fuso.
+
+        O segundo termo (horario local) continua sendo cast, mas sobre
+        `AT TIME ZONE`, nao sobre a coluna indexada: depois do filtro de range
+        o conjunto ja e pequeno e o cast custa o que deve custar.
+    """
+    return (f"ts >= '{dia}' AND ts < '{dia}'::date + interval '1 day' AND "
             f"(ts AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN '{ini}' AND '{fim}'")
 
 

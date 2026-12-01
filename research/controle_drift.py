@@ -58,10 +58,10 @@ def carrega_mid(cur, dia: str):
                  min(case when lado=1 then preco end) ask,
                  row_number() over (partition by date_trunc('second', ts)
                                     order by ts desc) rn
-          from book where symbol=%s and ts::date=%s group by ts)
+          from book where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day' group by ts)
         select date_trunc('second', ts) t, (bid+ask)/2.0
         from s where rn=1 and bid is not null and ask is not null order by 1
-    """, (SIMB, dia))
+    """, (SIMB, dia, dia))
     return [(r[0], float(r[1])) for r in cur.fetchall()]
 
 

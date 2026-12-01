@@ -51,9 +51,9 @@ def carrega(dsn: str, dia: date, simbolo: str) -> dict:
         cur.execute("""
             SELECT ts, mid, vol_bid, vol_ask
               FROM book_seg
-             WHERE symbol = %s AND ts::date = %s
+             WHERE symbol = %s AND ts >= %s::date AND ts < %s::date + interval '1 day'
              ORDER BY ts
-        """, (simbolo, dia))
+        """, (simbolo, dia, dia))
         seg = [{"t": r["ts"].timestamp(), "mid": float(r["mid"]),
                 "vb": float(r["vol_bid"] or 0), "va": float(r["vol_ask"] or 0)}
                for r in cur.fetchall()]
@@ -65,9 +65,9 @@ def carrega(dsn: str, dia: date, simbolo: str) -> dict:
                    sum(CASE WHEN lado_inferido = -1 THEN volume ELSE 0 END) AS venda,
                    count(*) AS n
               FROM tick
-             WHERE symbol = %s AND ts::date = %s
+             WHERE symbol = %s AND ts >= %s::date AND ts < %s::date + interval '1 day'
              GROUP BY 1 ORDER BY 1
-        """, (simbolo, dia))
+        """, (simbolo, dia, dia))
         agr = {r["s"].timestamp(): {"c": float(r["compra"] or 0),
                                     "v": float(r["venda"] or 0),
                                     "n": int(r["n"])}
@@ -80,7 +80,7 @@ def carrega(dsn: str, dia: date, simbolo: str) -> dict:
               FROM trade
              WHERE symbol = %s AND aberto_em::date = %s
              ORDER BY aberto_em
-        """, (simbolo, dia))
+        """, (simbolo, dia, dia))
         trades = [{"abre": r["aberto_em"].timestamp(),
                    "fecha": (r["fechado_em"] or r["aberto_em"]).timestamp(),
                    "modo": r["modo"], "dir": int(r["direcao"]),

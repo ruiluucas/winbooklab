@@ -59,12 +59,12 @@ def carrega_celulas(cur, dia: str):
     cur.execute("""
         with n as (
           select date_trunc('second', ts) s, preco, volume
-          from book where symbol=%s and ts::date=%s
+          from book where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
             and lado=2
         )
         select extract(epoch from s)::bigint, preco, max(volume)
         from n group by 1,2
-    """, (SYM, dia))
+    """, (SYM, dia, dia))
     return cur.fetchall()
 
 
@@ -77,12 +77,12 @@ def carrega_mid(cur, dia: str):
                  min(case when lado=1 then preco end) ask,
                  row_number() over (partition by date_trunc('second', ts)
                                     order by ts desc) rn
-          from book where symbol=%s and ts::date=%s group by ts
+          from book where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day' group by ts
         )
         select extract(epoch from t)::bigint, (bid+ask)/2.0
         from s where rn=1 and bid is not null and ask is not null
         order by 1
-    """, (SYM, dia))
+    """, (SYM, dia, dia))
     return cur.fetchall()
 
 
@@ -114,8 +114,8 @@ def perfil(ticks_preco_vol):
 def carrega_ticks(cur, dia: str):
     cur.execute("""
         select last, volume from tick
-        where symbol=%s and ts::date=%s and last is not null and volume>0
-    """, (SYM, dia))
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day' and last is not null and volume>0
+    """, (SYM, dia, dia))
     return [(float(p), float(v)) for p, v in cur.fetchall()]
 
 

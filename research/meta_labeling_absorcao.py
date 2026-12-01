@@ -115,11 +115,11 @@ def carrega_ticks(cur, dias: list[str]) -> pd.DataFrame:
                     when (flags_tick & 64) > 0 then -1
                     else 0 end as lado
         from tick
-        where symbol=%s and ts::date = any(%s)
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
           and ts::time >= %s and ts::time < %s
           and last is not null and volume > 0
         order by ts, time_msc
-    """, (SIMB, [pd.Timestamp(d).date() for d in dias], HORA_INI_ATUAL, HORA_FIM_ATUAL))
+    """, (SIMB, min(pd.Timestamp(d).date() for d in dias), max(pd.Timestamp(d).date() for d in dias), HORA_INI_ATUAL, HORA_FIM_ATUAL))
     df = pd.DataFrame(cur.fetchall(), columns=["ts", "last", "volume", "lado"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert("America/Sao_Paulo")
     return df
@@ -142,10 +142,10 @@ def carrega_book(cur, dias: list[str]) -> pd.DataFrame:
                max(case when lado=2 and nivel=0 then volume else 0 end) as q_bid0,
                max(case when lado=1 and nivel=5 then volume else 0 end) as q_ask0
         from book
-        where symbol=%s and ts::date = any(%s)
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
           and ts::time >= %s and ts::time < %s
         group by ts order by ts
-    """, (SIMB, [pd.Timestamp(d).date() for d in dias], HORA_INI_ATUAL, HORA_FIM_ATUAL))
+    """, (SIMB, min(pd.Timestamp(d).date() for d in dias), max(pd.Timestamp(d).date() for d in dias), HORA_INI_ATUAL, HORA_FIM_ATUAL))
     df = pd.DataFrame(cur.fetchall(), columns=[
         "ts", "bid", "ask", "q_bid", "q_ask", "q_bid0", "q_ask0"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert("America/Sao_Paulo")
