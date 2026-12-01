@@ -1,33 +1,35 @@
 """Abre o MT5 no host (Wine) e o andaime que deixa o container alcançá-lo.
 
-POR QUE ESTES DOIS FERRAMENTAS EXISTEM
-    O MT5 roda no HOST (Lutris/umu, prefixo Wine próprio) e a ponte RPyC
-    (`mt5server.exe`, publicado em `~/Projetos/mt5-bridge`) só escuta em
-    `127.0.0.1`. O core vive num container: para ele, `127.0.0.1` é o próprio
-    container. Logo:
+PREFIXO: DEDICADO, NÃO LUTRIS (mudança 01/12/2026)
+    Havia duas instalações do terminal nesta máquina e o código apontava para
+    a do Lutris (`/mnt/Data/Windows/drive_c/Games`). O prefixo dedicado em
+    `~/.local/share/mt5/wineprefix` é o que tem README, o Python embeddable e
+    o `run-mt5mcp.sh` mantidos juntos, então é ele que vale: o Lutris foi
+    aposentado. `MT5_PREFIXO` continua existindo para quem quiser apontar
+    outro, mas o default agora é o dedicado.
 
-        executável DO HOST                        quem alcança
-        mt5server.exe 127.0.0.1:18812      ->     só processos do host
-        andaime no gw do docker 0.0.0.0:18812 ->  QUALQUER container da rede
+POR QUE `wineserver -k` ANTES DE ABRIR (o bug que custou horas)
+    Um wineserver deixado por sessão anterior mantém o prefixo num estado em
+    que `winex11.drv` nunca inicializa. Todo programa então falha com
+    `nodrv_CreateWindow` e o terminal sai com 69 (EX_UNAVAILABLE) sem
+    imprimir nada. Medido em wine-11.23, mesmo prefixo, mesmo binário:
 
-    Antes, o app Electron rodava no host e falava `127.0.0.1:18812` direto —
-    não precisava de ponte nenhuma, e é por isso que "funcionava sem firewall".
-    Agora o core é quem lê, então alguém precisa atravessar a fronteira. O
-    `ufw` nunca teve culpa: era só o livelock de loopback (medido: 3 tentativas
-    de 3 s, timeout nos dois gateways, com MT5 aberto e ponte viva).
+        wineserver -k ; wine terminal64.exe   -> janela, 20 threads, :443 ESTAB
+        (wineserver velho) wine terminal64.exe -> nodrv_CreateWindow, exit 69
 
-    `abrir-mt5`   sobe o terminal (mesmo comando que o Lutris/umu usa).
+    Custou 2 s e é a diferença entre a janela e uma falha silenciosa.
+
+POR QUE O CORE PRECISA DE PONTE
+    O MT5 roda no HOST e a ponte RPyC (`mt5server.exe`, em 127.0.0.1) só
+    escuta no loopback. O core vive num container: para ele `127.0.0.1` é o
+    próprio container. O andaime encaminha TCP cru entre os dois mundos.
+
+    `abrir-mt5`   sobe o terminal.
     `andaime`     encaminha o TCP entre o container e o loopback do host.
 
-    Os dois rodam como o usuário — nenhum precisa de root.
-
-USO (pelo app, com o core no ar e o MT5 fora)
-    docker compose exec -T core python -m winbookcore.abrir_mt5 abrir-mt5
-    docker compose exec -T aviso python winbookcore... (ver andaime)
-
-    Roda no HOST (python3 do sistema; só stdlib). O container não vê o
-    prefixo Wine nem o `umu-run` — quem chama é o `LigarPonta`, pelo socket
-    de controle montado em /var/run/docker.sock.
+USO (rodar no HOST; só stdlib)
+    python3 -m winbookcore.abrir_mt5 subir
+    python3 -m winbookcore.abrir_mt5 status
 """
 from __future__ import annotations
 
@@ -38,11 +40,15 @@ import sys
 import time
 
 # ---------------------------------------------------------------- caminhos
-PREFIXO = os.getenv("MT5_PREFIXO", "/mnt/Data/Windows/drive_c/Games")
+# PREFIXO DEDICADO (01/12/2026). Antes apontava para o prefixo do Lutris
+# (`/mnt/Data/Windows/drive_c/Games`), que foi aposentado: a instalação
+# dedicada em ~/.local/share/mt5 tem README, winpy e run-mt5mcp.sh juntos.
+PREFIXO = os.getenv("MT5_PREFIXO", os.path.expanduser("~/.local/share/mt5/wineprefix"))
 TERMINAL = os.getenv(
     "MT5_TERMINAL",
     os.path.join(PREFIXO, "drive_c/Program Files/MetaTrader 5/terminal64.exe"))
-UMU = os.getenv("MT5_UMU", os.path.expanduser("~/.local/share/lutris/runtime/umu/umu-run"))
+# O prefixo dedicado NÃO usa umu-run/Lutris: abre com `wine` puro.
+WINE = os.getenv("MT5_WINE", "wine")
 PONTE = os.getenv("MT5_PONTE", os.path.expanduser("~/Projetos/mt5-bridge/start_server.sh"))
 PORTA_PONTE = int(os.getenv("MT5_PORTA_PONTE", "18812"))
 # defeito: o gateway do host na rede `winbooklab_default` (172.25.0.1 nesta máquina);
@@ -63,7 +69,18 @@ def _porta_aberta(host: str, porta: int, prazo: float = 1.0) -> bool:
 
 
 def terminal_rodando() -> bool:
-    """O comm do processo Wine é `main`; o cmdline tem `terminal64.exe`."""
+    """True se existe um terminal ATIVO — não só um processo nascendo.
+
+    POR QUE NÃO BASTA PROCURAR O NOME (auditoria 01/12/2026)
+        A versão anterior devolvia True assim que via `terminal64.exe` em
+        `/proc`. O MT5 leva ~1 s para criar o processo e mais ~15 s para
+        autenticar; se ele morre no meio (wineserver zumbi, saída por código 0)
+        a checagem dizia "já está rodando" e nada abria — o mesmo "mentiu que
+        funcionou" do start.sh.
+
+        Agora exige sinal de vida real: mais de 5 threads. Um terminal em
+        bootstrap tem 1–2; um terminal com janela tem 15–25.
+    """
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
             continue
@@ -72,45 +89,104 @@ def terminal_rodando() -> bool:
                 if f.read().strip() != "main":
                     continue
             with open(f"/proc/{pid}/cmdline", "rb") as f:
-                if b"terminal64.exe" in f.read():
-                    return True
+                if b"terminal64.exe" not in f.read():
+                    continue
+            if len(os.listdir(f"/proc/{pid}/task")) > 5:
+                return True
         except OSError:
             continue
     return False
 
 
+def _pid_terminal() -> int | None:
+    """PID do terminal ATIVO (mesma regra de `terminal_rodando`)."""
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/comm") as f:
+                if f.read().strip() != "main":
+                    continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                if b"terminal64.exe" not in f.read():
+                    continue
+            if len(os.listdir(f"/proc/{pid}/task")) > 5:
+                return int(pid)
+        except OSError:
+            continue
+    return None
+
+
+def _traz_janela(env: dict) -> None:
+    """Pede ao X11 para ativar a janela do terminal, sem matar nada.
+
+    Antes existia só `wineserver -k`, que é GLOBAL ao prefixo: toda tentativa
+    nova derrubava a sessão anterior — foi assim que a sessão que já estava
+    autenticada no BTG morreu. Trazer a janela é o comportamento certo de
+    "abrir pelo app": se já está aberto, mostra.
+    """
+    try:
+        subprocess.run(["xdotool", "search", "--name", "MetaTrader 5",
+                        "windowactivate"],
+                       env=env, timeout=5,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass    # sem xdotool não é erro; a janela só não vem para frente
+
+
 def abrir_mt5(espera_s: float = 90.0) -> int:
-    """Sobe o terminal e espera ele aparecer. Devolve o exit code."""
-    if terminal_rodando():
-        print("MT5 já está rodando", flush=True)
-        return 0
+    """Sobe o terminal e espera ele ficar ESTÁVEL. Devolve o exit code."""
     if not os.access(TERMINAL, os.X_OK):
         print(f"terminal64.exe não encontrado em {TERMINAL}", file=sys.stderr)
         return 2
-    if not os.access(UMU, os.X_OK):
-        print(f"umu-run não encontrado em {UMU}", file=sys.stderr)
-        return 2
 
     env = dict(os.environ)
+    env["WINEPREFIX"] = PREFIXO
+    # NUNCA `-all`: neste Wine o terminal pode sair com 69 sem imprimir nada
+    # quando o canal de debug é mutado por completo.
+    env.setdefault("WINEDEBUG", "err+fixme")
+    env.setdefault("WINEDLLOVERRIDES", "mscoree,mshtml=")
     env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     # Wayland/X11 da sessão viva: sem isso o Wine não abre janela.
     xauth = _xauth_da_sessao()
     if xauth:
         env.setdefault("XAUTHORITY", xauth)
+
+    # JÁ ABERTO: traz para a frente. NÃO mata o wineserver — era isso que
+    # derrubava a sessão autenticada a cada clique em "abrir".
+    if terminal_rodando():
+        pid = _pid_terminal()
+        print(f"MT5 já está rodando (pid {pid}); trazendo a janela", flush=True)
+        _traz_janela(env)
+        return 0
+
+    # UM wineserver velho deixa o prefixo num estado em que winex11.drv não
+    # inicializa: todo programa morre com `nodrv_CreateWindow` e exit 69.
+    # Só aqui, com o terminal comprovadamente fora do ar.
+    subprocess.run(["wineserver", "-k"], env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1.0)
+
     # `setsid` + `start_new_session`: o terminal sobrevive ao processo que abriu.
     print(f"abrindo MT5: {TERMINAL}", flush=True)
     subprocess.Popen(
-        [UMU, TERMINAL, "/portable"], env=env,
+        [WINE, TERMINAL], env=env,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        stdin=subprocess.DEVNULL, start_new_session=True, cwd=os.path.dirname(TERMINAL))
+        stdin=subprocess.DEVNULL, start_new_session=True,
+        cwd=os.path.dirname(TERMINAL))
 
+    # Espera ESTÁVEL, não "existe": o processo nasce em ~1 s e só ganha
+    # janela com 15+ threads depois de autenticar. Declarar sucesso no
+    # primeiro sinal foi o que fez o app dizer "MT5 subiu" com ele já morto.
     fim = time.time() + espera_s
     while time.time() < fim:
         if terminal_rodando():
-            print("MT5 subiu", flush=True)
+            print("MT5 subiu e está estável", flush=True)
+            _traz_janela(env)
             return 0
         time.sleep(1.0)
-    print(f"MT5 não subiu em {espera_s:.0f}s", file=sys.stderr)
+    print(f"MT5 não ficou estável em {espera_s:.0f}s "
+          f"(veja logs/ do terminal no prefixo)", file=sys.stderr)
     return 1
 
 
