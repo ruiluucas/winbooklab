@@ -152,6 +152,32 @@ elif [ ! -x "$RAIZ/app/node_modules/.bin/electron" ] && \
   falha "app/node_modules ausente — rode: npm install (na raiz do projeto)"
   info  "o stack (core + db) está no ar; só o app não abre"
 else
+  # BUILD ANTES DE ABRIR (descoberto 01/12/2026)
+  #   O `main.js` carrega `dist/index.html` e só cai no `renderer/` legado se
+  #   o `dist` não existir. Ninguém rodava `npm run build`, então o Electron
+  #   abria SEMPRE o renderer vanilla (2.105 linhas, 24 testes) em vez do
+  #   React (`src/`, 9.676 linhas, 188 testes) — que estava pronto e testado.
+  #   O operador via o app antigo sem saber que existia o novo.
+  #
+  #   Build leva ~70 s (o Tailwind domina). Só roda quando o `dist` falta ou
+  #   está mais velho que os fontes, para não pagar isso em todo start.
+  if [ -d "$RAIZ/app/src" ]; then
+    precisa_build=0
+    if [ ! -f "$RAIZ/app/dist/index.html" ]; then
+      precisa_build=1
+    elif [ -n "$(find "$RAIZ/app/src" -newer "$RAIZ/app/dist/index.html" -name '*.tsx' -o -newer "$RAIZ/app/dist/index.html" -name '*.ts' 2>/dev/null | head -1)" ]; then
+      precisa_build=1
+    fi
+    if [ "$precisa_build" = 1 ]; then
+      info "build do renderer React (~70 s: dist ausente ou fontes mais novos)"
+      if ( cd "$RAIZ/app" && npm run build >>"$DIR_LOG/app.log" 2>&1 ); then
+        ok "dist/ gerado"
+      else
+        falha "build falhou — veja logs/app.log (caindo no renderer legado)"
+      fi
+    fi
+  fi
+
   info "abrindo Electron no host"
   # WAYLAND (auditoria 01/12/2026)
   #   Esta máquina roda KDE/Wayland (`XDG_SESSION_TYPE=wayland`). O `npm start`
