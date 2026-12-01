@@ -38,7 +38,8 @@ import time
 
 import websockets
 
-from .estrategia import CONFIRMACAO_REAL
+# Vem do domínio, não mais de `estrategia.py` (removido em 01/12/2026).
+from .dominio.parametros import CONFIRMACAO_REAL
 
 log = logging.getLogger("core.ws")
 # O loop asyncio congelado é o sintoma MAIS confuso possível: o app mostra

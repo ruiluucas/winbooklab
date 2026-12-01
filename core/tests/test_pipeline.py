@@ -2,7 +2,7 @@
 
 Prova o desenho de ponta a ponta SEM MT5 aberto:
 
-    ponte RPyC falsa --> Coletor (2 threads) --> Estado --> MotorA9
+    ponte RPyC falsa --> Coletor (2 threads) --> Estado --> SessaoA9
                                                         --> ServidorWS (cliente Python)
                                                         --> Gravador --> Postgres
 
@@ -27,7 +27,8 @@ sys.path.insert(0, AQUI)
 from ponte_falsa import PonteFalsa  # noqa: E402
 from winbookcore.banco import Gravador  # noqa: E402
 from winbookcore.coletor import Coletor  # noqa: E402
-from winbookcore.estrategia import MotorA9  # noqa: E402
+# SessaoA9 é o sucessor do MotorA9 (removido em 01/12/2026).
+from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.servidor_ws import ServidorWS, valida_modo  # noqa: E402
 
 SIMB = "WINZ26"
@@ -90,7 +91,7 @@ def test_coletor_pollea_a_cerca_de_100ms(coletor):
 def test_latencia_do_estado_em_memoria_e_microssegundos(coletor):
     """O ponto do desenho: estrategia le da memoria, nao do banco."""
     time.sleep(0.5)
-    motor = MotorA9(SIMB)
+    motor = SessaoA9(SIMB)
     motor.ligar("paper")
     t0 = time.perf_counter()
     for _ in range(200):
@@ -103,7 +104,7 @@ def test_latencia_do_estado_em_memoria_e_microssegundos(coletor):
 
 def test_estrategia_enxerga_zonas_do_dado_vivo(coletor):
     time.sleep(1.5)
-    motor = MotorA9(SIMB)
+    motor = SessaoA9(SIMB)
     motor.ligar("paper")
     for _ in range(100):
         snap = coletor.estado.snapshot
@@ -123,7 +124,7 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
     import websockets
 
     async def cenario():
-        motor = MotorA9(SIMB)
+        motor = SessaoA9(SIMB)
 
         def provedor():
             snap = coletor.estado.snapshot

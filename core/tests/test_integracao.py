@@ -27,7 +27,8 @@ AQUI = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(AQUI, "..", "python"))
 
 from winbookcore.coletor import Coletor  # noqa: E402
-from winbookcore.estrategia import MotorA9  # noqa: E402
+# SessaoA9 é o sucessor do MotorA9 (removido em 01/12/2026).
+from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.mt5_cliente import ClienteMT5, ErroPonte  # noqa: E402
 
 SIMB = os.getenv("WBL_SIMBOLO", "WINZ26")
@@ -112,7 +113,7 @@ def test_coletor_popula_estado_e_motor_ve_mid():
     """O ponto do desenho: estrategia le MEMORIA, nao banco."""
     col = Coletor(SIMB, HOST, PORTA)
     col.prepara()
-    motor = MotorA9(SIMB)
+    motor = SessaoA9(SIMB)
     motor.ligar("paper")
     col.iniciar()
     try:
@@ -151,7 +152,7 @@ def test_ws_entrega_estado_valido():
         col = Coletor(SIMB, HOST, PORTA)
         await asyncio.to_thread(col.prepara)
         col.iniciar()
-        motor = MotorA9(SIMB)
+        motor = SessaoA9(SIMB)
         motor.ligar("paper")
 
         def provedor():
