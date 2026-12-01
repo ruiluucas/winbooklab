@@ -17,7 +17,7 @@ POR QUE ESTE ARQUIVO EXISTE
 O QUE ESTÁ CONGELADO
     Os números de 16/11 e 18/11 medidos com o zigzag corrigido, sem o filtro
     1.5x (que nunca fez parte do código que gerou a referência +1.595/+914),
-    com zonas do dia inteiro. Ver docs/ESTRATEGIA.md.
+    com zonas do dia inteiro. Ver docs/HISTORICO-DE-RESULTADOS.md §1.
 
     Cada linha é o resultado de rodar o domínio contra o banco real. Se alguém
     mudar zigzag, zonas, percentil, custo, CAMPO ou a regra de entrada, um
