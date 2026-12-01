@@ -199,7 +199,9 @@ def test_constantes_do_a9_nao_mudaram():
     """04-HIPOTESES: 'nao tocar por 5 sessoes' — o codigo tem de refletir isso."""
     assert ALVO_PCT == 60
     assert STOP_PCT == 30
-    assert CUSTO == 7.5
+    # 5,00 spread + 2,56 emolumentos + 2,50 corretagem = 10,06. O 7,50
+    # anterior omitia emolumentos (achado #6 da auditoria de 02/12).
+    assert abs(CUSTO - 10.06) < 1e-9, f"CUSTO = {CUSTO}, esperado 10,06"
     assert CAMPO == 10
     assert FILTRO_ZIG == 50
 

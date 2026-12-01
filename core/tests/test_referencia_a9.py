@@ -147,5 +147,14 @@ def test_constantes_do_a9():
     assert P.STOP_PCT == 30, "STOP_PCT mudou: o A9 medido usava p30"
     assert P.FILTRO_ZIG == 50, "FILTRO_ZIG mudou: o A9 medido usava 50"
     assert P.CAMPO == 10, "CAMPO mudou: o A9 medido usava 10 pts da borda"
-    assert P.CUSTO == 7.5, "CUSTO mudou: 5 de spread + 2,5 de corretagem"
+    # CUSTO = 5,00 spread + 2,56 emolumentos + 2,50 corretagem = 10,06.
+    # O valor anterior (7,50) omitia os emolumentos: o próprio teste carregava
+    # o erro que a auditoria de 02/12 encontrou (achado #6). O que este teste
+    # protege é o custo NÃO MUDAR sem decisão explícita — não o número 7,5.
+    assert P.CUSTO == pytest.approx(10.06, abs=1e-9), (
+        f"CUSTO mudou para {P.CUSTO}. Esperado 10,06 = "
+        f"{P.SPREAD_PTS} spread + {P.EMOL_PTS} emol + "
+        f"{P.CORRETAGEM_PTS} corretagem + {P.SLIPPAGE_PTS} slippage")
+    assert P.CUSTO == (P.SPREAD_PTS + P.EMOL_PTS + P.CORRETAGEM_PTS
+                       + P.SLIPPAGE_PTS), "CUSTO divergiu da soma das parcelas"
     assert P.PERNADAS_MIN == 8, "PERNADAS_MIN mudou"

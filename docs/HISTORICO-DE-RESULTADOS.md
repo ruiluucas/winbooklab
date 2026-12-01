@@ -21,14 +21,14 @@
 | 1 | A9: referência vs. o que roda | divergência aberta (−1.693 pts) | — |
 | 2 | custo real de round trip | **10,06 pts** (corrigido: faltava corretagem) | medido |
 | 3 | exaustão | não dispara em produção; na v2 dá alpha 0 | `[PASS]` |
-| 3.4 | **A5b — resposta de fluxo** | **candidato, 3/3 sessões, +26 pts líquido** | **`B`** |
+| 3.4 | A5b — resposta de fluxo | **RETRATADO: tinha look-ahead de 100%** | `[REFUTADO]` |
 | 4 | **A9 — ficha original** | replicada em 2 sessões, custo até 12 pts | **`B`** |
 | 5 | 13 hipóteses refutadas | não repetir | `[REFUTADO]` |
 | 6 | dados perdidos 23–26/11 | não reprodutível do bruto | — |
 | 7 | protocolo de medição | 3 controles obrigatórios | regra |
 
-**Os dois únicos itens nível `B` são A5b e A9** — e nenhum dos dois foi medido
-em P&L executável com preenchimento real. Ver §3.4 e §4.
+**O único item nível `B` é a A9.** O A5b foi retratado em 02/12/2026: o
+resultado positivo era look-ahead, e com entrada correta vira ruído (§3.4).
 
 Marcadores: `[MEDIDO]` execução real, `[MEDIDO-n=X]` com amostra, `[INFERIDO]`,
 `[HIPOTESE]`, `[REFUTADO]`, `[LITERATURA]`. Nível de evidência:
@@ -228,63 +228,53 @@ evidência. Para decidir seria preciso repetir em ~58 pregões.
 
 ---
 
-### 3.4 A5b — RESPOSTA DE FLUXO: o único resultado nível B
+### 3.4 A5b — RESPOSTA DE FLUXO: **RETRATADO** (tinha look-ahead de 100%)
 
-**Status: candidato.** Replicou em 3 sessões independentes, com direções de
-mercado diferentes, e sobrevive ao custo. Era o resultado mais forte do
-`win-estrategia` e **não estava registrado no `winbooklab`**.
+**Status: `[REFUTADO]`.** A versão anterior desta seção afirmava "+26 pts
+líquidos, o primeiro resultado que paga o custo". Estava errada.
 
-### A hipótese
+#### O erro
 
-Quando um lado ataca forte (≥ 1,5× o outro em janela de 10 s) e o lado oposto
-**responde com força maior** na janela seguinte, o preço vai na direção de
-**quem respondeu**, não de quem atacou.
+O script media `mov(i) = mid(w_i + 20s) − mid(w_i)` e classificava a janela
+`i` olhando a janela `i+1`:
 
-### Medições
+```
+t        t+10       t+20       t+30
+|---------|----------|----------|
+janela i   janela i+1
+ZERO       |
+           ^ o padrão C->V só é conhecido AQUI (t+20)
+```
 
-| sessão | C→V (compra ataca, venda responde) | V→C (venda ataca, compra responde) |
+**O retorno terminava no instante em que o sinal era conhecido.** Não sobrava
+pregão para operar — look-ahead de 100% do horizonte medido.
+
+#### O que acontece com entrada correta
+
+`research/analise_a5b.py` reescrito: sinal confirmado no fim de `i+1`, entrada
+no início de `i+2`, saída 20 s depois da **entrada**, entrada e saída pagando
+o toque (compra no ask, vende no bid), e controle **pareado por bloco de
+30 min** (antes era `g.mov.dropna()`, a média de todas as janelas do dia).
+
+| | no sinal (errado) | pós-confirmação (correto) |
 |---|---:|---:|
-| 16/11 | **−29,5** | **+21,5** |
-| 17/11 | **−17,8** | **+24,9** |
-| **01/12** | **−47,4** | **+56,4** |
+| C→V | −47,4 | **bruto −3,3 · alpha −34,4** |
+| V→C | +56,4 | **bruto +18,6 · alpha +26,4** |
 
-Sinal **3/3** nos dois lados. 16/11 caiu e 17/11 subiu — o sinal é o mesmo, o
-que **descarta viés de sessão**.
+Os dois lados ficam inconsistentes entre si — um alpha negativo e um positivo,
+com medianas que não acompanham as médias (+0,0 e +37,5). Isso é ruído com
+n=18 e n=14, não sinal.
 
-### 01/12 — com controle pareado por horário
+#### O que fica de aprendizado
 
-Janelas aleatórias do **mesmo bloco de 30 min**, não do dia inteiro:
+O erro não estava no código do core nem na ideia da hipótese: estava no
+**instrumento de medida**. É a mesma classe do look-ahead da Value Area que já
+tinha contaminado a v2. A regra R6 do `METODO-E-BECOS.md` — congelar a régua
+antes de olhar o resultado — existia para pegar exatamente isto, e não foi
+aplicada a este script.
 
-```
-C->V  n=19  mov=-47,4  mediana=-40,0  ctrl=-10,8  EXCESSO=-36,6 pts
-V->C  n=14  mov=+56,4  mediana=+53,8  ctrl=+20,4  EXCESSO=+36,1 pts
-janelas totais: n=328  media=+0,0
-```
-
-### Contra o custo
-
-| | excesso | custo (S+E+C) | líquido |
-|---|---:|---:|---:|
-| C→V | 36,6 | 10,06 | **+26,5 pts** |
-| V→C | 36,1 | 10,06 | **+26,0 pts** |
-
-**É o primeiro resultado do projeto que paga o custo.**
-
-### O que ainda falta para virar `[TAKE]`
-
-1. **Medido em mid, não em P&L executável.** O desfecho é deslocamento do mid;
-   falta a taxa de acerto por evento com entrada no ask e saída no bid (R7).
-   O pedágio de ~5 pts por lado já está descontado no líquido acima, mas o
-   **preenchimento** não foi modelado — ordem a mercado pode pegar pior.
-2. **n = 19 e 14 por sessão.** R4 exige n ≥ 30 para detectar efeito grande.
-   Três sessões dão n ≈ 50 — no limite baixo.
-3. **Falta walk-forward** com purged K-fold e embargo `H + 2τ` (ver
-   `METODO-E-BECOS.md`). Purged K-fold só para tuning; walk-forward causal é o
-   único válido para afirmar performance ao vivo.
-4. **Custo de corretagem não reapurado** — o R$0,50 é de nota de out/2026.
-
-**Nível de evidência: `backtest`, 3 sessões.** Não é `[TAKE]` ainda, mas é o
-único candidato que já existe neste projeto.
+**Nada de A5b vai para operação.** Revalidar exige amostra nova com a régua
+correta, e o resultado de 01/12 não serve nem como indicação.
 
 ---
 
@@ -403,6 +393,7 @@ p60/stop p30 **fixo** (não otimizado por sessão) em 5+ sessões novas.
 | hipótese | resultado |
 |---|---|
 | Reversão de delta (M1) | **significativamente NEGATIVO** — fluxo prevê continuação |
+| **A5b — resposta de fluxo** | **refutado em 02/12: o ganho era look-ahead de 100%; com entrada pós-confirmação dá ruído (§3.4)** |
 | Absorção em POC/HVN (M2) | **pior que placebo** (−4,38 dif) |
 | Continuação de fluxo (M3) | IC cruza zero, instável entre dias |
 | Reposição de book / iceberg (M4) | sinal **inverte** entre dias; placebo supera |

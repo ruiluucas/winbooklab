@@ -42,9 +42,17 @@ FALHAS_PARA_RECONECTAR = 3
 #: atingido e o core ficava preso num socket morto, mostrando na tela
 #: "fd cannot be a negative integer" e "release unlocked lock".
 #:
-#: 120 leituras ≈ 60 s a 2 Hz: silêncio de um minuto num futuro líquido em
-#: pregão não é mercado parado.
-SILENCIO_MAX_LOTES = 120
+#: SILÊNCIO EM SEGUNDOS, NÃO EM POLLS (auditoria 02/12/2026, achado #7)
+#:   O limite era `SILENCIO_MAX_LOTES = 120`, com o comentário dizendo
+#:   "≈ 60 s a 2 Hz". Mas `INTERVALO_TICK_S = 0.05` — 20 Hz. Os 120 lotes
+#:   representavam **6 s**, não 60: dez vezes mais sensível do que se
+#:   pretendia, e disparando reconexão em silêncio legítimo.
+#:
+#:   A constante em lotes é derivada da taxa real, para não voltar a divergir
+#:   quando `INTERVALO_TICK_S` mudar. Se você mexer no intervalo, o limite
+#:   acompanha sozinho.
+SILENCIO_MAX_S = 60.0
+SILENCIO_MAX_LOTES = max(1, int(SILENCIO_MAX_S / INTERVALO_TICK_S))
 PRAZO_PARADA_S = 5.0
 
 #: Backoff entre reconexões CONSECUTIVAS. Dobra a cada ciclo até o teto.
@@ -415,9 +423,20 @@ class Coletor:
             return self
         self._constroi_fontes()
         self.parar_ev.clear()
+        # UM EVENT POR FLUXO (auditoria 02/12/2026, achado #4)
+        #   Antes as duas threads recebiam o MESMO `self.parar_ev`, e
+        #   `reassinar("book")` fazia `.set()` nele — sinalizando BOOK e TICK.
+        #   Só a thread solicitada era recriada; a outra morria calada e a
+        #   coleta seguia pela metade, com log dizendo "reassinado: book".
+        #
+        #   Agora cada fluxo tem seu Event. `parar_ev` continua sendo a
+        #   parada GLOBAL: `parar()` seta os dois.
+        self._eventos = {"book": threading.Event(), "tick": threading.Event()}
         self._threads = [
-            ThreadBook("book", self.coletar, self._fonte_book, self.parar_ev),
-            ThreadTick("tick", self.coletar, self._fonte_tick, self.parar_ev),
+            ThreadBook("book", self.coletar, self._fonte_book,
+                       self._eventos["book"]),
+            ThreadTick("tick", self.coletar, self._fonte_tick,
+                       self._eventos["tick"]),
         ]
         for t in self._threads:
             t.start()
@@ -475,14 +494,16 @@ class Coletor:
         #   `parar()` em curso: o join de 5 s estourava e a fonte era fechada
         #   por baixo de uma thread ainda viva.
         antigas = [t for t in self._threads if t.name == qual]
-        self.parar_ev.set()
+        # SÓ o Event do fluxo pedido (achado #4). `self.parar_ev` é a parada
+        # GLOBAL e não pode ser setada aqui: ela mata o fluxo que está bom.
+        ev_antigo = self._eventos.get(qual) or threading.Event()
+        ev_antigo.set()
         for t in antigas:
             t.join(PRAZO_PARADA_S)
         if any(t.is_alive() for t in antigas):
             log.error("[%s] nao terminou antes da reassinatura", qual)
             # Não reabre por baixo de uma leitura viva: seria o bug que esta
             # função corrige. Restaura o sinal e recusa.
-            self.parar_ev.set()
             return {"ok": False, "qual": qual,
                     "msg": f"{qual} nao parou; reassinatura recusada"}
 
@@ -505,7 +526,7 @@ class Coletor:
                 else ThreadTick("tick", self.coletar, self._fonte_tick, novo_ev))
         nova.start()
         self._threads = [t for t in self._threads if t.name != qual] + [nova]
-        self.parar_ev = novo_ev
+        self._eventos[qual] = novo_ev
         log.info("reassinado: %s", qual)
         return {"ok": True, "qual": qual, "msg": f"{qual} reassinado"}
 
@@ -514,6 +535,11 @@ class Coletor:
 
     def parar(self, prazo: float = PRAZO_PARADA_S):
         self.parar_ev.set()
+        # Parada GLOBAL sinaliza também os Events por fluxo (achado #4):
+        # com um Event por fluxo, setar só `parar_ev` deixaria as threads
+        # girando para sempre.
+        for ev in getattr(self, "_eventos", {}).values():
+            ev.set()
         for t in self._threads:
             t.join(timeout=prazo)
             if t.is_alive():

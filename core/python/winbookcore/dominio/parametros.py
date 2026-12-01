@@ -19,7 +19,34 @@ FILTRO_ZIG = 50               # amplitude mínima para contar pernada
 ALVO_PCT = 60                 # alvo = percentil 60 das pernadas
 STOP_PCT = 30                 # stop = percentil 30 das pernadas
 PERNADAS_MIN = 8              # sem histórico de pernada não se arrisca (usado pelo caso de uso)
-CUSTO = 7.5                   # pts por round trip (spread + corretagem)
+
+# --- custo de execução ---------------------------------------------------
+#
+# SEPARADO EM PARCELAS (auditoria 02/12/2026, achado #6)
+#   Era `CUSTO = 7.5` com o comentário "(spread + corretagem)" — tratando
+#   emolumentos e corretagem como se fossem a mesma coisa. **São duas**, e o
+#   P&L do motor vinha superestimado em pelo menos 2,56 pts por operação.
+#
+#   `CUSTO` continua existindo como SOMA, para não quebrar quem já importa —
+#   mas quem quiser separar (pesquisa vs execução vs observado) tem as partes.
+#
+# STATUS DE CADA PARCELA
+#   SPREAD_PTS   5,00  MEDIDO no book, duas séries independentes
+#                      (336.915 snapshots de 23-26/11 e 1.134 de 01/12:
+#                       p50 = 5,0 em 93,6% do tempo)
+#   EMOL_PTS     2,56  tabela B3 (emolumentos + registro), NÃO verificado
+#                      contra nota recente
+#   CORRETAGEM_PTS 2,50 R$0,50 / R$0,20 por ponto (RLP BTG). Derivado de nota
+#                      de OUT/2026, de outra série — reapurar.
+#   SLIPPAGE_PTS 0,00  NÃO MEDIDO. Meio tick por lado acrescentaria 5,0.
+#
+# O custo otimista (sem slippage, com as três parcelas) é 10,06. Com
+# slippage de meio tick por lado, 15,06. Ver docs/HISTORICO-DE-RESULTADOS.md §2.
+SPREAD_PTS = 5.00
+EMOL_PTS = 2.56
+CORRETAGEM_PTS = 2.50
+SLIPPAGE_PTS = 0.00
+CUSTO = SPREAD_PTS + EMOL_PTS + CORRETAGEM_PTS + SLIPPAGE_PTS   # 10,06
 
 # --- agressão ------------------------------------------------------------
 JANELA_AGRESSAO = 30.0        # segundos da janela de agressão

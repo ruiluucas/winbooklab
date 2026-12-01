@@ -5,7 +5,7 @@ ponte viva. O conftest salta se a ponte nao responder — teste que "passa" sem
 dado e pior que teste que falta.
 
     MT5_HOST=127.0.0.1 MT5_PORT=18812 \\
-    DATABASE_URL=postgresql://postgres:mercado_local@127.0.0.1:5434/mercado \\
+    DATABASE_URL=postgresql://postgres:mercado_local@127.0.0.1:5435/mercado \\
     python -m pytest tests/test_integracao.py -q -s
 
 O que prova:

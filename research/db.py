@@ -14,7 +14,7 @@ import psycopg2
 
 DB = dict(
     host=os.environ.get('WIN_DB_HOST', '127.0.0.1'),
-    port=int(os.environ.get('WIN_DB_PORT', 5434)),
+    port=int(os.environ.get('WIN_DB_PORT', 5435)),
     user=os.environ.get('WIN_DB_USER', 'postgres'),
     dbname=os.environ.get('WIN_DB_NAME', 'mercado'),
     password=os.environ.get('WIN_DB_PASS', 'mercado_local'),

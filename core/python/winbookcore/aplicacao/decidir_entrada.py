@@ -44,7 +44,19 @@ class DecidirEntrada:
         if executor is None:
             return
         etapa = evento["evento"]
-        direcao = evento["direcao"]
+        # DIREÇÃO DA SAÍDA É INVERTIDA (auditoria 02/12/2026, achado #1)
+        #   O evento de saída carrega `direcao` da POSIÇÃO — é o que a sessão
+        #   grava em `trade`, e serve para calcular P&L. Mas ordem de FECHAR
+        #   vai ao contrário: para zerar +1 é preciso VENDER (-1).
+        #
+        #   Antes este campo ia direto ao executor, e `envia_ordem` traduzia
+        #   `+1 -> BUY`. Fechar comprado enviava OUTRA COMPRA: a exposição
+        #   dobrava em vez de zerar, com retcode 10009 (sucesso) e nenhum log
+        #   de erro. Só não causou prejuízo porque MT5_ALLOW_TRADING=0.
+        #
+        #   Teste que crava: tests/test_direcao_saida.py.
+        direcao_posicao = int(evento["direcao"])
+        direcao = -direcao_posicao if etapa == "saida" else direcao_posicao
         # Entrada e saída usam o preço corrente da sessão: no modelo do A9 a
         # saída fecha a mercado no mid em que a condição disparou.
         preco = evento["entrada"] if etapa == "entrada" else evento["saida"]
