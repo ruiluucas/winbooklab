@@ -103,17 +103,59 @@ class ClienteMT5:
         import rpyc
 
         try:
-            conn = rpyc.classic.connect(self.host, self.port)
-            conn._config["sync_request_timeout"] = self.timeout
-            mt5 = conn.modules["MetaTrader5"]
-            if not mt5.initialize():
-                raise ErroPonte(
-                    f"initialize() falhou: {mt5.last_error()} "
-                    f"(host={self.host} port={self.port})")
-            if self.simbolo:
-                mt5.symbol_select(self.simbolo, True)
-                if self.com_book:
-                    mt5.market_book_add(self.simbolo)
+            # `rpyc.classic.connect` NÃO serve aqui (01/12/2026).
+            #   Ele passa `SlaveService` como serviço do CLIENTE e, no
+            #   handshake, exige `getmodule`/`eval` do servidor. Contra a ponte
+            #   restrita isso morre em `AttributeError: cannot access 'eval'`
+            #   — e stubs no servidor só empurrariam o erro adiante.
+            #   `rpyc.connect` puro fala com `exposed_*` sem exigir nada.
+            conn = rpyc.connect(
+                self.host, self.port,
+                config={
+                    "sync_request_timeout": self.timeout,
+                    # O CLIENTE também precisa poder ler dict devolvido pelo
+                    # servidor. Sem isto, `r.get("ok")` morre com
+                    # `cannot access 'get'` — o erro é do lado Linux, não do
+                    # Wine, e engana quem depura olhando o log da ponte.
+                    # `allow_exposed_attrs` só libera nomes `exposed_*`; dict
+                    # comum já passa por não ser Netref de objeto remoto.
+                    "allow_exposed_attrs": True,
+                    "allow_public_attrs": True,
+                    "allow_safe_attrs": True,
+                })
+            # Ponte RESTRITA (bridge/server.py): tem `exposed_*` e NÃO tem
+            # `execute`/`eval` — daí `_mt5` apontar para `conn.root`, não para
+            # o módulo. Ponte antiga (SlaveService): só `conn.modules`.
+            self._restrita = getattr(conn.root, "exposed_ping", None) is not None
+            if self._restrita:
+                mt5 = conn.root
+                # `_mt5` precisa existir ANTES de `_chama` — ele é o guarda.
+                self._conn, self._mt5 = conn, mt5
+                r = self._chama("initialize")
+                if not r.get("ok"):
+                    raise ErroPonte(
+                        f"initialize() falhou: {r.get('erro_codigo')} "
+                        f"{r.get('erro_msg')} (host={self.host} port={self.port})")
+                if self.simbolo:
+                    self._chama("symbol_select", self.simbolo, True)
+                    if self.com_book:
+                        self._chama("market_book_add", self.simbolo)
+            else:
+                # Ponte antiga: `conn.modules` só existe no cliente `classic`,
+                # que é justamente o que a restrita não aceita. Reconecta com
+                # ele — dois caminhos, cada um com o cliente que lhe serve.
+                conn.close()
+                conn = rpyc.classic.connect(self.host, self.port)
+                conn._config["sync_request_timeout"] = self.timeout
+                mt5 = conn.modules["MetaTrader5"]
+                if not mt5.initialize():
+                    raise ErroPonte(
+                        f"initialize() falhou: {mt5.last_error()} "
+                        f"(host={self.host} port={self.port})")
+                if self.simbolo:
+                    mt5.symbol_select(self.simbolo, True)
+                    if self.com_book:
+                        mt5.market_book_add(self.simbolo)
         except ErroPonte:
             raise
         except Exception as e:  # noqa: BLE001
@@ -244,12 +286,57 @@ class ClienteMT5:
 
     # -------------------------------------------------------------- leituras
     def _chama(self, nome, *args):
+        """Chama `nome` na ponte, preferindo o método RESTRITO.
+
+        ORDEM (01/12/2026): ponte restrita primeiro, módulo remoto depois.
+            `bridge/server.py` expõe `exposed_<nome>`, que roda dentro do Wine
+            e devolve dado já convertido. A ponte antiga (`SlaveService`) só
+            tem o módulo `MetaTrader5` remoto — e cada atributo lido do
+            resultado é um round-trip RPyC.
+
+            A escolha é por existência do método exposto, não por try/except:
+            mascarar `ErroPonte` aqui confundiria ponte caída com ponte velha.
+        """
         if self._mt5 is None:
             raise ErroPonte("sem conexao")
+        alvo = self._exposto(nome) or getattr(self._mt5, nome, None)
+        if alvo is None:
+            raise ErroPonte(f"{nome}: nem exposto nem no modulo remoto")
         try:
-            return getattr(self._mt5, nome)(*args)
+            r = alvo(*args)
         except Exception as e:  # noqa: BLE001
             raise ErroPonte(f"{nome}: {e}") from e
+        return self._desembrulha(r)
+
+    @staticmethod
+    def _desembrulha(r):
+        """JSON da ponte restrita -> objeto Python.
+
+        A ponte restrita serializa dicts em JSON ANTES de atravessar (ver
+        `_plano` em bridge/server.py): devolver dict cru faz o RPyC entregar um
+        `netref`, e cada `.get()` vira chamada remota que o servidor recusa.
+
+        Listas de tuplas (`copy_ticks_from`) já chegam nativas e passam
+        intactas — só `str` é desserializada.
+        """
+        if isinstance(r, str):
+            import json
+
+            try:
+                return json.loads(r)
+            except (ValueError, TypeError):
+                return r
+        return r
+
+    def _exposto(self, nome):
+        """`root.exposed_<nome>` se a ponte restrita estiver no ar, senão None."""
+        if self._conn is None:
+            return None
+        alvo = getattr(self._conn.root, f"exposed_{nome}", None)
+        if alvo is None:
+            alvo = getattr(self._conn.root, nome, None)
+        return alvo
+
 
     def vivo(self) -> bool:
         """Chamada REAL — `isAlive` de socket mente quando o IPC morreu."""
@@ -407,6 +494,14 @@ class ClienteMT5:
             return self._conv_fn
         if self._conn is None:
             return None
+        # Ponte RESTRITA: `exposed_copy_ticks_from` já converte dentro do Wine
+        # e é UM round-trip. Não precisa instalar nada — é estritamente melhor
+        # que `execute`, e é a razão de a ponte restrita não precisar de RCE.
+        if getattr(self, "_restrita", False):
+            exposto = getattr(self._conn.root, "exposed_copy_ticks_from", None)
+            if exposto is not None:
+                self._conv_fn = exposto
+                return exposto
         # Ponte de teste (ou mock) pode não expor `execute`/`namespace`.
         # Nesse caso não há conversão remota: quem chama usa o caminho local.
         if not hasattr(self._conn, "execute") or not hasattr(self._conn, "namespace"):
@@ -506,5 +601,11 @@ class ClienteMT5:
             "type_filling": 2,         # ORDER_FILLING_IOC
         }
         r = self._chama("order_send", req)
-        log.info("ordem %s retcode=%s", etapa, getattr(r, "retcode", r))
+        # Ponte restrita devolve dict; ponte antiga devolve objeto do MT5.
+        # Normalizar AQUI evita que o chamador tenha de saber qual ponte está
+        # no ar — e o log de auditoria precisa do mesmo campo nos dois casos.
+        if isinstance(r, dict):
+            log.info("ordem %s retcode=%s", etapa, r.get("retcode"))
+        else:
+            log.info("ordem %s retcode=%s", etapa, getattr(r, "retcode", r))
         return r
