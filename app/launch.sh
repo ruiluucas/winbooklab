@@ -5,8 +5,8 @@
 # MT5 e o banco são containers (./scripts/start.sh). Este script só garante o
 # Electron instalado e abre a janela no display da sessão.
 #
-# NÃO é `npm start`: `electron .` sem `--no-sandbox` falha em algumas
-# distribuições e o `npm start` imediato some com o erro. E no Wayland o
+# NÃO é `bun start`: `electron .` sem `--no-sandbox` falha em algumas
+# distribuições e o `bun start` imediato some com o erro. E no Wayland o
 # Electron precisa do `--ozone-platform` certo, senão a janela abre vazia no
 # XWayland (ou não abre).
 set -uo pipefail
@@ -30,7 +30,7 @@ if [ ! -x "$ELECTRON" ]; then
     notify-send -u low "WIN Book Lab" "Instalando Electron (primeira vez)…" 2>/dev/null || true
   fi
   echo "instalando electron (primeira vez)..." >>"$ERROS"
-  npm install --no-audit --no-fund >>"$ERROS" 2>&1
+  bun install --no-audit --no-fund >>"$ERROS" 2>&1
   # o postinstall as vezes nao extrai; garante o binario
   if [ ! -f "$ELECTRON" ]; then
     node ./node_modules/electron/install.js >>"$ERROS" 2>&1 || true

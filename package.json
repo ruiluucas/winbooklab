@@ -1,5 +1,6 @@
 {
   "name": "winbooklab",
+  "packageManager": "bun@1.4.5",
   "version": "0.1.0",
   "private": true,
   "description": "Laboratorio de microestrutura do WIN (mini-indice B3): MT5 em container -> core em memoria -> estrategia -> WebSocket -> Electron, com TimescaleDB como arquivo morto",
@@ -9,7 +10,7 @@
     "app"
   ],
   "engines": {
-    "node": ">=22"
+    "bun": ">=1.4"
   },
   "scripts": {
     "up": "./scripts/start.sh",

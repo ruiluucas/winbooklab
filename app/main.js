@@ -68,7 +68,7 @@ function createWindow() {
       // Sem dist e sem renderer: mostra o erro na janela em vez de abrir branco.
       win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
         '<body style="background:#0b0e14;color:#e5484d;font:14px sans-serif;padding:24px">'
-        + 'dist/ ausente — rode <b>npm run build</b> antes de abrir o app.</body>',
+        + 'dist/ ausente — rode <b>bun run build</b> antes de abrir o app.</body>',
       ));
     }
   }

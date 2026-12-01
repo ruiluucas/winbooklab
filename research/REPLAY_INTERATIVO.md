@@ -485,9 +485,9 @@ env -u PYTHONPATH ~/Projetos/quant-lab/.venv/bin/python research/exporta_replay.
     --dias 16,17,18 --bloco-min 30
 
 # 2. rodar o app
-cd app && npm run build && npm start
+cd app && bun run build && bun start
 # ou, em desenvolvimento:
-cd app && npx vite
+cd app && bunx vite
 ```
 
 Na tela: botão **Replay** no topo. Escolha o dia, navegue os blocos com `←`/`→`.

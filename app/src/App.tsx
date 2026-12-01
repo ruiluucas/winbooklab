@@ -80,7 +80,7 @@ export default function App() {
     document.body.dataset.conexao = estadoConexao;
   }, [estadoConexao]);
 
-  // Sinal de boot para teste E2E (`npm run smoke`): o smoke espera este global
+  // Sinal de boot para teste E2E (`bun run smoke`): o smoke espera este global
   // antes de checar qualquer coisa. Sem ele o teste falha por "ainda navegando",
   // não por bug real. Equivale ao `window.__ready = true` do renderer antigo.
   useEffect(() => {

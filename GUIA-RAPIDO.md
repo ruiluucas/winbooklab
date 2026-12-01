@@ -60,7 +60,7 @@ errado.
 ```bash
 cp .env.example .env      # DB_PASSWORD e MT5_PASSWORD
 docker compose up -d      # mt5 + db + core
-cd app && npm start       # Electron no host, ws://127.0.0.1:8765
+cd app && bun start       # Electron no host, ws://127.0.0.1:8765
 ```
 
 Portas: `3000` VNC · `8001` RPyC · `5435` Postgres · `8765` WebSocket.
@@ -69,7 +69,7 @@ Portas: `3000` VNC · `8001` RPyC · `5435` Postgres · `8765` WebSocket.
 
 ```bash
 cd core && python -m pytest tests/ -q
-cd app && npm test && npm run smoke
+cd app && bun test && bun run smoke
 python scripts/auditoria/compara_variantes.py
 ```
 

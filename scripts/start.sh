@@ -144,17 +144,17 @@ elif [ ! -f "$RAIZ/app/package.json" ]; then
 elif [ ! -x "$RAIZ/app/node_modules/.bin/electron" ] && \
      [ ! -x "$RAIZ/node_modules/.bin/electron" ]; then
   # NODE_MODULES AUSENTE (auditoria 01/12/2026)
-  #   Antes isto caía no `npm start`, que falhava com `electron: comando não
+  #   Antes isto caía no `bun start`, que falhava com `electron: comando não
   #   encontrado` (código 127) e mesmo assim o script imprimia
   #   "[ok] Electron iniciado". O operador ficava com a tela do app ausente e
   #   nenhuma pista. `node_modules` é gitignored: uma instalação limpa nunca
   #   tem o Electron.
-  falha "app/node_modules ausente — rode: npm install (na raiz do projeto)"
+  falha "app/node_modules ausente — rode: bun install (na raiz do projeto)"
   info  "o stack (core + db) está no ar; só o app não abre"
 else
   # BUILD ANTES DE ABRIR (descoberto 01/12/2026)
   #   O `main.js` carrega `dist/index.html` e só cai no `renderer/` legado se
-  #   o `dist` não existir. Ninguém rodava `npm run build`, então o Electron
+  #   o `dist` não existir. Ninguém rodava `bun run build`, então o Electron
   #   abria SEMPRE o renderer vanilla (2.105 linhas, 24 testes) em vez do
   #   React (`src/`, 9.676 linhas, 188 testes) — que estava pronto e testado.
   #   O operador via o app antigo sem saber que existia o novo.
@@ -170,7 +170,7 @@ else
     fi
     if [ "$precisa_build" = 1 ]; then
       info "build do renderer React (~70 s: dist ausente ou fontes mais novos)"
-      if ( cd "$RAIZ/app" && npm run build >>"$DIR_LOG/app.log" 2>&1 ); then
+      if ( cd "$RAIZ/app" && bun run build >>"$DIR_LOG/app.log" 2>&1 ); then
         ok "dist/ gerado"
       else
         falha "build falhou — veja logs/app.log (caindo no renderer legado)"
@@ -180,7 +180,7 @@ else
 
   info "abrindo Electron no host"
   # WAYLAND (auditoria 01/12/2026)
-  #   Esta máquina roda KDE/Wayland (`XDG_SESSION_TYPE=wayland`). O `npm start`
+  #   Esta máquina roda KDE/Wayland (`XDG_SESSION_TYPE=wayland`). O `bun start`
   #   chama `electron .` sem hint de plataforma e o binário morre com SIGTERM
   #   antes de desenhar a janela, sem mensagem útil. `--ozone-platform-hint=auto`
   #   deixa o Electron escolher Wayland nativo e cair em XWayland sozinho.
@@ -192,7 +192,7 @@ else
   ( cd "$RAIZ/app" && nohup "$ELECTRON_BIN" . --ozone-platform-hint=auto \
       >>"$DIR_LOG/app.log" 2>&1 & )
   # Espera o processo existir em vez de dormir 2 s e declarar sucesso:
-  # o `npm start` leva mais que isso quando o Vite ainda precisa subir.
+  # o `bun start` leva mais que isso quando o Vite ainda precisa subir.
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
       ok "Electron aberto"
