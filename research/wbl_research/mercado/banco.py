@@ -96,10 +96,20 @@ def carrega_sessao(sessao_id: str, dsn: str | None = None) -> dict:
         else:
             book.append(ev)
 
+    # SEM CONVERSÃO REDUNDANTE (medido 02/12/2026)
+    #   Antes: `int(time_msc or 0)`, `float(bid)`, `float(ask)`... quatro
+    #   conversões por linha. O psycopg3 JÁ devolve `int`/`float`/`datetime`
+    #   nativos — conferido com `type()` sobre o dado real, não presumido.
+    #   Eram 1,5M x 4 = 6M chamadas de `float()` por sessão, para nada.
+    #
+    #   O `or 0` também era redundante para as colunas NOT NULL, mas
+    #   `volume` e `lado_inferido` aceitam NULL no schema e ficam: existe
+    #   tick sem volume real, e trocar NULL por 0 é a leitura honesta
+    #   (livro não informado, não "volume zero medido").
     ev_ticks = [
-        EventoTick(ts=ts, time_msc=int(time_msc or 0), bid=float(bid),
-                   ask=float(ask), last=float(last), volume=float(volume or 0),
-                   lado=int(lado or 0))
+        EventoTick(ts=ts, time_msc=time_msc, bid=bid, ask=ask, last=last,
+                   volume=volume if volume is not None else 0.0,
+                   lado=lado if lado is not None else 0)
         for ts, time_msc, bid, ask, last, volume, lado in ticks
     ]
 
