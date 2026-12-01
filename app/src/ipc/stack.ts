@@ -32,6 +32,7 @@ export interface StackApiPublica {
   subirTudo(): Promise<Resposta>;
   derrubar(opcoes?: { comBanco?: boolean }): Promise<Resposta>;
   abrirApp(): Promise<Resposta>;
+  arranque(): Promise<Resposta>;
 }
 
 /** Ausente quando o app roda fora do Electron (browser, teste). */

@@ -27,6 +27,11 @@ export function PainelStack() {
     setEstado(await stackApi.estado());
   }, []);
 
+  const aplicar = useCallback((r: Resposta) => {
+    if (r.estado) setEstado(r.estado);
+    setMsg({ texto: r.saida, ruim: !r.ok });
+  }, []);
+
   // Estado é PROCESSO, não websocket: consulta no boot e a cada 5 s. É barato
   // (4 sockets) e é o que faz a tela refletir algo feito no shell por fora.
   useEffect(() => {
@@ -36,10 +41,22 @@ export function PainelStack() {
     return () => clearInterval(id);
   }, [recarregar]);
 
-  const aplicar = (r: Resposta) => {
-    if (r.estado) setEstado(r.estado);
-    setMsg({ texto: r.saida, ruim: !r.ok });
-  };
+  // ARRANQUE (01/12/2026) — a razão de existir do painel.
+  //   Antes o atalho do desktop subia tudo ANTES de abrir a janela: o usuário
+  //   esperava ~2 min de terminal para só então ver o app. Agora a janela abre
+  //   na hora e é ELA quem liga o que falta, ao montar. Roda uma vez por sessão
+  //   do renderer; se a stack já estiver no ar, `subirTudo` é no-op.
+  useEffect(() => {
+    if (!stackApi) return;
+    let vivo = true;
+    setBusy('arranque');
+    void stackApi.arranque()
+      .then((r) => { if (vivo) aplicar(r); })
+      .finally(() => { if (vivo) setBusy(null); });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
 
   const subirTudo = async () => {
     if (!stackApi) return;

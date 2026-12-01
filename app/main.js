@@ -152,6 +152,9 @@ ipcMain.handle('stack-derrubar', async (_e, opcoes) => stack.derrubar(opcoes || 
 // Abrir o app PELO app (dev). Sem isto o painel subia 4 das 5 peças e o app
 // continuava sendo a única que exigia clique no desktop.
 ipcMain.handle('stack-abrir-app', () => stack.abrirApp());
+// ARRANQUE: a janela existe, então o que falta é o core. É a mesma sequência
+// do subirTudo, só que disparada pelo boot em vez de por um clique.
+ipcMain.handle('stack-arranque', () => stack.subirTudo());
 
 // ---------- replay (leitura de JSON de pesquisa) ----------
 // O preload diz que o renderer "nunca ganha acesso a filesystem" — e continua

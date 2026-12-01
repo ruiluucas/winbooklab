@@ -48,47 +48,44 @@ abre_app() {
   ( cd "$RAIZ/app" && ./launch.sh ) >>"$LOG" 2>&1
 }
 
-# UMA INSTÂNCIA DO LAUNCHER POR VEZ (corrigido 02/12/2026)
+# UMA INSTÂNCIA POR VEZ? NÃO AQUI (corrigido 02/12/2026)
 #
-#   O BUG: este script NÃO espera o app sair. Ele abre a janela (`abre_app`
-#   roda em subshell com `exec electron`) e segue para a espera do WebSocket
-#   do core, que pode durar 120 s. Cada clique durante essa janela deixava
-#   outro `winbooklab.sh` vivo — e, sem trava de instância única no Electron,
-#   cada um abria OUTRA janela.
+#   Havia um `flock` neste script para evitar "duas janelas por dois cliques".
+#   Ele resolvia o sintoma errado: a instância única é trabalho do Electron
+#   (`requestSingleInstanceLock` em app/main.js, que já existe). Como o Plasma
+#   lança o `.desktop` duas vezes (o clique + o "StartupNotify" reenviado), o
+#   segundo lançamento recebia `flock -n` ocupado, saía com código 0 e levava
+#   junto o app que o primeiro tinha acabado de abrir — janela pisca e some.
+#   `requestSingleInstanceLock` faz a coisa certa: a segunda cópia entrega os
+#   argumentos e sai, sem tocar no processo da primeira.
 #
-#   Sintoma relatado: "fecho e o app volta na minha cara". Não era a mesma
-#   janela: era a próxima da fila abrindo.
-#
-#   Medido antes da correção: 5 processos `winbooklab.sh` e 3 do Electron.
-#
-#   Agora um lock com `flock` garante um launcher por vez. A trava do Electron
-#   (`requestSingleInstanceLock` em app/main.js) é a segunda linha de defesa,
-#   para quando alguém chamar `app/launch.sh` direto.
-LOCK="${TMPDIR:-/tmp}/winbooklab-launcher.lock"
-exec 9>"$LOCK"
-if ! flock -n 9; then
-  # Outro launcher já está no ar: ele abriu (ou vai abrir) a janela. Sair
-  # calado é o comportamento certo — o usuário não quer duas janelas nem dois
-  # avisos de notificação.
-  avisa "Win Book Map" "Já abrindo…"
-  exit 0
+# Tutor do app: este script fica vivo enquanto o app vive, para que o processo
+# não fique órfão da sessão que o lançou (sem isso, no launcher do `.desktop` o
+# Electron morre poucos segundos depois, sem mensagem).
+# DETECTOR: `pgrep -f` casa com a própria linha deste script (o caminho
+# `winbooklab/app/...` aparece no texto do `-f`), então usamos o NOME do
+# processo — o binário do Electron se chama literalmente `electron` e vive em
+# .../winbooklab/app/node_modules/electron/dist/. `pgrep -x electron` casaria
+# outros Electrons do sistema; por isso checamos o cwd via /proc.
+app_no_ar() {
+  local pid
+  for pid in $(/usr/bin/pgrep -x electron 2>/dev/null); do
+    [ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" = "$RAIZ/app" ] && return 0
+  done
+  return 1
+}
+
+if app_no_ar; then
+  exit 0   # já no ar (ou acabou de abrir por outro launcher): não mexe
 fi
 
-if pgrep -f 'winbooklab/node_modules/electron' >/dev/null 2>&1; then
-  : # app já aberto: só traz para a frente
-else
-  avisa "Win Book Map" "Abrindo o app…"
-  abre_app || { avisa "Win Book Map" "Falhou ao abrir o app — veja logs/app-launch.log"; exit 1; }
-fi
+avisa "Win Book Map" "Abrindo o app…"
+# `launch.sh` faz `exec electron` em segundo plano e RETORNA; o Electron segue
+# como filho desta shell, então aqui esperamos ele terminar.
+( cd "$RAIZ/app" && ./launch.sh ) >>"$LOG" 2>&1
 
-# Espera o WebSocket do core. Quem sobe a stack é o próprio app (painel da
-# titlebar) ou este script, se o app estiver fechado.
-for _ in $(seq 1 120); do
-  ss -lnt 2>/dev/null | awk '{print $4}' | grep -q ':8765$' && exit 0
-  sleep 1
-done
-
-# Sem core em 120 s: sobe pelo caminho de sempre, em segundo plano, e conta.
-avisa "Win Book Map" "Core não subiu em 120 s — subindo a stack pela linha de comando"
-( cd "$RAIZ" && ./scripts/start.sh --no-app >>"$LOG" 2>&1 ) &
+espera_app() {
+  while app_no_ar; do sleep 5; done
+}
+espera_app
 exit 0
