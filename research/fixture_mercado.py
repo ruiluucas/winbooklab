@@ -79,15 +79,24 @@ def gera_ticks(n_min: int = N_MIN, seed: int = SEED) -> pd.DataFrame:
 
 
 def gera_book(ticks: pd.DataFrame, seed: int = SEED) -> pd.DataFrame:
-    """Book de 5 níveis por lado, alinhado aos ticks (um snapshot por segundo)."""
+    """Book de 5 níveis por lado, alinhado aos ticks (um snapshot por segundo).
+
+    CONVENÇÃO DE `nivel` (não é índice de linha)
+        BID usa 0..4 e ASK usa 5..9 — é o que o MT5 devolve e o que
+        `pivot_book` espera: ele normaliza ASK com `nivel - 5`.
+
+        A primeira versão deste gerador escrevia `nivel=0` para todos os
+        níveis, e o pivot produzia só `{1,-5}` e `{2,0}`: o teste da migração
+        falhava acusando o port, quando o defeito era do dado de teste.
+    """
     rng = np.random.default_rng(seed + 1)
     linhas = []
     for _, t in ticks.iterrows():
         centro = round(t["mid"] / TICK) * TICK
         for nivel in range(5):
-            linhas.append((t["ts"], 2, 0, centro - TICK * (nivel + 1),
+            linhas.append((t["ts"], 2, nivel, centro - TICK * (nivel + 1),
                            float(rng.integers(10, 200))))
-            linhas.append((t["ts"], 1, 0, centro + TICK * (nivel + 1),
+            linhas.append((t["ts"], 1, 5 + nivel, centro + TICK * (nivel + 1),
                            float(rng.integers(10, 200))))
     return pd.DataFrame(linhas, columns=["ts", "lado", "nivel", "preco", "volume"])
 
