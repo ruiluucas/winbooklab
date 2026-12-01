@@ -79,18 +79,27 @@ desvio 1,23. Confirmado por outra via: `symbol_info.spread = 5`,
 CUSTO = S + E + C + 2X
 S = spread           5,0 pts   [medido no book, 2 séries independentes]
 E = emol+registro    2,56 pts  [tabela B3]
-C = corretagem       depende da nota [NÃO VERIFICADO]
+C = corretagem       2,50 pts  [R$0,50 / R$0,20 por ponto, RLP BTG]
 X = slippage além do toque   [NÃO MEDIDO]
 ```
 
+> **CORREÇÃO (01/12/2026).** A versão anterior deste documento dizia
+> `C = corretagem depende da nota [NÃO VERIFICADO]` e somava só `S + E = 7,56`,
+> tratando emolumentos e corretagem como se fossem a mesma parcela. **São duas.**
+> O valor de 2,50 pts/round trip estava derivado em `win-book-lab/docs/EXECUCAO.md`
+> (R$0,50 ÷ R$0,20 por ponto). O custo real de partida é **10,06 pts**, não 7,56.
+> A ressalva original continua: a nota de corretagem que sustentou o R$0,50 era
+> de out/2026, de outra série — reapurar com a nota atual.
+
 | cenário | custo round trip |
 |---|---|
-| otimista (X=0, corretagem 0) | **7,56 pts** |
-| realista (X=half-tick) | **12,56 pts** |
-| pessimista (X=1 tick + R$1/ordem) | **22,56 pts** |
+| piso teórico (execução no mid, sem corretagem) | **5,0 pts** — não acontece a mercado |
+| otimista (X=0, E+C integral) | **10,06 pts** |
+| realista (X=half-tick) | **15,06 pts** |
+| pessimista (X=1 tick + R$1/ordem) | **25,06 pts** |
 
-**Break-even: alpha bruto precisa passar de 7,56 pts para o round trip
-liquidar.** A exaustão entrega +2,65. Não fecha nem no cenário otimista.
+**Break-even: alpha bruto precisa passar de 10,06 pts.** A exaustão entrega
++2,65 — lacuna de **−7,41 pts**. Não fecha nem no piso teórico de 5,0.
 
 ---
 
