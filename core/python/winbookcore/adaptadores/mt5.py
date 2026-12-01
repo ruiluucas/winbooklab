@@ -246,6 +246,13 @@ class FonteMT5:
             return 0
         if t is None:
             return 0
+        # `tick()` devolve DICT (a ponte restrita serializa em JSON e o
+        # cliente desserializa). `getattr(t, "time", 0)` num dict devolve
+        # SEMPRE 0 — a janela começava na época 0, `copy_ticks_from` não
+        # achava nada e o coletor relatava "tick parado" com a ponte
+        # respondendo 150 ticks normalmente. Pego em 01/12/2026.
+        if isinstance(t, dict):
+            return int(t.get("time", 0) or 0)
         return int(getattr(t, "time", 0) or 0)
 
     def ler_tick(self) -> Tick | None:
@@ -264,11 +271,17 @@ class FonteMT5:
         t1 = time.perf_counter_ns()
         if t is None:
             return None
-        bid, ask, last = float(t.bid), float(t.ask), float(t.last)
-        flags = int(getattr(t, "flags", 0) or 0)
+        # DICT (ponte restrita) ou objeto do MT5 (ponte antiga). Ler com
+        # `t.bid` num dict estoura AttributeError e derruba a thread do tick;
+        # o caminho antigo continua aceito para não quebrar teste/mock.
+        obter = t.get if isinstance(t, dict) else (lambda k, d=None: getattr(t, k, d))
+        bid, ask, last = (float(obter("bid", 0.0)), float(obter("ask", 0.0)),
+                          float(obter("last", 0.0)))
+        flags = int(obter("flags", 0) or 0)
         return Tick(ts=datetime.now(BRT), symbol=self.simbolo,
-                    time_msc=int(t.time_msc), bid=bid, ask=ask, last=last,
-                    volume=float(getattr(t, "volume_real", 0.0)),
+                    time_msc=int(obter("time_msc", 0)), bid=bid, ask=ask,
+                    last=last,
+                    volume=float(obter("volume_real", 0.0)),
                     lado=lado_das_flags(flags, last, bid, ask),
                     t_recv_ns=t1, t_ponte_ns=t1, t_commit_ns=t1,
                     rtt_ponte_ns=t1 - t0, flags_tick=flags)

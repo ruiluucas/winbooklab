@@ -54,6 +54,25 @@ class ErroPonte(RuntimeError):
     """Falha de transporte ou de IPC. Quem chama deve reconectar."""
 
 
+class _TickDict(dict):
+    """Dict com acesso por ATRIBUTO, para manter o contrato de `tick()`.
+
+    A ponte restrita devolve o tick como dict (JSON). O contrato histórico do
+    `ClienteMT5.tick()` é objeto com `.bid`/`.ask`/`.time_msc` — o `Tick` do
+    MT5 tem esses atributos e `test_tick_tem_campos_do_v5` cravou isso.
+
+    Em vez de reescrever os chamadores (adaptador, testes, scripts), este dict
+    aceita as DUAS formas: `t["bid"]` e `t.bid`. Continua sendo dict de
+    verdade, então `isinstance(x, dict)` também segue valendo.
+    """
+
+    def __getattr__(self, nome):
+        try:
+            return self[nome]
+        except KeyError as e:
+            raise AttributeError(nome) from e
+
+
 class ClienteMT5:
     """Conexao RPyC com a ponte, com reconexao.
 
@@ -312,12 +331,11 @@ class ClienteMT5:
     def _desembrulha(r):
         """JSON da ponte restrita -> objeto Python.
 
-        A ponte restrita serializa dicts em JSON ANTES de atravessar (ver
-        `_plano` em bridge/server.py): devolver dict cru faz o RPyC entregar um
-        `netref`, e cada `.get()` vira chamada remota que o servidor recusa.
-
-        Listas de tuplas (`copy_ticks_from`) já chegam nativas e passam
-        intactas — só `str` é desserializada.
+        A ponte restrita serializa TUDO que é composto em JSON antes de
+        atravessar (ver `_plano` em bridge/server.py). Devolver dict ou lista
+        cru faz o RPyC entregar um `netref`: dict recusa `.get()` e lista
+        custa um round-trip por item — justamente a lentidão que a ponte
+        existe para eliminar. `str` atravessa como str; desserializa aqui.
         """
         if isinstance(r, str):
             import json
@@ -368,7 +386,7 @@ class ClienteMT5:
                 r = self._chama("symbol_info_tick", self.simbolo)
             except ErroPonte:
                 raise
-        return r
+        return _TickDict(r) if isinstance(r, dict) else r
 
     def copy_ticks_from(self, from_epoch_s: int, count: int = 2000,
                         flags: int = COPY_TICKS_TRADE) -> list:
@@ -422,10 +440,16 @@ class ClienteMT5:
         fn = self._conversor_remoto()
         if fn is not None:
             try:
-                return list(fn(self.simbolo, int(from_epoch_s), int(count),
-                               int(flags)))
+                r = fn(self.simbolo, int(from_epoch_s), int(count),
+                       int(flags))
             except Exception as e:  # noqa: BLE001
                 raise ErroPonte(f"copy_ticks_from no Wine: {e}") from e
+            # `_desembrulha` e NAO `list(...)` (01/12/2026)
+            #   A ponte restrita devolve JSON (str). `list("[[1,2],...")`
+            #   fatia em CARACTERES: a lista virava ['[','[','1',...] e o
+            #   coletor recebia lixo com n campos = 1. Era o que fazia
+            #   `n_tick=0` mesmo com a ponte respondendo 200 ticks.
+            return self._desembrulha(r) or []
         # Sem conversão remota (ponte de teste): traz o array e converte aqui.
         try:
             arr = self._mt5.copy_ticks_from(self.simbolo, int(from_epoch_s),
@@ -530,7 +554,9 @@ class ClienteMT5:
         exposto = getattr(self._mt5, "market_book_get", None)
         try:
             if exposto is not None:
-                return exposto(self.simbolo)
+                # `_desembrulha`: a ponte restrita devolve o livro como JSON;
+                # sem isto chegaria string e o chamador iteraria caracteres.
+                return self._desembrulha(exposto(self.simbolo))
         except Exception:  # noqa: BLE001 — exposto existe mas falhou: cai no bruto
             pass
         try:
