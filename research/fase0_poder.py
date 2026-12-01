@@ -18,13 +18,13 @@ CORRIGE O ERRO DA PRIMEIRA VERSAO
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 HORIZONTE = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 COOLDOWN = int(sys.argv[2]) if len(sys.argv) > 2 else 30
 EFEITO = float(sys.argv[3]) if len(sys.argv) > 3 else 5.0
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 # ---- 1. serie de precos por dia, so tick com preco ----

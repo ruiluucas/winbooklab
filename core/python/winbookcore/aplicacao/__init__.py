@@ -2,7 +2,7 @@
 
 REGRA DE DEPENDÊNCIA
     `aplicacao/` importa `dominio/` e `portas/`. NUNCA `adaptadores/`,
-    `infra/`, `psycopg2`, `rpyc` ou `websockets`. Verificado por
+    `infra/`, `psycopg`, `rpyc` ou `picows`. Verificado por
     `core/tests/test_arquitetura.py`.
 
 POR QUE O ESTADO DA SESSÃO MORA AQUI (e não no domínio)

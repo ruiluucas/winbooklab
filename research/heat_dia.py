@@ -12,12 +12,12 @@ import json
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 dia = sys.argv[1]
 saida = sys.argv[2]
 
-cn = psycopg2.connect(os.environ["DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["DSN"], connect_timeout=5)
 cur = cn.cursor()
 cur.execute(
     """

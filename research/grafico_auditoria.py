@@ -8,13 +8,13 @@ from collections import defaultdict
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 TZ = "America/Sao_Paulo"
 DSN = os.environ["WBL_RESEARCH_DSN"]
 OUT = "/home/rui/Projetos/winbooklab/app/auditoria_cobertura.png"
 
-cn = psycopg2.connect(DSN)
+cn = psycopg.connect(DSN)
 cur = cn.cursor()
 
 cur.execute(f"""select (ts at time zone '{TZ}')::date d, ts from book

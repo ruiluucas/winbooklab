@@ -118,27 +118,58 @@ class _CursorSqlite:
     def close(self):
         self._c.close()
 
+    def copy(self, sql, params=None):
+        """Emula `COPY tabela (cols) FROM STDIN` sobre SQLite.
+
+        O gravador migrou de `execute_values` (psycopg2) para COPY (psycopg3).
+        Sem este método o dublê não exercita o caminho de produção e o teste
+        falha por AttributeError em vez de por comportamento — cobertura
+        falsa. Aqui o COPY vira um INSERT por linha, que é o que ele faz no
+        banco de qualquer forma.
+        """
+        return _CopySqlite(self, sql)
+
+
+class _CopySqlite:
+    """Context manager do `cur.copy(...)`, como no psycopg3."""
+
+    def __init__(self, cursor: "_CursorSqlite", sql: str):
+        self._cursor = cursor
+        import re
+        m = re.search(r"COPY\s+(\w+)\s*\(([^)]+)\)\s*FROM\s+STDIN",
+                      sql, re.IGNORECASE)
+        if not m:
+            raise sqlite3.OperationalError(f"COPY invalido: {sql[:60]}")
+        self._tabela = m.group(1)
+        self._cols = [c.strip() for c in m.group(2).split(",")]
+        self._linhas = []
+
+    def __enter__(self):
+        return self
+
+    def write_row(self, row):
+        self._linhas.append(tuple(row))
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            marca = "(" + ", ".join("?" * len(self._cols)) + ")"
+            sql = (f"INSERT INTO {self._tabela} "
+                   f"({', '.join(self._cols)}) VALUES {marca}")
+            for linha in self._linhas:
+                self._cursor.execute(sql, linha)
+        return False
+
 
 @pytest.fixture
 def gravador(monkeypatch):
     """Gravador com `_grava` real sobre SQLite, usando o DDL de produção."""
 
-    def execute_values(cur, sql, linhas, page_size=100):
-        # `INSERT INTO x (a,b,..) VALUES %s` -> um INSERT por linha
-        cabecalho, _, _ = sql.partition("VALUES")
-        cols = cabecalho.split("(", 1)[1].rstrip().rstrip(")")
-        marca = "(" + ", ".join("?" * len(cols.split(","))) + ")"
-        for linha in linhas:
-            cur.execute(cabecalho + "VALUES " + marca, tuple(linha))
-
-    # `_grava` faz `from psycopg2.extras import execute_values` no corpo,
-    # então o dublê precisa ser um MÓDULO (e um pacote com .extras).
-    falso = types.ModuleType("psycopg2")
-    extras = types.ModuleType("psycopg2.extras")
-    extras.execute_values = execute_values
-    falso.extras = extras
-    monkeypatch.setitem(sys.modules, "psycopg2", falso)
-    monkeypatch.setitem(sys.modules, "psycopg2.extras", extras)
+    # O gravador usa `psycopg` (v3) e COPY desde 02/12/2026, não mais
+    # `execute_values`. O dublê só precisa que o IMPORT exista; a conexão é
+    # injetada abaixo (`g.conn = conn`), então `connect` nunca é chamado.
+    falso = types.ModuleType("psycopg")
+    falso.connect = lambda *a, **k: _ConnSqlite()
+    monkeypatch.setitem(sys.modules, "psycopg", falso)
     g = banco.Gravador("WINZ26", dsn_url="sqlite://")
     conn = _ConnSqlite()
     _aplica_ddl(conn)

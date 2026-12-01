@@ -34,8 +34,10 @@ def _dsn() -> str:
 
 def listar_sessoes(dsn: str | None = None) -> list[str]:
     """IDs de sessão (YYYY-MM-DD) presentes em `book`."""
-    import psycopg2
-    with psycopg2.connect(dsn or _dsn()) as conn, conn.cursor() as cur:
+    # PSYCOPG 3 (02/12/2026). Leitura pura: autocommit evita segurar
+    # snapshot durante a carga inteira do dia.
+    import psycopg
+    with psycopg.connect(dsn or _dsn(), autocommit=True) as conn, conn.cursor() as cur:
         cur.execute("SELECT DISTINCT date_trunc('day', ts)::date FROM book "
                     "ORDER BY 1")
         return [r[0].isoformat() for r in cur.fetchall()]
@@ -47,9 +49,9 @@ def carrega_sessao(sessao_id: str, dsn: str | None = None) -> dict:
     O hash é calculado sobre a contagem e o range de mini/máximo de cada
     tabela no dia — barato e sensível a qualquer mudança real do recorte.
     """
-    import psycopg2
+    import psycopg
     d = dsn or _dsn()
-    with psycopg2.connect(d) as conn, conn.cursor() as cur:
+    with psycopg.connect(d, autocommit=True) as conn, conn.cursor() as cur:
         cur.execute("""
             SELECT ts, lado, preco, volume FROM book
             WHERE date_trunc('day', ts)::date = %s

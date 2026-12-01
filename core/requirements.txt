@@ -8,12 +8,35 @@
 # RPyC: transporte ate a ponte MT5. 6.x e o que o mt5server.exe espera.
 rpyc==6.0.2
 
-# psycopg2-binary dispensa libpq-dev/gcc na imagem slim.
-# O core so ESCREVE (batch); nao ha ORM, nao ha SQLAlchemy.
-psycopg2-binary==2.9.13
+# PSYCOPG 3 (02/12/2026). Substitui psycopg2-binary.
+#   `psycopg[binary]` = implementacao C pre-compilada, dispensa libpq-dev/gcc
+#   na imagem slim, igual ao -binary do v2.
+#
+#   O que mudou de verdade no codigo (nao foi troca de import):
+#     - `execute_values` NAO existe no v3. O substituto obvio (`executemany`)
+#       mediu 8,4x MAIS LENTO que o `execute_values` do v2: 395,7 ms contra
+#       144,2 ms para 3000 linhas de book. Migrar com ele seria regressao.
+#     - O caminho passou a ser COPY FROM STDIN: 47,3 ms — 3x mais rapido que
+#       o que existia. Ver `Gravador._copia` em banco.py.
+#   O core so ESCREVE (batch); nao ha ORM, nao ha SQLAlchemy.
+psycopg[binary]==3.3.9
 
-# websockets 17 usa a API nova (websockets.serve async, sem legacy).
-# Fixamos <18: a 18 pode trocar a assinatura de connect/serve de novo.
+# PICOWS (02/12/2026). Substitui websockets no SERVIDOR.
+#   Servidor sobre buffer, entrega `WSFrame` direto do socket em vez de
+#   alocar objeto Python por frame.
+#
+#   MEDIDO ANTES DE MIGRAR — e a razao de a migracao ser por robustez:
+#     - entrega entre frames: p50 100,69 ms = exatamente INTERVALO_PUSH. O
+#       ritmo e o timer, nao a biblioteca;
+#     - json.dumps do frame: 10,3 us -> 0,10 ms/s de CPU a 10 Hz;
+#     - 1 ou 5 clientes custam o MESMO, porque o frame e montado uma vez.
+#   Ou seja: picows nao reduz latencia aqui. Ganha throughput por conexao e
+#   menos objetos por frame — importa com dezenas de clientes.
+picows==2.3.2
+
+# websockets FICA, agora so como CLIENTE nos testes. Isso e proposital: os
+# testes conectam com uma biblioteca DIFERENTE da que serve, o que prova
+# interoperabilidade de protocolo em vez de testar a lib contra si mesma.
 websockets==17.4
 
 # pydantic-settings: le a configuracao do ambiente com coerção e validação.

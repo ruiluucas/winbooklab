@@ -38,7 +38,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.getenv("WBL_RESEARCH_DSN") or \
     "postgresql://postgres:wbl_local_570402@127.0.0.1:5435/mercado"
@@ -84,7 +84,7 @@ SEMENTE = 20261126
 
 # ═══════════════════════════════════════════════════════════ dados
 def conecta():
-    return psycopg2.connect(DSN)
+    return psycopg.connect(DSN)
 
 
 def carrega_ticks(cur, dia: str) -> pd.DataFrame:

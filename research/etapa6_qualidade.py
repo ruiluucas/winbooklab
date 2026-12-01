@@ -15,7 +15,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -42,7 +42,7 @@ def dias_disponiveis(cur):
 
 
 def main():
-    cn = psycopg2.connect(DSN, connect_timeout=10)
+    cn = psycopg.connect(DSN, connect_timeout=10)
     cur = cn.cursor()
 
     dias = dias_disponiveis(cur)

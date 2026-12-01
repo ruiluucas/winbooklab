@@ -33,7 +33,7 @@ import warnings
 
 import numpy as np
 import pandas as pd
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 warnings.filterwarnings("ignore")
 
@@ -58,7 +58,7 @@ EMBARGO_S = 300                # 5 min entre fim do treino e início do teste
 
 # ═══════════════════════════════════════════════════════════ conexão
 def conecta():
-    return psycopg2.connect(DSN)
+    return psycopg.connect(DSN)
 
 
 def carrega_ticks(cur) -> pd.DataFrame:

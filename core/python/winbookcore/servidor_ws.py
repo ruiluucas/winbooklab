@@ -1,7 +1,25 @@
-"""WebSocket para o app Electron — o unico canal de saida do core.
+"""WebSocket para o app Electron — o único canal de saída do core.
+
+MIGRADO PARA PICOWS (02/12/2026)
+    Antes: `websockets` (17.4), que aloca um objeto Python por frame e
+    passa pelo protocolo do asyncio. Agora: `picows` (2.3.2), que trabalha
+    sobre buffer e entrega `WSFrame` direto do socket.
+
+    O QUE A MEDIÇÃO DISSE ANTES (e por que a migração é por robustez, não
+    por latência)
+        - Entrega entre frames: p50 100,69 ms — exatamente `INTERVALO_PUSH`.
+          O ritmo é o timer, não a biblioteca: trocar de lib não muda isso.
+        - `json.dumps` do frame: 10,3 µs. A 10 Hz, 0,10 ms/s de CPU.
+        - Com 1 ou 5 clientes o custo de serializar é o MESMO, porque o
+          frame é montado UMA vez e transmitido a todos.
+
+        Ou seja: picows não resolve gargalo nenhum aqui. O ganho é
+        throughput por conexão e menos objetos por frame — importa quando
+        houver dezenas de clientes ou frames grandes, e é o caminho que a
+        biblioteca mantém.
 
 CONTRATO (espelha app/renderer/nucleo/contrato.js)
-    push  a cada 100 ms:
+    push a cada 100 ms:
         {"tipo":"estado","dados":{ts,mid,ladder,zonas,pernadas,alvo,stop,
                                   posicao,trades,stats,sigma,ponte,...}}
       - `ts` em SEGUNDOS (contrato.js descarta a mensagem sem ts);
@@ -43,7 +61,13 @@ import logging
 import os
 import time
 
-import websockets
+from picows import (
+    WSCloseCode,
+    WSFrame,
+    WSListener,
+    WSMsgType,
+    ws_create_server,
+)
 
 # Vem do domínio, não mais de `estrategia.py` (removido em 01/12/2026).
 from .dominio.parametros import CONFIRMACAO_REAL
@@ -53,6 +77,10 @@ log = logging.getLogger("core.ws")
 # tela parada e não há erro no log. Com o debug do asyncio, uma tarefa que
 # passa de 1 s aparece com o traceback inteiro (WBL_DEBUG_LENTO=1).
 logging.getLogger("asyncio").setLevel(logging.WARNING)
+# O picows loga cada conexão em INFO com recvbuf/sendbuf/mask_impl — ruído a
+# 1 linha por reconexão do app. O que importa (conectou/saiu) já é logado
+# pelo `_Cliente`, com o peer.
+logging.getLogger("picows").setLevel(logging.WARNING)
 
 HOST = os.getenv("WBL_WS_HOST", "127.0.0.1")
 PORTA = int(os.getenv("WBL_WS_PORT_CONTAINER", "8765"))
@@ -73,11 +101,71 @@ def _json_default(o):
     return float(o)
 
 
+def _para_bytes(obj) -> bytes:
+    """picows envia BYTES; o contrato é JSON UTF-8.
+
+    `json.dumps().encode()` mediu 10,2 µs contra 10,3 µs do `dumps` puro —
+    o encode é ruído. Serializar direto para bytes só quando o produtor já
+    entrega str evita uma camada de conversão no caminho quente.
+    """
+    if isinstance(obj, bytes):
+        return obj
+    if isinstance(obj, str):
+        return obj.encode("utf-8")
+    return json.dumps(obj, separators=(",", ":"),
+                      default=_json_default).encode("utf-8")
+
+
+class _Cliente(WSListener):
+    """Um cliente conectado. O picows entrega frame a frame, sem async for."""
+
+    def __init__(self, servidor: "ServidorWS"):
+        self.servidor = servidor
+        #: Preenchido no `on_ws_connected` — o `WSUpgradeRequest` do picows
+        #: só carrega headers/method/path/version, NÃO o endereço remoto
+        #: (checado com `dir()` na 2.3.2). Tentar ler `request.remote_address`
+        #: dava sempre None, e o log de auditoria ficava sem saber quem entrou.
+        self.peer = None
+
+    def on_ws_connected(self, transport):
+        # `underlying_transport` é o asyncio.Transport; `get_extra_info`
+        # devolve o peer real.
+        try:
+            self.peer = transport.underlying_transport.get_extra_info("peername")
+        except Exception:  # noqa: BLE001 — log nunca derruba conexão
+            self.peer = None
+        self.servidor.clientes.add(transport)
+        log.info("cliente conectado %s (%d total)",
+                 self.peer, len(self.servidor.clientes))
+        # Estado imediato: o app não deve esperar 100 ms para desenhar.
+        # `notify` agenda no loop de I/O do picows — nunca bloqueia.
+        self.servidor._manda_estado(transport)
+
+    def on_ws_frame(self, transport, frame: WSFrame):
+        if frame.msg_type == WSMsgType.CLOSE:
+            transport.disconnect()
+            return
+        if frame.msg_type == WSMsgType.PING:
+            # picows responde PONG sozinho (`enable_auto_pong=True`); nada a
+            # fazer aqui. Deixar explícito para não parecer esquecimento.
+            return
+        if frame.msg_type != WSMsgType.TEXT:
+            return
+        bruto = frame.get_payload_as_utf8_text()
+        # O tratamento de comando é async (abre/fecha a ponte: RPC de
+        # segundos). Agenda como task para não segurar o leitor do socket.
+        asyncio.create_task(self.servidor._comando(transport, bruto))
+
+    def on_ws_disconnected(self, transport):
+        self.servidor.clientes.discard(transport)
+        log.info("cliente saiu %s (%d total)",
+                 self.peer, len(self.servidor.clientes))
+
+
 class ServidorWS:
     """Broadcast de estado + comandos. Nao conhece o coletor: recebe callables.
 
-    `provedor()` devolve o dict de estado pronto (sem ladder), `aplicador`
-    aplica cmd, `estado_ladder()` entrega a ladder corrente.
+    `provedor()` devolve o dict de estado pronto, `tratar_cmd` aplica cmd.
     """
 
     def __init__(self, provedor_estado, tratar_cmd, host=HOST, porta=PORTA):
@@ -85,6 +173,7 @@ class ServidorWS:
         self.tratar_cmd = tratar_cmd
         self.host = host
         self.porta = porta
+        #: Transports picows, não objetos de conexão do `websockets`.
         self.clientes: set = set()
         self.enviados = 0
         self.erros_envio = 0
@@ -93,35 +182,53 @@ class ServidorWS:
         self._tarefa_push = None
         self._parar = asyncio.Event()
 
-    async def _handler(self, ws):
-        peer = getattr(ws, "remote_address", None)
-        self.clientes.add(ws)
-        log.info("cliente conectado %s (%d total)", peer, len(self.clientes))
+    # ----------------------------------------------------------- envio
+    def _manda_estado(self, transport) -> None:
+        """Empurra o estado corrente para um cliente."""
         try:
-            # estado imediato: o app nao deve esperar 100 ms para desenhar
-            await self._manda(ws, self.provedor())
-            async for bruto in ws:
-                await self._comando(ws, bruto)
-        except websockets.ConnectionClosed:
-            pass
+            dado = self.provedor()
         except Exception:  # noqa: BLE001
-            log.exception("erro no handler do cliente")
-        finally:
-            self.clientes.discard(ws)
-            log.info("cliente saiu %s (%d total)", peer, len(self.clientes))
+            log.exception("provedor de estado falhou")
+            return
+        self._manda_raw(transport, {"tipo": "estado", "dados": dado})
 
-    async def _comando(self, ws, bruto):
+    def _manda_raw(self, transport, obj) -> None:
+        try:
+            transport.send(WSMsgType.TEXT, _para_bytes(obj))
+        except Exception:  # noqa: BLE001
+            self.erros_envio += 1
+
+    def _manda_frame(self, frame: str) -> None:
+        """Broadcast de um frame JÁ serializado para todos os clientes.
+
+        Serializar uma vez e mandar o mesmo buffer é o que mantém o custo
+        independente do número de clientes. Medido: 10,3 µs por frame.
+        """
+        dado = frame.encode("utf-8")
+        mortos = []
+        for transport in list(self.clientes):
+            try:
+                transport.send(WSMsgType.TEXT, dado)
+                self.enviados += 1
+            except Exception:  # noqa: BLE001
+                self.erros_envio += 1
+                mortos.append(transport)
+        for transport in mortos:
+            self.clientes.discard(transport)
+
+    # ---------------------------------------------------------- comandos
+    async def _comando(self, transport, bruto: str) -> None:
         try:
             msg = json.loads(bruto) if isinstance(bruto, (str, bytes)) else bruto
         except (ValueError, TypeError):
-            await self._manda_raw(ws, {"tipo": "erro", "msg": "json invalido"})
+            self._manda_raw(transport, {"tipo": "erro", "msg": "json invalido"})
             return
         if not isinstance(msg, dict):
-            await self._manda_raw(ws, {"tipo": "erro", "msg": "comando invalido"})
+            self._manda_raw(transport, {"tipo": "erro", "msg": "comando invalido"})
             return
         cmd = str(msg.get("cmd", "")).lower()
         if cmd == "ping":
-            await self._manda_raw(ws, {"tipo": "pong", "ts": time.time()})
+            self._manda_raw(transport, {"tipo": "pong", "ts": time.time()})
             return
         try:
             # `ligar`/`parar` abrem e fecham a ponte MT5: RPC com prazo de
@@ -131,34 +238,22 @@ class ServidorWS:
         except Exception as e:  # noqa: BLE001
             log.exception("comando falhou: %s", msg)
             r = {"ok": False, "msg": f"erro: {str(e)[:120]}"}
-        await self._manda_raw(ws, {"tipo": "ack", "cmd": cmd, **(r or {})})
+        self._manda_raw(transport, {"tipo": "ack", "cmd": cmd, **(r or {})})
 
-    async def _manda(self, ws, dados):
-        await self._manda_raw(ws, {"tipo": "estado", "dados": dados})
-
-    async def _manda_raw(self, ws, obj):
-        try:
-            await ws.send(json.dumps(obj, separators=(",", ":"), default=_json_default))
-        except websockets.ConnectionClosed:
-            pass
-        except Exception:  # noqa: BLE001
-            self.erros_envio += 1
-
+    # -------------------------------------------------------------- push
     async def _push(self):
         """Publica o estado a INTERVALO_PUSH. O provedor roda FORA do loop.
 
-        POR QUE `to_thread` (auditoria 02/12/2026, arquitetura)
+        POR QUE `to_thread`
             `self.provedor()` é síncrono e toma `estado.lock` — o mesmo lock do
-            coletor. Chamado direto aqui, ele roda NO event loop: se o coletor
-            estiver dentro do lock, o loop inteiro para, e param junto o
-            envio dos frames E o tratamento de comandos do app (`ligar`,
-            `parar`). Medido: coletor 30 ms no lock -> frame levou 29 ms, e
-            nenhum comando processado nesse intervalo.
+            coletor. Chamado direto aqui, ele rodaria NO event loop: se o
+            coletor estiver dentro do lock, o loop inteiro para, e param junto
+            o envio dos frames E o tratamento de comandos (`ligar`, `parar`).
+            Medido: coletor 30 ms no lock -> frame levou 29 ms.
 
             Levando a montagem para uma thread, o pior caso vira "o frame
-            atrasa"; o loop continua respondendo. O custo medido de
-            `montar_estado` é 7 µs (p95 10 µs), então o overhead do
-            `to_thread` é folgado no orçamento de 100 ms.
+            atrasa". O custo de `montar_estado` é 7 µs (p95 10 µs), folgado
+            no orçamento de 100 ms.
         """
         while not self._parar.is_set():
             ini = time.monotonic()
@@ -171,18 +266,7 @@ class ServidorWS:
                     log.exception("provedor de estado falhou")
                     frame = None
                 if frame is not None:
-                    mortos = []
-                    for ws in list(self.clientes):
-                        try:
-                            await ws.send(frame)
-                            self.enviados += 1
-                        except websockets.ConnectionClosed:
-                            mortos.append(ws)
-                        except Exception:  # noqa: BLE001
-                            self.erros_envio += 1
-                            mortos.append(ws)
-                    for ws in mortos:
-                        self.clientes.discard(ws)
+                    self._manda_frame(frame)
                     self.ultimo_frame = time.time()
             gasto = time.monotonic() - ini
             try:
@@ -191,13 +275,21 @@ class ServidorWS:
             except asyncio.TimeoutError:
                 pass
 
+    # ------------------------------------------------------------ ciclo
     async def iniciar(self):
-        self._servidor = await websockets.serve(
-            self._handler, self.host, self.porta,
-            max_size=MAX_CLIENTE_MB * 1024 * 1024,
-            ping_interval=20, ping_timeout=20)
+        def fabrica(_request):
+            # O peer não está no request (ver `_Cliente.__init__`).
+            return _Cliente(self)
+
+        self._servidor = await ws_create_server(
+            fabrica, self.host, self.porta,
+            max_frame_size=MAX_CLIENTE_MB * 1024 * 1024,
+            enable_auto_ping=True,
+            auto_ping_idle_timeout=20,
+            auto_ping_reply_timeout=20,
+        )
         self._tarefa_push = asyncio.create_task(self._push(), name="ws-push")
-        log.info("WebSocket em ws://%s:%d", self.host, self.porta)
+        log.info("WebSocket (picows) em ws://%s:%d", self.host, self.porta)
         return self
 
     async def parar(self):
@@ -209,15 +301,18 @@ class ServidorWS:
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
             self._tarefa_push = None
-        for ws in list(self.clientes):
+        for transport in list(self.clientes):
             try:
-                await ws.close(code=1001, reason="core encerrando")
+                transport.disconnect(graceful=False)
             except Exception:  # noqa: BLE001
                 pass
         self.clientes.clear()
         if self._servidor is not None:
             self._servidor.close()
-            await self._servidor.wait_closed()
+            try:
+                await self._servidor.wait_closed()
+            except Exception:  # noqa: BLE001
+                pass
             self._servidor = None
         log.info("WebSocket parado (enviados=%d erros=%d)",
                  self.enviados, self.erros_envio)

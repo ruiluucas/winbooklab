@@ -19,7 +19,7 @@ import os
 import sys
 
 import pandas as pd
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -29,7 +29,7 @@ TZ = "America/Sao_Paulo"
 SYM = "WINZ26"
 DIAS = ("2026-11-16", "2026-11-17", "2026-11-18")
 
-cn = psycopg2.connect(DSN, connect_timeout=5)
+cn = psycopg.connect(DSN, connect_timeout=5)
 
 print("=" * 78)
 print("VALIDACAO CRUZADA DO VOLUME — tick vs consumo do book")

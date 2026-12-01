@@ -8,9 +8,9 @@ POR QUE ESTE ARQUIVO EXISTE
 
     LOCALIZAÇÃO: este arquivo é ADAPTADOR, não caso de uso. A regra de
     arquitetura do projeto (`tests/test_arquitetura.py`) proíbe `aplicacao/` de
-    importar biblioteca de I/O — e este módulo importa `psycopg2`. Ele chegou a
+    importar biblioteca de I/O — e este módulo importa `psycopg`. Ele chegou a
     ficar em `aplicacao/` e quebrou dois testes; a correção foi mover para
-    `adaptadores/`, que é onde psycopg2 mora. O caso de uso (`tratar_comando`)
+    `adaptadores/`, que é onde psycopg mora. O caso de uso (`tratar_comando`)
     recebe o leitor por injeção e nunca importa o driver.
 
     A divisão fica assim, e ela respeita a regra do projeto:
@@ -64,8 +64,15 @@ class LeitorHistorico:
         ORDER BY 1 DESC LIMIT 60
         """
         try:
-            import psycopg2
-            with psycopg2.connect(self.dsn, connect_timeout=5) as cn:
+            import psycopg
+            # PSYCOPG 3 (02/12/2026): `connect` do pacote, sem `psycopg2`.
+            #   `connect_timeout=5` continua válido (é libpq). O contexto
+            #   `with connect(...)` faz COMMIT no fim e ROLLBACK em exceção —
+            #   igual ao psycopg2, então nada muda no comportamento.
+            #   Autocommit explícito: estas são LEITURAS puras. Sem isso o
+            #   psycopg3 abre transação e mantém snapshot por mais tempo.
+            with psycopg.connect(self.dsn, connect_timeout=5,
+                                 autocommit=True) as cn:
                 with cn.cursor() as cur:
                     cur.execute(sql, {"sym": simbolo or "WINZ26", "min": min_linhas})
                     linhas = cur.fetchall()
@@ -127,14 +134,15 @@ class LeitorHistorico:
         ORDER BY 1
         """
         try:
-            import psycopg2
+            import psycopg
         except ImportError:
-            return {"ok": False, "candles": [], "msg": "psycopg2 ausente"}
+            return {"ok": False, "candles": [], "msg": "psycopg ausente"}
 
         sym = simbolo or "WINZ26"
         params.setdefault("sym", sym)
         try:
-            with psycopg2.connect(self.dsn, connect_timeout=5) as cn:
+            with psycopg.connect(self.dsn, connect_timeout=5,
+                                 autocommit=True) as cn:
                 with cn.cursor() as cur:
                     cur.execute(sql, params)
                     linhas = cur.fetchall()

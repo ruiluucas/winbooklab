@@ -66,9 +66,9 @@ DSN = os.getenv(
 # ------------------------------------------------------------------ dados
 def carrega(dia: str) -> tuple[list[dict], dict[int, list[tuple]]]:
     """Ticks e book do dia, ordenados. Devolve (ticks, book_por_ms)."""
-    import psycopg2
+    import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
-    con = psycopg2.connect(DSN)
+    con = psycopg.connect(DSN)
     try:
         cur = con.cursor()
         cur.execute("""

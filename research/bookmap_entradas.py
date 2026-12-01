@@ -35,7 +35,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 from matplotlib.colors import LinearSegmentedColormap
 
 DSN = os.getenv("WBL_RESEARCH_DSN") or \
@@ -51,7 +51,7 @@ BURACOS = [("2026-11-24", "09:47", "10:31")]
 
 
 def conecta():
-    return psycopg2.connect(DSN)
+    return psycopg.connect(DSN)
 
 
 def carrega_celulas(cur, dia: str):

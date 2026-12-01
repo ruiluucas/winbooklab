@@ -64,7 +64,7 @@ import os
 import sys
 from collections import defaultdict
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 COOLDOWN = 30          # ticks
 HORIZONTES = [20, 60, 300]
@@ -72,7 +72,7 @@ JAN_M2 = 50            # ticks ~ 5 s
 JAN_M3 = 150           # ticks ~ 15 s
 DIAS_M4 = None         # preenchido apos checar sincronizacao
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 # ---------------------------------------------------------------- carrega

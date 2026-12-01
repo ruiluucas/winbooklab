@@ -15,7 +15,7 @@ import csv
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -27,7 +27,7 @@ CSV = "/home/rui/Projetos/winbooklab/research/anomalias_20261120.csv"
 INI = "2026-11-18 14:45:00-03"
 FIM = "2026-11-18 14:46:15-03"
 
-cn = psycopg2.connect(DSN, connect_timeout=5)
+cn = psycopg.connect(DSN, connect_timeout=5)
 cur = cn.cursor()
 
 print("=" * 78)

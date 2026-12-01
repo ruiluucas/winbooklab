@@ -32,7 +32,7 @@ import random
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.getenv("WBL_RESEARCH_DSN") or \
     "postgresql://postgres:wbl_local_570402@127.0.0.1:5435/mercado"
@@ -46,7 +46,7 @@ BURACOS = {"2026-11-26": ("09:27", "09:35")}
 
 
 def conecta():
-    return psycopg2.connect(DSN)
+    return psycopg.connect(DSN)
 
 
 def carrega_mid(cur, dia: str):

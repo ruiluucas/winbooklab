@@ -22,7 +22,7 @@ import os
 import sys
 from collections import defaultdict
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 DSN = os.environ.get("WBL_RESEARCH_DSN")
 if not DSN:
@@ -43,7 +43,7 @@ INELEGIVEIS = {
 
 # ───────────────────────────────────────────────────────────── carregamento
 def carrega():
-    cn = psycopg2.connect(DSN, connect_timeout=5)
+    cn = psycopg.connect(DSN, connect_timeout=5)
     cur = cn.cursor()
     cur.execute(f"""
       select (ts at time zone '{TZ}')::date d, ts, last, volume, lado_inferido

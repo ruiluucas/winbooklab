@@ -14,9 +14,9 @@ import json
 import os
 import sys
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 print("=" * 72)

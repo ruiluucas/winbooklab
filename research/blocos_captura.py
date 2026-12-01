@@ -22,13 +22,13 @@ import os
 import sys
 from datetime import datetime, timedelta
 
-import psycopg2
+import psycopg  # psycopg3 (02/12/2026), era psycopg2
 
 MIN_BLOCO = float(sys.argv[2]) if len(sys.argv) > 2 else 20.0   # minutos
 TOL = float(sys.argv[3]) if len(sys.argv) > 3 else 60.0          # segundos
 PREGAO = (10 * 60, 17 * 60)
 
-cn = psycopg2.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
+cn = psycopg.connect(os.environ["WBL_RESEARCH_DSN"], connect_timeout=5)
 cur = cn.cursor()
 
 trades = json.loads(open(sys.argv[1]).read())["trades"]
