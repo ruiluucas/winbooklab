@@ -49,7 +49,16 @@ TERMINAL = os.getenv(
     os.path.join(PREFIXO, "drive_c/Program Files/MetaTrader 5/terminal64.exe"))
 # O prefixo dedicado NÃO usa umu-run/Lutris: abre com `wine` puro.
 WINE = os.getenv("MT5_WINE", "wine")
-PONTE = os.getenv("MT5_PONTE", os.path.expanduser("~/Projetos/mt5-bridge/start_server.sh"))
+# A PONTE QUE REALMENTE EXISTE (01/12/2026)
+#   O default antigo era `~/Projetos/mt5-bridge/start_server.sh`, que nunca foi
+#   versionado e não existe nesta máquina — `abrir_ponte()` fazia Popen de um
+#   caminho inexistente e o core ficava em "Connection refused" em 18812.
+#   O script agora vive no próprio repo e sobe a ponte com o python.exe do
+#   Wine (~/.local/share/mt5/winpy) rodando bridge/server.py.
+PONTE = os.getenv("MT5_PONTE",
+                  os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+                      os.path.dirname(os.path.abspath(__file__))))),
+                      "scripts", "start_server.sh"))
 PORTA_PONTE = int(os.getenv("MT5_PORTA_PONTE", "18812"))
 # defeito: o gateway do host na rede `winbooklab_default` (172.25.0.1 nesta máquina);
 # o compose passa o valor real por WBL_HOST_GATEWAY.
@@ -298,6 +307,32 @@ class Andaime:
                 threading.Thread(target=self._encaminha, args=(a, b), daemon=True).start()
 
 
+def fechar_mt5() -> int:
+    """Fecha o terminal E a ponte. Idempotente: sai 0 com tudo já parado.
+
+    POR QUE `wineserver -k` E NÃO SÓ O PID DO TERMINAL (medido 25/11/2026)
+        Matar `terminal64.exe` sozinho não basta: o `wineserver` fica de pé e
+        RELANÇA o terminal a cada ~4 s, para sempre. É o wineserver que mantém o
+        prefixo vivo, então é ele que define "fechado".
+    """
+    env = dict(os.environ)
+    env["WINEPREFIX"] = PREFIXO
+    # andaime e ponte primeiro: eles só existem por causa do terminal.
+    subprocess.run(["pkill", "-f", "winbookcore.abrir_mt5 andaime"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-f", "bridge/server.py"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["wineserver", "-k"], env=env,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(20):
+        if not terminal_rodando():
+            print("MT5 fechado (terminal, ponte e andaime)", flush=True)
+            return 0
+        time.sleep(0.5)
+    print("MT5 ainda responde depois de wineserver -k", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     cmd = argv[0] if argv else "andar"
@@ -306,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
         return rc if rc else abrir_ponte()
     if cmd in ("abrir-mt5", "mt5"):
         return abrir_mt5()
+    if cmd in ("fechar", "parar"):
+        return fechar_mt5()
     if cmd == "abrir-ponte":
         return abrir_ponte()
     if cmd in ("-h", "--help", "help"):

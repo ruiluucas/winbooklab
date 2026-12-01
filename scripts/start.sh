@@ -103,6 +103,36 @@ if [ "${MT5_HOST:-127.0.0.1}" = "mt5" ]; then
   docker compose --profile mt5 up -d mt5 2>&1 | sed 's/^/     /'
 fi
 
+# --- MT5 do HOST (Wine) + ponte RPyC -------------------------------------
+# O QUE MUDOU (01/12/2026)
+#   Antes o caminho do host (MT5_HOST=127.0.0.1) subia o core e parava aí: o
+#   MT5 e a ponte eram trabalho manual, e o core ficava em "Connection
+#   refused" em 18812 até alguém perceber. Como o app agora faz esta mesma
+#   sequência pelo painel da stack (app/lib/stack.js), o shell tem de saber
+#   fazê-la também — senão "tudo pelo desktop" vira "quase tudo".
+#   Ordem: MT5 -> ponte -> andaime. A ponte precisa do terminal vivo.
+if [ "${MT5_HOST:-127.0.0.1}" != "mt5" ]; then
+  info "MT5 no host: terminal + ponte RPyC + andaime"
+  # O MT5 precisa de display: sem DISPLAY/XAUTHORITY o Wine morre com
+  # nodrv_CreateWindow e exit 69 (medido 01/12/2026).
+  if ( cd "$RAIZ/core/python" && python3 -m winbookcore.abrir_mt5 subir 2>&1 | sed 's/^/     /' ); then
+    ok "MT5 + ponte no host"
+  else
+    falha "MT5/ponte no host não subiram — veja logs/ponte.log"
+  fi
+  # Andaime: leva a ponte (127.0.0.1:18812) para o gateway do compose.
+  # Só existe se algo não escuta 172.25.0.1:18813; o core em network_mode
+  # host fala 127.0.0.1 direto, então o andaime é para o caso do container.
+  if ! ss -lnt 2>/dev/null | awk '{print $4}' | grep -q ':18813$'; then
+    ( cd "$RAIZ/core/python" && setsid nohup python3 -m winbookcore.abrir_mt5 andaime \
+        >>"$DIR_LOG/andaime.log" 2>&1 & )
+    sleep 1
+    if ss -lnt 2>/dev/null | awk '{print $4}' | grep -q ':18813$'; then ok "andaime em :18813"; else falha "andaime não abriu :18813"; fi
+  else
+    ok "andaime já no ar (:18813)"
+  fi
+fi
+
 # --- espera o healthcheck do core --------------------------------------
 # O core depende do mt5 healthy (start_period 90s), entao o prazo total e generoso.
 info "aguardando o core ficar healthy (ate 180s; o MT5 em container demora na primeira vez)"

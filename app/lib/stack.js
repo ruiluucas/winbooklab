@@ -27,49 +27,108 @@ const path = require('path');
 const CASA = process.env.HOME || '/home/rui';
 const RAIZ = process.env.WBL_RAIZ || path.join(CASA, 'Projetos/winbooklab');
 
-/** Cada peça: rótulo, como se descobre que está no ar, o script, a porta. */
+/**
+ * Cada peça: rótulo, como se descobre que está no ar, e qual script chamar.
+ *
+ * CAMINHOS (corrigido 01/12/2026)
+ *   Antes: `mt5` chamava ~/.local/bin/mt5-lab.sh (não existe) e `ponte` chamava
+ *   ~/Projetos/mt5-bridge/start_server.sh (não existe — nunca foi versionado).
+ *   Os dois botões do painel falhavam sempre, e o erro aparecia como "saída de
+ *   script", não como caminho errado. Agora tudo vem do repo, com a MESMA
+ *   ordem que scripts/start.sh usa: mt5 -> ponte -> andaime -> core.
+ */
 const PECAS = {
   mt5: {
     rotulo: 'MT5 (Wine)',
-    dica: 'Terminal de negociação. Abre janela no seu display.',
-    script: path.join(CASA, '.local/bin/mt5-lab.sh'),
-    subir: ['start'],
-    descer: ['stop'],
-    statusScript: ['status'], // exit 0 = rodando
+    dica: 'Terminal de negociação. Abre a janela no seu display.',
+    script: 'python3',
+    // `subir` = terminal + ponte (a ponte precisa do terminal vivo).
+    subir: ['-m', 'winbookcore.abrir_mt5', 'subir'],
+    descer: ['-m', 'winbookcore.abrir_mt5', 'fechar'],
+    statusScript: ['-m', 'winbookcore.abrir_mt5', 'status'],
+    cwd: path.join(RAIZ, 'core/python'),
     porta: null,              // não abre porta: a presença é o processo
+    // `status` sai 0 mesmo com tudo parado (é relatório). Quem diz "no ar" é a
+    // primeira linha da saída: "terminal: rodando".
+    statusRotulo: /terminal:\s+rodando/,
   },
   ponte: {
     rotulo: 'Ponte RPyC',
-    dica: 'Deixa o core falar com o MT5. Precisa do MT5 vivo primeiro.',
-    script: path.join(CASA, 'Projetos/mt5-bridge/start_server.sh'),
-    subir: [],
-    descer: 'pkill',          // matarPonte(): NÃO morre junto com o MT5
-    statusScript: null,
+    dica: 'Deixa o core ler o MT5. Precisa do MT5 vivo primeiro.',
+    script: path.join(RAIZ, 'scripts/start_server.sh'),
+    subir: ['18812'],
+    descer: null,             // quem derruba é fecharMT5 (wineserver -k)
+    statusScript: ['--status'],
+    statusRotulo: /ativa/,
     porta: 18812,
-    // `exec wine mt5server.exe`: o processo É o servidor e nunca termina.
-    servidor: true,
+    servidor: true,           // roteiro abre a porta e SAI (setsid nohup)
+  },
+  andaime: {
+    rotulo: 'Andaime',
+    dica: 'Encaminha a ponte para a rede do compose. Opcional em network_mode host.',
+    script: 'python3',
+    subir: ['-m', 'winbookcore.abrir_mt5', 'andaime'],
+    descer: null,
+    statusScript: null,
+    cwd: path.join(RAIZ, 'core/python'),
+    // FORA do `subirTudo`: em network_mode host o core fala 127.0.0.1:18812
+    // direto e o andaime só faz diferença para o core em container (bridge).
+    // Deixá-lo na essência fazia o subir-tudo esperar 90 s por uma porta que
+    // ninguém usa — e reportar falha com a stack funcionando.
+    opcional: true,
+    porta: 18813,
+    // O default do código é `172.25.0.1:18813`; o teste de porta do painel
+    // sonda 127.0.0.1 e nunca fecha. A origem vai explícita no loopback.
+    envExtra: { WBL_ANDAIME_ORIGEM: '127.0.0.1:18813' },
+    servidor: true,           // não termina: é o próprio forwarder
   },
   core: {
     rotulo: 'Core',
     dica: 'Coletor + estratégia + WebSocket :8765 (docker compose).',
-    script: null,
-    subir: null,
-    descer: null,
-    statusScript: null,
+    script: null, subir: null, descer: null, statusScript: null,
     porta: 8765,
   },
   db: {
     rotulo: 'Banco',
     dica: 'TimescaleDB, arquivo morto. O core funciona sem ele.',
-    script: null,
-    subir: null,
-    descer: null,
-    statusScript: null,
+    script: null, subir: null, descer: null, statusScript: null,
     porta: 5435,
   },
 };
 
 /** true se algo escuta na porta. Não prova saúde, prova presença. */
+/**
+ * Ambiente para os filhos: DISPLAY e XAUTHORITY da sessão gráfica viva.
+ *
+ * POR QUE NÃO `process.env` PURO (medido 01/12/2026)
+ *   O Electron aparece no desktop sem DISPLAY herdado (Wayland nativo), e o
+ *   Wine sem DISPLAY morre com `nodrv_CreateWindow` + exit 69 — sem janela e
+ *   sem mensagem. O mesmo vale quando o app é aberto por um launcher que limpou
+ *   o ambiente. Então: se DISPLAY falta, procura o X atual; a XAUTHORITY é o
+ *   `xauth_*` mais recente do runtime dir do usuário (o nome muda por login).
+ */
+function ambiente() {
+  const env = { ...process.env };
+  if (!env.DISPLAY) {
+    if (require('fs').existsSync('/tmp/.X11-unix/X0')) env.DISPLAY = ':0';
+    else if (require('fs').existsSync('/tmp/.X11-unix/X1')) env.DISPLAY = ':1';
+  }
+  if (!env.XAUTHORITY) {
+    try {
+      const dir = `/run/user/${process.getuid ? process.getuid() : 1000}`;
+      const fs = require('fs');
+      const cands = fs.readdirSync(dir).filter((n) => n.startsWith('xauth_'))
+        .map((n) => path.join(dir, n));
+      if (cands.length) {
+        cands.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+        env.XAUTHORITY = cands[0];
+      }
+    } catch { /* sem runtime dir: o filho usa o que tiver */ }
+  }
+  if (!env.WINEPREFIX) env.WINEPREFIX = path.join(CASA, '.local/share/mt5/wineprefix');
+  return env;
+}
+
 function portaAberta(porta, host = '127.0.0.1') {
   return new Promise((resolve) => {
     const s = new net.Socket();
@@ -83,9 +142,9 @@ function portaAberta(porta, host = '127.0.0.1') {
 }
 
 /** Roda um script. Nunca rejeita: devolve ok=false com o motivo. */
-function rodar(script, args = [], timeoutMs = 180000) {
+function rodar(script, args = [], timeoutMs = 180000, cwd = undefined, envExtra = undefined) {
   return new Promise((resolve) => {
-    execFile(script, args, { timeout: timeoutMs, env: process.env }, (err, out, errOut) => {
+    execFile(script, args, { timeout: timeoutMs, cwd, env: { ...ambiente(), ...(envExtra || {}) } }, (err, out, errOut) => {
       const saida = `${out || ''}${errOut || ''}`.trim();
       if (err) { resolve({ ok: false, saida: saida || err.message }); return; }
       resolve({ ok: true, saida });
@@ -103,9 +162,9 @@ function rodar(script, args = [], timeoutMs = 180000) {
  *   devolvia ok=false — com a ponte NO AR. O retorno mentia sobre o resultado,
  *   que é o pior tipo de bug: o serviço funciona e a tela diz que falhou.
  */
-function rodarServidor(script, args, porta, timeoutMs = 90000) {
+function rodarServidor(script, args, porta, timeoutMs = 90000, cwd = undefined, envExtra = undefined) {
   return new Promise((resolve) => {
-    const filho = spawn(script, args, { env: process.env, detached: true, stdio: 'ignore' });
+    const filho = spawn(script, args, { env: { ...ambiente(), ...(envExtra || {}) }, cwd, detached: true, stdio: 'ignore' });
     filho.unref();
     let saida = '';
     const limite = Date.now() + timeoutMs;
@@ -144,6 +203,45 @@ async function esperarPorta(porta, ms = 4000) {
 }
 
 /**
+ * Este processo é o Electron? `rodarApp()` só roda com dev:true.
+ *
+ * POR QUE A TRAVA (01/12/2026)
+ *   O painel da stack aparece dentro do app. Um `subirTudo()` feito pelo app
+ *   que reabrisse o app daria um segundo Electron, duas janelas e dois consumos
+ *   do mesmo WebSocket. Aqui o app já é o resultado.
+ */
+function dentroDoApp() {
+  return !!(process.versions && process.versions.electron);
+}
+
+/**
+ * Abre/religa o app Electron no host. É o que faltava para "tudo pelo desktop":
+ * até agora o app era a única peça que o painel não sabia subir.
+ *
+ * Se já há um Electron do winbooklab, NÃO abre outro: `app/launch.sh` é o
+ * mesmo binário do atalho da área de trabalho (decide X11/Wayland sozinho).
+ */
+function abrirApp() {
+  if (dentroDoApp()) {
+    return Promise.resolve({ ok: true, saida: 'app já é esta janela' });
+  }
+  return new Promise((resolve) => {
+    const launch = path.join(RAIZ, 'app/launch.sh');
+    if (!require('fs').existsSync(launch)) {
+      resolve({ ok: false, saida: `app/launch.sh não encontrado em ${launch}` });
+      return;
+    }
+    execFile('bash', ['-lc', 'pgrep -f "winbooklab/node_modules/electron" || exec ./launch.sh'],
+      { cwd: path.join(RAIZ, 'app'), env: ambiente(), timeout: 60000, detached: true },
+      (err, out) => {
+        if (err) { resolve({ ok: false, saida: err.message }); return; }
+        const ja = String(out || '').trim();
+        resolve({ ok: true, saida: ja ? 'app já estava aberto' : 'app aberto' });
+      });
+  });
+}
+
+/**
  * Mata o mt5server.exe da ponte.
  *
  * POR QUE ISSO É NECESSÁRIO
@@ -154,10 +252,21 @@ async function esperarPorta(porta, ms = 4000) {
  *   porta e faz a próxima subida achar que já está tudo pronto.
  */
 function matarPonte() {
+  // O servidor agora é `wine .../python.exe .../bridge/server.py -p 18812`.
+  // Não existe mais `mt5server.exe` nesta máquina (01/12/2026).
   return new Promise((resolve) => {
-    execFile('pkill', ['-f', 'mt5server\\.exe'], (err) => {
+    execFile('pkill', ['-f', 'bridge/server.py'], (err) => {
       // pkill sai 1 quando não achou nada — não é erro para nós.
       resolve({ ok: true, saida: err ? 'ponte já estava parada' : 'ponte encerrada' });
+    });
+  });
+}
+
+/** Mata o andaime (forwarder 18813 -> 18812). É `python -m ... andaime`. */
+function matarAndaime() {
+  return new Promise((resolve) => {
+    execFile('pkill', ['-f', 'winbookcore.abrir_mt5 andaime'], (err) => {
+      resolve({ ok: true, saida: err ? 'andaime já estava parado' : 'andaime encerrado' });
     });
   });
 }
@@ -179,11 +288,16 @@ function matarPonte() {
  * dela, o prefixo que o próprio stack exporta ao subir a ponte.
  */
 function matarWine() {
-  const prefixo = process.env.WBL_WINE_PREFIX || '/mnt/Data/Windows';
-  const wine = process.env.WBL_WINE_BIN
-    || '/mnt/Data/Jogos/Steam/compatibilitytools.d/GE-Proton11-12-x86_64/files/bin/wine';
+  // PREFIXO DEDICADO (01/12/2026): o Lutris foi aposentado e o MT5 do
+  // winbooklab vive em ~/.local/share/mt5/wineprefix, aberto com `wine` puro.
+  // O default antigo (/mnt/Data/Windows + GE-Proton) não existe mais: o botão
+  // "derrubar" dizia "wine encerrado" sem encerrar nada.
+  const prefixo = process.env.WBL_WINE_PREFIX || path.join(CASA, '.local/share/mt5/wineprefix');
+  const wine = process.env.WBL_WINE_BIN || 'wine';
   return new Promise((resolve) => {
-    if (!require('fs').existsSync(wine)) {
+    // `wine` vem do PATH (o prefixo dedicado usa wine puro, não um binário
+    // de GE-Proton). Só recusa quando é caminho absoluto e não existe.
+    if (path.isAbsolute(wine) && !require('fs').existsSync(wine)) {
       resolve({ ok: true, saida: 'wine não encontrado: nada a encerrar' });
       return;
     }
@@ -239,9 +353,15 @@ async function estado() {
       noAr = await portaAberta(p.porta);
       detalhe = noAr ? `:${p.porta}` : `porta ${p.porta} fechada`;
     } else if (p.statusScript) {
-      const r = await rodar(p.script, p.statusScript, 15000);
-      noAr = r.ok;
-      detalhe = r.saida.split('\n')[0] || '';
+      // SAÍDA, NÃO EXIT CODE (01/12/2026)
+      //   `abrir_mt5.py status` é relatório: sai 0 com "terminal: fechado".
+      //   Ler o código de saída fazia o painel dizer "MT5 no ar" com ele
+      //   fechado — o modo de falha mais caro do painel.
+      const r = await rodar(p.script, p.statusScript, 15000, p.cwd);
+      const linha = (r.saida.split('\n')[0] || '').trim();
+      noAr = p.statusRotulo ? p.statusRotulo.test(r.saida) && !p.porta : r.ok;
+      if (p.porta) noAr = await portaAberta(p.porta);
+      detalhe = linha;
     }
     out[nome] = { rotulo: p.rotulo, dica: p.dica, noAr, detalhe, porta: p.porta, degradada: false };
   }
@@ -271,18 +391,21 @@ async function subir(nome) {
   if (p.porta) {
     if (await portaAberta(p.porta)) return { ok: true, saida: `${p.rotulo} já no ar`, jaEstava: true };
   } else if (p.statusScript) {
-    const s = await rodar(p.script, p.statusScript, 15000);
-    if (s.ok) return { ok: true, saida: `${p.rotulo} já no ar`, jaEstava: true };
+    const s = await rodar(p.script, p.statusScript, 15000, p.cwd);
+    const vivo = p.statusRotulo ? p.statusRotulo.test(s.saida) : s.ok;
+    if (vivo) return { ok: true, saida: `${p.rotulo} já no ar`, jaEstava: true };
   }
 
   let r;
   if (nome === 'core' || nome === 'db') {
     r = await compose(['up', '-d', nome === 'core' ? 'core' : 'db']);
   } else if (p.servidor && p.porta) {
-    // Servidor em primeiro plano: solta destacado e espera a porta subir.
-    r = await rodarServidor(p.script, p.subir, p.porta);
+    // Servidor destacado: abre a porta e o processo fica. Espera a porta.
+    r = await rodarServidor(p.script, p.subir, p.porta, 90000, p.cwd, p.envExtra);
   } else {
-    r = await rodar(p.script, p.subir, 180000);
+    // `subir` do mt5 abre o terminal E a ponte e ESPERA os dois: 180 s cobre
+    // a autenticação do terminal (medido ~15 s) com folga.
+    r = await rodar(p.script, p.subir, 180000, p.cwd);
   }
   if (!r.ok) return r;
 
@@ -297,6 +420,8 @@ async function subir(nome) {
 async function subirTudo() {
   const passos = [];
   for (const nome of ['mt5', 'ponte', 'core']) {
+    // `andaime` fica de fora (opcional, ver PECAS.andaime); a célula dele no
+    // painel sobe sozinho quando alguém precisar.
     const r = await subir(nome);
     passos.push({ peca: nome, ...r });
     if (!r.ok) break;
@@ -307,16 +432,18 @@ async function subirTudo() {
 /** Derruba a stack na ordem inversa. Não derruba o banco por padrão. */
 async function derrubar(opcoes = {}) {
   const passos = [];
-  const ordem = opcoes.comBanco ? ['core', 'db', 'ponte', 'mt5'] : ['core', 'ponte', 'mt5'];
+  const ordem = opcoes.comBanco ? ['core', 'db', 'andaime', 'ponte', 'mt5'] : ['core', 'andaime', 'ponte', 'mt5'];
   for (const nome of ordem) {
     const p = PECAS[nome];
     let r;
     if (nome === 'core' || nome === 'db') {
       r = await compose(['stop', nome]);
+    } else if (nome === 'andaime') {
+      r = await matarAndaime();
     } else if (nome === 'ponte') {
       r = await matarPonte();
     } else if (p.descer) {
-      r = await rodar(p.script, p.descer, 60000);
+      r = await rodar(p.script, p.descer, 60000, p.cwd);
     } else {
       passos.push({ peca: nome, ok: true, saida: `${p.rotulo}: sem stop próprio` });
       continue;
@@ -333,4 +460,4 @@ async function derrubar(opcoes = {}) {
   return { ok: true, passos, estado: await estado() };
 }
 
-module.exports = { PECAS, estado, subir, subirTudo, derrubar, rodar, compose, portaAberta };
+module.exports = { PECAS, estado, subir, subirTudo, derrubar, abrirApp, rodar, compose, portaAberta, ambiente };

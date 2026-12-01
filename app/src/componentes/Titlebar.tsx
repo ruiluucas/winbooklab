@@ -35,7 +35,7 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
     <header className="titlebar arrasta sticky top-0 z-50 flex h-11 items-center gap-4 border-b border-panel-border bg-bg/90 pl-4 pr-2 backdrop-blur-md">
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="h-2.5 w-2.5 flex-none rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)]" />
-        <span className="whitespace-nowrap text-[13px] font-semibold tracking-[-.1px]">WIN Book Lab</span>
+        <span className="whitespace-nowrap text-[13px] font-semibold tracking-[-.1px]">Win Book Map</span>
         {/* A URL DO WS SAIU DAQUI. Era `ws://127.0.0.1:8765` em texto cru na
             barra: ocupa espaço, muda de tamanho em toda porta efêmera e ninguém
             lê. O lugar dela é o dialog de configurações (campo editável) e o

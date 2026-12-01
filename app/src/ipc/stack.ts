@@ -4,7 +4,7 @@
 // Toda a superfície devolve { ok, saida, estado? } e nunca rejeita — a tela
 // mostra o motivo em vez de ficar muda.
 
-export type NomePeca = 'mt5' | 'ponte' | 'core' | 'db';
+export type NomePeca = 'mt5' | 'ponte' | 'andaime' | 'core' | 'db';
 
 export interface PecaEstado {
   rotulo: string;
@@ -31,6 +31,7 @@ export interface StackApiPublica {
   subir(peca: NomePeca): Promise<Resposta>;
   subirTudo(): Promise<Resposta>;
   derrubar(opcoes?: { comBanco?: boolean }): Promise<Resposta>;
+  abrirApp(): Promise<Resposta>;
 }
 
 /** Ausente quando o app roda fora do Electron (browser, teste). */
