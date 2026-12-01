@@ -110,22 +110,40 @@ class MT5Service(rpyc.Service):
     def exposed_initialize(self) -> dict:
         """`mt5.initialize()` → {ok, erro}. Nunca levanta: erro é dado.
 
-        `last_error()` é chamado SEMPRE, mesmo no sucesso, para o cliente
-        poder registrar o código — o MT5 deixa lixo de chamadas anteriores
-        na fila de erro e o cliente usa isso para diagnosticar.
+        IDEMPOTENTE DE PROPÓSITO (01/12/2026)
+            O cliente chama isto no `conectar()`. `mt5.initialize()` de novo
+            numa sessão viva RESETA as assinaturas: o `market_book_add` feito
+            antes vira inócuo e `market_book_get` passa a devolver [] para
+            sempre — sem erro nenhum. Era o que acontecia a cada reconexão do
+            coletor (a cada ~30 s, porque ele reassina).
+
+            O servidor já inicializa no boot (ver `main`). Aqui só se verifica
+            se há terminal; não se reabre sessão.
         """
         import MetaTrader5 as mt5  # noqa: PLC0415
 
         try:
-            ok = bool(mt5.initialize())
+            info = mt5.terminal_info()
         except Exception as e:  # noqa: BLE001 — DLL ausente, Wine sem X, etc.
-            return _plano({"ok": False, "erro": f"initialize levantou: {e}"})
+            return _plano({"ok": False, "erro": f"terminal_info levantou: {e}"})
+        if info is None:
+            # Sem sessão: aí sim precisa abrir.
+            try:
+                ok = bool(mt5.initialize())
+            except Exception as e:  # noqa: BLE001
+                return _plano({"ok": False, "erro": f"initialize levantou: {e}"})
+            try:
+                codigo, msg = mt5.last_error()
+            except Exception:  # noqa: BLE001
+                codigo, msg = 0, ""
+            return _plano({"ok": ok, "erro_codigo": int(codigo or 0),
+                           "erro_msg": msg or ""})
         try:
             codigo, msg = mt5.last_error()
         except Exception:  # noqa: BLE001
             codigo, msg = 0, ""
-        return _plano({"ok": ok, "erro_codigo": int(codigo or 0),
-                       "erro_msg": msg or ""})
+        return _plano({"ok": True, "erro_codigo": int(codigo or 0),
+                       "erro_msg": msg or "", "reusada": True})
 
     def exposed_last_error(self) -> tuple:
         """`(codigo, mensagem)` da última falha do MT5."""
@@ -219,20 +237,47 @@ class MT5Service(rpyc.Service):
 
         ticks = mt5.copy_ticks_from(symbol, int(from_epoch_s), int(count),
                                     int(flags))
-        return _converte_ticks(ticks)
+        # JSON, nao lista crua: lista devolvida pelo RPyC chega como
+        # `netref.builtins.list` — tipo REMOTO, nao lista local. Iterar por
+        # item vira round-trip e o custo volta a ser o de antes, que e
+        # exatamente o que esta ponte existe para matar.
+        # MEDIDO 01/12/2026: 200 ticks voltavam como `<netref ... list>` e o
+        # coletor ficava com n_tick=0.
+        return _plano(_converte_ticks(ticks))
 
     def exposed_market_book_get(self, symbol: str):
-        """Livro L2: lista de (tipo, preco, volume). tipo 1=ASK, 2=BID."""
+        """Livro L2: lista de (tipo, preco, volume). tipo 1=ASK, 2=BID.
+
+        BUG QUE ISSO CORRIGE (01/12/2026)
+            O código fazia `x["type"]`, `x["price"]`, `x["volume"]` — sintaxe
+            de dict. Mas `market_book_get` devolve uma TUPLA de objetos
+            `BookInfo` (namedtuple), não de dicts. O `TypeError` caía no
+            `except (ValueError, KeyError, TypeError)` e devolvia `[]`:
+            o book ficava vazio para sempre, SEM erro no log e com
+            `market_book_add` respondendo True.
+
+            Foi o que fez o core relatar "ponta sem dado: book e tick parados"
+            com o MT5 servindo 10 níveis normalmente. O `except` largo
+            transformou um bug de tipo em "não há dado", que é a pior forma
+            de falhar: silenciosa e plausível.
+
+            Agora aceita `BookInfo` (atributo) e dict (compatibilidade com
+            ponte de teste), e NÃO engole erro de forma que vire vazio.
+        """
         import MetaTrader5 as mt5  # noqa: PLC0415
 
         livro = mt5.market_book_get(symbol)
         if livro is None:
-            return []
-        try:
-            return [(int(x["type"]), float(x["price"]), float(x["volume"]))
-                    for x in livro]
-        except (ValueError, KeyError, TypeError):
-            return []
+            return _plano([])
+        saida = []
+        for x in livro:
+            if isinstance(x, dict):
+                tipo, preco, vol = x["type"], x["price"], x["volume"]
+            else:
+                # BookInfo (namedtuple) do MT5.
+                tipo, preco, vol = x.type, x.price, x.volume
+            saida.append((int(tipo), float(preco), float(vol)))
+        return _plano(saida)
 
     def exposed_symbol_info_tick(self, symbol: str) -> dict | None:
         """Último tick conhecido, como dict simples (ou None)."""
@@ -340,6 +385,28 @@ def main() -> int:
     args = ap.parse_args()
 
     print(f">>> mt5server escutando em {args.host}:{args.port}", flush=True)
+    # UM `initialize()` NO PROCESSO PRINCIPAL, antes de qualquer thread.
+    #
+    #   O `MetaTrader5` do Windows mantém a sessão em estado de MÓDULO. Quando
+    #   cada `exposed_*` faz `import MetaTrader5` dentro de uma thread do
+    #   ThreadedServer, a primeira importação pode acontecer já numa thread
+    #   e a sessão que ela abre não é a mesma que atende `market_book_get`:
+    #   MEDIDO 01/12/2026 — `market_book_add` retornava True, `book_get`
+    #   devolvia [] para sempre, enquanto o MESMO python.exe rodando o mesmo
+    #   código fora do RPyC devolvia 10 níveis no primeiro poll.
+    #
+    #   Inicializar aqui garante que a sessão nasce no thread principal e os
+    #   handlers só a REUSAM. `exposed_initialize` continua existindo (o
+    #   cliente chama no `conectar()`), mas agora é idempotente barato.
+    try:
+        import MetaTrader5 as _mt5_boot  # noqa: PLC0415
+
+        ok_boot = bool(_mt5_boot.initialize())
+        print(f">>> MetaTrader5.initialize() no boot: {ok_boot} "
+              f"{_mt5_boot.last_error()}", flush=True)
+    except Exception as _e:  # noqa: BLE001 — sem MT5 o servidor ainda sobe
+        print(f">>> MetaTrader5 indisponivel no boot: {_e}", flush=True)
+
     server = ThreadedServer(
         MT5Service,
         hostname=args.host,
