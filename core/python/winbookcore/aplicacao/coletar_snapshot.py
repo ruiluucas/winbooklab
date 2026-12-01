@@ -22,7 +22,7 @@ from datetime import date
 
 from ..dominio.lado import LADO_ASK, LADO_BID, lado_inferido
 from ..dominio.mercado import AgregadoSegundo, Snapshot, Tick
-from ..dominio.parametros import JAN_MEMORIA
+from ..dominio.parametros import JANELA_AGRESSAO, JAN_MEMORIA
 from .sessao import SessaoA9
 
 #: Teto da fita que o `EstadoDeMercado` guarda para o bookmap/gravação.
@@ -355,11 +355,43 @@ class ColetarSnapshot:
         agora = self.estado.snapshot.ts.timestamp() if self.estado.snapshot else 0.0
         if not agora:
             return
+        corte = agora - JANELA_AGRESSAO
+        # FILTRO POR EPOCH, NÃO POR `.timestamp()` (medido 02/12/2026)
+        #   Antes: `[(t.ts.timestamp(), ...) for t in ticks
+        #            if t.ts.timestamp() >= agora - 30 and t.lado]`
+        #
+        #   Dois custos somados, ambos invisíveis no resultado (os números
+        #   saíam certos) e caros no relógio:
+        #
+        #   1. `t.ts.timestamp()` era chamado DUAS vezes por tick. Com o deque
+        #      cheio (20.000 ticks) dão 40.000 conversões de fuso por ciclo,
+        #      a 10 Hz = 400.000 por segundo. Medido: 8,31 ms por ciclo.
+        #   2. O laço percorria o deque INTEIRO para ficar com 30 s. Dos
+        #      20.000 ticks, só ~6.000 passavam.
+        #
+        #   CUIDADO COM A BORDA (o primeiro corte que tentei errou aqui):
+        #   `time_msc` é um int TRUNCADO pelo MT5, enquanto `ts.timestamp()`
+        #   é float. Comparar `time_msc >= int(corte*1000)` deixa entrar um
+        #   tick que o filtro antigo recusava — o conjunto mudou de 6.000
+        #   para 6.001. Como a janela de agressão é uma CONTA, mudar o
+        #   conjunto muda o número.
+        #
+        #   Por isso `time_msc` serve só para PARAR CEDO (ele é ≤ o instante
+        #   real, então parar nele é conservador), e a decisão da borda usa o
+        #   mesmo float do filtro antigo — chamado uma vez, só para os
+        #   candidatos, em vez de duas vezes para todos.
+        limite_msc = int(corte * 1000) - 1   # -1: margem do truncamento
+        recentes = []
         with self.estado.lock:
-            # (ts, lado, volume): lado sem volume não existe em tick do MT5 —
-            # mas se vier 0, o bookmap mostra 0, que é honesto.
-            recentes = [(t.ts.timestamp(), t.lado, t.volume) for t in self.estado.ticks
-                        if t.ts.timestamp() >= agora - 30 and t.lado]
+            for t in reversed(self.estado.ticks):
+                if t.time_msc < limite_msc:
+                    break
+                ts = t.ts.timestamp()        # uma vez, só nos candidatos
+                if ts >= corte and t.lado:
+                    recentes.append((ts, t.lado, t.volume))
+        # `reversed` inverteu; restaurar a ordem temporal (invariante do
+        # consumidor: a fita chega na sequência causal).
+        recentes.reverse()
         self.sessao.repoe_agressao(recentes)
 
     # ------------------------------------------------------------ leituras

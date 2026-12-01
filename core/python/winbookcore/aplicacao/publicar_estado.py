@@ -33,6 +33,13 @@ def _ladder_para_contrato(snap: Snapshot | None) -> list[list]:
 def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, int],
                   stats_coleta: dict, stats_arquivo: dict,
                   ciclo_ms: float = 0.0, ciclos: int = 0,
+                  # Percentis do ciclo (02/12/2026). Opcionais para não
+                  # quebrar chamadores antigos (replay, testes), mas o painel
+                  # precisa deles: `ciclo_ms` sozinho é UM instante, e a
+                  # decisão de arquitetura depende da CAUDA.
+                  ciclo_p50: float | None = None,
+                  ciclo_p95: float | None = None,
+                  ciclo_p99: float | None = None,
                   relogio: Relogio | None = None,
                   volume_agressao: tuple[float, float] | None = None,
                   microestrutura: dict | None = None,
@@ -104,7 +111,11 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
                           for s, c, v in (vol_por_segundo or [])],
         "coleta": stats_coleta,
         "arquivo": stats_arquivo,
-        "motor": {"ciclo_ms": round(ciclo_ms, 2), "ciclos": ciclos},
+        "motor": {"ciclo_ms": round(ciclo_ms, 2), "ciclos": ciclos,
+                  # Janela móvel (~30 s). None até o laço encher — "não sei"
+                  # é honesto, 0.0 não é.
+                  "ciclo_p50": ciclo_p50, "ciclo_p95": ciclo_p95,
+                  "ciclo_p99": ciclo_p99},
         # MOTOR DE MICROESTRUTURA (Fase 3, 21/11/2026).
         # Volume Profile (sessão + D-1), Delta, Microprice, Book Skew, OFI e
         # detectores de absorção/exaustão. Calculado em O(1) por evento no
