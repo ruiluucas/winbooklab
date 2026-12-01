@@ -95,7 +95,6 @@ liquidar.** A exaustão entrega +2,65. Não fecha nem no cenário otimista.
 ---
 
 ## 3. A exaustão: o único gatilho que sobreviveu — e por que não opera
-
 Da v2, só a exaustão passou pelos três controles. Mas a re-medição de
 01/12 (`research/remedida_exaustao.py`) refez a conta com o que faltava:
 
@@ -114,6 +113,50 @@ insuficiente por um fator de ~10.
 
 **Veredito:** `[PASS]`. Não há evidência de edge na exaustão.
 Nível de evidência: `backtest`.
+
+### 3.1 A exaustão não dispara no rastreador real — medido
+
+Os 762 eventos da v2 não saíram do rastreador de produção. Sairam de scripts
+de pesquisa com outra janela. Rodando o **`RastreadorMicroestrutura` real**
+sobre a série nova (`research/rastreador_na_serie.py`):
+
+```
+2026-12-01: 556.544 ticks, 42.000 snapshots de book
+DISPAROU_alta  = 0
+DISPAROU_baixa = 0
+```
+
+Zero em 5 h de pregão. Não é bug: o funil
+(`research/diagnostico_funil_exaustao.py`) mostra onde morre:
+
+| etapa | avaliações | % |
+|---|---:|---:|
+| avaliadas | 3.711 | 100% |
+| **reprova distância à zona** (tol 15 pts) | **3.088** | **83,2%** |
+| passa a zona | 623 | 16,8% |
+| **reprova queda de agressão** (precisa ≤ 0,5) | **607** | **16,4%** |
+| passa a queda | **0** | **0,0%** |
+
+Duas causas independentes:
+
+1. **A zona estrutural reprova 83%.** `dist_zona` p50 = 65 pts contra
+   tolerância de 15. Só 15,8% do dia o preço está perto de POC/VAH/VAL — é
+   o esperado: a value area é o centro do volume e o preço visita as bordas
+   de passagem.
+2. **A razão de agressão não cai a 0,5.** Medido em 516.420 amostras:
+   p01 = 0,58 · p05 = 0,94 · p50 = 0,99. Só **0,84%** dos ticks têm razão
+   ≤ 0,5. Com janela deslizante de 30 s, "agora" e "antes" diferem por
+   poucos ticks em ~3.950.
+
+**Consequência:** o número +2,65 de alpha medido sobre `eventos_validos.json`
+descreve uma regra que o código em produção **não executa**. Antes de
+perguntar se a exaustão paga custo, é preciso decidir qual das duas janelas
+é a regra — a dos scripts de pesquisa ou a do rastreador.
+
+O rastreador está correto no que se propõe: com volume caindo à metade em
+blocos discretos, devolve razão 0,5033 e dispara
+(`core/tests/test_exaustao_rastreador.py`). O que não acontece é a queda
+discreta no fluxo contínuo.
 
 ---
 
