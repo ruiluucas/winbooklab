@@ -135,7 +135,8 @@ def test_coletor_popula_estado_e_motor_ve_mid():
         st = col.estado.stats()
         assert st["n_snap"] >= 3, f"so {st['n_snap']} snapshots em ~1,5 s"
         assert col.estado.snapshot.ladder, "ladder vazio"
-        assert len(col.estado.ladder) == 10
+        # `estado.ladder` saiu (02/12): a fonte única é o próprio snapshot.
+        assert len(col.estado.snapshot.ladder_por_nivel()) == 10
         print(f"\n[coletor] {st['n_snap']} snaps, lat med {st['lat_med']} ms "
               f"p95 {st['lat_p95']} ms, mid {col.estado.snapshot.mid}")
     finally:
@@ -163,7 +164,9 @@ def test_ws_entrega_estado_valido():
             return {
                 "ts": snap.ts.timestamp() if snap else time.time(),
                 "mid": snap.mid if snap else None,
-                "ladder": [[l_, p, v] for (l_, p), v in col.estado.ladder.items()],
+                "ladder": [[l_, p, v]
+                           for (l_, p), v in col.estado.snapshot
+                           .ladder_por_nivel().items()],
                 "zonas": e["zonas"], "pernadas": e["pernadas"],
                 "alvo": e["alvo"], "stop": e["stop"], "posicao": e["posicao"],
                 "trades": e["trades"], "stats": e["stats"], "sigma": e["sigma"],

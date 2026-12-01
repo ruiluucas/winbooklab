@@ -74,7 +74,8 @@ def test_coletor_le_book_de_10_niveis_da_ponte(coletor):
     assert len(snap.ladder) == 10
     assert snap.bid < snap.ask
     assert snap.mid == (snap.bid + snap.ask) / 2
-    assert len(coletor.estado.ladder) == 10
+    # `estado.ladder` saiu (02/12): fonte única é o snapshot.
+    assert len(coletor.estado.snapshot.ladder_por_nivel()) == 10
     print(f"\n[coletor] primeiro snapshot em {(time.time()-t0)*1000:.0f} ms, mid {snap.mid}")
 
 
@@ -134,7 +135,13 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
             return {
                 "ts": snap.ts.timestamp() if snap else time.time(),
                 "mid": snap.mid if snap else None,
-                "ladder": [[l, p, v] for (l, p), v in coletor.estado.ladder.items()],
+                # Usa o `snap` já capturado acima. Reler `estado.snapshot` aqui
+                # era o padrão de leitura dupla que a remoção de
+                # `estado.ladder` foi feita para eliminar: dois instantes
+                # diferentes no mesmo dict.
+                "ladder": ([[l, p, v] for (l, p), v in
+                            snap.ladder_por_nivel().items()]
+                           if snap else []),
                 "zonas": e["zonas"], "pernadas": e["pernadas"],
                 "alvo": e["alvo"], "stop": e["stop"], "posicao": e["posicao"],
                 "trades": e["trades"], "stats": e["stats"], "sigma": e["sigma"],
