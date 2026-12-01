@@ -58,7 +58,6 @@ class EstadoDeMercado:
         self.simbolo = simbolo
         self.lock = threading.RLock()
         self.snapshot: Snapshot | None = None
-        self.ladder: dict[tuple, int] = {}     # {(lado, preco): volume}
         # `deque` com teto, não `list` com `del [0]`: remover o primeiro item
         # de uma lista de 20 mil custa 20 mil movimentos de memória a CADA
         # tick. `deque(maxlen=...)` descarta o mais antigo em O(1).
@@ -246,7 +245,16 @@ class ColetarSnapshot:
                 # Gravador parado há muito: descarta o mais antigo em vez de
                 # crescer sem limite. Mesma política do buffer do banco.
                 self._fila_snap.popleft()
-            self.estado.ladder = snap.ladder_por_nivel()
+            # `estado.ladder` FOI REMOVIDO (auditoria 02/12/2026, arquitetura)
+            #   Era uma segunda cópia do book, derivada de `snap` a cada
+            #   snapshot, para o "formato do Estado". Ninguém a lia: o contrato
+            #   do WS monta a escada por `snap.por_lado()` e o gravador, a
+            #   microestrutura e o rastreador usam `snap.ladder`. Só os testes
+            #   a liam — cópia morta que ainda precisava ser mantida coerente.
+            #
+            #   O custo não era CPU (0,88 µs/snapshot, 206 ms por dia de
+            #   pregão). Era ter DUAS verdades do mesmo book que podiam
+            #   divergir sem ninguém notar. Uma fonte, agora: o snapshot.
             self.estado.n_snap += 1
             if em_leilao:
                 self.estado.n_leilao += 1

@@ -145,11 +145,28 @@ class ServidorWS:
             self.erros_envio += 1
 
     async def _push(self):
+        """Publica o estado a INTERVALO_PUSH. O provedor roda FORA do loop.
+
+        POR QUE `to_thread` (auditoria 02/12/2026, arquitetura)
+            `self.provedor()` é síncrono e toma `estado.lock` — o mesmo lock do
+            coletor. Chamado direto aqui, ele roda NO event loop: se o coletor
+            estiver dentro do lock, o loop inteiro para, e param junto o
+            envio dos frames E o tratamento de comandos do app (`ligar`,
+            `parar`). Medido: coletor 30 ms no lock -> frame levou 29 ms, e
+            nenhum comando processado nesse intervalo.
+
+            Levando a montagem para uma thread, o pior caso vira "o frame
+            atrasa"; o loop continua respondendo. O custo medido de
+            `montar_estado` é 7 µs (p95 10 µs), então o overhead do
+            `to_thread` é folgado no orçamento de 100 ms.
+        """
         while not self._parar.is_set():
             ini = time.monotonic()
             if self.clientes:
                 try:
-                    frame = envelope_estado(self.provedor())
+                    # Uma thread só: frames não se atropelam nem invertem ordem.
+                    frame = await asyncio.to_thread(
+                        lambda: envelope_estado(self.provedor()))
                 except Exception:  # noqa: BLE001
                     log.exception("provedor de estado falhou")
                     frame = None
