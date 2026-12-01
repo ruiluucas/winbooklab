@@ -65,7 +65,7 @@ export function CelulaPeca({ nome, p, desabilitado, onSubir }: {
 
 /** Ações + última mensagem, na mesma linha das peças. */
 export function BarraAcoes({
-  faltando, tudoOk, busy, msg, onSubirTudo, onDerrubar,
+  faltando, tudoOk, busy, msg, onSubirTudo, onDerrubar, onAbrirApp,
 }: {
   faltando: number;
   tudoOk: boolean;
@@ -73,6 +73,8 @@ export function BarraAcoes({
   msg: { texto: string; ruim: boolean } | null;
   onSubirTudo: () => void;
   onDerrubar: () => void;
+  /** Abre o app quando esta janela NÃO é ele (dev). Invisível no app real. */
+  onAbrirApp?: () => void;
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1">
@@ -85,6 +87,18 @@ export function BarraAcoes({
       >
         {busy === 'tudo' ? 'subindo…' : tudoOk ? 'no ar' : `subir (${faltando})`}
       </button>
+      {onAbrirApp && (
+        <button
+          type="button"
+          onClick={onAbrirApp}
+          disabled={busy !== null}
+          data-testid="stack-abrir-app"
+          title="Abre a janela do app (esta tela é o renderer em dev)"
+          className="whitespace-nowrap rounded-full border border-accent/40 px-1.5 py-[1px] text-[9.5px] font-semibold text-accent transition-colors hover:bg-accent/10 disabled:opacity-35"
+        >
+          app
+        </button>
+      )}
       <button
         type="button"
         onClick={onDerrubar}

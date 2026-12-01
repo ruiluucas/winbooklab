@@ -22,6 +22,15 @@
 'use strict';
 
 const { app, BrowserWindow, ipcMain, session } = require('electron');
+
+// IDENTIDADE PARA O DESKTOP (Linux/KDE) — roda ANTES de qualquer janela.
+// Sem isso o KDE não encontra a .desktop correspondente e agrupa a janela sob
+// "Electron": logo do Electron na barra de tarefas e no alt-tab, e o nome
+// "electron" no task switcher. O nome tem de bater com o arquivo
+// `winbooklab.desktop` (scripts/winbooklab.desktop).
+app.setName('Win Book Map');
+app.setDesktopName('winbooklab.desktop');
+if (process.platform === 'linux') app.commandLine.appendSwitch('class', 'winbooklab');
 const path = require('path');
 const fs = require('fs');
 const stack = require('./lib/stack');
@@ -29,7 +38,45 @@ const stack = require('./lib/stack');
 const DEV = process.env.WBL_DEV === '1' || process.env.WBL_DEV === 'true';
 const PORTA_DEV = Number(process.env.WBL_DEV_PORTA) || 5173;
 
+// `win` declarada ANTES do bloco de lock: `second-instance` a referencia, e
+// `let` tem TDZ — usar antes da linha de declaração estoura em runtime.
 let win = null;
+
+// ===========================================================================
+// INSTANCIA UNICA (corrigido 02/12/2026)
+//
+// O BUG: nao havia trava nenhuma. Cada chamada de `app/launch.sh` terminava
+// com `exec electron`, entao CADA execucao do launcher abria OUTRA janela.
+// `scripts/winbooklab.sh` nao espera o app sair (ele so aguarda o WebSocket
+// do core, ate 120 s), entao cliques repetidos deixavam varios launchers
+// pendurados — e o app "reabria na cara do usuario" quando uma janela era
+// fechada: nao era a mesma janela voltando, era a proxima da fila.
+//
+// Medido: 5 processos `winbooklab.sh` simultaneos e 3 instancias do Electron.
+//
+// `requestSingleInstanceLock` resolve na raiz: a segunda instancia NAO abre
+// janela, entrega os argumentos para a primeira (via `second-instance`) e
+// sai. Sem isto, qualquer correcao no script seria paliativo — o Electron
+// precisa recusar a segunda copia sozinho.
+//
+// `app.quit()` aqui e deliberado e imediato: quem nao tem o lock nao deve
+// tocar em disco, banco, Wine nem core.
+// ===========================================================================
+const temLock = app.requestSingleInstanceLock();
+if (!temLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    // Alguem clicou no icone com o app ja aberto: traz a janela existente
+    // para a frente em vez de abrir outra. Restaurar se estava minimizada —
+    // sem isto o clique parece "nao fazer nada".
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+}
 
 function caminhoRenderer() {
   const dist = path.join(__dirname, 'dist', 'index.html');
@@ -43,7 +90,13 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1500, height: 1000, minWidth: 1000, minHeight: 680,
     backgroundColor: '#0b0e14',
-    title: 'WIN Book Lab',
+    title: 'Win Book Map',
+    // Ícone da janela E do dock/barra de tarefas. Sem `icon`, o Electron mostra
+    // o logo genérico dele (o "app electron" que aparecia no Wayland). O
+    // setAppUserModelId/desktopName do app_id abaixo é o que faz o KDE casar a
+    // janela com `winbooklab.desktop` — e é de lá que o KDE tira o ícone.
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    app_id: 'winbooklab',
     frame: false,               // titlebar propria
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
@@ -96,6 +149,9 @@ ipcMain.handle('stack-subir', async (_e, peca) => {
 });
 ipcMain.handle('stack-subir-tudo', () => stack.subirTudo());
 ipcMain.handle('stack-derrubar', async (_e, opcoes) => stack.derrubar(opcoes || {}));
+// Abrir o app PELO app (dev). Sem isto o painel subia 4 das 5 peças e o app
+// continuava sendo a única que exigia clique no desktop.
+ipcMain.handle('stack-abrir-app', () => stack.abrirApp());
 
 // ---------- replay (leitura de JSON de pesquisa) ----------
 // O preload diz que o renderer "nunca ganha acesso a filesystem" — e continua
@@ -171,18 +227,41 @@ let encerrando = false;
 app.on('before-quit', (evento) => {
   if (encerrando) return;
   const st = require('./lib/stack');
-  // Só vale a pena se algo do stack está no ar; sem isto o fechamento de um
-  // app já limpo pagaria 2 s de espera à toa.
-  st.estado().then((e) => {
-    // `estado()` devolve { core: {noAr,...}, ponte: {...}, ... } — não
-    // `{pecas: [...]}`. Ler a chave errada deixava o fechamento sempre
-    // "vazio" e a limpeza nunca rodava.
-    const temAlgo = Object.values(e || {}).some((p) => p && p.noAr);
-    if (!temAlgo) return;
-    evento.preventDefault();
+  // FECHAMENTO À PROVA DE TRAVA (02/12/2026)
+  //   O código anterior fazia `preventDefault()` e só chamava `app.quit()` no
+  //   `.finally()` da limpeza. Se `estado()` ficasse pendurado (RPC morta,
+  //   `docker` travado) o `finally` nunca rodava — e o `preventDefault()` já
+  //   tinha CANCELADO o fechamento. Resultado: o X não fecha o app.
+  //
+  //   Agora há um teto duro: passado `PRAZO_LIMPEZA_MS`, o app fecha de
+  //   qualquer jeito. Limpar o ambiente é desejável; impedir o usuário de
+  //   sair não é negociável.
+  const PRAZO_LIMPEZA_MS = 4000;
+  let liberado = false;
+  const libera = () => {
+    if (liberado) return;
+    liberado = true;
     encerrando = true;
+    app.quit();
+  };
+
+  // Régua de segurança: vale para TODOS os caminhos, inclusive os que não
+  // previnem o fechamento (o timer só faz sentido se impedimos).
+  const trava = setTimeout(() => {
+    try { console.warn('[app] limpeza estourou o prazo; fechando assim mesmo'); } catch { /* sem console */ }
+    libera();
+  }, PRAZO_LIMPEZA_MS);
+  if (trava.unref) trava.unref();
+
+  st.estado().then((e) => {
+    const temAlgo = Object.values(e || {}).some((p) => p && p.noAr);
+    if (!temAlgo) {
+      clearTimeout(trava);
+      return;                     // nada para limpar: deixa o quit normal
+    }
+    evento.preventDefault();
     st.derrubar({ comBanco: false })
       .catch(() => { /* fecha de qualquer forma */ })
-      .finally(() => app.quit());
-  }).catch(() => { /* estado falhou: não bloqueia o fechamento */ });
+      .finally(() => { clearTimeout(trava); libera(); });
+  }).catch(() => { clearTimeout(trava); /* estado falhou: não bloqueia */ });
 });

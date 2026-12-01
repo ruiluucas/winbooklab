@@ -13,7 +13,7 @@ import { stackApi, type EstadoStack, type NomePeca, type Resposta } from '../ipc
 import { Painel } from './Tooltip';
 import { BarraAcoes, CelulaPeca } from './PainelStack.partes';
 
-const ORDEM: NomePeca[] = ['mt5', 'ponte', 'core', 'db'];
+const ORDEM: NomePeca[] = ['mt5', 'ponte', 'andaime', 'core', 'db'];
 /** O "subir tudo" cobre estes; o banco é opcional e fica de fora. */
 const ESSENCIAIS: NomePeca[] = ['mt5', 'ponte', 'core'];
 
@@ -57,6 +57,14 @@ export function PainelStack() {
     if (!stackApi) return;
     setBusy(p);
     try { aplicar(await stackApi.subir(p)); } finally { setBusy(null); }
+  };
+
+  // Só aparece quando o painel roda no navegador (vite dev): ali não há janela
+  // Electron para o botão "app" abrir, então ele é o caminho.
+  const abrirApp = async () => {
+    if (!stackApi) return;
+    setBusy('app');
+    try { aplicar(await stackApi.abrirApp()); } finally { setBusy(null); }
   };
 
   const derrubar = async () => {
@@ -113,6 +121,7 @@ export function PainelStack() {
           busy={busy}
           msg={msg}
           onSubirTudo={() => void subirTudo()}
+          onAbrirApp={stackApi ? () => void abrirApp() : undefined}
           onDerrubar={() => void derrubar()}
         />
       </div>

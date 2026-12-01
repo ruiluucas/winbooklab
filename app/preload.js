@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld('stack', {
   subirTudo: () => ipcRenderer.invoke('stack-subir-tudo'),
   /** Derruba na ordem inversa. `{ comBanco: true }` inclui o banco. */
   derrubar: (opcoes) => ipcRenderer.invoke('stack-derrubar', opcoes),
+  /** Abre/religa o app quando ele NÃO é a janela atual (dev, duas janelas). */
+  abrirApp: () => ipcRenderer.invoke('stack-abrir-app'),
 });
 
 /**

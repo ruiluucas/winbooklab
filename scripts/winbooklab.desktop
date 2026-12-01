@@ -1,22 +1,23 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=winbooklab
-Name[pt_BR]=winbooklab
+Name=Win Book Map
+Name[pt_BR]=Win Book Map
 GenericName=Laboratório de microestrutura WIN
-Comment=Sobe MT5 + TimescaleDB + core e abre o app de bookmap do WIN (mini-índice B3)
+Comment=Abre o app de bookmap do WIN (mini-índice B3); o painel da stack sobe MT5, ponte, core e banco
 Exec=/home/rui/Projetos/winbooklab/scripts/winbooklab.sh
 Path=/home/rui/Projetos/winbooklab
-Icon=utilities-system-monitor
+Icon=/home/rui/Projetos/winbooklab/app/build/icon.png
 Terminal=false
 StartupNotify=true
+StartupWMClass=winbooklab
 Categories=Office;
 Keywords=trading;quant;B3;WIN;bookmap;microestrutura;
 Actions=noapp;status;
 
 [Desktop Action noapp]
-Name=Subir sem o app
-Exec=/home/rui/Projetos/winbooklab/scripts/winbooklab.sh --no-app
+Name=Subir stack no terminal (com log)
+Exec=/home/rui/Projetos/winbooklab/scripts/winbooklab.sh --stack
 
 [Desktop Action status]
 Name=Ver estado do stack
