@@ -133,6 +133,16 @@ services:
       # exigindo CONFIRMO (duas travas, ver ADR-0004).
       WBL_BOOT_MODO: ${WBL_BOOT_MODO:-paper}
       MT5_ALLOW_TRADING: ${MT5_ALLOW_TRADING:-0}
+      # BIND DO WEBSOCKET (auditoria 02/12/2026, achado #2)
+      #   Faltava esta linha: `WBL_WS_HOST` existia no .env, mas o Compose só
+      #   injeta o que está em `environment:` — a variável nunca chegava ao
+      #   container e o core caía no default do código (0.0.0.0). Em
+      #   `network_mode: host` isso publica o WS em TODAS as interfaces da
+      #   máquina: medido com `ss -lnt` mostrando `0.0.0.0:8765`.
+      #
+      #   Agora o valor do .env é repassado, e o default aqui é loopback.
+      WBL_WS_HOST: ${WBL_WS_HOST:-127.0.0.1}
+      WBL_WS_PORT: ${WBL_WS_PORT:-8765}
     healthcheck:
       test:
         - CMD-SHELL

@@ -24,9 +24,16 @@ AUTORIZACAO DE ORDEM E AQUI, NO SERVIDOR
     envio real ainda depende de MT5_ALLOW_TRADING=1 na capacidade (mt5_cliente).
     Dois cadeados para a operacao irreversivel.
 
-ESCUTA EM 0.0.0.0
-    No compose o WS e publicado pelo mapeamento de porta; escutar so em
-    127.0.0.1 dentro do container deixaria a porta mapeada inutil.
+ESCUTA EM 127.0.0.1 POR PADRÃO (auditoria 02/12/2026, achado #2)
+    Antes o default era `0.0.0.0`, com o argumento de que "no compose o WS é
+    publicado pelo mapeamento de porta". Esse argumento caducou: o serviço
+    `core` roda com `network_mode: host`, onde NÃO existe mapeamento — o bind
+    do processo é o bind real da máquina. Com `0.0.0.0` o WebSocket ficava
+    acessível de qualquer aparelho da LAN (medido: `ss -lnt` -> 0.0.0.0:8765),
+    e ele aceita comandos `ligar`/`parar` sem autenticação.
+
+    Agora o default falha FECHADO: sem `WBL_WS_HOST` no ambiente, escuta só em
+    loopback. Para expor de propósito, defina a variável de forma explícita.
 """
 from __future__ import annotations
 
@@ -47,7 +54,7 @@ log = logging.getLogger("core.ws")
 # passa de 1 s aparece com o traceback inteiro (WBL_DEBUG_LENTO=1).
 logging.getLogger("asyncio").setLevel(logging.WARNING)
 
-HOST = os.getenv("WBL_WS_HOST", "0.0.0.0")
+HOST = os.getenv("WBL_WS_HOST", "127.0.0.1")
 PORTA = int(os.getenv("WBL_WS_PORT_CONTAINER", "8765"))
 INTERVALO_PUSH = 0.1
 MAX_CLIENTE_MB = int(os.getenv("WBL_WS_MAX_MSG", "4"))
