@@ -40,6 +40,7 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
                   ciclo_p50: float | None = None,
                   ciclo_p95: float | None = None,
                   ciclo_p99: float | None = None,
+                  watchdog: dict | None = None,
                   relogio: Relogio | None = None,
                   volume_agressao: tuple[float, float] | None = None,
                   microestrutura: dict | None = None,
@@ -115,7 +116,10 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
                   # Janela móvel (~30 s). None até o laço encher — "não sei"
                   # é honesto, 0.0 não é.
                   "ciclo_p50": ciclo_p50, "ciclo_p95": ciclo_p95,
-                  "ciclo_p99": ciclo_p99},
+                  "ciclo_p99": ciclo_p99,
+                  # None quando não há watchdog (replay, testes). O app
+                  # trata None como "sem informação", não como "saudável".
+                  "watchdog": watchdog},
         # MOTOR DE MICROESTRUTURA (Fase 3, 21/11/2026).
         # Volume Profile (sessão + D-1), Delta, Microprice, Book Skew, OFI e
         # detectores de absorção/exaustão. Calculado em O(1) por evento no

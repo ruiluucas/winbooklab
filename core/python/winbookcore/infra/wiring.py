@@ -66,6 +66,17 @@ class Aplicacao:
         return self.comandos.executar(msg)
 
     # -------------------------------------------------------- ponta/leitura
+    def _marca_fluxos(self) -> tuple:
+        """(t_recv_ns do book, contador de tick) — o que diz "chegou dado"."""
+        with self.estado.lock:
+            snap = self.estado.snapshot
+            book = snap.t_recv_ns if snap is not None else None
+            # `n_tick` já existe no estado; usar o contador evita campo novo
+            # e captura tick repetido do mesmo preço (que o `t_recv_ns` do
+            # snapshot não capturaria).
+            tick = self.estado.n_tick
+        return book, tick
+
     def leitura_muda(self, pausa_s: float | None = None) -> dict:
         """A ponte diz "ligada" mas o dado parou? Olha BOOK e TICK separados.
 
@@ -95,19 +106,36 @@ class Aplicacao:
 
         pausa_s = 2.0 if pausa_s is None else pausa_s
 
-        def _marca():
+        b_depois, t_depois = self._marca_fluxos()
+        if pausa_s <= 0:
+            # MODO SEM DORMIR (02/12/2026) — o que o laço usa.
+            #
+            # O BUG: esta função dormia `time.sleep(2.0)` para comparar dois
+            # instantes. O `main` a chamava a cada 2 s via `to_thread`, então
+            # o laço ESPERAVA 2 s para receber a resposta, a cada 2 s.
+            # Medido: o laço fazia 24 voltas em 12 s em vez de 119, e o maior
+            # intervalo entre voltas era 2,10 s — exatamente o valor que o
+            # watchdog (recém-instalado) passou a acusar.
+            #
+            # O laço JÁ tem esses dois instantes: ele chamou esta função na
+            # volta anterior. Basta guardar a marca, não dormir de novo.
+            # Em modo `pausa_s <= 0` comparamos com a amostra da chamada
+            # anterior; a primeira chamada só registra e não opina.
             with self.estado.lock:
-                snap = self.estado.snapshot
-                book = snap.t_recv_ns if snap is not None else None
-                # `n_tick` já existe no estado; usar o contador evita campo
-                # novo e captura tick repetido do mesmo preço (que o
-                # `t_recv_ns` do snapshot não capturaria).
-                tick = self.estado.n_tick
-            return book, tick
-
-        b_antes, t_antes = _marca()
-        time.sleep(pausa_s)
-        b_depois, t_depois = _marca()
+                antes = self._marca_anterior
+                self._marca_anterior = (b_depois, t_depois, time.time())
+            if antes is None:
+                return {"book": False, "tick": False,
+                        "qualquer": False, "algum": False}
+            b_antes, t_antes, t_antes_s = antes
+            if time.time() - t_antes_s < pausa_s:
+                # Chegou cedo demais para um veredito: ainda não deu tempo
+                # de o fluxo mostrar vida no intervalo pedido.
+                return {"book": False, "tick": False,
+                        "qualquer": False, "algum": False}
+        else:
+            b_antes, t_antes = self._marca_fluxos()
+            time.sleep(pausa_s)
 
         def _parou(antes, depois, iam):
             if antes is None:
@@ -147,6 +175,11 @@ class Aplicacao:
             ciclo_p50=self._ciclo_percentil(0.50),
             ciclo_p95=self._ciclo_percentil(0.95),
             ciclo_p99=self._ciclo_percentil(0.99),
+            # Saúde do laço, vista de FORA dele (thread do watchdog).
+            # Dentro do contrato porque o painel precisa distinguir
+            # "mercado parado" de "core travado" — foi essa ambiguidade que
+            # deixou 130.520 ticks parados parecendo normal em 23/11.
+            watchdog=self.watchdog.stats() if self.watchdog is not None else None,
             volume_agressao=self.sessao.volume_agressao(),
             microestrutura=micro,
             # Volume DISCRETO por segundo: cada coluna do bookmap pega o seu.
@@ -182,6 +215,10 @@ class Aplicacao:
     #: para `sorted()` concorrente com `append()` — o lock é o que impede
     #: `RuntimeError: deque mutated during iteration` num frame.
     _lock_ciclos: threading.Lock = field(default_factory=threading.Lock)
+    #: `Watchdog` do laço, injetado pelo `main`. None em testes e no replay.
+    watchdog: object | None = None
+    #: Amostra da checagem anterior de `leitura_muda` em modo sem dormir.
+    _marca_anterior: tuple | None = None
 
     # ------------------------------------------------------------- ciclo
     def ciclo(self) -> dict | None:
