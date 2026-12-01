@@ -194,10 +194,22 @@ class Aplicacao:
         with self.estado.lock:
             ticks = list(self.estado.ticks)
         for tk in ticks:
-            chave = (tk.time_msc, tk.t_recv_ns)
-            if chave <= getattr(self, "_ultimo_tick_arq", (-1, -1)):
+            # CHAVE SÓ PELO RELÓGIO MONOTÔNICO LOCAL (auditoria 01/12/2026)
+            #
+            #   Antes: `(tk.time_msc, tk.t_recv_ns)`, comparado
+            #   LEXICOGRAFICAMENTE. `time_msc` vem do servidor e pode saltar
+            #   (drift do broker, reancoragem em mt5.py, virada de dia). Um
+            #   único tick com `time_msc` adiantado empurrava a chave para
+            #   frente e TODO tick seguinte do dia caía no `continue` — perda
+            #   silenciosa até o fim da sessão, sem erro no log. É a forma
+            #   exata do incidente de 23/11.
+            #
+            #   `t_recv_ns` é `perf_counter_ns()` do processo: monotônico,
+            #   sem saltos. Deduplica o que precisa (o mesmo tick entrando
+            #   duas vezes no buffer) e nunca descarta em bloco.
+            if tk.t_recv_ns <= getattr(self, "_ultimo_tick_arq", -1):
                 continue
-            self._ultimo_tick_arq = chave
+            self._ultimo_tick_arq = tk.t_recv_ns
             self.gravador.gravar_tick(tk)
         for a in self.coletar.drenar_agregados(int(time.time()) - 2):
             self.gravador.gravar_agregado(a)

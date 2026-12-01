@@ -112,6 +112,13 @@ class _Acumulador:
 
     # ---------------------------------------------------------- entrada
     def soma(self, preco: float, volume: float, lado: int = 0) -> None:
+        # Preço <= 0 não é negócio: é leilão sem `last`, tick corrompido ou
+        # sentinela do MT5. Deixar entrar zera/degenera POC, VAH e VAL — o
+        # perfil passa a apontar para um preço que nunca existiu, e toda a
+        # distância a zona (que arma absorção/exaustão) fica errada.
+        # (auditoria 01/12/2026)
+        if preco is None or preco <= 0:
+            return
         b = arredonda_bin(preco, self.bin_pontos)
         nv = self.bins.get(b)
         if nv is None:
