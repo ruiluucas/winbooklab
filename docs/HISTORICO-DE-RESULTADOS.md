@@ -62,12 +62,22 @@ stop 30     +219     +619     +1454      +964      +364
 
 ## 2. Custo — o que qualquer resultado precisa vencer
 
-Spread medido no book (336.915 snapshots): **p50 = 5,0 pts (1 tick) em 97,1%**
-do tempo; 2,8% com 10 pts; cauda até 50 pts.
+Spread medido no book (336.915 snapshots de 23–26/11): **p50 = 5,0 pts
+(1 tick) em 97,1%** do tempo; 2,8% com 10 pts; cauda até 50 pts.
+
+**RE-MEDIDO 01/12/2026** (a série nova, pós-conserto da ponte): 1.134
+snapshots entre 11:26 e 11:57 — **p50 = 5,0 pts em 93,6%**, 6,4% em 10 pts,
+desvio 1,23. Confirmado por outra via: `symbol_info.spread = 5`,
+`point = 1.0`, `digits = 0`, `ask - bid = 5,0`.
+
+> Cuidado que já custou uma conclusão errada: `symbol_info.spread` reportou
+> **10** num instante isolado do dia e eu quase tratei isso como "o spread
+> dobrou". Era spread momentaneamente alargado. A medição válida é a
+> distribuição no book ao longo do tempo, não um ponto.
 
 ```
 CUSTO = S + E + C + 2X
-S = spread           5,0 pts   [medido no book]
+S = spread           5,0 pts   [medido no book, 2 séries independentes]
 E = emol+registro    2,56 pts  [tabela B3]
 C = corretagem       depende da nota [NÃO VERIFICADO]
 X = slippage além do toque   [NÃO MEDIDO]
@@ -75,13 +85,12 @@ X = slippage além do toque   [NÃO MEDIDO]
 
 | cenário | custo round trip |
 |---|---|
-| otimista (X=0, corretagem 0) | **7,6 pts** |
-| realista (X=half-tick) | **12,6 pts** |
-| pessimista (X=1 tick + R$1/ordem) | **22,6 pts** |
+| otimista (X=0, corretagem 0) | **7,56 pts** |
+| realista (X=half-tick) | **12,56 pts** |
+| pessimista (X=1 tick + R$1/ordem) | **22,56 pts** |
 
-**Medição de 01/12/2026 (MT5 ao vivo, 10h):** spread de **10 pts** (2 ticks).
-Se o pregão mantiver esse nível, o piso do custo sobe e nenhum alpha de
-gatilho abaixo de ~10 pts paga a conta.
+**Break-even: alpha bruto precisa passar de 7,56 pts para o round trip
+liquidar.** A exaustão entrega +2,65. Não fecha nem no cenário otimista.
 
 ---
 
@@ -99,7 +108,6 @@ Da v2, só a exaustão passou pelos três controles. Mas a re-medição de
 | por dia | 4/4 positivos | 6,73 · 0,22 · 10,17 · **−2,14** |
 
 Com meio spread por lado: alpha **+0,15**, t 0,44. O **26/11 é negativo**.
-
 Poder: com alpha 2,65 e sd 34,9, são necessários **~2.730 eventos** =
 **~58 pregões** a 47 operações/dia. A meta anterior ("28 h em 6 dias") era
 insuficiente por um fator de ~10.
