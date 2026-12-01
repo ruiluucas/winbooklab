@@ -75,7 +75,15 @@ class ExecutorFalso:
         self.chamadas.append((etapa, direcao, volume, preco, symbol))
         if self.falhar:
             raise RuntimeError("ponte caiu")
-        return ResultadoOrdem(etapa, True)
+        # PREENCHIMENTO DEVOLVIDO (auditoria 02/12/2026, achado #3)
+        #   Antes devolvia `ResultadoOrdem(etapa, True)` sem preço nenhum. Com
+        #   a reconciliação ligada isso passou a significar "executou mas não
+        #   sei a que preço", que o motor trata como NÃO confirmada — e o
+        #   teste, que só queria ver a chamada, começou a falhar por um
+        #   motivo bom. O dublê agora devolve o preço que recebeu, que é o
+        #   comportamento do MT5 quando a ordem enche no preço mandado.
+        return ResultadoOrdem(etapa, True, None,
+                              preco_exec=float(preco), volume_exec=volume)
 
 
 class GravadorFalso:

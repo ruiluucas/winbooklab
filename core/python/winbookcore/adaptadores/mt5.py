@@ -308,9 +308,13 @@ class ExecutorMT5:
             if isinstance(r, dict):
                 retcode = r.get("retcode")
                 comentario = r.get("comment") or ""
+                preco_exec = r.get("price")
+                volume_exec = r.get("volume")
             else:
                 retcode = getattr(r, "retcode", None)
                 comentario = getattr(r, "comment", "") or ""
+                preco_exec = getattr(r, "price", None)
+                volume_exec = getattr(r, "volume", None)
             # FALHA FECHADA (auditoria 01/12/2026)
             #   Antes era `retcode is None or retcode == 10009` — ou seja,
             #   resposta SEM retcode era tratada como ordEM EXECUTADA. Se a
@@ -319,11 +323,38 @@ class ExecutorMT5:
             #   Só 10009 (TRADE_RETCODE_DONE) é execução.
             ok = retcode == 10009
             if ok:
-                return ResultadoOrdem(etapa, True, None)
+                # PREENCHIMENTO REAL (auditoria 02/12/2026, achado #3)
+                #   O preço que a corretora devolveu, não o que pedimos. Pode
+                #   vir None se a ponte não repassar `price` — nesse caso
+                #   `confirmada` é False e a reconciliação recusa, em vez de
+                #   assumir o preço planejado. Assumir seria inventar fill.
+                #
+                #   ARMADILHA: a ponte devolve `0.0` (não `None`) quando o
+                #   campo falta — `float(getattr(r, "price", 0.0) or 0.0)`.
+                #   `0.0` é falsy, então o teste é `> 0`, não só `if preco`.
+                preco_exec = _numero_positivo(preco_exec)
+                volume_exec = _numero_positivo(volume_exec)
+                return ResultadoOrdem(etapa, True, None,
+                                      preco_exec=preco_exec,
+                                      volume_exec=volume_exec)
             motivo = f"retcode={retcode} {comentario}".strip()
             return ResultadoOrdem(etapa, False, motivo[:200])
         except Exception as e:  # noqa: BLE001
             return ResultadoOrdem(etapa, False, str(e)[:200])
+
+
+def _numero_positivo(v) -> float | None:
+    """Converte para float só se for um número > 0; senão devolve None.
+
+    A ponte restrita manda `0.0` quando o campo não veio (não `None`), e `0.0`
+    é falsy — por isso a checagem é `> 0`. Devolver `None` para "não veio"
+    mantém a distinção que a reconciliação precisa: "não sei" != "preço zero".
+    """
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f > 0 else None
 
 
 def _agora_ns() -> int:

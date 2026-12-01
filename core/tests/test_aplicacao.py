@@ -185,6 +185,16 @@ def test_caso_decidir_real_envia_entrada_e_saida():
 
 
 def test_caso_decidir_erro_de_ordem_nao_derruba_o_sinal():
+    """Falha de ordem não mata o loop — E não deixa posição fantasma.
+
+    ESTE TESTE EXIGIA O BUG (auditoria 02/12/2026, achado #3)
+        A versão anterior terminava com:
+            assert s.posicao is not None   # a posição continua sendo gerida
+        Ou seja: a ordem de entrada tinha falhado e o teste CRAVAVA que a
+        sessão continuasse posicionada. Era o achado #3 escrito como
+        contrato — "evita derrubar o processo", mas o motor passa a
+        administrar uma posição que não existe na corretora.
+    """
     ex = ExecutorFalso(falhar=True)
     s = sessao_do_dia("real")
     caso = DecidirEntrada(s, executor=ex)
@@ -193,7 +203,10 @@ def test_caso_decidir_erro_de_ordem_nao_derruba_o_sinal():
     ev = caso.executar()                  # não levanta
     assert ev is not None and ev["evento"] == "entrada"
     assert "ponte caiu" in (s.ultimo_erro or "")
-    assert s.posicao is not None          # a posição continua sendo gerida
+    # A ordem FALHOU: não há posição. O estado virtual segue o fato.
+    assert s.posicao is None, (
+        "a ordem de entrada falhou e a sessão ficou posicionada. O motor "
+        "gerenciaria uma posição inexistente: alvo, stop e P&L de fantasia.")
 
 
 def test_caso_decidir_sem_pernadas_suficientes_nao_entra():
