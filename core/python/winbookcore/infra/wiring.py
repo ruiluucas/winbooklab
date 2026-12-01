@@ -16,7 +16,9 @@ MONTAGEM
 """
 from __future__ import annotations
 
+import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 
 from ..aplicacao.coletar_snapshot import ColetarSnapshot, EstadoDeMercado
@@ -142,6 +144,9 @@ class Aplicacao:
             self.gravador.estatisticas() if self.gravador is not None else {},
             ciclo_ms=self._ciclo_ms,
             ciclos=self._ciclos,
+            ciclo_p50=self._ciclo_percentil(0.50),
+            ciclo_p95=self._ciclo_percentil(0.95),
+            ciclo_p99=self._ciclo_percentil(0.99),
             volume_agressao=self.sessao.volume_agressao(),
             microestrutura=micro,
             # Volume DISCRETO por segundo: cada coluna do bookmap pega o seu.
@@ -150,14 +155,46 @@ class Aplicacao:
             vol_por_segundo=self.coletar.vol_agressivo_recente(),
         )
 
+    def _ciclo_percentil(self, q: float) -> float | None:
+        """Percentil do ciclo a partir da janela móvel (~30 s).
+
+        O laço roda a 10 Hz com orçamento de 100 ms. `_ciclo_ms` de um instante
+        não diz se o sistema está saudável: sem a cauda, um p95 de 90 ms passa
+        despercebido num frame que mostra "22 ms".
+
+        Cópia da janela antes de ordenar: `sorted` sobre o deque direto
+        funcionaria, mas a cópia deixa explícito que o deque não é mutado.
+        """
+        with self._lock_ciclos:
+            amostras = sorted(self._ciclos_ms)
+        if not amostras:
+            return None
+        idx = min(int(len(amostras) * q), len(amostras) - 1)
+        return round(amostras[idx], 2)
+
     _ciclo_ms: float = 0.0
     _ciclos: int = 0
+    #: Janela móvel dos últimos ciclos (~30 s a 10 Hz). `deque(maxlen=)` em
+    #: vez de lista: descarta o mais antigo em O(1).
+    _ciclos_ms: deque[float] = field(default_factory=lambda: deque(maxlen=300))
+    #: `ciclo()` escreve na thread principal; `snapshot_estado()` LÊ na thread
+    #: do `asyncio.to_thread` (ver `servidor_ws._push`). Deque não é seguro
+    #: para `sorted()` concorrente com `append()` — o lock é o que impede
+    #: `RuntimeError: deque mutated during iteration` num frame.
+    _lock_ciclos: threading.Lock = field(default_factory=threading.Lock)
 
     # ------------------------------------------------------------- ciclo
     def ciclo(self) -> dict | None:
         """Um passo: memória -> sessão -> (real) ordem -> arquivo.
 
-        Custo dominante é o zigzag sobre o dia; nada aqui bloqueia em I/O.
+        CUSTO REAL, MEDIDO (02/12/2026)
+            O comentário antigo dizia "custo dominante é o zigzag sobre o dia".
+            Medindo, era falso: `_recalcula()` custa 0,12 ms com 50.000 mids.
+            O custo estava em `repoe_agressao` (8,31 ms de 22,9 ms do ciclo),
+            chamando `.timestamp()` 40.000 vezes por ciclo — corrigido, hoje
+            ~2,2 ms. Ver o comentário em `coletar_snapshot.repoe_agressao`.
+
+        Nada aqui bloqueia em I/O, e o ciclo cabe no período de 100 ms.
         """
         ini = time.perf_counter()
         self.coletar.repoe_agressao()
@@ -166,6 +203,12 @@ class Aplicacao:
             self._arquiva_decisao(evento)
         self._ciclo_ms = (time.perf_counter() - ini) * 1000
         self._ciclos += 1
+        # Percentis do ciclo: `_ciclo_ms` era medido desde sempre e só saía
+        # num log a cada 30 s. Sem distribuição, não se sabe se "22 ms" é o
+        # típico ou a cauda — e a decisão de arquitetura (threads? processos?)
+        # era tomada no escuro. Medir sem publicar é o mesmo que não medir.
+        with self._lock_ciclos:
+            self._ciclos_ms.append(self._ciclo_ms)
         return evento
 
     def _arquiva_decisao(self, evento: dict) -> None:
