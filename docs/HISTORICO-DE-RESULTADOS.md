@@ -14,6 +14,26 @@
 > Regra: só entra aqui o que ainda governa uma escolha. Método e resultado de
 > pesquisa vivem em `research/*.md`, que continuam no repositório.
 
+## Índice — o estado em uma linha por item
+
+| # | item | status | nível |
+|---|---|---|---|
+| 1 | A9: referência vs. o que roda | divergência aberta (−1.693 pts) | — |
+| 2 | custo real de round trip | **10,06 pts** (corrigido: faltava corretagem) | medido |
+| 3 | exaustão | não dispara em produção; na v2 dá alpha 0 | `[PASS]` |
+| 3.4 | **A5b — resposta de fluxo** | **candidato, 3/3 sessões, +26 pts líquido** | **`B`** |
+| 4 | **A9 — ficha original** | replicada em 2 sessões, custo até 12 pts | **`B`** |
+| 5 | 13 hipóteses refutadas | não repetir | `[REFUTADO]` |
+| 6 | dados perdidos 23–26/11 | não reprodutível do bruto | — |
+| 7 | protocolo de medição | 3 controles obrigatórios | regra |
+
+**Os dois únicos itens nível `B` são A5b e A9** — e nenhum dos dois foi medido
+em P&L executável com preenchimento real. Ver §3.4 e §4.
+
+Marcadores: `[MEDIDO]` execução real, `[MEDIDO-n=X]` com amostra, `[INFERIDO]`,
+`[HIPOTESE]`, `[REFUTADO]`, `[LITERATURA]`. Nível de evidência:
+`backtest → paper → live-small → live-full`.
+
 ---
 
 ## 1. A estratégia A9: referência vs. o que roda
@@ -208,8 +228,178 @@ evidência. Para decidir seria preciso repetir em ~58 pregões.
 
 ---
 
-## 4. Hipóteses REFUTADAS — não repetir
+### 3.4 A5b — RESPOSTA DE FLUXO: o único resultado nível B
 
+**Status: candidato.** Replicou em 3 sessões independentes, com direções de
+mercado diferentes, e sobrevive ao custo. Era o resultado mais forte do
+`win-estrategia` e **não estava registrado no `winbooklab`**.
+
+### A hipótese
+
+Quando um lado ataca forte (≥ 1,5× o outro em janela de 10 s) e o lado oposto
+**responde com força maior** na janela seguinte, o preço vai na direção de
+**quem respondeu**, não de quem atacou.
+
+### Medições
+
+| sessão | C→V (compra ataca, venda responde) | V→C (venda ataca, compra responde) |
+|---|---:|---:|
+| 16/11 | **−29,5** | **+21,5** |
+| 17/11 | **−17,8** | **+24,9** |
+| **01/12** | **−47,4** | **+56,4** |
+
+Sinal **3/3** nos dois lados. 16/11 caiu e 17/11 subiu — o sinal é o mesmo, o
+que **descarta viés de sessão**.
+
+### 01/12 — com controle pareado por horário
+
+Janelas aleatórias do **mesmo bloco de 30 min**, não do dia inteiro:
+
+```
+C->V  n=19  mov=-47,4  mediana=-40,0  ctrl=-10,8  EXCESSO=-36,6 pts
+V->C  n=14  mov=+56,4  mediana=+53,8  ctrl=+20,4  EXCESSO=+36,1 pts
+janelas totais: n=328  media=+0,0
+```
+
+### Contra o custo
+
+| | excesso | custo (S+E+C) | líquido |
+|---|---:|---:|---:|
+| C→V | 36,6 | 10,06 | **+26,5 pts** |
+| V→C | 36,1 | 10,06 | **+26,0 pts** |
+
+**É o primeiro resultado do projeto que paga o custo.**
+
+### O que ainda falta para virar `[TAKE]`
+
+1. **Medido em mid, não em P&L executável.** O desfecho é deslocamento do mid;
+   falta a taxa de acerto por evento com entrada no ask e saída no bid (R7).
+   O pedágio de ~5 pts por lado já está descontado no líquido acima, mas o
+   **preenchimento** não foi modelado — ordem a mercado pode pegar pior.
+2. **n = 19 e 14 por sessão.** R4 exige n ≥ 30 para detectar efeito grande.
+   Três sessões dão n ≈ 50 — no limite baixo.
+3. **Falta walk-forward** com purged K-fold e embargo `H + 2τ` (ver
+   `METODO-E-BECOS.md`). Purged K-fold só para tuning; walk-forward causal é o
+   único válido para afirmar performance ao vivo.
+4. **Custo de corretagem não reapurado** — o R$0,50 é de nota de out/2026.
+
+**Nível de evidência: `backtest`, 3 sessões.** Não é `[TAKE]` ainda, mas é o
+único candidato que já existe neste projeto.
+
+---
+
+## 4. A9 — a contradição que o projeto carrega
+
+**Duas fontes deste projeto dizem coisas opostas sobre a mesma hipótese.**
+
+- `win-estrategia/docs/04-HIPOTESES.md`: *"A9 — PRIMEIRA HIPÓTESE REPLICADA,
+  nível B, sobrevive a custo até 12 pts"*.
+- `winbooklab` (medição de 01/12, `docs/HISTORICO-DE-RESULTADOS.md` §1):
+  *"a estratégia medida não é a que roda"* — referência +1.595/−98,5.
+
+A conciliação é que **as duas estão certas sobre coisas diferentes**: a A9 dos
+scripts de pesquisa produziu +1.595 em 16/11; o `MotorA9` do core produzia
+−98,5 no mesmo dia. O código de produção nunca foi a regra que gerou o número.
+
+Abaixo, a ficha original da A9 preservada inteira, porque é o único resultado
+do projeto que passou por testes de robustez antes de ser contestado.
+
+### 4.1 Ficha original da A9 (preservada do `win-estrategia`)
+
+`[MEDIDO — replicado em 2 sessões independentes]` **Nível B.**
+
+Origem: intuição do pesquisador de que "o preço anda em pernadas de tamanho
+parecido". Testada em 18/11.
+
+### Definição
+
+```
+1. Zigzag no mid, filtro = 50 pts (oscilação mínima para contar pernada)
+2. Amplitudes das pernadas já concluídas (causal: só até o instante t)
+3. ALVO = percentil 60 dessas amplitudes
+4. STOP = percentil 30 dessas amplitudes
+5. Saída por alvo ou stop. Uma posição por vez. Sem tempo fixo.
+```
+
+Entrada: episódio A7 (mid na beirada de zona + lado agressor medido pela fita).
+
+### Medição
+
+`[MEDIDO]` Configuração fixa **alvo p60 / stop p30**, sem otimização por sessão:
+
+| sessão | n | total | mediana | acerto |
+|---|---:|---:|---:|---:|
+| 2026-11-16 | 91 | **+1.595** | **+52,5** | 53 % |
+| 2026-11-18 | 48 | **+914** | **+45,0** | 54 % |
+
+`[MEDIDO]` Em 18/11, **as 25 células da grade (alvo p40-p80 × stop p10-p40)
+foram positivas**. Em 16/11, 24 de 25.
+
+`[MEDIDO]` Custo de 7,5 pts/trade já descontado. Sensibilidade: resultado
+permanece positivo até 12 pts de custo.
+
+### Robustez verificada
+
+| teste | resultado |
+|---|---|
+| passo de recálculo 30/60/120/240 snapshots | +1.618 / +1.622 / +1.636 / +1.643 → **não depende de look-ahead** |
+| custo 3 / 7,5 / 12 pts | +2.050 / +1.622 / +1.195 → **sobrevive** |
+| duas sessões independentes | positivo nas duas |
+
+### O que NÃO é robusto
+
+`[MEDIDO]` **O filtro do zigzag é instável.** Análise por hora em 16/11:
+
+| hora | melhor filtro | 
+|---|---|
+| 10h | 55 |
+| 11h | 75 |
+| 12h | 50 |
+
+`[MEDIDO]` O pico da grade muda de sessão para sessão (16/11: p60/p20;
+18/11: p70/p40). Escolher o melhor de cada dia **é overfitting retroativo**.
+
+`[MEDIDO]` **Concentração alta:** em 18/11, os 5 maiores trades responderam por
+58 % do resultado. Sem eles: +512 em 42 trades = 12 pts/trade.
+
+### Veredito
+
+`[INFERIDO]` A **direção** é sólida: alvo em p60-p70 das pernadas com stop largo
+(p30-p40) foi positivo nas duas sessões, com acerto 53-54 % e mediana positiva.
+Isso sobreviveu a dados novos — é o primeiro achado do projeto a fazer isso.
+
+`[DESCONHECIDO]` Não se sabe se o efeito persiste em outras 3+ sessões, nem se
+sobrevive a um regime de mercado diferente (dia lateral, abertura com gap).
+
+**Decisão de método:** usar **alvo p60 / stop p30** fixo — ponto do meio do
+plato, não o melhor de nenhuma sessão — e **não tocar** por 5 sessões.
+
+Reproduzir:
+```bash
+python scripts/grade_frequencia.py 2026-11-16
+python scripts/grade_frequencia.py 2026-11-18
+python scripts/estuda_frequencia.py 2026-11-16
+python scripts/estuda_zigzag.py 2026-11-16
+```
+
+---
+
+### O que a ficha original NÃO resolve (e por isso não é `[TAKE]`)
+
+1. **Concentração:** em 18/11 os 5 maiores trades deram 58 % do resultado. Sem
+   eles: +512 em 42 trades = 12 pts/trade — que é a margem do custo.
+2. **Filtro do zigzag instável** entre horas (50/55/75) e o pico da grade muda
+   de sessão para sessão. Escolher o melhor de cada dia é overfitting.
+3. **n = 91 e 48.** Perto do mínimo, com acerto de 53-54 %.
+4. **Custo usado: 7,5 pts.** A decomposição corrigida é **10,06** (ver §2).
+
+**Veredito:** `[PASS]` como está — mas é o item com maior prioridade de
+reteste, porque é o único que já mostrou robustez a custo. Retestar com o alvo
+p60/stop p30 **fixo** (não otimizado por sessão) em 5+ sessões novas.
+
+---
+
+## 5. Hipóteses REFUTADAS — não repetir
 | hipótese | resultado |
 |---|---|
 | Reversão de delta (M1) | **significativamente NEGATIVO** — fluxo prevê continuação |
@@ -227,7 +417,7 @@ evidência. Para decidir seria preciso repetir em ~58 pregões.
 
 ---
 
-## 5. Dados perdidos (01/12/2026)
+## 6. Dados perdidos (01/12/2026)
 
 O volume do TimescaleDB com 23–26/11 **foi perdido**. O volume atual
 (`winbooklab_pgdata`) foi criado do zero e tinha 0 linhas; não há dump, CSV
@@ -246,7 +436,7 @@ Dias com problema conhecido, registrados antes da perda:
 
 ---
 
-## 6. Como medir qualquer coisa daqui pra frente
+## 7. Como medir qualquer coisa daqui pra frente
 
 Nenhum número entra em conclusão sem os três controles:
 
