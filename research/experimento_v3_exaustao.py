@@ -246,10 +246,10 @@ def carrega_ticks_com_quote(cur, dia: str) -> pd.DataFrame:
                     when (flags_tick & 64) > 0 then -1
                     else 0 end lado
         from tick
-        where symbol=%s and ts::date=%s and last is not null and volume > 0
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day' and last is not null and volume > 0
           and bid > 0 and ask > bid
         order by ts, time_msc
-    """, (M.SIMB, dia))
+    """, (M.SIMB, dia, dia))
     df = pd.DataFrame(cur.fetchall(),
                       columns=["ts", "last", "volume", "bid", "ask", "lado"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(M.BRT)

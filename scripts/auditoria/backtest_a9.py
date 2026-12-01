@@ -75,11 +75,11 @@ def carrega_mids(dia: str):
              max(CASE WHEN lado = 2 THEN preco END) AS bid,
              min(CASE WHEN lado = 1 THEN preco END) AS ask
       FROM book
-      WHERE ts::date = %s
+      WHERE ts >= %s::date AND ts < %s::date + interval '1 day'
         AND (ts AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN %s AND %s
       GROUP BY ts ORDER BY ts"""
     with conexao() as cn, cn.cursor() as cur:
-        cur.execute(q, (dia, INI, FIM))
+        cur.execute(q, (dia, dia, INI, FIM))
         rows = cur.fetchall()
     return [(r[0], (float(r[1]) + float(r[2])) / 2.0) for r in rows
             if r[1] is not None and r[2] is not None]
@@ -89,11 +89,11 @@ def carrega_ticks(dia: str):
     q = """
       SELECT ts, volume, lado_inferido
       FROM tick
-      WHERE ts::date = %s
+      WHERE ts >= %s::date AND ts < %s::date + interval '1 day'
         AND (ts AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN %s AND %s
       ORDER BY ts"""
     with conexao() as cn, cn.cursor() as cur:
-        cur.execute(q, (dia, INI, FIM))
+        cur.execute(q, (dia, dia, INI, FIM))
         rows = cur.fetchall()
     return [(r[0], float(r[1] or 0), int(r[2] or 0)) for r in rows]
 

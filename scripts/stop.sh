@@ -26,15 +26,27 @@ ok()    { printf '  \033[32m[ok]\033[0m %s\n' "$*"; }
 falha() { printf '  \033[31m[!!]\033[0m %s\n' "$*"; }
 info()  { printf '  \033[36m[..]\033[0m %s\n' "$*"; }
 
-# Electron abre filhos; encerrar so o bun deixa o renderer orfao
+# Electron abre filhos; encerrar so o bun deixa o renderer orfao.
+#
+# MATCH RESTRITO (02/12/2026)
+#   O padrao era `electron .*winbooklab`, que casa com QUALQUER linha de comando
+#   contendo as duas palavras — inclusive o proprio shell que chamava este
+#   script (`cd .../winbooklab && ./scripts/stop.sh`), que era morto junto.
+#   Sintoma: rodar stop.sh derrubava o terminal do operador.
+#
+#   Agora casa so com o BINARIO do Electron no node_modules do projeto:
+#     <raiz>/node_modules/electron/dist/electron
+#   Ancora no inicio do caminho e `dist/electron` no fim, sem curinga que
+#   atravesse argumentos. A raiz vem de $RAIZ (o script ja a calcula).
 mata_electron() {
-  pgrep -f 'electron .*winbooklab' >/dev/null 2>&1 || return 1
-  pkill -f 'electron .*winbooklab' 2>/dev/null || true
+  local padrao="${RAIZ}/node_modules/electron/dist/electron"
+  pgrep -f -- "$padrao" >/dev/null 2>&1 || return 1
+  pkill -f -- "$padrao" 2>/dev/null || true
   for _ in $(seq 1 20); do
-    pgrep -f 'electron .*winbooklab' >/dev/null 2>&1 || { ok "Electron encerrado"; return 0; }
+    pgrep -f -- "$padrao" >/dev/null 2>&1 || { ok "Electron encerrado"; return 0; }
     sleep 0.25
   done
-  pkill -9 -f 'electron .*winbooklab' 2>/dev/null || true
+  pkill -9 -f -- "$padrao" 2>/dev/null || true
   falha "Electron nao saiu em 5s; SIGKILL enviado"
 }
 

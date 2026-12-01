@@ -87,13 +87,13 @@ def carrega_mids(cur, dia: str):
                  row_number() over (partition by date_trunc('second', ts)
                                     order by ts desc) rn
           from book
-          where symbol=%s and ts::date=%s
+          where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
           group by ts
         )
         select date_trunc('second', ts) t, (bid+ask)/2.0 mid
         from s where rn=1 and bid is not null and ask is not null
         order by 1
-    """, (SIMB, dia))
+    """, (SIMB, dia, dia))
     return [(r[0], float(r[1])) for r in cur.fetchall()]
 
 
@@ -106,9 +106,9 @@ def carrega_ticks(cur, dia: str):
                     when (flags_tick & 64) > 0 then -1
                     else 0 end lado
         from tick
-        where symbol=%s and ts::date=%s and last is not null and volume > 0
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day' and last is not null and volume > 0
         order by ts, time_msc
-    """, (SIMB, dia))
+    """, (SIMB, dia, dia))
     return [(r[0], float(r[1]), float(r[2]), int(r[3])) for r in cur.fetchall()]
 
 
@@ -123,9 +123,9 @@ def carrega_book_ladder(cur, dia: str):
                max(case when lado=2 and nivel=0 then volume else 0 end) q_bid0,
                max(case when lado=1 and nivel=5 then volume else 0 end) q_ask0
         from book
-        where symbol=%s and ts::date=%s
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
         group by ts order by ts
-    """, (SIMB, dia))
+    """, (SIMB, dia, dia))
     return cur.fetchall()
 
 

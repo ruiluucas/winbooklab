@@ -74,8 +74,8 @@ def carrega(dia: str) -> tuple[list[dict], dict[int, list[tuple]]]:
         cur.execute("""
             select extract(epoch from ts)::float8, bid, ask, last, volume,
                    lado_inferido
-            from tick where ts::date = %s order by ts
-        """, (dia,))
+            from tick where ts >= %s::date AND ts < %s::date + interval '1 day' order by ts
+        """, (dia, dia))
         ticks = [
             {"t": float(t), "bid": float(b), "ask": float(a), "last": float(la),
              "vol": float(v) if v else 0.0, "lado": int(l or 0)}
@@ -85,8 +85,8 @@ def carrega(dia: str) -> tuple[list[dict], dict[int, list[tuple]]]:
         cur.execute("""
             select round(extract(epoch from ts)*1000)::bigint,
                    lado, nivel, preco, volume
-            from book where ts::date = %s order by ts
-        """, (dia,))
+            from book where ts >= %s::date AND ts < %s::date + interval '1 day' order by ts
+        """, (dia, dia))
         book: dict[int, list] = defaultdict(list)
         for ms, lado, nivel, preco, vol in cur.fetchall():
             book[int(ms)].append((int(lado), int(nivel), float(preco),

@@ -48,7 +48,7 @@ def carrega_mids(dia, ini="09:00", fim="12:15"):
       SELECT ts, max(CASE WHEN lado = 2 THEN preco END) AS bid,
                  min(CASE WHEN lado = 1 THEN preco END) AS ask
       FROM book
-      WHERE ts::date = '{dia}'
+      WHERE ts >= '{dia}' AND ts < '{dia}'::date + interval '1 day'
         AND (ts AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN '{ini}' AND '{fim}'
       GROUP BY ts ORDER BY ts"""
     with conexao() as cn, cn.cursor() as cur:
@@ -62,7 +62,7 @@ def carrega_ticks(dia, ini="09:00", fim="12:15"):
     q = f"""
       SELECT ts, volume, lado_inferido
       FROM tick
-      WHERE ts::date = '{dia}'
+      WHERE ts >= '{dia}' AND ts < '{dia}'::date + interval '1 day'
         AND (ts AT TIME ZONE 'America/Sao_Paulo')::time BETWEEN '{ini}' AND '{fim}'
       ORDER BY ts"""
     with conexao() as cn, cn.cursor() as cur:

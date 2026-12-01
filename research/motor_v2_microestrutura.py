@@ -95,9 +95,9 @@ def carrega_ticks(cur, dia: str) -> pd.DataFrame:
                     when (flags_tick & 64) > 0 then -1
                     else 0 end lado
         from tick
-        where symbol=%s and ts::date=%s and last is not null and volume > 0
+        where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day' and last is not null and volume > 0
         order by ts, time_msc
-    """, (SIMB, dia))
+    """, (SIMB, dia, dia))
     df = pd.DataFrame(cur.fetchall(), columns=["ts", "last", "volume", "lado"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(BRT)
     return df
@@ -107,11 +107,11 @@ def carrega_book(cur, dia: str) -> pd.DataFrame:
     """Um registro por (ts, lado, nivel). Ladder: BID 0..4, ASK 5..9."""
     cur.execute("""
         select ts, lado, nivel, preco, volume
-        from book where symbol=%s and ts::date=%s
+        from book where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
           and ((lado = 2 and nivel between 0 and 4)
                or (lado = 1 and nivel between 5 and 9))
         order by ts
-    """, (SIMB, dia))
+    """, (SIMB, dia, dia))
     df = pd.DataFrame(cur.fetchall(),
                       columns=["ts", "lado", "nivel", "preco", "volume"])
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(BRT)
