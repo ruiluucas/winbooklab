@@ -19,7 +19,8 @@ class ExecutorDeOrdem(Protocol):
     """Manda ordem de verdade. Nunca levanta: falha vira `ResultadoOrdem(ok=False)`."""
 
     def enviar(self, etapa: str, direcao: int, volume: float,
-               preco: float, symbol: str) -> ResultadoOrdem: ...
+               preco: float, symbol: str,
+               ident: str | None = None) -> ResultadoOrdem: ...
 
 
 @runtime_checkable

@@ -338,12 +338,18 @@ class ExecutorMT5:
         self._fonte = cliente_fonte
 
     def enviar(self, etapa: str, direcao: int, volume: float, preco: float,
-               symbol: str) -> ResultadoOrdem:
+               symbol: str, ident: str | None = None) -> ResultadoOrdem:
+        """Envia a ordem. `ident` vai no `comment` para reconciliação.
+
+        O identificador permite reencontrar ESTA ordem no histórico da
+        corretora depois. `magic` não serve: é o mesmo para toda a
+        estratégia.
+        """
         if not self._fonte._c.ordem_habilitada():
             return ResultadoOrdem(etapa, False, "MT5_ALLOW_TRADING != 1")
         try:
             r = self._fonte._c.envia_ordem(etapa, direcao, volume, preco,
-                                           simbolo=symbol)
+                                           simbolo=symbol, ident=ident)
             # DICT (ponte restrita) ou objeto (ponte antiga): mesmo campo.
             if isinstance(r, dict):
                 retcode = r.get("retcode")

@@ -19,21 +19,76 @@ DUAS TRAVAS (ADR-0004)
 from __future__ import annotations
 
 import logging
+import secrets
 import time
 
+from ..dominio.intencao import Intencao, novo_id
+from ..dominio.porta_diario import PortaDiarioIntencoes
 from ..dominio.parametros import VOLUME_POR_TRADE
 from ..portas.saidas import ExecutorDeOrdem
 
 log = logging.getLogger("core.decidir_entrada")
+
+
+def _id_padrao(etapa: str) -> str:
+    """Identificador único da intenção. Mesmo formato de
+    `infra.diario_intencoes.id_agora`, duplicado aqui de propósito: a
+    aplicação não pode importar infra (`test_arquitetura.py`), e a lógica é
+    de uma linha. O domínio garante o formato e o limite de 31 chars."""
+    return novo_id(etapa, int(time.time() * 1000), secrets.token_hex(4))
 from .sessao import SessaoA9
 
 
 class DecidirEntrada:
-    """Avalia a sessão e aplica o efeito de ordem quando cabível."""
+    """Lê o evento da sessão e, em `real`, aplica pela porta de execução."""
 
-    def __init__(self, sessao: SessaoA9, executor: ExecutorDeOrdem | None = None):
+    def __init__(self, sessao: SessaoA9, executor: ExecutorDeOrdem | None = None,
+                 diario: PortaDiarioIntencoes | None = None):
         self.sessao = sessao
         self.executor = executor
+        # DIÁRIO DE INTENÇÕES (02/12/2026, P0.1)
+        #   Persiste a intenção ANTES do envio, para que um crash entre o
+        #   envio e a resposta não apague a memória de que a ordem foi tentada.
+        #   `None` desliga — testes que não exercitam persistência não
+        #   precisam de arquivo em disco.
+        self.diario = diario
+        #: Fábrica do identificador. Injetável para testar sem aleatório; em
+        #: produção a wiring passa `infra.diario_intencoes.id_agora`.
+        self._fabricar_id = _id_padrao
+        #: Última intenção criada nesta execução (útil para o teste e o log).
+        self._ultima_intencao: Intencao | None = None
+
+    def _nova_intencao(self, etapa: str, direcao: int,
+                       preco: float) -> Intencao | None:
+        """Monta a intenção. `None` quando não há diário configurado."""
+        if self.diario is None:
+            return None
+        it = Intencao(
+            # `id_agora` vive em infra (lê relógio/aleatório); a aplicação
+            # recebe a fábrica por parâmetro para não importar infra.
+            id=self._fabricar_id(etapa),
+            etapa=etapa,
+            symbol=self.sessao.simbolo,
+            direcao=int(direcao),
+            volume=float(VOLUME_POR_TRADE),
+            preco_planejado=float(preco),
+            criada_em=time.time(),
+            estado="criada",
+        )
+        self._ultima_intencao = it
+        return it
+
+    def _fecha_intencao(self, it: Intencao | None, estado: str,
+                        **campos) -> None:
+        """Grava o desfecho no diário. Falha de disco não derruba o sinal."""
+        if it is None or self.diario is None:
+            return
+        try:
+            it.transita(estado, agora=time.time(), **campos)
+            self.diario.atualizar(it)
+        except OSError as e:  # noqa: BLE001
+            log.error("[ordem] nao consegui gravar desfecho da intencao %s: %s",
+                      it.id, e)
 
     def executar(self) -> dict | None:
         """Avança um passo. Devolve o evento (para gravar/publicar) ou None."""
@@ -65,12 +120,83 @@ class DecidirEntrada:
         # Entrada e saída usam o preço corrente da sessão: no modelo do A9 a
         # saída fecha a mercado no mid em que a condição disparou.
         preco = evento["entrada"] if etapa == "entrada" else evento["saida"]
+
+        # ─── INTENÇÃO ÚNICA, PERSISTIDA ANTES DO ENVIO (02/12/2026, P0.1) ──
+        #
+        #   POR QUE ANTES E NÃO DEPOIS
+        #     A janela perigosa é entre "decidi enviar" e "sei o que houve".
+        #     Registrar depois do envio não cobre o caso em que o processo
+        #     morre durante a chamada — que é justamente quando a corretora
+        #     pode ter executado e o sistema não tem memória do fato.
+        #
+        #   POR QUE ID PRÓPRIO E NÃO `magic`
+        #     `magic` identifica a ESTRATÉGIA (todas as ordens do A9 têm o
+        #     mesmo). Para reencontrar UMA ordem no histórico da corretora é
+        #     preciso algo por ordem, que é o `id` — enviado no `comment`.
+        intencao = self._nova_intencao(etapa, direcao, preco)
+        if intencao is not None:
+            try:
+                self.diario.registrar(intencao)
+            except OSError as e:  # noqa: BLE001 — disco cheio/readonly
+                # NÃO envia sem registro: sem ele, um crash deixa ordem
+                # órfã. Melhor perder o sinal que perder o rastro.
+                self.sessao.ultimo_erro = (
+                    f"ordem {etapa}: NAO ENVIADA, diario indisponivel "
+                    f"({str(e)[:80]}). Sem registro nao ha como reconciliar.")
+                self.sessao.estado_indeterminado = {
+                    "etapa": etapa,
+                    "erro": "diario de intencoes indisponivel",
+                    "motivo": "nao enviou: sem persistencia previa",
+                    "desde": time.time(),
+                }
+                log.error("[ordem] %s", self.sessao.ultimo_erro)
+                return
+
+        ident = intencao.id if intencao is not None else None
         try:
             r = executor.enviar(etapa, direcao, VOLUME_POR_TRADE,
-                                preco, self.sessao.simbolo)
+                                preco, self.sessao.simbolo, ident=ident)
+        except TypeError as e:
+            # Executor sem suporte a `ident` (duble antigo, plugin de
+            # terceiro). Não é motivo para não operar: segue sem o campo,
+            # e a reconciliação por consulta cobre o caso indeterminado.
+            #
+            # CUIDADO: `TypeError` pode vir de DENTRO do executor, e não só
+            # da assinatura. O retry sem `ident` também pode levantar, e essa
+            # exceção NÃO pode escapar daqui — ordem nunca derruba o sinal.
+            if "ident" not in str(e):
+                self._fecha_intencao(intencao, "indeterminada",
+                                     erro=str(e)[:120])
+                self._reconcilia(etapa, evento, None, str(e)[:120])
+                return
+            try:
+                r = executor.enviar(etapa, direcao, VOLUME_POR_TRADE,
+                                    preco, self.sessao.simbolo)
+            except Exception as e2:  # noqa: BLE001
+                self._fecha_intencao(intencao, "indeterminada",
+                                     erro=str(e2)[:120])
+                self._reconcilia(etapa, evento, None, str(e2)[:120])
+                return
         except Exception as e:  # noqa: BLE001 — ordem nunca derruba o sinal
+            self._fecha_intencao(intencao, "indeterminada", erro=str(e)[:120])
             self._reconcilia(etapa, evento, None, str(e)[:120])
             return
+
+        # INTENÇÃO: grava o que a corretora respondeu ANTES de reconciliar.
+        #   Assim o diário conta a mesma história que o estado virtual, mesmo
+        #   se `_reconcilia` decidir desfazer.
+        if getattr(r, "ok", False) and getattr(r, "confirmada", False):
+            self._fecha_intencao(intencao, "confirmada",
+                                 retcode=getattr(r, "retcode", None),
+                                 preco_exec=getattr(r, "preco_exec", None),
+                                 volume_exec=getattr(r, "volume_exec", None))
+        elif getattr(r, "ok", False):
+            self._fecha_intencao(intencao, "indeterminada",
+                                 erro="executada sem preenchimento confirmado")
+        else:
+            self._fecha_intencao(intencao, "falhou",
+                                 retcode=getattr(r, "retcode", None),
+                                 erro=getattr(r, "detalhe", None))
 
         # RECONCILIAÇÃO (auditoria 02/12/2026, achado #3)
         #   Antes: ordem falhava, o código só escrevia `ultimo_erro` e a sessão
