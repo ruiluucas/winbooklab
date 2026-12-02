@@ -302,11 +302,19 @@ def montar(config: Config, *, com_banco: bool = True,
     from ..adaptadores.mt5 import ExecutorMT5, FonteMT5
     from ..adaptadores.postgres import GravadorPostgres, LeitorPostgres
     from ..adaptadores.websocket import PublicadorWS
+    from .revisao_intencoes import _revisa_intencoes_pendentes
 
     estado = EstadoDeMercado(config.simbolo)
     sessao = SessaoA9(config.simbolo, modo="paper")
     coletar = ColetarSnapshot(estado, sessao)
-    decidir = DecidirEntrada(sessao)
+    # DIÁRIO DE INTENÇÕES (02/12/2026, P0.1)
+    #   Persiste a intenção ANTES do envio, para sobreviver a crash entre
+    #   enviar e receber a resposta. Fica ao lado do estado do processo, não
+    #   no volume do banco: é registro de execução, não dado de mercado.
+    from ..infra.diario_intencoes import DiarioDeIntencoes
+
+    diario = DiarioDeIntencoes(config.caminho_intencoes)
+    decidir = DecidirEntrada(sessao, diario=diario)
 
     app = Aplicacao(config=config, estado=estado, sessao=sessao,
                     coletar=coletar, decidir=decidir,
@@ -329,6 +337,23 @@ def montar(config: Config, *, com_banco: bool = True,
         return app
 
     app.decidir.executor = ExecutorMT5(app.fonte_tick)
+
+    # ─── REVISÃO DE INTENÇÕES PENDENTES NO BOOT (02/12/2026, P0.1) ─────────
+    #
+    #   Se o processo morreu entre o envio e a resposta, o diário tem uma
+    #   intenção `criada` ou `indeterminada` e a corretora PODE estar
+    #   posicionada. Sem esta revisão o sistema volta a procurar sinal novo,
+    #   achando que está zerado.
+    #
+    #   O que faz, e o que NÃO faz:
+    #     - consulta `positions_get` e compara com o que o diário esperava;
+    #     - havendo divergência, NÃO envia ordem nenhuma (nem de correção):
+    #       só marca `estado_indeterminado` para o operador decidir.
+    #
+    #   Reenviar automaticamente seria pior: com resultado desconhecido, o
+    #   retry pode DUPLICAR a posição. Corrigir exposição se decide olhando,
+    #   não adivinhando.
+    _revisa_intencoes_pendentes(app)
     gravador = GravadorPostgres(config.simbolo, dsn_url=config.dsn)
     app.gravador = gravador          # porta RepositorioDeBook
     app.gravador_decisoes = gravador  # porta RepositorioDeTrades

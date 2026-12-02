@@ -53,6 +53,12 @@ class Config(BaseSettings):
     simbolo: str = Field(default="WINZ26", alias="WBL_SIMBOLO")
     mt5_host: str = Field(default="mt5", alias="MT5_HOST")
     mt5_port: int = Field(default=8001, alias="MT5_PORT")
+    #: Onde fica o diário de intenções de ordem (02/12/2026, P0.1).
+    #: Tem de ser um caminho que SOBREVIVA ao processo: é o registro que
+    #: permite, no boot, descobrir que uma ordem foi tentada e nunca teve
+    #: desfecho conhecido.
+    caminho_intencoes: str = Field(
+        default="/app/dados/intencoes.json", alias="WBL_INTENCOES")
 
     # O WS escuta em 0.0.0.0 DENTRO do container, e o compose publica só em
     # loopback (`127.0.0.1:8765:8765`). Escutar em 127.0.0.1 aqui dentro

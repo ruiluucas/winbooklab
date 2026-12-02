@@ -614,7 +614,8 @@ class ClienteMT5:
     def ordem_habilitada(self) -> bool:
         return os.getenv("MT5_ALLOW_TRADING", "0") == "1"
 
-    def envia_ordem(self, etapa, direcao, volume, preco, simbolo=None, magic=None):
+    def envia_ordem(self, etapa, direcao, volume, preco, simbolo=None,
+                    magic=None, ident=None):
         """TRADE_ACTION_DEAL. Recusa se MT5_ALLOW_TRADING != 1.
 
         O modo real confirmado pelo operador liga a INTENCAO; esta variavel
@@ -632,7 +633,10 @@ class ClienteMT5:
             "price": float(preco),
             "deviation": 20,
             "magic": int(magic or 20261118),
-            "comment": f"a9-{etapa}",
+            # `ident` quando existir: é o que permite reencontrar esta ordem
+            # no histórico da corretora. Sem ele, o comentário genérico
+            # `a9-entrada` não distingue duas entradas da mesma sessão.
+            "comment": (str(ident)[:31] if ident else f"a9-{etapa}"),
             "type_time": 0,            # ORDER_TIME_GTC
             "type_filling": 2,         # ORDER_FILLING_IOC
         }
