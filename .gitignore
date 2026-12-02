@@ -71,3 +71,6 @@ Thumbs.db
 # app (~/.config/winbooklab-client). Sem isso ele gravava a porta efemera do
 # mock no localStorage do usuario e o app abria conectando em porta morta.
 .smoke-perfil/
+.rpytest/
+.rpytest-cache/
+tools/runner_check/EU_EXECUTEI.txt
