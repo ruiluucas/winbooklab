@@ -255,6 +255,46 @@ class FonteMT5:
             return int(t.get("time", 0) or 0)
         return int(getattr(t, "time", 0) or 0)
 
+    def posicoes(self, symbol: str | None = None) -> list[dict] | None:
+        """Posições ABERTAS na corretora. `None` = não sei (ponte falhou).
+
+        RECONCILIAÇÃO REAL (02/12/2026)
+            O cenário perigoso: o core manda a ordem, a corretora executa, a
+            resposta se perde e o cliente recebe exceção. Sem consulta, a
+            única saída era desfazer a posição virtual — e a corretora podia
+            estar comprada enquanto o sistema se achava zerado.
+
+            `None` vs `[]` importa: lista vazia é "não há posição" (resposta
+            válida); `None` é "não consegui perguntar". Tratar
+            indisponibilidade como zero é o mesmo erro que inventar um fill.
+        """
+        try:
+            r = self._c.posicoes(symbol)
+        except Exception:  # noqa: BLE001
+            return None
+        if isinstance(r, dict):          # a ponte devolveu {"erro": ...}
+            return None
+        if not isinstance(r, list):
+            return None
+        return [p for p in r if isinstance(p, dict)]
+
+    def negocios(self, de_epoch_s: int, ate_epoch_s: int,
+                 symbol: str | None = None) -> list[dict] | None:
+        """Negócios FECHADOS no intervalo. `None` = não sei.
+
+        Complementa `posicoes()`: uma posição que abriu e fechou entre o
+        envio e a consulta não aparece mais como aberta.
+        """
+        try:
+            r = self._c.negocios(de_epoch_s, ate_epoch_s, symbol)
+        except Exception:  # noqa: BLE001
+            return None
+        if isinstance(r, dict):
+            return None
+        if not isinstance(r, list):
+            return None
+        return [d for d in r if isinstance(d, dict)]
+
     def ler_tick(self) -> Tick | None:
         """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`).
 

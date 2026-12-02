@@ -18,8 +18,13 @@ DUAS TRAVAS (ADR-0004)
 """
 from __future__ import annotations
 
+import logging
+import time
+
 from ..dominio.parametros import VOLUME_POR_TRADE
 from ..portas.saidas import ExecutorDeOrdem
+
+log = logging.getLogger("core.decidir_entrada")
 from .sessao import SessaoA9
 
 
@@ -82,12 +87,36 @@ class DecidirEntrada:
         """Alinha o estado da sessão ao que a corretora realmente fez.
 
         `r` é o `ResultadoOrdem`, ou None quando o envio levantou exceção.
+
+        ─── INDETERMINADO NÃO É "NÃO EXECUTOU" (02/12/2026) ─────────────────
+
+            O cenário perigoso: o core manda a ordem, a CORRETORA EXECUTA, a
+            resposta se perde no caminho e o cliente recebe exceção.
+
+            Antes: `r is None` -> `_desfaz()` direto. O estado virtual voltava
+            a "zerado" enquanto a corretora estava posicionada. A partir dali
+            o sistema podia abrir OUTRA posição, dobrar sem saber, ou nunca
+            fechar a primeira — com dinheiro real.
+
+            Agora a exceção é tratada como o que ela é: INDETERMINADO. Antes
+            de tocar no estado, o sistema PERGUNTA à corretora
+            (`positions_get`, e `history_deals_get` para o caso de ter aberto
+            e fechado rápido). Três desfechos:
+
+              - corretora diz "tem posição"    -> ADOTA (não desfaz)
+              - corretora diz "não tem"        -> DESFAZ (era mesmo falha)
+              - não consegui perguntar         -> NÃO MEXE e marca o estado
+                como INDETERMINADO, para um humano decidir
+
+            O terceiro caso é o mais importante: com a ponte fora não há como
+            saber, e escolher qualquer lado é inventar. Ficar indeterminado e
+            gritar é melhor que ficar silenciosamente errado.
         """
         sessao = self.sessao
 
         if r is None:
-            sessao.ultimo_erro = f"ordem {etapa}: {erro or 'excecao'}"
-            self._desfaz(etapa, evento)
+            # INDETERMINADO: o envio levantou, mas pode ter executado.
+            self._resolve_indeterminado(etapa, evento, erro)
             return
 
         if not r.ok:
@@ -132,6 +161,102 @@ class DecidirEntrada:
         posicao["entrada"] = preco_real
         posicao["alvoPreco"] = preco_real + direcao * alvo
         posicao["stopPreco"] = preco_real - direcao * stop
+
+    def _resolve_indeterminado(self, etapa: str, evento: dict,
+                               erro: str | None) -> None:
+        """Consulta a corretora antes de decidir o que fazer com o estado.
+
+        Ver o docstring de `_reconcilia` para o porquê. Aqui está o COMO:
+
+          1. `positions_get` — há posição aberta neste símbolo?
+          2. Se não há, `history_deals_get` na janela recente — abriu e fechou
+             entre o envio e a consulta? (posição que fechou não aparece mais
+             como aberta, e sem o histórico ela pareceria "nunca executou".)
+
+        O executor pode não saber consultar (duble de teste, fonte sem
+        `posicoes`): nesse caso `indisponivel` e o estado NÃO é tocado.
+        """
+        sessao = self.sessao
+        consulta = getattr(self.executor, "posicoes", None)
+        negocios = getattr(self.executor, "negocios", None)
+
+        if not callable(consulta):
+            # Sem como perguntar: NÃO desfaz. Indeterminado fica visível.
+            sessao.estado_indeterminado = {
+                "etapa": etapa,
+                "erro": erro or "excecao",
+                "motivo": "executor sem consulta de posicoes",
+                "desde": time.time(),
+            }
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: INDETERMINADA (sem consulta) — "
+                f"{erro or 'excecao'}. Estado NAO foi alterado.")
+            log.error("[ordem] INDETERMINADO sem consulta: %s", sessao.ultimo_erro)
+            return
+
+        try:
+            abertas = consulta()
+        except Exception:  # noqa: BLE001 — a consulta pode não existir/não responder
+            # `getattr` achou o atributo mas ele levantou (duble sem consulta,
+            # ponte caída). Mesmo desfecho de `None`: não sei.
+            abertas = None
+        if abertas is None:
+            # A consulta falhou: também não sabemos. Não mexe.
+            sessao.estado_indeterminado = {
+                "etapa": etapa,
+                "erro": erro or "excecao",
+                "motivo": "positions_get indisponivel",
+                "desde": time.time(),
+            }
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: INDETERMINADA (corretora inacessivel) — "
+                f"{erro or 'excecao'}. Estado NAO foi alterado.")
+            log.error("[ordem] INDETERMINADO sem resposta da corretora: %s",
+                      sessao.ultimo_erro)
+            return
+
+        # --- A corretora respondeu. Agora sim dá para decidir. ---
+        tem_posicao = bool(abertas)
+
+        if tem_posicao:
+            # EXECUTOU. Adota o que está lá em vez de desfazer.
+            p = abertas[0]
+            if etapa == "entrada" and getattr(sessao, "posicao", None) is not None:
+                self._adota_preenchimento(sessao.posicao,
+                                          float(p.get("price_open") or 0.0))
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: resposta perdida, mas a corretora EXECUTOU "
+                f"(ticket={p.get('ticket')}, preco={p.get('price_open')}). "
+                f"Estado adotado, nao desfeito.")
+            sessao.estado_indeterminado = None
+            log.warning("[ordem] reconciliado por consulta: %s",
+                        sessao.ultimo_erro)
+            return
+
+        # Sem posição aberta. Pode ter aberto e fechado: olha o histórico.
+        fechou = None
+        if callable(negocios):
+            agora = int(time.time())
+            deals = negocios(agora - 600, agora)
+            if deals:
+                fechou = deals[-1]
+
+        if fechou is not None and etapa == "entrada":
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: executada e ja fechada "
+                f"(deal={fechou.get('ticket')}, preco={fechou.get('price')}). "
+                f"Estado virtual desfeito — a posicao nao existe mais.")
+            sessao.estado_indeterminado = None
+            self._desfaz(etapa, evento)
+            log.warning("[ordem] executou e fechou: %s", sessao.ultimo_erro)
+            return
+
+        # Corretora diz: não há posição. Era falha mesmo.
+        sessao.ultimo_erro = (
+            f"ordem {etapa}: falhou e a corretora CONFIRMA que nao ha "
+            f"posicao — {erro or 'excecao'}")
+        sessao.estado_indeterminado = None
+        self._desfaz(etapa, evento)
 
     def _desfaz(self, etapa: str, evento: dict) -> None:
         """Volta o estado virtual ao que era antes do evento.

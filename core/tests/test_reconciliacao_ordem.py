@@ -52,6 +52,10 @@ class Sessao:
         self.posicao = posicao
         self.ultimo_erro = None
         self.ultimo_trade = None
+        # Espelha `SessaoA9.estado_indeterminado` (02/12/2026): ordem cujo
+        # resultado é desconhecido. O duble precisa ter o campo, senão o teste
+        # de reconcilição não enxerga o que a produção publica.
+        self.estado_indeterminado = None
 
 
 def _posicao(direcao=+1, entrada=100000.0, alvo=60.0, stop=30.0):
@@ -134,8 +138,19 @@ def test_preenchimento_real_reancora_alvo_e_stop():
     assert sessao.posicao["stopPreco"] == pytest.approx(99990.0)
 
 
-def test_excecao_do_executor_tambem_reverte():
-    """Executor que levanta não pode deixar a posição fantasma."""
+def test_excecao_sem_consulta_NAO_reverte_e_fica_indeterminada():
+    """Exceção é INDETERMINADO, não "não executou".
+
+    MUDANÇA DE CONTRATO (02/12/2026)
+        Este teste exigia `sessao.posicao is None` após a exceção. Estava
+        ERRADO: se a corretora executou e a resposta se perdeu, zerar o estado
+        virtual cria posição fantasma — o sistema se acha zerado com dinheiro
+        na mesa.
+
+        Executor sem `posicoes()` (como o `Executor` deste arquivo, que só
+        sabe `enviar`) não pode ser consultado. Nesse caso a única leitura
+        honesta é NÃO TOCAR no estado e marcar INDETERMINADO.
+    """
     def explode(etapa, direcao, preco):
         raise RuntimeError("socket morreu")
 
@@ -143,8 +158,111 @@ def test_excecao_do_executor_tambem_reverte():
     d = DecidirEntrada(sessao=sessao, executor=Executor(explode))
     d._aplica_ordem(EVENTO_ENTRADA)
 
-    assert sessao.posicao is None
+    assert sessao.posicao is not None, (
+        "estado virtual foi zerado com resultado DESCONHECIDO — "
+        "se a corretora executou, a posicao ficou fantasma")
+    assert sessao.estado_indeterminado is not None, (
+        "excecao sem consulta tem de marcar o estado como indeterminado")
+    assert sessao.estado_indeterminado["etapa"] == "entrada"
+    assert "INDETERMINADA" in (sessao.ultimo_erro or "")
     assert "socket morreu" in (sessao.ultimo_erro or "")
+
+
+def test_excecao_com_corretora_posicionada_adota_a_posicao():
+    """A corretora DIZ que tem posição: adota, não desfaz.
+
+    Este é o caso que motivou a mudança: ordem enviada, corretora executou,
+    resposta perdida. Consultar `positions_get` revela a posição e o estado
+    se alinha em vez de zerar.
+    """
+    def explode(etapa, direcao, preco):
+        raise RuntimeError("timed out")
+
+    class ExecutorConsulta(Executor):
+        def posicoes(self, symbol=None):
+            return [{"ticket": 777, "type": 0, "price_open": 100025.0,
+                     "volume": 1.0}]
+
+        def negocios(self, de, ate, symbol=None):
+            return []
+
+    sessao = Sessao(posicao=_posicao(entrada=100000.0))
+    d = DecidirEntrada(sessao=sessao, executor=ExecutorConsulta(explode))
+    d._aplica_ordem(EVENTO_ENTRADA)
+
+    assert sessao.posicao is not None
+    assert sessao.posicao["entrada"] == 100025.0, (
+        "adotou o preco planejado em vez do preenchimento real da corretora")
+    assert sessao.estado_indeterminado is None, (
+        "com a corretora respondendo, o estado NAO pode ficar indeterminado")
+    assert "EXECUTOU" in (sessao.ultimo_erro or "")
+
+
+def test_excecao_com_corretora_vazia_confirma_falha_e_reverte():
+    """A corretora DIZ que não há posição: era falha mesmo, desfaz."""
+    def explode(etapa, direcao, preco):
+        raise RuntimeError("connection reset")
+
+    class ExecutorVazio(Executor):
+        def posicoes(self, symbol=None):
+            return []
+
+        def negocios(self, de, ate, symbol=None):
+            return []
+
+    sessao = Sessao(posicao=_posicao())
+    d = DecidirEntrada(sessao=sessao, executor=ExecutorVazio(explode))
+    d._aplica_ordem(EVENTO_ENTRADA)
+
+    assert sessao.posicao is None, "corretora confirmou que nao executou"
+    assert sessao.estado_indeterminado is None
+    assert "CONFIRMA" in (sessao.ultimo_erro or "")
+
+
+def test_excecao_com_consulta_falhando_fica_indeterminada():
+    """Perguntar também falhou: não há como saber. Não mexe no estado."""
+    def explode(etapa, direcao, preco):
+        raise RuntimeError("bridge down")
+
+    class ExecutorCego(Executor):
+        def posicoes(self, symbol=None):
+            return None          # "não sei", não "vazio"
+
+        def negocios(self, de, ate, symbol=None):
+            return None
+
+    sessao = Sessao(posicao=_posicao())
+    d = DecidirEntrada(sessao=sessao, executor=ExecutorCego(explode))
+    d._aplica_ordem(EVENTO_ENTRADA)
+
+    assert sessao.posicao is not None, (
+        "zerou o estado sem conseguir perguntar — posicao fantasma")
+    assert sessao.estado_indeterminado is not None
+    assert "inacessivel" in (sessao.ultimo_erro or "")
+
+
+def test_excecao_com_posicao_que_ja_fechou_reverte():
+    """Abriu e fechou entre o envio e a consulta: o histórico revela.
+
+    Sem `history_deals_get`, uma posição que fechou rápido pareceria "nunca
+    executou" — e o estado virtual ficaria divergente para o outro lado.
+    """
+    def explode(etapa, direcao, preco):
+        raise RuntimeError("timeout")
+
+    class ExecutorFechou(Executor):
+        def posicoes(self, symbol=None):
+            return []
+
+        def negocios(self, de, ate, symbol=None):
+            return [{"ticket": 900, "price": 100010.0}]
+
+    sessao = Sessao(posicao=_posicao())
+    d = DecidirEntrada(sessao=sessao, executor=ExecutorFechou(explode))
+    d._aplica_ordem(EVENTO_ENTRADA)
+
+    assert sessao.posicao is None, "a posicao nao existe mais na corretora"
+    assert "executada e ja fechada" in (sessao.ultimo_erro or "")
 
 
 def test_adaptador_trata_price_zero_da_ponte_como_nao_confirmado():

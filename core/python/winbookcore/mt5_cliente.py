@@ -367,6 +367,16 @@ class ClienteMT5:
         except ErroPonte:
             return False
 
+    def posicoes(self, symbol: str | None = None):
+        """Posições ABERTAS na corretora (ver `exposed_positions_get`)."""
+        return self._chama("positions_get", symbol or self.simbolo)
+
+    def negocios(self, de_epoch_s: int, ate_epoch_s: int,
+                 symbol: str | None = None):
+        """Negócios FECHADOS no intervalo (ver `exposed_history_deals_get`)."""
+        return self._chama("history_deals_get", int(de_epoch_s),
+                           int(ate_epoch_s), symbol or self.simbolo)
+
     def tick(self):
         """Último tick do símbolo, re-selecionando se ele sumiu do Market Watch.
 

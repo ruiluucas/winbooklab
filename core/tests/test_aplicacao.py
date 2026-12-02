@@ -185,17 +185,20 @@ def test_caso_decidir_real_envia_entrada_e_saida():
 
 
 def test_caso_decidir_erro_de_ordem_nao_derruba_o_sinal():
-    """Falha de ordem não mata o loop — E não deixa posição fantasma.
+    """Falha de ordem não mata o loop — e o estado segue a CORRETORA.
 
-    ESTE TESTE EXIGIA O BUG (auditoria 02/12/2026, achado #3)
-        A versão anterior terminava com:
-            assert s.posicao is not None   # a posição continua sendo gerida
-        Ou seja: a ordem de entrada tinha falhado e o teste CRAVAVA que a
-        sessão continuasse posicionada. Era o achado #3 escrito como
-        contrato — "evita derrubar o processo", mas o motor passa a
-        administrar uma posição que não existe na corretora.
+    ESTE TESTE EXIGIA O BUG ANTES (auditoria 02/12/2026, achado #3)
+        A primeira versão terminava com `assert s.posicao is not None`: a
+        ordem falhou e o teste cravava que a sessão continuasse posicionada.
+
+    MUDANÇA DE CONTRATO (02/12/2026, reconcilição real)
+        `falhar=True` no dublê significa exceção no envio — resultado
+        DESCONHECIDO, não "falhou". Para afirmar "não há posição" é preciso
+        PERGUNTAR: aqui o executor responde `[]` (consultou, está vazio), e
+        só então o estado é desfeito.
     """
-    ex = ExecutorFalso(falhar=True)
+    # `posicoes=[]`: a corretora confirmou que NÃO tem posição.
+    ex = ExecutorFalso(falhar=True, posicoes=[], negocios=[])
     s = sessao_do_dia("real")
     caso = DecidirEntrada(s, executor=ex)
     forca_entrada(s, "compra")
@@ -203,10 +206,32 @@ def test_caso_decidir_erro_de_ordem_nao_derruba_o_sinal():
     ev = caso.executar()                  # não levanta
     assert ev is not None and ev["evento"] == "entrada"
     assert "ponte caiu" in (s.ultimo_erro or "")
-    # A ordem FALHOU: não há posição. O estado virtual segue o fato.
+    # A corretora confirmou: não há posição. O estado virtual segue o fato.
     assert s.posicao is None, (
-        "a ordem de entrada falhou e a sessão ficou posicionada. O motor "
-        "gerenciaria uma posição inexistente: alvo, stop e P&L de fantasia.")
+        "a corretora confirmou que nao ha posicao e a sessao ficou "
+        "posicionada: o motor gerenciaria alvo, stop e P&L de fantasia.")
+    assert "CONFIRMA" in (s.ultimo_erro or ""), (
+        "o registro tem de dizer que a ausencia de posicao foi CONFIRMADA "
+        "por consulta, nao presumida")
+
+
+def test_caso_decidir_excecao_sem_consulta_nao_zera_a_posicao():
+    """Sem consulta, exceção deixa o estado INDETERMINADO — nunca zerado.
+
+    Diferente do teste acima: aqui o dublê não sabe consultar, então não há
+    como saber se a corretora executou. Zerar seria inventar.
+    """
+    ex = ExecutorFalso(falhar=True)     # sem `posicoes` configurado
+    s = sessao_do_dia("real")
+    caso = DecidirEntrada(s, executor=ex)
+    forca_entrada(s, "compra")
+
+    ev = caso.executar()
+    assert ev is not None and ev["evento"] == "entrada"
+    assert s.posicao is not None, (
+        "zerou a posicao sem conseguir perguntar a corretora — se ela "
+        "executou, sobrou posicao fantasma")
+    assert s.estado_indeterminado is not None
 
 
 def test_caso_decidir_sem_pernadas_suficientes_nao_entra():

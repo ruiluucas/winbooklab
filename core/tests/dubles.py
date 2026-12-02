@@ -67,9 +67,15 @@ class FonteFalsa:
 class ExecutorFalso:
     """`ExecutorDeOrdem` que só anota o que recebeu. Nunca falha por padrão."""
 
-    def __init__(self, falhar=False):
+    def __init__(self, falhar=False, posicoes=None, negocios=None):
         self.chamadas: list[tuple] = []
         self.falhar = falhar
+        #: `[]` = consultou e não há posição (falha confirmada).
+        #: `None` = o duble NÃO sabe consultar (não define `posicoes`), então
+        #: o resultado da ordem é INDETERMINADO — distinção que separa
+        #: "falhou" de "não sei", e é o ponto central da reconcilição.
+        self._posicoes = posicoes
+        self._negocios = negocios
 
     def enviar(self, etapa, direcao, volume, preco, symbol):
         self.chamadas.append((etapa, direcao, volume, preco, symbol))
@@ -84,6 +90,23 @@ class ExecutorFalso:
         #   comportamento do MT5 quando a ordem enche no preço mandado.
         return ResultadoOrdem(etapa, True, None,
                               preco_exec=float(preco), volume_exec=volume)
+
+    def posicoes(self, symbol=None):
+        """Consulta de posições — só existe se o teste configurou.
+
+        Levantar `AttributeError` quando não configurado é DELIBERADO: assim o
+        `DecidirEntrada` cai no ramo "não sei consultar" e marca o resultado
+        como INDETERMINADO, que é o comportamento correto para um executor
+        que realmente não sabe perguntar (o duble antigo, por exemplo).
+        """
+        if self._posicoes is None:
+            raise AttributeError("duble sem consulta de posicoes")
+        return self._posicoes
+
+    def negocios(self, de_epoch_s, ate_epoch_s, symbol=None):
+        if self._negocios is None:
+            raise AttributeError("duble sem consulta de negocios")
+        return self._negocios
 
 
 class GravadorFalso:
