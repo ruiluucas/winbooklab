@@ -16,6 +16,14 @@ export type { Coluna, Status } from './Bookmap.tipos';
 
 export interface BookmapProps {
   colunas: Coluna[];
+  /**
+   * Contador de atualizações vindas do store.
+   *
+   * `colunas` é mutado no lugar (mesma referência entre pushes), então o
+   * React não re-renderiza por mudança de prop. A versão muda a cada push
+   * e é o que dispara a repintura do canvas — sem copiar o array.
+   */
+  versao?: number;
   janelaMin: number;
   cadenciaMs?: number;
   conectado?: boolean;
@@ -58,7 +66,7 @@ export interface FaixaVisivel {
 const JANELAS = [1, 5, 15, 30, 60] as const;
 
 export function Bookmap({
-  colunas, janelaMin, cadenciaMs = 300, conectado = false, onStatus, onJanelaChange, className,
+  colunas, versao, janelaMin, cadenciaMs = 300, conectado = false, onStatus, onJanelaChange, className,
   altura = 'clamp(220px,38vh,420px)', onFaixa,
 }: BookmapProps) {
   const dados = useRef(colunas);
@@ -103,7 +111,9 @@ export function Bookmap({
     }
   };
 
-  useEffect(() => { invalidar(); }, [invalidar, colunas, janelaMin]);
+  // `versao` entra aqui DE PROPÓSITO: quando o conteúdo muda mantendo a
+  // referência, é o único sinal de que há dado novo para pintar.
+  useEffect(() => { invalidar(); }, [invalidar, colunas, janelaMin, versao]);
 
   return (
     <div className="flex h-full min-h-[320px] w-full flex-col">
