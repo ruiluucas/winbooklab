@@ -149,7 +149,20 @@ class TestPedidoDoVigia:
 class TestTimeoutDerivado:
     def test_timeout_vem_do_p999(self):
         """10 s = 20x o p99,9 (0,481 s), não um número redondo escolhido."""
-        import main
+        # `import main` cru quebrava da RAIZ do repositório: só funcionava com
+        # o cwd em `core/`, e a suíte é configurada para rodar da raiz
+        # (pytest.ini com `testpaths`). Descoberto em 02/12/2026 ao rodar com
+        # `-n auto`: o xdist não preserva o cwd de onde cada teste naceria.
+        # O caminho explícito tira a dependência de diretório.
+        import importlib.util
+        from pathlib import Path
+
+        caminho = Path(__file__).resolve().parents[1] / "main.py"
+        spec = importlib.util.spec_from_file_location("main_do_core", caminho)
+        assert spec is not None and spec.loader is not None
+        main = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(main)
+
         assert main.P999_INTERVALO_TICK_S == pytest.approx(0.481)
         assert main.ESPERA_SEM_DADO_S >= max(
             10.0, 20 * main.P999_INTERVALO_TICK_S) * 0.99
