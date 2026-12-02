@@ -99,6 +99,11 @@ services:
     network_mode: host
     volumes:
       - ./core:/app
+      # HEALTHCHECK montado à parte (02/12/2026)
+      #   O core só monta `./core`; `/app/..` é a raiz do CONTAINER, não do
+      #   projeto — procurar o script lá dá ENOENT. Um arquivo explícito é
+      #   mais claro que ampliar o mount só para alcançar um script.
+      - ./scripts/health_core.py:/app/health_core.py:ro
       # CONTROLE do host: o core tem de conseguir abrir o MT5 e a ponte sozinho
       # (`winbookcore.abrir_mt5` roda no host via `docker exec`). Montar o socket
       # é um poder real — por isso o núcleo só o usa para executar o script
@@ -140,17 +145,33 @@ services:
       #   `network_mode: host` isso publica o WS em TODAS as interfaces da
       #   máquina: medido com `ss -lnt` mostrando `0.0.0.0:8765`.
       #
-      #   Agora o valor do .env é repassado, e o default aqui é loopback.
+      # NOME ALINHADO COM O PYDANTIC (auditoria 02/12/2026, 2ª passada)
+      #   O Compose injetava `WBL_WS_PORT`, mas `config.py` lê
+      #   `WBL_WS_PORT_CONTAINER` — e `servidor_ws.py` lê o mesmo nome do
+      #   ambiente direto. A variável do Compose era IGNORADA: mudar a porta
+      #   no .env mudava o que o healthcheck abaixo espera, mas não onde o
+      #   servidor escuta. Passava porque ambos defaultam 8765.
+      #
+      #   `WBL_WS_PORT_CONTAINER` é o nome que o código lê; é este que vai.
       WBL_WS_HOST: ${WBL_WS_HOST:-127.0.0.1}
-      WBL_WS_PORT: ${WBL_WS_PORT:-8765}
+      WBL_WS_PORT_CONTAINER: ${WBL_WS_PORT:-8765}
     healthcheck:
+      # SAÚDE REAL DA COLETA, NÃO SÓ O SOCKET (auditoria 02/12/2026)
+      #   Antes: `create_connection(('127.0.0.1',8765))`. Isso prova apenas
+      #   que alguém escuta — um core com a coleta morta respondia `healthy`
+      #   indefinidamente. Já aconteceu neste projeto: 130.520 ticks parados
+      #   desde 10:04 e a tela parecendo saudável.
+      #
+      #   Agora o health lê o estado publicado e exige dado recente.
+      #   `WBL_HEALTH_IDADE_MAX_S` é o limite do OPERADOR (padrão 120 s) —
+      #   o único número que muda entre paper e real.
       test:
         - CMD-SHELL
-        - "python3 -c \"import socket; s=socket.create_connection(('127.0.0.1',8765),3); s.close()\" || exit 1"
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 30s
+        - "python3 /app/health_core.py || exit 1"
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 60s
 
   # ----------------------------------------------------------------- DB ----
   # TimescaleDB: arquivo morto (tick, book, book_delta_v2). NAO esta no caminho
@@ -166,7 +187,13 @@ services:
       # SÓ LOOPBACK. Sem o `127.0.0.1:` o Docker publica em 0.0.0.0 e o banco
       # fica alcançável de qualquer aparelho da LAN (testado: conectava pelo
       # IP da wlan). A senha protege, mas exposição desnecessária é exposição.
-      - "127.0.0.1:${WBL_DB_PORT:-5434}:5432"
+      # PORTA DO BANCO: UM DEFAULT SÓ (auditoria 02/12/2026, 2ª passada)
+      #   O DSN acima (`DSN` do serviço core) defaultava 5435, e esta
+      #   publicação defaultava 5434 — dois números para a mesma coisa.
+      #   Funcionava porque o `.env` fixa 5435; quem copiasse só o compose
+      #   cairia em 5434 e o core não acharia o banco.
+      #   5435 porque 5434 é de um container antigo que já roda nesta máquina.
+      - "127.0.0.1:${WBL_DB_PORT:-5435}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./core/sql:/docker-entrypoint-initdb.d:ro
