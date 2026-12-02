@@ -92,6 +92,16 @@ class SessaoA9:
         self.trades: list[dict] = []
         self.ultimo_mid: float | None = None
         self.ultimo_erro: str | None = None
+        #: ORDEM CUJO RESULTADO É DESCONHECIDO (02/12/2026).
+        #:
+        #: `None` = estado determinado. Um dict quando o envio falhou de um
+        #: jeito que não permite saber se a corretora executou (exceção na
+        #: ponte, consulta de posições indisponível). Nesse caso o estado
+        #: virtual NÃO é alterado — fica explicitamente indefinido até que
+        #: alguém reconcilie. Presumir qualquer lado seria inventar; e presumir
+        #: "não executou" com a corretora posicionada é o pior dos dois.
+        #: Publicado no contrato para o operador ver na tela.
+        self.estado_indeterminado: dict | None = None
         # ultimo mid para o qual zonas/pernadas foram recalculadas — ver `passo()`
         self._ultimo_mid_calculado: float | None = None
         # ligar/parar abre e fecha a PONTA (fonte + coletor). Registrado aqui,

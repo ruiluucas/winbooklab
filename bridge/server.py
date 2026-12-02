@@ -222,6 +222,90 @@ class MT5Service(rpyc.Service):
                        "price": float(getattr(r, "price", 0.0) or 0.0),
                        "comment": str(getattr(r, "comment", "") or "")})
 
+    def exposed_positions_get(self, symbol: str | None = None):
+        """Posições ABERTAS na corretora, como dicts planos.
+
+        POR QUE ISTO EXISTE (02/12/2026 — reconciliação real)
+            `order_send` devolve `retcode`; mas quando a conexão cai DEPOIS de
+            o servidor aceitar a ordem, o cliente recebe exceção e não tem como
+            saber se a ordem entrou. Sem consulta posterior, a única saída
+            segura era presumir o pior dos dois mundos — e presumir "não
+            executou" quando a corretora executou deixa posição fantasma.
+
+            Com `positions_get` o cliente pergunta em vez de adivinhar.
+
+        `symbol` None lista todas; com símbolo, filtra. Devolve lista (vazia
+        quando não há posição — que é diferente de erro, e o cliente precisa
+        distinguir os dois).
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        try:
+            if symbol:
+                pos = mt5.positions_get(symbol=symbol)
+            else:
+                pos = mt5.positions_get()
+        except Exception as e:  # noqa: BLE001
+            return _plano({"erro": f"positions_get levantou: {e}"})
+        if pos is None:
+            codigo, msg = mt5.last_error()
+            return _plano({"erro": f"{codigo}: {msg}"})
+        return _plano([{
+            "ticket": int(getattr(p, "ticket", 0) or 0),
+            "symbol": str(getattr(p, "symbol", "") or ""),
+            "type": int(getattr(p, "type", -1)),
+            "volume": float(getattr(p, "volume", 0.0) or 0.0),
+            "price_open": float(getattr(p, "price_open", 0.0) or 0.0),
+            "price_current": float(getattr(p, "price_current", 0.0) or 0.0),
+            "sl": float(getattr(p, "sl", 0.0) or 0.0),
+            "tp": float(getattr(p, "tp", 0.0) or 0.0),
+            "profit": float(getattr(p, "profit", 0.0) or 0.0),
+            "time": int(getattr(p, "time", 0) or 0),
+            "magic": int(getattr(p, "magic", 0) or 0),
+            "comment": str(getattr(p, "comment", "") or ""),
+        } for p in pos])
+
+    def exposed_history_deals_get(self, de_epoch_s: int, ate_epoch_s: int,
+                                  symbol: str | None = None):
+        """Negócios FECHADOS no intervalo, como dicts planos.
+
+        Complementa `positions_get`: posição que fechou entre o envio e a
+        consulta não aparece mais como aberta, e só o histórico a encontra.
+
+        `de_epoch_s`/`ate_epoch_s` em SEGUNDOS epoch (o MT5 quer datetime, e
+        a conversão acontece aqui para o cliente não precisar de timezone).
+        """
+        import datetime as dt
+
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        depois = dt.datetime.fromtimestamp(int(de_epoch_s))
+        antes = dt.datetime.fromtimestamp(int(ate_epoch_s))
+        try:
+            if symbol:
+                ds = mt5.history_deals_get(depois, antes, group=f"*{symbol}*")
+            else:
+                ds = mt5.history_deals_get(depois, antes)
+        except Exception as e:  # noqa: BLE001
+            return _plano({"erro": f"history_deals_get levantou: {e}"})
+        if ds is None:
+            codigo, msg = mt5.last_error()
+            return _plano({"erro": f"{codigo}: {msg}"})
+        return _plano([{
+            "ticket": int(getattr(d, "ticket", 0) or 0),
+            "order": int(getattr(d, "order", 0) or 0),
+            "position_id": int(getattr(d, "position_id", 0) or 0),
+            "symbol": str(getattr(d, "symbol", "") or ""),
+            "type": int(getattr(d, "type", -1)),
+            "entry": int(getattr(d, "entry", -1)),
+            "volume": float(getattr(d, "volume", 0.0) or 0.0),
+            "price": float(getattr(d, "price", 0.0) or 0.0),
+            "profit": float(getattr(d, "profit", 0.0) or 0.0),
+            "time": int(getattr(d, "time", 0) or 0),
+            "magic": int(getattr(d, "magic", 0) or 0),
+            "comment": str(getattr(d, "comment", "") or ""),
+        } for d in ds])
+
     def exposed_copy_ticks_from(self, symbol: str, from_epoch_s: int,
                                 count: int, flags: int):
         """Negócios a partir de `from_epoch_s`, JA convertidos para tuplas.
