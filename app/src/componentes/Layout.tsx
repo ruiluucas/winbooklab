@@ -4,7 +4,7 @@
 // segura dado ao vivo: se segurasse, um frame de 10 Hz re-renderizaria a grade
 // e todos os filhos (o erro que o vanilla já pagou, CONTRATO-UI §2).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMercado } from '../hooks/useMercado';
+import { useMercado, useMercadoComVersao } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
 import { useGrafico } from '../store/grafico';
 import { PainelPreco } from './PainelPreco';
@@ -65,7 +65,13 @@ export function Layout({ config }: { config: ConfigApp }) {
   const janelaMin = useGrafico((s) => s.janelaMin);
   const setJanela = useGrafico((s) => s.setJanela);
   const livro = useMercado('ladder', selLivro);
-  const colunas = useMercado('bookmap', selBookmap);
+  // VERSÃO ALÉM DO VALOR (02/12/2026)
+  //   `s.colunas` é a MESMA referência entre pushes (o BufferColunas muta no
+  //   lugar). O React via `Object.is` igual e não re-renderizava — o Bookmap
+  //   só repintava quando o mouse disparava `invalidar()`. A versão é o sinal
+  //   que faltava, sem copiar o array.
+  const { valor: colunas, versao: versaoBookmap } =
+    useMercadoComVersao('bookmap', selBookmap as (s: MercadoState) => Coluna[]);
   const metricas = useMercado('ladder', selMetricas);
   const trades = useMercado('ladder', selTrades);
   const log = useConexao((s) => s.log);
@@ -157,6 +163,7 @@ export function Layout({ config }: { config: ConfigApp }) {
           <div className="relative" ref={caixaBookmap}>
             <Bookmap
               colunas={colunas as Coluna[]}
+              versao={versaoBookmap}
               janelaMin={janelaMin}
               onJanelaChange={setJanela}
               cadenciaMs={config.bm}

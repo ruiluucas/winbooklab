@@ -6,7 +6,7 @@
 import { useEffect, useMemo } from 'react';
 import { CabecalhoPainel, Info, Painel } from './Tooltip';
 import { useChart } from '../hooks/useChart';
-import { useMercado } from '../hooks/useMercado';
+import { useMercadoComVersao } from '../hooks/useMercado';
 import { useGrafico, type Timeframe } from '../store/grafico';
 import { useHistorico } from '../hooks/useHistorico';
 import { enviar, registrarAck, useConexao } from '../store/conexao';
@@ -27,7 +27,17 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
   const trocar = useGrafico((s) => s.trocar);
   // Só troca de referência quando um candle novo aparece: o gráfico não precisa
   // do high/low do candle em andamento para decidir, e `update` é barato.
-  const aoVivo = useMercado('grafico', (s) => s.analise?.candles ?? []);
+  // VERSÃO ALÉM DO VALOR (02/12/2026)
+  //   `agregador.lista` em `store/analise.ts:73` é a MESMA referência entre
+  //   atualizações (o agregador muta o candle corrente no lugar). O React
+  //   comparava com `Object.is`, via a mesma referência e NÃO re-renderizava
+  //   — o gráfico ficava parado enquanto o candle em andamento mudava.
+  //   Aqui a versão entra nas dependências do efeito: ela muda a cada push,
+  //   então `chart.aplicar` roda mesmo com o array idêntico. Nenhuma cópia
+  //   do array é feita.
+  const { valor: aoVivoBruto, versao: versaoGrafico } =
+    useMercadoComVersao('grafico', (s) => s.analise?.candles ?? []);
+  const aoVivo = aoVivoBruto as typeof aoVivoBruto;
 
   // O passado vem do banco pelo core; o ao vivo chega pelo push. Juntar os dois
   // é o que faz a tela abrir com 3 dias de histórico em vez de nascer vazia.
@@ -54,7 +64,10 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
 
   useEffect(() => {
     if (ativo || candles.length) chart.aplicar(candles);
-  }, [ativo, candles, chart]);
+    // `versaoGrafico` é o sinal de "houve push novo": sem ela o efeito não
+    // reexecuta quando só o conteúdo do array mudou. `candles` fica porque,
+    // quando o histórico chega do banco, a referência realmente troca.
+  }, [ativo, candles, chart, versaoGrafico]);
 
   const rotuloTf = useMemo(
     () => TFS.find((t) => t.bucket === bucket)?.rotulo ?? '1 min',
