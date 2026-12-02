@@ -92,6 +92,9 @@ class _Leitor(threading.Thread):
         self.fonte = fonte
         self.parar_ev = parar
         self.falhas = 0
+        #: Rotulo do fluxo ('tick' / 'book'), usado por `_sucesso` para
+        #: limpar SO os proprios erros. Ver o docstring de `_sucesso`.
+        self.rotulo = nome
         #: Espera acumulada entre reconexões. Cresce até o teto e zera na
         #: primeira leitura bem-sucedida. Ver `RECONEXAO_ESPERA_BASE_S`.
         self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
@@ -138,10 +141,45 @@ class _Leitor(threading.Thread):
                                      RECONEXAO_ESPERA_TETO_S)
         return True
 
-    def _sucesso(self) -> None:
-        """Leitura boa: zera contadores e o backoff."""
+    def _sucesso(self, prefixo: str = "") -> None:
+        """Leitura boa: zera contadores, o backoff E os erros DESTE fluxo.
+
+        BUG CORRIGIDO (02/12/2026 — "os dois avisos ficam fixos no dashboard")
+            `_registra_erro` acrescenta a `estado.erros`, que é publicada no
+            WebSocket e mostrada no dashboard. Nada nunca a REMOVIA: um
+            "result expired" de horas atrás continuava na tela mesmo com
+            `tick_ok=true`, `idade_tick_s=0.3` e a coleta inteira saudável.
+
+            Medido antes desta correção, com a coleta sã:
+                tick_ok=True  book_ok=True  idade_tick_s=0.3
+                erros=["tick: copy_ticks_from no Wine: result expired",
+                       "book: result expired"]
+
+            O operador via dois avisos de um problema que já tinha passado.
+
+        POR QUE FILTRAR POR PREFIXO, E NÃO LIMPAR TUDO
+            `estado.erros` é compartilhado por Book e Tick. Limpar a lista
+            inteira quando o TICK lê bem apagaria o erro do BOOK — que pode
+            ainda estar falhando, e aí o operador perderia o aviso verdadeiro.
+            Cada `_Leitor` sabe seu rótulo (`'tick'`/`'book'`); `_sucesso`
+            remove só as entradas que começam com ele.
+
+            O formato casa com o que `_registra_erro` grava:
+                f"{rotulo}: {msg}"   ->  "tick: copy_ticks_from ... expired"
+
+            Erro que persiste volta a ser anotado na próxima falha (a
+            `_registra_erro` deduplica pelo texto), então nada é escondido.
+        """
         self.falhas = 0
         self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
+        prefixo = prefixo or getattr(self, "rotulo", "")
+        if not prefixo:
+            return
+        erros = self.aplica.estado.erros
+        # `[:]` para filtrar no lugar: `estado.erros` é lida por `stats()`
+        # em outra thread sob `self.lock`, e trocar a lista por outra
+        # deixaria a leitura antiga apontando para o objeto velho.
+        erros[:] = [e for e in erros if not e.startswith(f"{prefixo}:")]
 
     def _registra_erro(self, msg: str) -> None:
         """Anota um erro na lista do estado, com teto e sem repetição.
