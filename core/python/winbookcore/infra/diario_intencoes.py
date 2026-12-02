@@ -22,13 +22,33 @@ POR QUE FICA EM `infra/` E NÃO NO DOMÍNIO
 """
 from __future__ import annotations
 
+import errno
 import json
+import logging
 import os
+import re
 import secrets
 import time
+from dataclasses import asdict
 from pathlib import Path
 
-from ..dominio.intencao import Intencao, novo_id
+from ..dominio.intencao import (
+    SEQ_INICIAL,
+    SEQ_MAX,
+    Intencao,
+    novo_id,
+)
+
+log = logging.getLogger("core.diario")
+
+#: Erros de `fsync` que significam "este FS nao oferece a garantia" — e nao
+#: "a garantia falhou". Sao aceitaveis no fsync de DIRETORIO: o arquivo ja
+#: esta sincronizado e so a troca de nome fica sem garantia.
+#: Qualquer outro (EIO, ENOSPC, EDQUOT) SOBE: nao se envia ordem sem rastro.
+_EINVAL = getattr(errno, "EINVAL", 22)
+_ENOTSUP = getattr(errno, "ENOTSUP", getattr(errno, "EOPNOTSUPP", 95))
+_ENOSYS = getattr(errno, "ENOSYS", 38)
+_EROFS = getattr(errno, "EROFS", 30)
 
 #: Quantas intenções guardar. Reinício de processo é o caso de uso — isto não
 #: é log. Teto para o arquivo não crescer sem fim num loop que falha sempre.
@@ -77,11 +97,19 @@ class DiarioDeIntencoes:
         self.caminho.parent.mkdir(parents=True, exist_ok=True)
 
     # ----------------------------------------------------------- leitura
-    def _carrega(self) -> list[dict]:
+    def _carrega_container(self) -> dict:
+        """Lê o container `{"proximo_seq": N, "intencoes": [...]}`.
+
+        COMPATIBILIDADE COM O FORMATO ANTIGO (02/12/2026)
+            A versao anterior gravava uma LISTA pura. Arquivos existentes
+            continuam legiveis: lista vira `{"intencoes": lista}` com o
+            contador reconstruido a partir dos ids. Migrar em silencio
+            apagando o historico seria o oposto do proposito do arquivo.
+        """
         try:
             texto = self.caminho.read_text(encoding="utf-8")
         except FileNotFoundError:
-            return []
+            return {"proximo_seq": SEQ_INICIAL, "intencoes": []}
         try:
             dados = json.loads(texto)
         except json.JSONDecodeError:
@@ -94,11 +122,29 @@ class DiarioDeIntencoes:
                 self.caminho.replace(quebrado)
             except OSError:
                 pass
-            return []
-        return dados if isinstance(dados, list) else []
+            return {"proximo_seq": SEQ_INICIAL, "intencoes": []}
 
-    def _grava(self, itens: list[dict]) -> None:
-        """Escreve, SINCRONIZA com o disco e só então troca o arquivo.
+        if isinstance(dados, list):
+            # FORMATO ANTIGO: lista pura.
+            return {"proximo_seq": _seq_de(dados), "intencoes": dados}
+        if isinstance(dados, dict):
+            itens = dados.get("intencoes")
+            return {
+                "proximo_seq": int(dados.get("proximo_seq") or _seq_de(itens or [])),
+                "intencoes": itens if isinstance(itens, list) else [],
+            }
+        return {"proximo_seq": SEQ_INICIAL, "intencoes": []}
+
+    def _grava_container(self, dados: dict) -> None:
+        """Grava o container, com o teto aplicado só à lista de intenções."""
+        itens = dados.get("intencoes") or []
+        self._grava({
+            "proximo_seq": int(dados.get("proximo_seq") or SEQ_INICIAL),
+            "intencoes": itens[-MAX_INTENCOES:],
+        })
+
+    def _grava(self, dados: dict) -> None:
+        """Escreve o container, SINCRONIZA e só então troca o arquivo.
 
         DURABILIDADE REAL (02/12/2026 — ressalva do usuário)
             `os.replace` é atômico: quem lê vê o arquivo velho OU o novo,
@@ -119,58 +165,122 @@ class DiarioDeIntencoes:
             O passo 4 é o que quase todo mundo esquece: sem ele, depois de
             uma queda o arquivo pode estar inteiro com o nome antigo (ou o
             nome novo apontando para bloco invisível), dependendo do FS.
+
+        FALHA FECHA (02/12/2026 — segunda ressalva do usuário)
+            `EIO` no `fsync` significa "os dados podem NÃO estar no disco".
+            Tratar como sucesso e enviar a ordem é exatamente o caminho que
+            produz ordem sem rastro. Aqui `EIO`/`ENOSPC`/`EDQUOT` sobem como
+            `OSError`: quem chamou decide não enviar.
+
+            A exceção são `EINVAL`/`ENOTSUP`/`ENOSYS`/`EROFS` no fsync do
+            DIRETÓRIO: significam "este FS não oferece a garantia", não "a
+            garantia falhou". O arquivo já está sincronizado; só a troca de
+            nome fica em risco — aceitável, e registrado.
         """
         self._garante_dir()
         tmp = self.caminho.with_name(self.caminho.name + ".tmp")
-        dados = json.dumps(itens[-MAX_INTENCOES:], indent=1)
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(dados)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, self.caminho)
+        texto = json.dumps(dados, indent=1)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(texto)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.caminho)
+        except BaseException:
+            # `.tmp` parcial não pode sobrar: ele confunde diagnóstico
+            # ("existe arquivo, então gravou") e na próxima escrita seria
+            # sobrescrito de qualquer forma.
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
+
         # fsync do diretório: garante que a TROCA do nome persiste.
         # Em alguns FS (ext4 com `data=writeback`) sem isso a entrada do
         # diretório pode não estar no disco quando a energia cai.
         try:
             fd_dir = os.open(self.caminho.parent, os.O_RDONLY)
-        except OSError:
-            return          # sem permissão/FS sem suporte: não é fatal
+        except OSError as e:
+            # Não é falha de durabilidade do ARQUIVO (já sincronizado), só
+            # perda da garantia sobre o NOME. Registra e segue.
+            log.warning("[diario] nao consegui abrir o diretorio para fsync "
+                        "(%s) — troca de nome sem garantia", e)
+            return
         try:
             os.fsync(fd_dir)
-        except OSError:
-            # Alguns FS (ex.: sobre rede) não suportam fsync em diretório.
-            # O arquivo já está sincronizado; só a troca de nome fica em
-            # risco, que é um caso bem mais raro.
-            pass
+        except OSError as e:
+            if e.errno not in (_EINVAL, _ENOTSUP, _ENOSYS, _EROFS):
+                # EIO/ENOSPC/EDQUOT no diretório: a troca pode não persistir
+                # e não há como saber. Sobe — quem chamou NÃO envia ordem.
+                raise
+            log.warning("[diario] fsync de diretorio nao suportado (%s): "
+                        "arquivo sincronizado, nome sem garantia", e)
         finally:
             os.close(fd_dir)
 
     # ---------------------------------------------------------- escrita
+    def proximo_seq(self) -> int:
+        """Aloca o próximo número de sequência e PERSISTE antes de devolver.
+
+        POR QUE PERSISTE ANTES (02/12/2026 — terceira ressalva)
+            Se o número fosse alocado em memória e só gravado junto com a
+            intenção, um crash entre alocar e gravar faria o reinício
+            reutilizar o número — colidindo com uma ordem que talvez tenha
+            sido enviada. Persistir o contador PRIMEIRO garante que um número
+            nunca volta, abortando ou não.
+
+            Custo: uma escrita a mais por ordem. Ordens são raras; o
+            identificador de uma ordem é exatamente o dado que não pode
+            repetir.
+
+        FAIL-CLOSED: se a escrita do contador falhar, levanta. Quem chamou não
+        envia ordem — sem número garantido não há id confiável.
+        """
+        dados = self._carrega_container()
+        seq = int(dados.get("proximo_seq") or SEQ_INICIAL)
+        novo_seq = seq
+        # O contador nunca anda para trás, mesmo se o arquivo tiver sido
+        # restaurado de backup com intenções de seq maior.
+        for it in dados.get("intencoes", []):
+            m = re.search(r"-(\d+)$", str(it.get("id") or ""))
+            if m:
+                novo_seq = max(novo_seq, int(m.group(1)) + 1)
+        if novo_seq > SEQ_MAX:
+            raise ValueError(
+                f"contador passou de {SEQ_MAX} — arquivar o diario antes de "
+                f"continuar; reutilizar numeros colidiria com ordens antigas")
+        dados["proximo_seq"] = novo_seq + 1
+        self._grava_container(dados)
+        return novo_seq
+
     def registrar(self, it: Intencao) -> None:
         """Grava a intenção. Chamado ANTES do envio — é o propósito do módulo."""
-        itens = self._carrega()
-        itens.append(_para_dict(it))
-        self._grava(itens)
+        dados = self._carrega_container()
+        dados.setdefault("intencoes", []).append(asdict(it))
+        self._grava_container(dados)
 
     def atualizar(self, it: Intencao) -> None:
         """Reescreve a entrada com o novo estado (casado por `id`)."""
-        itens = self._carrega()
+        dados = self._carrega_container()
+        itens = dados.setdefault("intencoes", [])
         for i, d in enumerate(itens):
             if d.get("id") == it.id:
-                itens[i] = _para_dict(it)
+                itens[i] = asdict(it)
                 break
         else:
-            itens.append(_para_dict(it))
-        self._grava(itens)
+            itens.append(asdict(it))
+        self._grava_container(dados)
 
     # ---------------------------------------------------------- consulta
     def pendentes(self) -> list[Intencao]:
         """O que o boot consulta: ordens sem desfecho conhecido."""
-        return [self._de_dict(d) for d in self._carrega()
+        return [self._de_dict(d) for d in self._carrega_container().get("intencoes", [])
                 if d.get("estado") in ("criada", "indeterminada")]
 
     def todas(self) -> list[Intencao]:
-        return [self._de_dict(d) for d in self._carrega()]
+        return [self._de_dict(d)
+                for d in self._carrega_container().get("intencoes", [])]
 
     @staticmethod
     def _de_dict(d: dict) -> Intencao:
@@ -179,7 +289,18 @@ class DiarioDeIntencoes:
         return Intencao(**campos)
 
 
-def _para_dict(it: Intencao) -> dict:
-    from dataclasses import asdict  # noqa: PLC0415 — uso local
+def _seq_de(itens: list) -> int:
+    """Reconstroi o contador a partir dos ids ja gravados.
 
-    return asdict(it)
+    Usado ao migrar do formato antigo (lista pura) para o container e quando
+    o campo `proximo_seq` estiver ausente. Nunca devolve algo MENOR que o
+    maior seq ja visto — reutilizar numero colidiria com ordem antiga.
+    """
+    maior = SEQ_INICIAL - 1
+    for it in itens:
+        if not isinstance(it, dict):
+            continue
+        m = re.search(r"-(\d+)$", str(it.get("id") or ""))
+        if m:
+            maior = max(maior, int(m.group(1)))
+    return maior + 1 if maior >= SEQ_INICIAL else SEQ_INICIAL

@@ -152,7 +152,15 @@ def test_escrita_e_atomica(tmp_path):
     # Se a escrita passasse pelo arquivo final, sobraria `.tmp` depois de
     # cada operação bem-sucedida.
     assert not (tmp_path / "i.tmp").exists()
-    assert len(json.loads(arq.read_text(encoding="utf-8"))) == 3
+    # FORMATO ATUAL (02/12/2026): container `{"proximo_seq", "intencoes"}`,
+    # nao mais lista pura. O contador vive no mesmo arquivo para que o id
+    # seja unico entre reinicios (nao probabilistico).
+    dados = json.loads(arq.read_text(encoding="utf-8"))
+    assert set(dados) == {"proximo_seq", "intencoes"}
+    assert dados["proximo_seq"] >= 1
+    # `registrar` nao deduplica por id: 3 registros da MESMA intencao viram
+    # 3 entradas. Deduplicar aqui esconderia bug de quem gera id repetido.
+    assert len(dados["intencoes"]) == 3
 
 
 def test_teto_de_intencoes(tmp_path):
