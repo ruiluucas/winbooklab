@@ -35,7 +35,10 @@ def _id_padrao(etapa: str) -> str:
     `infra.diario_intencoes.id_agora`, duplicado aqui de propósito: a
     aplicação não pode importar infra (`test_arquitetura.py`), e a lógica é
     de uma linha. O domínio garante o formato e o limite de 31 chars."""
-    return novo_id(etapa, int(time.time() * 1000), secrets.token_hex(4))
+    # token_hex(3) = 6 chars: MESMO formato de `infra.id_agora`. Dois
+    # formatos para o mesmo id era bug esperando — o diario casava por id,
+    # mas um id gerado pelo outro caminho teria tamanho diferente.
+    return novo_id(etapa, int(time.time() * 1000), secrets.token_hex(3))
 from .sessao import SessaoA9
 
 

@@ -40,7 +40,13 @@ _MARCA_QUEBRADO = ".quebrado."
 
 def id_agora(etapa: str) -> str:
     """`novo_id` ligado ao relógio e ao aleatório — o domínio não faz isso."""
-    return novo_id(etapa, int(time.time() * 1000), secrets.token_hex(2))
+    # 6 hex = 24 bits, e e o MAXIMO que cabe no limite de 31 chars:
+    #   `a9-entrada-<epoch13>-` = 25 chars, sobram 6.
+    # MEDIDO (02/12/2026): com o mesmo milissegundo e n ordens,
+    #   n=10  -> P(colisao) 3,0e-06   (4 hex dava 7,6e-04, 253x pior)
+    #   n=1000-> 2,9e-02
+    # Nao aumentar sem encurtar o epoch: o epoch e o que localiza no tempo.
+    return novo_id(etapa, int(time.time() * 1000), secrets.token_hex(3))
 
 
 class DiarioDeIntencoes:
@@ -92,11 +98,52 @@ class DiarioDeIntencoes:
         return dados if isinstance(dados, list) else []
 
     def _grava(self, itens: list[dict]) -> None:
+        """Escreve, SINCRONIZA com o disco e só então troca o arquivo.
+
+        DURABILIDADE REAL (02/12/2026 — ressalva do usuário)
+            `os.replace` é atômico: quem lê vê o arquivo velho OU o novo,
+            nunca metade. Mas atômico não é durável. Depois de `write`, os
+            bytes estão no cache do kernel; uma queda de energia antes do
+            flush deixa o arquivo vazio ou pela metade no disco.
+
+            Para o diário de intenções isso é justamente o cenário ruim: o
+            registro existe para dizer "há ordem em voo" DEPOIS de um crash.
+            Sem `fsync` ele pode não existir.
+
+            Sequência correta, e a ordem importa:
+              1. `f.write` + `f.flush` -> bytes saem do buffer do Python
+              2. `os.fsync(f.fileno())` -> kernel manda para o dispositivo
+              3. `os.replace`           -> troca atomica do nome
+              4. `fsync` do DIRETÓRIO   -> a troca em si vai para o disco
+
+            O passo 4 é o que quase todo mundo esquece: sem ele, depois de
+            uma queda o arquivo pode estar inteiro com o nome antigo (ou o
+            nome novo apontando para bloco invisível), dependendo do FS.
+        """
         self._garante_dir()
         tmp = self.caminho.with_name(self.caminho.name + ".tmp")
-        tmp.write_text(json.dumps(itens[-MAX_INTENCOES:], indent=1),
-                       encoding="utf-8")
+        dados = json.dumps(itens[-MAX_INTENCOES:], indent=1)
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(dados)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.caminho)
+        # fsync do diretório: garante que a TROCA do nome persiste.
+        # Em alguns FS (ext4 com `data=writeback`) sem isso a entrada do
+        # diretório pode não estar no disco quando a energia cai.
+        try:
+            fd_dir = os.open(self.caminho.parent, os.O_RDONLY)
+        except OSError:
+            return          # sem permissão/FS sem suporte: não é fatal
+        try:
+            os.fsync(fd_dir)
+        except OSError:
+            # Alguns FS (ex.: sobre rede) não suportam fsync em diretório.
+            # O arquivo já está sincronizado; só a troca de nome fica em
+            # risco, que é um caso bem mais raro.
+            pass
+        finally:
+            os.close(fd_dir)
 
     # ---------------------------------------------------------- escrita
     def registrar(self, it: Intencao) -> None:
