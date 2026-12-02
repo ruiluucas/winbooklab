@@ -163,8 +163,10 @@ services:
       #   desde 10:04 e a tela parecendo saudável.
       #
       #   Agora o health lê o estado publicado e exige dado recente.
-      #   `WBL_HEALTH_IDADE_MAX_S` é o limite do OPERADOR (padrão 120 s) —
-      #   o único número que muda entre paper e real.
+      #   `WBL_HEALTH_IDADE_MAX_S` padrão 10 s — 2x o `LIMITE_S = 5 s` que o
+      #   próprio core usa para `book_ok`. Um limite muito maior que o do core
+      #   faria o health discordar do processo que vigia (dizer "saudável"
+      #   enquanto o core já se declarava degradado).
       test:
         - CMD-SHELL
         - "python3 /app/health_core.py || exit 1"

@@ -22,8 +22,17 @@ POR QUE ISTO EXISTE (auditoria 02/12/2026, 2ª passada)
 
 LIMITES POR AMBIENTE
     `WBL_HEALTH_IDADE_MAX_S`  idade máxima do último tick/book, em segundos.
-                              Padrão 120: único número que precisa mudar
-                              entre paper e real.
+                              Padrão **10 s**, não 120 (corrigido 02/12/2026).
+                              Por quê: o próprio core marca `book_ok=False`
+                              em `LIMITE_S = 5 s` (coletar_snapshot.py:48).
+                              Um health com limite de 120 s discordaria do
+                              processo que ele vigia — diria "saudável"
+                              enquanto o core já se declarava degradado.
+                              O padrão do health fica em 2× o do core: dá
+                              folga para a variação normal do pregão sem
+                              contradizer a fonte. Quem quiser mais
+                              tolerância sobe `WBL_HEALTH_IDADE_MAX_S`, mas
+                              aí está escolhendo discordar do core.
     `WBL_HEALTH_LEITURA_S`    timeout da conexão WS (padrão 5).
 
 SAÍDA
@@ -45,7 +54,7 @@ import sys
 HOST = os.getenv("WBL_HEALTH_HOST", "127.0.0.1")
 PORTA = int(os.getenv("WBL_HEALTH_PORTA", os.getenv("WBL_WS_PORT", "8765")))
 LEITURA_S = float(os.getenv("WBL_HEALTH_LEITURA_S", "5"))
-IDADE_MAX_S = float(os.getenv("WBL_HEALTH_IDADE_MAX_S", "120"))
+IDADE_MAX_S = float(os.getenv("WBL_HEALTH_IDADE_MAX_S", "10"))
 
 
 async def _um_frame() -> dict | None:
