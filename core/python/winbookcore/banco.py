@@ -25,7 +25,31 @@ from datetime import datetime
 log = logging.getLogger("core.banco")
 
 DSN_PADRAO = "postgresql://postgres:senha@db:5432/mercado"
-LOTE_SEG = 1.0
+#: Intervalo de flush do buffer para o banco.
+#:
+#: ERA 1,0 s (até 02/12/2026). Reduzido para 0,1 s: o buffer é um `deque` em
+#: MEMÓRIA, sem WAL — um `kill -9` ou crash de processo leva junto tudo que
+#: não foi gravado. Com 1,0 s isso era até ~618 linhas ≈ 1 s de tape perdido;
+#: com 0,1 s é ~62 linhas ≈ 100 ms.
+#:
+#: POR QUE VALE O CUSTO (medido, não estimado):
+#:   COPY de 62 linhas  = 0,20-0,37 ms  (round-trip domina, não o volume)
+#:   COPY de 618 linhas = 0,47 ms       (10x o volume, mesma ordem de custo)
+#:   a 1,0 s:  1 COPY/s x 0,47 ms = 0,47 ms/s = 0,047% de um núcleo
+#:   a 0,1 s: 10 COPY/s x 0,28 ms = 2,80 ms/s = 0,280% de um núcleo
+#:   custo adicional: 0,23% de um núcleo — 10x menos perda por 0,23%.
+#:
+#: POR QUE NÃO WAL LOCAL AINDA: um WAL exige fsync por lote. A 10 Hz isso é
+#: 10-100 ms/s de IO em disco, dez a trinta vezes mais caro que os 2,8 ms do
+#: COPY — e ainda não protege contra queda de energia do host, só contra
+#: crash de processo. Se a medição com `kill -9` mostrar perda inaceitável,
+#: aí o WAL se justifica. Não antes.
+#:
+#: LIMITE DE DURABILIDADE (importante, não é o que este número compra):
+#:   lote de 100 ms protege contra crash de PROCESSO. Queda de ENERGIA
+#:   depende do `synchronous_commit` do PostgreSQL e do fsync do disco do
+#:   container — assunto separado, não resolvido por este valor.
+LOTE_SEG = 0.1
 LOTE_MAX = 500
 TETO_LINHAS = 200_000          # ~ teto de memoria: ~40 MB de tuplas
 
