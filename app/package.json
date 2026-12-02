@@ -14,7 +14,8 @@
     "start": "bunx electron .",
     "mock": "bun scripts/mock_ws.js",
     "test": "bun test tests/",
-    "smoke": "bun scripts/smoke.js"
+    "smoke": "bun scripts/smoke.js",
+    "test:bg": "electron scripts/teste_segundo_plano.js"
   },
   "author": "ruiluucas",
   "license": "MIT",

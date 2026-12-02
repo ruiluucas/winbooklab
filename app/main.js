@@ -108,6 +108,32 @@ function createWindow() {
       // e o bundle de vendor do lightweight-charts carrega normal. Com sandbox
       // ligado o grafico some sem erro no console.
       sandbox: false,
+      // BACKGROUND THROTTLING DESLIGADO (02/12/2026).
+      //
+      //   Sintoma: "se eu deixar o app em segundo plano um pouco, ele para
+      //   de atualizar o grafico".
+      //
+      //   O Chromium ESTRANGULA janelas ocultas por padrao:
+      //     - `requestAnimationFrame` PARA de ser chamado (nao roda a 1 Hz,
+      //       simplesmente nao roda);
+      //     - `setTimeout`/`setInterval` caem para >= 1 s.
+      //
+      //   O WebSocket continua entregando — `onmessage` nao e estrangulado,
+      //   e o store recebe o push normalmente. O que para e o DESENHO: o rAF
+      //   do `useCanvas` (Bookmap) e o rAF interno do lightweight-charts
+      //   (grafico de candles). Ao voltar para a tela, o primeiro frame
+      //   repinta o acumulado — por isso parecia "atualiza quando eu olho".
+      //
+      //   Desligar o throttle e o que a propria doc do Electron recomenda
+      //   para app que mostra dado ao vivo: "set backgroundThrottling to
+      //   false if want the page to be rendered as if it were visible".
+      //
+      //   Custo: a janela oculta passa a gastar o mesmo CPU que visivel. Para
+      //   um terminal de tape reading — que precisa estar correto no instante
+      //   em que voce volta o olho — e a troca certa. Se algum dia a janela
+      //   minimizada virar problema de bateria, o caminho e parar o DESENHO
+      //   de proposito (e reaplicar ao focar), nao deixar o Chromium decidir.
+      backgroundThrottling: false,
     },
   });
 
