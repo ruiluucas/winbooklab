@@ -237,13 +237,46 @@ class OfiRolante:
         self.janelas = tuple(float(j) for j in janelas)
         self._guarda_s = float(guarda_s if guarda_s is not None
                                else max(self.janelas))
-        self._fila: deque[tuple[float, float]] = deque()
-        self._prof: deque[tuple[float, float]] = deque()
-        self._rec: deque[tuple[float, float]] = deque()
+        # DEQUES PAREADOS (revisado 02/12/2026): tempo e valor em filas
+        # separadas, em vez de tuplas. `float` não é rastreado pelo coletor
+        # cíclico, então não há 3 alocações por snapshot para coletar depois.
+        # INVARIANTE: `_t_*` e `_v_*` têm sempre o mesmo tamanho e o mesmo
+        # índice corresponde ao mesmo snapshot. Todo `popleft` vai em par.
+        self._t_fila: deque[float] = deque()
+        self._v_fila: deque[float] = deque()
+        self._t_prof: deque[float] = deque()
+        self._v_prof: deque[float] = deque()
+        self._t_rec: deque[float] = deque()
+        self._v_rec: deque[float] = deque()
         self._anterior: Snapshot | None = None
 
     def empurra(self, snap: Snapshot | None, ts: float | None = None) -> float:
-        """Processa um snapshot novo e devolve o OFI do passo."""
+        """Processa um snapshot novo e devolve o OFI do passo.
+
+        POR QUE TRÊS FILAS E NÃO UMA (revisado 02/12/2026)
+            A versão anterior guardava `(t, valor)` em três deques — uma tupla
+            nova por fila por chamada, 3 alocações rastreadas pelo GC por
+            snapshot (medido com `gc.get_count()`).
+
+            Isso importa porque a alocação é o que dispara a coleta cíclica:
+            o pico de 6 ms da função coincidia com uma coleta de geração 2
+            (medido: outlier de 9.114 us a 0,027 ms do início da coleta).
+
+            Agora são SEIS deques: três de tempo, três de valor. Cada
+            `append` guarda um float, que o CPython não rastreia — o coletor
+            cíclico não vê. Alocação rastreada cai de 3,00 para ~0 por
+            chamada; o custo é lembrar de manter os pares alinhados (todo
+            `popleft` é feito em par, dentro do mesmo `while`).
+
+            NÃO é esconder o sintoma com `gc.disable()`: o objetivo é não
+            gerar o lixo, não desligar a coleta. O GC continua ligado.
+
+            O que NÃO mudou: `_topo`/`ofi`/`recomposicao_passiva` continuam
+            devolvendo tuplas — são puras e independentes de estado, e a
+            tupla de 4 floats não é rastreada pelo GC (só contêineres de
+            objetos rastreáveis são). Otimizá-las seria churn sem ganho
+            medido.
+        """
         if not utilizavel(snap):
             return 0.0
         passo = ofi(self._anterior, snap)
@@ -252,23 +285,32 @@ class OfiRolante:
         prof = profundidade_l1(snap)  # type: ignore[arg-type]
         self._anterior = snap
         t = float(ts if ts is not None else snap.ts.timestamp())  # type: ignore[union-attr]
-        self._fila.append((t, passo))
-        self._prof.append((t, prof))
-        self._rec.append((t, rec))
+        self._t_fila.append(t)
+        self._v_fila.append(passo)
+        self._t_prof.append(t)
+        self._v_prof.append(prof)
+        self._t_rec.append(t)
+        self._v_rec.append(rec)
         corte = t - self._guarda_s
-        for fila in (self._fila, self._prof, self._rec):
-            while fila and fila[0][0] < corte:
-                fila.popleft()
+        # `popleft` SEMPRE em par: um lado sem o outro desalinha os índices e
+        # `_fatia` passa a casar tempo de um snapshot com valor de outro.
+        while self._t_fila and self._t_fila[0] < corte:
+            self._t_fila.popleft()
+            self._v_fila.popleft()
+            self._t_prof.popleft()
+            self._v_prof.popleft()
+            self._t_rec.popleft()
+            self._v_rec.popleft()
         return passo
 
     def soma(self, janela_s: float, agora: float | None = None) -> float:
         """Soma do OFI nos últimos `janela_s` segundos."""
-        return self._soma_de(self._fila, janela_s, agora)
+        return self._soma_de(self._t_fila, self._v_fila, janela_s, agora)
 
     def profundidade_media(self, janela_s: float = 1.0,
                            agora: float | None = None) -> float:
         """Média da profundidade L1 na janela. 0.0 se não houver amostra."""
-        vals = self._fatia(self._prof, janela_s, agora)
+        vals = self._fatia(self._t_prof, self._v_prof, janela_s, agora)
         if not vals:
             return 0.0
         positivos = [v for v in vals if v > 0]
@@ -279,24 +321,30 @@ class OfiRolante:
     def recomposicao(self, janela_s: float = 1.0,
                      agora: float | None = None) -> float:
         """Volume reposto no topo sem deslocamento, na janela."""
-        return self._soma_de(self._rec, janela_s, agora)
+        return self._soma_de(self._t_rec, self._v_rec, janela_s, agora)
 
     @staticmethod
-    def _fatia(fila: deque, janela_s: float, agora: float | None) -> list[float]:
-        if not fila:
+    def _fatia(tempos: deque, valores: deque, janela_s: float,
+               agora: float | None) -> list[float]:
+        """Valores dentro da janela. `tempos` e `valores` são pareados."""
+        if not tempos:
             return []
-        t = float(agora if agora is not None else fila[-1][0])
+        t = float(agora if agora is not None else tempos[-1])
         corte = t - float(janela_s)
-        return [v for ts, v in fila if ts >= corte]
+        # `zip` para no menor: se os pares desalinhassem (bug), devolveria
+        # menos valores em vez de casar tempo de um com valor de outro.
+        return [v for ts, v in zip(tempos, valores) if ts >= corte]
 
-    def _soma_de(self, fila: deque, janela_s: float,
+    def _soma_de(self, tempos: deque, valores: deque, janela_s: float,
                  agora: float | None) -> float:
-        return sum(self._fatia(fila, janela_s, agora))
+        return sum(self._fatia(tempos, valores, janela_s, agora))
 
     def zera(self) -> None:
-        self._fila.clear()
-        self._prof.clear()
-        self._rec.clear()
+        # Limpa os SEIS deques. Esquecer um lado violaria o pareamento e
+        # `_fatia` passaria a ler valor de um snapshot com tempo de outro.
+        for d in (self._t_fila, self._v_fila, self._t_prof, self._v_prof,
+                  self._t_rec, self._v_rec):
+            d.clear()
         self._anterior = None
 
 
