@@ -43,7 +43,7 @@ def test_socket_aberto_com_coleta_parada_reprova():
     Contra o healthcheck antigo (`create_connection`) este cenário passaria.
     """
     h = _carrega()
-    h.IDADE_MAX_S = 120.0
+    h.IDADE_MAX_S = 10.0   # padrão do health, 2x o LIMITE_S=5 do core
     dados = {"stats": {"idade_tick_s": 900.0, "idade_book_s": 900.0,
                        "tick_ok": False, "book_ok": False}}
     ok, motivo = h.avaliar(dados)
@@ -53,7 +53,7 @@ def test_socket_aberto_com_coleta_parada_reprova():
 
 def test_coleta_viva_aprova():
     h = _carrega()
-    h.IDADE_MAX_S = 120.0
+    h.IDADE_MAX_S = 10.0
     dados = {"stats": {"idade_tick_s": 0.4, "idade_book_s": 0.9,
                        "tick_ok": True, "book_ok": True}}
     ok, motivo = h.avaliar(dados)
@@ -76,7 +76,7 @@ def test_nunca_recebeu_reprova_mesmo_recente():
 def test_um_canal_morto_basta_para_reprovar():
     """Book vivo + tick morto não é saudável: sem tick não há tape."""
     h = _carrega()
-    h.IDADE_MAX_S = 120.0
+    h.IDADE_MAX_S = 10.0
     dados = {"stats": {"idade_tick_s": None, "idade_book_s": 0.5,
                        "tick_ok": False, "book_ok": True}}
     ok, motivo = h.avaliar(dados)
@@ -93,3 +93,25 @@ def test_limite_vem_do_operador_nao_do_codigo():
     assert h.avaliar(dados)[0] is True
     h.IDADE_MAX_S = 5.0
     assert h.avaliar(dados)[0] is False
+
+
+def test_limite_nao_contradiz_o_core():
+    """O health não pode ser mais tolerante que o processo que ele vigia.
+
+    Eu tinha posto 120 s de padrão enquanto o core marca `book_ok=False` em
+    `LIMITE_S = 5 s`. Resultado: o health diria "saudável" por 115 s depois
+    de o próprio core já se declarar degradado — dois veredictos sobre o
+    mesmo dado, e o externo mentindo.
+
+    Este teste trava a RELAÇÃO, não o número: o padrão do health tem de ficar
+    próximo do `LIMITE_S` do core, não ordens de grandeza acima.
+    """
+    from winbookcore.aplicacao.coletar_snapshot import LIMITE_S as limite_do_core
+
+    h = _carrega()
+    padrao_do_health = h.IDADE_MAX_S
+    assert padrao_do_health <= 3 * limite_do_core, (
+        f"health tolera {padrao_do_health}s mas o core se declara degradado "
+        f"em {limite_do_core}s — o health estaria mentindo por "
+        f"{padrao_do_health - limite_do_core:.0f}s")
+

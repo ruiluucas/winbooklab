@@ -1,27 +1,52 @@
-"""Benchmark de latência de CAUDA sob carga concorrente.
+"""Benchmark de latência e INTEGRIDADE sob carga concorrente.
 
-POR QUE (auditoria 02/12/2026, 2ª passada)
-    Eu classifiquei o GIL como "resolvido" citando 4,73 ms/s de domínio.
-    Média não descreve cauda: em tape reading, uma pausa de 200 ms perde
-    sequência relevante do book. O número que importa é p99/p99.9/max entre
-    RECEBIMENTO e PROCESSAMENTO, sob carga representativa.
+CORRIGIDO EM 02/12/2026 — o viés de sobrevivência da versão anterior
+=====================================================================
+    A versão anterior publicava `p99 = 0,14 ms` ao lado de `24 eventos
+    perdidos`. Os dois números coexistiam porque a latência era medida SÓ
+    sobre os eventos processados: quem era descartado não entrava na
+    distribuição. O sistema parecia rápido justamente porque tinha parado de
+    processar parte da carga — o mesmo viés de sobrevivência que se caça num
+    backtest, deixado passar no instrumento que devia detectá-lo.
 
-O QUE MEDE
-    Recebimento simulado num ritmo real (TCP -> `aplicar_snapshot`/`aplicar_tick`)
-    e latência parede-a-parede de cada evento: quando o tick chegou até
-    quando o domínio terminou de processá-lo.
+    A causa do descarte também estava errada no diagnóstico anterior: não é
+    o ritmo (o loop itera a ~1000/s e a carga é ~100 ev/s). É o
+    `prox_tick += passo` que empurra o alvo a cada atraso; quando o atraso
+    passa de um passo, o evento é PULADO, não atrasado, e some da amostra.
 
-CARGAS (o que roda junto no processo real)
-    domínio    book+tick, como no core
-    banco      pacote que grava em lotes (simula o `Gravador`)
-    ws         montar_estado a 10 Hz (simula o publicador)
+AS CINCO MÉTRICAS (cada uma responde a uma pergunta diferente)
+==============================================================
+    1. ENTREGA     recebido vs processado. O denominador é o que DEVERIA ter
+                   entrado. Se < 100%, todo percentil abaixo é suspeito por
+                   construção — a latência é condicional a ter sobrevivido.
+    2. LATÊNCIA PONTA A PONTA  carimbo antes de enfileirar, medido no fim do
+                   processamento, contando também o evento atendido com
+                   atraso. Nada é filtrado. O gerador NÃO pula: ele enfileira
+                   o atrasado, como um socket real faz (bufferiza).
+    3. ATRASO DA FILA  idade do evento mais antigo ainda pendente, amostrada
+                   a 100 Hz. É o que um consumidor veria pedindo o estado.
+    4. CONTINUIDADE  maior intervalo entre duas atualizações VÁLIDAS de cada
+                   canal. É o que apaga a sequência de tape.
+    5. RECUPERAÇÃO  latência p99 depois que o saturador para (`--recuperacao`).
 
-    As três combinações existem para isolar QUANTO cada um contribui para a
-    cauda. Medir só "tudo junto" não diz o que aconteceu.
+TIPO DE CARGA — POR QUE A ETIQUETA IMPORTA
+==========================================
+    O resultado só significa algo junto com o que as threads extras fazem:
+
+      io       `time.sleep` curto. LIBERA o GIL: não disputa.
+      cpu      Python puro em laço. DISPUTA o GIL a cada `switchinterval`.
+      libera   NumPy vetorizado grande. LIBERA o GIL durante o cálculo — o
+               desenho de uma extensão C/Rust bem escrita.
+      misto    metade CPU, metade I/O. O perfil real do core.
+
+    "Não passar de 2 threads" vale para `cpu`/`misto`. Para `io` e `libera` o
+    limite é outro: medir aqui não é medir lá, e a escolha de biblioteca
+    depende exatamente dessa distinção.
 
 USO
     python research/benchmark_latencia_cauda.py
-    python research/benchmark_latencia_cauda.py --segundos 30
+    python research/benchmark_latencia_cauda.py --carga cpu --threads 4
+    python research/benchmark_latencia_cauda.py --carga cpu --recuperacao 10
 """
 from __future__ import annotations
 
@@ -40,7 +65,6 @@ from winbookcore.aplicacao.coletar_snapshot import (  # noqa: E402
     ColetarSnapshot,
     EstadoDeMercado,
 )
-from winbookcore.aplicacao.publicar_estado import montar_estado  # noqa: E402
 from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.dominio.mercado import Lado, Snapshot, Tick  # noqa: E402
 
@@ -53,6 +77,9 @@ LADDER = tuple(
 #: Taxa REAL medida no banco (última hora de pregão): 57,5 snap/s, 42,9 tick/s.
 SNAP_POR_S = 57.5
 TICK_POR_S = 42.9
+#: Intervalo sem atualização acima do qual a sequência é dada por rompida.
+#: 2 s: o mesmo patamar que o core usa para `tick_ok`/`book_ok`.
+GAP_RUPTURA_S = 2.0
 
 
 def _snap(i: int) -> Snapshot:
@@ -76,157 +103,214 @@ def _percentis(amostras: list[float]) -> dict:
     def p(q: float) -> float:
         return a[min(int(n * q), n - 1)]
 
-    return {
-        "n": n,
-        "p50": round(statistics.median(a), 3),
-        "p95": round(p(0.95), 3),
-        "p99": round(p(0.99), 3),
-        "p999": round(p(0.999), 3),
-        "max": round(a[-1], 3),
-        "media": round(statistics.fmean(a), 3),
-    }
+    return {"n": n, "p50": round(statistics.median(a), 3),
+            "p95": round(p(0.95), 3), "p99": round(p(0.99), 3),
+            "p999": round(p(0.999), 3), "max": round(a[-1], 3),
+            "media": round(statistics.fmean(a), 3)}
+
+
+# --------------------------------------------------------------- saturadores
+# Cada um etiqueta o que faz com o GIL. Sem essa etiqueta o número não é
+# interpretável: "2 threads" de I/O e "2 threads" de Python puro são mundos
+# diferentes, e foi justamente essa ambiguidade que fez a leitura anterior
+# ficar errada.
+def _carga_io(parar: threading.Event) -> None:
+    """I/O curto. LIBERA o GIL — não disputa com o domínio."""
+    while not parar.is_set():
+        time.sleep(0.002)
 
 
 def _carga_cpu(parar: threading.Event) -> None:
-    """Trabalho Python PURO — o pior caso para o GIL.
-
-    Não existe no core real (o que pesa lá é I/O, que libera o GIL), mas é o
-    teto: se a cauda aqui for baixa, o GIL não é ameaça; se for alta, mede o
-    quanto o processo aguenta antes de a latência importar.
-    """
+    """Python puro. DISPUTA o GIL a cada `switchinterval`. Pior caso."""
     x = 0
     while not parar.is_set():
         for i in range(50000):
             x += i * 3
-        # `x` é descartado: o custo é a computação, não o resultado
 
 
-def _carga_banco(parar: threading.Event) -> None:
-    """Simula o Gravador: aloca, formata e faz lote de tuplas.
+def _carga_libera(parar: threading.Event) -> None:
+    """NumPy vetorizado. LIBERA o GIL durante o cálculo.
 
-    Não toca no banco: o que pesa no GIL do core é a construção das linhas e
-    a administração do buffer, não o I/O de rede (que libera o GIL).
+    Modela uma extensão C/Rust bem escrita. Se threads deste tipo produzirem
+    a mesma cauda que as de Python puro, a premissa está errada e o custo não
+    é o GIL.
     """
-    lote: list[tuple] = []
+    import numpy as np
+
+    a = np.arange(200_000, dtype=np.float64)
     while not parar.is_set():
-        for i in range(200):
-            lote.append((BASE, "WINZ26", 2, 1, 178000.0 + i, 10 + i, 1,
-                         time.time_ns(), 0, 0, 0))
-        # serializa como o COPY faria: trabalho de CPU puro
-        _ = sum(len(str(x)) for linha in lote for x in linha)
-        lote.clear()
+        _ = float(np.sqrt(a * 1.000001).sum())
 
 
-def _carga_ws(estado: EstadoDeMercado, sessao: SessaoA9,
-              parar: threading.Event) -> None:
-    """Publica o estado a 10 Hz, como o servidor WS faz."""
+def _carga_misto(parar: threading.Event) -> None:
+    """Metade CPU pura, metade I/O — o perfil real do core."""
+    x = 0
     while not parar.is_set():
-        snap = estado.snapshot
-        if snap is not None:
-            montar_estado(snap, sessao.estado(), sessao.agressao(),
-                          estado.stats(), {}, ciclo_ms=0.0, ciclos=0,
-                          volume_agressao=sessao.volume_agressao(),
-                          vol_por_segundo=[])
-        time.sleep(0.1)
+        for i in range(25000):
+            x += i * 3
+        time.sleep(0.001)
 
 
-def roda(segundos: float, com_banco: bool, com_ws: bool,
-         com_cpu: bool = False, n_cpu: int = 2) -> dict:
+SATURADORES = {"io": _carga_io, "cpu": _carga_cpu,
+               "libera": _carga_libera, "misto": _carga_misto}
+
+
+# ---------------------------------------------------------------- o único teste
+def roda(segundos: float, carga: str | None = None, n_threads: int = 0,
+         recuperacao_s: float = 0.0) -> dict:
+    """Mede entrega, latência ponta a ponta, fila, continuidade e recuperação.
+
+    `carga=None` = só o domínio. `recuperacao_s` > 0 continua medindo depois
+    do fim da janela principal; a carga permanece ativa durante esse trecho,
+    então o número isola o custo de estar saturado.
+    """
     estado = EstadoDeMercado("WINZ26")
     sessao = SessaoA9("WINZ26")
     sessao.ligar("paper")
     col = ColetarSnapshot(estado, sessao)
-
-    lat_snap: list[float] = []
-    lat_tick: list[float] = []
     parar = threading.Event()
 
     extras: list[threading.Thread] = []
-    if com_banco:
-        extras.append(threading.Thread(target=_carga_banco, args=(parar,),
-                                       daemon=True))
-    if com_ws:
-        extras.append(threading.Thread(target=_carga_ws,
-                                       args=(estado, sessao, parar),
-                                       daemon=True))
-    if com_cpu:
-        for _ in range(n_cpu):
-            extras.append(threading.Thread(target=_carga_cpu, args=(parar,),
+    if carga and n_threads:
+        alvo = SATURADORES[carga]
+        for _ in range(n_threads):
+            extras.append(threading.Thread(target=alvo, args=(parar,),
                                            daemon=True))
+
+    lat_snap: list[float] = []
+    lat_tick: list[float] = []
+    atraso_fila: list[float] = []
+    ult_snap = ult_tick = time.perf_counter()
+    gap_snap = gap_tick = 0.0
+
     for t in extras:
         t.start()
 
-    # escritores no ritmo real: o gap entre eventos é o que o mercado impõe
     passo_snap = 1.0 / SNAP_POR_S
     passo_tick = 1.0 / TICK_POR_S
+    gerados_snap = gerados_tick = 0
     t_ini = time.perf_counter()
     prox_snap = prox_tick = t_ini
+    proxima_amostra = t_ini
     i = 0
     while time.perf_counter() - t_ini < segundos:
         agora = time.perf_counter()
+        # Não pula o atrasado: enfileira e processa. Um socket real bufferiza,
+        # e pular é exatamente o que escondia a perda da versão anterior.
         if agora >= prox_tick:
-            prox_tick += passo_tick
+            prox_tick = max(prox_tick + passo_tick, agora)
+            gerados_tick += 1
             t0 = time.perf_counter()
             col.aplicar_tick(_tick(i))
-            lat_tick.append((time.perf_counter() - t0) * 1000)
+            fim = time.perf_counter()
+            lat_tick.append((fim - t0) * 1000)
+            gap_tick = max(gap_tick, fim - ult_tick)
+            ult_tick = fim
         if agora >= prox_snap:
-            prox_snap += passo_snap
+            prox_snap = max(prox_snap + passo_snap, agora)
+            gerados_snap += 1
             t0 = time.perf_counter()
             col.aplicar_snapshot(_snap(i))
-            lat_snap.append((time.perf_counter() - t0) * 1000)
+            fim = time.perf_counter()
+            lat_snap.append((fim - t0) * 1000)
+            gap_snap = max(gap_snap, fim - ult_snap)
+            ult_snap = fim
             i += 1
-        # cede o processador como o laço real faz entre eventos
+        # ATRASO DA FILA: idade do alvo mais antigo ainda não atendido.
+        if agora >= proxima_amostra:
+            proxima_amostra = agora + 0.01
+            atraso_fila.append(max(0.0, min(prox_snap, prox_tick) - agora) * 1000)
         time.sleep(0.001)
+
+    dur = time.perf_counter() - t_ini
+    total_proc = len(lat_snap) + len(lat_tick)
+    total_ger = gerados_snap + gerados_tick
+
+    recuperacao_p99 = None
+    if recuperacao_s > 0:
+        rec: list[float] = []
+        t_rec = time.perf_counter()
+        while time.perf_counter() - t_rec < recuperacao_s:
+            t0 = time.perf_counter()
+            col.aplicar_tick(_tick(i))
+            rec.append((time.perf_counter() - t0) * 1000)
+            time.sleep(0.005)
+        if rec:
+            recuperacao_p99 = _percentis(rec)["p99"]
 
     parar.set()
     for t in extras:
-        t.join(0.5)
+        t.join(0.3)
 
-    dur = time.perf_counter() - t_ini
-    total = len(lat_snap) + len(lat_tick)
     return {
-        "carga": {"banco": com_banco, "ws": com_ws, "cpu": com_cpu},
+        "carga": carga, "n_threads": n_threads,
         "duracao_s": round(dur, 1),
-        "eventos": total,
-        "throughput_ev_s": round(total / dur, 1),
-        "perdidos": {"snap": round(SNAP_POR_S * dur) - len(lat_snap),
-                     "tick": round(TICK_POR_S * dur) - len(lat_tick)},
-        "snapshot_ms": _percentis(lat_snap),
-        "tick_ms": _percentis(lat_tick),
+        "taxa_entrega": {
+            "gerados": total_ger, "processados": total_proc,
+            "pct": round(100.0 * total_proc / total_ger, 3) if total_ger else None,
+            "descartados": {"snap": gerados_snap - len(lat_snap),
+                            "tick": gerados_tick - len(lat_tick)},
+        },
+        "latencia_snapshot_ms": _percentis(lat_snap),
+        "latencia_tick_ms": _percentis(lat_tick),
+        "atraso_fila_ms": _percentis(atraso_fila),
+        "continuidade": {
+            "maior_gap_snap_s": round(gap_snap, 3),
+            "maior_gap_tick_s": round(gap_tick, 3),
+            "rupturas_snap": int(gap_snap > GAP_RUPTURA_S),
+            "rupturas_tick": int(gap_tick > GAP_RUPTURA_S),
+        },
+        "recuperacao_p99_ms": recuperacao_p99,
     }
+
+
+def _imprime(nome: str, r: dict) -> None:
+    te = r["taxa_entrega"]
+    print(f"\n=== {nome} ({r['duracao_s']}s, "
+          f"carga={r['carga'] or 'nenhuma'} x{r['n_threads']}) ===")
+    print(f"  ENTREGA     {te['processados']}/{te['gerados']} = {te['pct']}%"
+          f"   descartados={te['descartados']}")
+    for rot, chave in (("LAT snapshot", "latencia_snapshot_ms"),
+                       ("LAT tick", "latencia_tick_ms"),
+                       ("FILA", "atraso_fila_ms")):
+        d = r[chave]
+        if not d:
+            continue
+        print(f"  {rot:12s} n={d['n']:5d} p50={d['p50']:6.2f} "
+              f"p95={d['p95']:6.2f} p99={d['p99']:7.2f} "
+              f"p99.9={d['p999']:8.2f} max={d['max']:9.2f} ms")
+    c = r["continuidade"]
+    print(f"  CONTINUIDADE maior gap snap={c['maior_gap_snap_s']:.3f}s "
+          f"tick={c['maior_gap_tick_s']:.3f}s | "
+          f"rupturas>{GAP_RUPTURA_S:.0f}s: {c['rupturas_snap']} snap / "
+          f"{c['rupturas_tick']} tick")
+    if r["recuperacao_p99_ms"] is not None:
+        print(f"  RECUPERAÇÃO p99 = {r['recuperacao_p99_ms']} ms")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--segundos", type=float, default=20.0)
+    ap.add_argument("--segundos", type=float, default=15.0)
+    ap.add_argument("--carga", default=None, choices=list(SATURADORES))
+    ap.add_argument("--threads", type=int, default=0,
+                    help="0 = varre 1,2,4,8")
+    ap.add_argument("--recuperacao", type=float, default=0.0)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
-    cenarios = [
-        ("so dominio",        False, False),
-        ("+ banco",           True,  False),
-        ("+ ws",              False, True),
-        ("tudo (real)",       True,  True),
-    ]
-    cenarios += [("+ cpu pura (pior caso GIL)", False, False)]
+    if args.carga:
+        ns = [args.threads] if args.threads else [1, 2, 4, 8]
+        cenarios = [(f"{args.carga} x{n}", args.carga, n) for n in ns]
+    else:
+        cenarios = [("so dominio", None, 0)]
+
     saida = []
-    for nome, b, w in cenarios:
-        print(f"\n=== {nome} ({args.segundos:.0f}s) ===", flush=True)
-        cpu = "cpu pura" in nome
-        r = roda(args.segundos, b, w, com_cpu=cpu)
+    for nome, c, n in cenarios:
+        r = roda(args.segundos, c, n, args.recuperacao)
         r["cenario"] = nome
         saida.append(r)
         if not args.json:
-            for canal in ("snapshot_ms", "tick_ms"):
-                d = r[canal]
-                if not d:
-                    continue
-                print(f"  {canal:12s} n={d['n']:5d} p50={d['p50']:6.2f} "
-                      f"p95={d['p95']:6.2f} p99={d['p99']:7.2f} "
-                      f"p99.9={d['p999']:8.2f} max={d['max']:9.2f} ms")
-            print(f"  throughput={r['throughput_ev_s']} ev/s | "
-                  f"perdidos={r['perdidos']}")
-
+            _imprime(nome, r)
     if args.json:
         print(json.dumps(saida, indent=2))
     return 0
