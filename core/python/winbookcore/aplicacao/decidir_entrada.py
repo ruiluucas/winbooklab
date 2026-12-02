@@ -22,24 +22,40 @@ import logging
 import secrets
 import time
 
-from ..dominio.intencao import Intencao, novo_id
+from ..dominio.intencao import Intencao, novo_id, novo_id_sequencial
 from ..dominio.porta_diario import PortaDiarioIntencoes
 from ..dominio.parametros import VOLUME_POR_TRADE
 from ..portas.saidas import ExecutorDeOrdem
+from .sessao import SessaoA9
 
 log = logging.getLogger("core.decidir_entrada")
 
 
 def _id_padrao(etapa: str) -> str:
-    """Identificador único da intenção. Mesmo formato de
-    `infra.diario_intencoes.id_agora`, duplicado aqui de propósito: a
-    aplicação não pode importar infra (`test_arquitetura.py`), e a lógica é
-    de uma linha. O domínio garante o formato e o limite de 31 chars."""
-    # token_hex(3) = 6 chars: MESMO formato de `infra.id_agora`. Dois
-    # formatos para o mesmo id era bug esperando — o diario casava por id,
-    # mas um id gerado pelo outro caminho teria tamanho diferente.
+    """Fallback probabilístico — usado só quando não há diário.
+
+    O CAMINHO DE PRODUÇÃO É OUTRO (02/12/2026, terceira ressalva)
+        Com diário disponível, o id vem de `_id_do_diario`: contador
+        sequencial PERSISTIDO, com unicidade garantida — não probabilística.
+
+        Esta função é o fallback para quando não há persistência (teste,
+        modo paper sem diário). Epoch + hex basta ali, porque sem diário não
+        há reconciliação a fazer: o id só precisa ser descritivo.
+    """
     return novo_id(etapa, int(time.time() * 1000), secrets.token_hex(3))
-from .sessao import SessaoA9
+
+
+def _id_do_diario(diario, etapa: str) -> str:
+    """Id com unicidade GARANTIDA: consome o contador persistido.
+
+    `proximo_seq()` grava o contador ANTES de devolver o número — se o
+    processo morrer, o número não volta. Fail-closed: se a escrita do
+    contador falhar, `OSError` sobe e a ordem NÃO é enviada.
+
+    Não importa `infra`: `proximo_seq` é atributo do protocolo do diário.
+    """
+    seq = diario.proximo_seq()
+    return novo_id_sequencial(etapa, int(time.time() * 1000), seq)
 
 
 class DecidirEntrada:
@@ -66,10 +82,16 @@ class DecidirEntrada:
         """Monta a intenção. `None` quando não há diário configurado."""
         if self.diario is None:
             return None
+        # ID COM GARANTIA (02/12/2026): com diário, o número vem do contador
+        # persistido e não pode repetir nem entre reinícios. Sem diário, cai
+        # no probabilístico — que basta, porque sem diário não há
+        # reconciliação a fazer. `proximo_seq` pode levantar OSError: a
+        # exceção sobe e quem chama (_aplica_ordem) NÃO envia a ordem.
+        ident = (_id_do_diario(self.diario, etapa)
+                 if hasattr(self.diario, "proximo_seq")
+                 else self._fabricar_id(etapa))
         it = Intencao(
-            # `id_agora` vive em infra (lê relógio/aleatório); a aplicação
-            # recebe a fábrica por parâmetro para não importar infra.
-            id=self._fabricar_id(etapa),
+            id=ident,
             etapa=etapa,
             symbol=self.sessao.simbolo,
             direcao=int(direcao),

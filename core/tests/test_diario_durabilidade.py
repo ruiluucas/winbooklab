@@ -84,8 +84,12 @@ def test_arquivo_final_esta_integro(tmp_path):
         d.registrar(_it(t))
 
     dados = json.loads((tmp_path / "i.json").read_text(encoding="utf-8"))
-    assert len(dados) == 3
-    assert {x["id"][-6:] for x in dados} == {"00000a", "00000b", "00000c"}
+    # Container desde 02/12/2026: o contador de seq acompanha as intencoes,
+    # para o id nao depender de sorte entre reinicios.
+    assert set(dados) == {"proximo_seq", "intencoes"}
+    assert len(dados["intencoes"]) == 3
+    assert {x["id"][-6:] for x in dados["intencoes"]} == {
+        "00000a", "00000b", "00000c"}
 
 
 def test_sem_sobra_de_temporario(tmp_path):
