@@ -287,6 +287,11 @@ class Aplicacao:
                 self.guardiao.talvez_avaliar(
                     idade_dado_s=self.idade_dado_s(),
                     tem_indeterminada=self.tem_ordem_indeterminada(),
+                    # Perdas seguidas: contadas na sessão a cada operação
+                    # fechada (02/12/2026). Antes o campo existia no limite e
+                    # ninguém o alimentava, então a pausa nunca disparava.
+                    perdas_consecutivas=getattr(
+                        self.sessao, "perdas_consecutivas", 0),
                 )
             except Exception as e:  # noqa: BLE001
                 # Risco que levanta não pode derrubar a coleta. Mas também

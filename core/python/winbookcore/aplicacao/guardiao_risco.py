@@ -26,6 +26,7 @@ from __future__ import annotations
 import logging
 import time
 
+from ..dominio.realizado import soma_realizado
 from ..dominio.risco import (
     FONTE_CORRETORA,
     FONTE_INDISPONIVEL,
@@ -159,18 +160,70 @@ class GuardiaoDeRisco:
                  and str(p.get("symbol") or "") == self.symbol]
         volume = sum(float(p.get("volume") or 0.0) for p in nosso)
         aberto = sum(float(p.get("profit") or 0.0) for p in nosso)
+
+        # ─── REALIZADO DO DIA (02/12/2026) ────────────────────────────────
+        #   Antes só o ABERTO entrava: um dia que fechou -400 e reabriu +50
+        #   aparecia como +50, e o kill switch desligava tarde.
+        #
+        #   `negocios()` pode devolver None (ponte fora). Nesse caso o
+        #   realizado fica DESCONHECIDO, e desconhecido no limite diário
+        #   significa bloqueio — não zero.
+        realizado = None
+        dia_confiavel = False
+        motivo_dia = ""
+        consulta_neg = getattr(self.executor, "negocios", None)
+        if callable(consulta_neg):
+            agora = time.time()
+            # Janela larga na PONTE (48 h) e filtro fino no domínio: assim o
+            # recorte do dia é feito por uma função testável, e não por um
+            # `de +-` espalhado aqui. 48 h cobre fuso do servidor defasado.
+            try:
+                deals = consulta_neg(agora - 48 * 3600, agora + 3600)
+            except Exception as e:  # noqa: BLE001
+                log.error("[risco] history_deals_get falhou: %s", e)
+                deals = None
+            if deals is not None:
+                r = soma_realizado(deals, self.symbol, self.magic, agora)
+                realizado = r.total
+                dia_confiavel = r.dia_confiavel
+                motivo_dia = r.motivo
+
+        if realizado is None:
+            # Sem os deals não há como aplicar o limite diário com honestidade.
+            # Devolver só o aberto faria o limite ver um número menor que o
+            # real — o erro perigoso. `fonte` indisponível bloqueia entrada.
+            return RetratoRisco(
+                fonte=FONTE_INDISPONIVEL,
+                resultado_dia_pts=None,
+                resultado_posicao_pts=aberto if nosso else None,
+                exposicao_contratos=volume,
+                perdas_consecutivas=perdas_consecutivas,
+                idade_dado_s=idade_dado_s,
+                tem_indeterminada=tem_indeterminada,
+                extras={"motivo": "deals indisponiveis: limite diario "
+                                  "nao pode ser avaliado"},
+            )
+
         return RetratoRisco(
             # Pontos: o WIN tem valor 1,0 por ponto no contrato cheio; o mini,
             # 0,20. Como o sistema opera 1 contrato, `profit` em R$ e pontos
             # coincidem aqui. Se o volume mudar, a conversão precisa do valor
             # do ponto — hoje não é o caso e inventá-la seria pior.
-            resultado_dia_pts=aberto,
+            resultado_dia_pts=realizado + aberto,
             resultado_posicao_pts=aberto if nosso else None,
             exposicao_contratos=volume,
             perdas_consecutivas=perdas_consecutivas,
             idade_dado_s=idade_dado_s,
             fonte=FONTE_CORRETORA,
             tem_indeterminada=tem_indeterminada,
+            extras={
+                "realizado_dia": realizado,
+                "aberto": aberto,
+                # A tela precisa saber que a JANELA é aproximada quando o
+                # fuso do servidor não foi fornecido.
+                "dia_confiavel": dia_confiavel,
+                "motivo_janela": motivo_dia,
+            },
         )
 
     def _emergencia(self, motivo: str) -> None:

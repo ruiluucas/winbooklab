@@ -90,6 +90,10 @@ class SessaoA9:
         self.sigma: float | None = None
         self.posicao: dict | None = None
         self.trades: list[dict] = []
+        #: Perdas SEGUIDAS no dia (02/12/2026). Alimenta a pausa obrigatória
+        #: do `LimitesRisco.perdas_consecutivas_max`, que até aqui tinha o
+        #: campo e ninguém preenchia — a regra nunca disparava.
+        self.perdas_consecutivas: int = 0
         self.ultimo_mid: float | None = None
         self.ultimo_erro: str | None = None
         #: ORDEM CUJO RESULTADO É DESCONHECIDO (02/12/2026).
@@ -167,6 +171,9 @@ class SessaoA9:
         self.ultimo_mid = None
         self._ultimo_mid_push = None
         self._ultimo_mid_calculado = None
+        # Perdas seguidas são um travamento do DIA (02/12/2026): pregão novo
+        # começa com zero, senão a pausa de ontem bloquearia a abertura.
+        self.perdas_consecutivas = 0
         # Posição aberta atravessa a virada: fechar no meio seria inventar uma
         # saída que o mercado não deu. Ela fica e será resolvida pelo primeiro
         # `passo()` do dia seguinte, com alvo/stop já recalculados.
@@ -583,6 +590,17 @@ class SessaoA9:
         }
         self.trades.append(trade)
         self.posicao = None
+        # ─── PERDAS CONSECUTIVAS (02/12/2026) ─────────────────────────────
+        #   Contadas AQUI porque é o único ponto em que um resultado fica
+        #   conhecido: operação fechada, P&L realizado.
+        #
+        #   A sequência ZERA em qualquer ganho e em `zera_dia()`. Não usa
+        #   P&L flutuante de propósito: uma posição aberta oscila e faria a
+        #   contagem desfazer a cada tick, tornando a pausa inútil.
+        if pnl < 0:
+            self.perdas_consecutivas += 1
+        else:
+            self.perdas_consecutivas = 0
         return {"evento": "saida", **trade, "modo": self.modo}
 
     # -------------------------------------------------------------- saída

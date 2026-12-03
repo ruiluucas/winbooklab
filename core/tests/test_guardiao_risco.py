@@ -29,17 +29,27 @@ class Conta:
     """Corretora de mentira, com as três falhas que interessam."""
 
     def __init__(self, posicoes=None, offline=False, recusa_fechamento=False,
-                 fecha=True):
+                 fecha=True, deals=None):
         self._abertas = list(posicoes or [])
         self.offline = offline
         self.recusa_fechamento = recusa_fechamento
         self.fecha = fecha
         self.ordens: list[dict] = []
+        #: Deals FECHADOS do dia. `None` = "a ponte não respondeu" — e isso
+        #: tem de ser diferente de lista vazia, que é "respondeu: nenhum".
+        #: O guardião bloqueia quando não sabe o realizado.
+        self._deals = deals if deals is not None else []
 
     def posicoes(self, symbol=None):
         if self.offline:
             return None            # "não sei"
         return [dict(p) for p in self._abertas]
+
+    def negocios(self, de_epoch_s, ate_epoch_s, symbol=None):
+        """Deals fechados. Offline -> None ('não sei'), não lista vazia."""
+        if self.offline:
+            return None
+        return [dict(d) for d in self._deals]
 
     def enviar_dict(self, req):
         self.ordens.append(req)
