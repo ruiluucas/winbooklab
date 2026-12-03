@@ -20,6 +20,13 @@ import time
 
 import pytest
 
+# MARCADO `lento` (03/12/2026) — medido em --durations=50.
+#   Este arquivo consome tempo por ESPERA (sleep/timeout/subprocesso)
+#   ou por laço O(n^2) provando a mesma propriedade muitas vezes.
+#   Continua rodando por padrão; o marker só permite a suíte rápida:
+#       pytest -m "not lento"
+pytestmark = pytest.mark.lento
+
 AQUI = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(AQUI, "..", "python"))
 sys.path.insert(0, AQUI)
