@@ -427,6 +427,18 @@ class ExecutorMT5:
     def __init__(self, cliente_fonte: FonteMT5):
         self._fonte = cliente_fonte
 
+    def capacidade(self) -> bool:
+        """O adaptador consegue TRANSMITIR ordem agora? (achado K3)
+
+        Lê `MT5_ALLOW_TRADING` pelo cliente. A aplicação não tem esse
+        acesso, então precisa perguntar — senão `modo="real"` vira um
+        estado que o painel mostra e o adaptador nega.
+
+        Devolve `bool`, nunca `None`: se o cliente não souber responder,
+        `ordem_habilitada` já responde `False` (o padrão seguro).
+        """
+        return bool(self._fonte._c.ordem_habilitada())
+
     def posicoes(self, symbol: str | None = None):
         """Posições abertas — DELEGA à fonte.
 
