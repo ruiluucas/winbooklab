@@ -94,6 +94,20 @@ class SessaoA9:
         #: do `LimitesRisco.perdas_consecutivas_max`, que até aqui tinha o
         #: campo e ninguém preenchia — a regra nunca disparava.
         self.perdas_consecutivas: int = 0
+        #: CAPACIDADE REAL DE TRANSMITIR ORDEM (03/12/2026 — achado K3).
+        #:
+        #:   `None`  = não sei (sessão sem adaptador: `research/`, testes).
+        #:   `True`  = o adaptador consegue enviar (`MT5_ALLOW_TRADING=1`).
+        #:   `False` = o adaptador recusa tudo.
+        #:
+        #:   DIFERENTE DE `modo`: `modo == "real"` diz "a regra está
+        #:   autorizada"; este campo diz "e as ordens conseguiriam sair".
+        #:   `ligar("real")` recusa quando é `False`, e o painel mostra os
+        #:   dois — antes ele exibia `real` com toda entrada recusada.
+        #:
+        #:   Quem preenche é o composition root (`wiring.montar`), que é o
+        #:   único que tem o `ExecutorMT5` em mãos.
+        self.capacidade_execucao: bool | None = None
         self.ultimo_mid: float | None = None
         self.ultimo_erro: str | None = None
         #: ORDEM CUJO RESULTADO É DESCONHECIDO (02/12/2026).
@@ -119,14 +133,33 @@ class SessaoA9:
 
     # ------------------------------------------------------------ ciclo
     def ligar(self, modo: str = "paper", confirmacao: str | None = None) -> dict:
-        """Liga a sessão. `real` exige `confirmacao == CONFIRMO`.
+        """Liga a sessão. `real` exige `confirmacao == CONFIRMO` E capacidade.
 
         A validação de modo também acontece na fronteira (servidor WS). Repetir
         aqui é barato e garante que um chamador direto não fure a regra.
+
+        SEGUNDO CADEADO AQUI TAMBÉM (03/12/2026 — achado K3)
+            Antes: `modo="real"` virava sem consultar `MT5_ALLOW_TRADING`. O
+            adaptador recusava toda ordem e a aplicação mostrava `real` — o
+            painel dizia "operando" enquanto nada saía, o P&L virtual corria
+            e `perdas_consecutivas` acumulava perda que não existiu.
+
+            Foram levantados 7 caminhos que entram em modo real; seis não
+            consultavam a capacidade (este é o mais usado).
+
+            `is False` e não `if not`: `None` significa "não sei" — sessão
+            sem adaptador (`research/`, testes de regra em replay). Sem
+            adaptador NÃO existe ordem possível, então bloquear `None` não
+            protege nada e quebraria a medição da regra.
         """
         modo = self._normaliza_modo(modo)
         if modo == "real" and confirmacao != CONFIRMACAO_REAL:
             return {"ok": False, "msg": "modo real exige confirmacao"}
+        if modo == "real" and self.capacidade_execucao is False:
+            msg = ("modo real exige MT5_ALLOW_TRADING=1 "
+                   "(capacidade desligada: nenhuma ordem sairia)")
+            self.ultimo_erro = msg
+            return {"ok": False, "msg": msg}
         if self.ativo:
             return {"ok": True, "msg": f"ja rodando em {self.modo}"}
         self.modo = modo
@@ -612,6 +645,10 @@ class SessaoA9:
         return {
             "ativo": self.ativo,
             "modo": self.modo,
+            # A tela precisa distinguir "real operando" de "real sem
+            # capacidade". Sem este campo o operador via `real` com toda
+            # ordem recusada pelo adaptador (achado K3).
+            "capacidade_execucao": self.capacidade_execucao,
             "mid": self.ultimo_mid,
             "zonas": [list(z) for z in self.zonas],
             "pernadas": len(self.pernadas),

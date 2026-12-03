@@ -401,12 +401,32 @@ def montar(config: Config, *, com_banco: bool = True,
     #   risco tratar como "P&L desconhecido" e BLOQUEAR entrada. É o certo.
     from ..aplicacao.guardiao_risco import GuardiaoDeRisco
 
+    # UMA instância do executor, não duas (auditoria de instanciação,
+    # 03/12/2026). `ExecutorMT5` é stateless hoje, então duas instâncias sobre
+    # a mesma fonte não causam race — mas no dia em que ele ganhar estado
+    # (contador de ordens, cache de posição), guardião e decisão divergiriam
+    # em silêncio.
+    executor = ExecutorMT5(app.fonte_tick)
     app.guardiao = GuardiaoDeRisco(
-        ExecutorMT5(app.fonte_tick),
+        executor,
         symbol=config.simbolo,
         escopo="nosso",
     )
     app.decidir.risco = app.guardiao
+
+    # CAPACIDADE PUBLICADA (03/12/2026 — achado K3)
+    #   A sessão não tem o adaptador, então não sabe sozinha se consegue
+    #   transmitir. Aqui é o único ponto que tem os dois em mãos.
+    #
+    #   Sem isto, `ligar("real","CONFIRMO")` virava `real` com
+    #   `MT5_ALLOW_TRADING=0`, o adaptador recusava toda ordem e o painel
+    #   dizia "operando".
+    try:
+        sessao.capacidade_execucao = executor.capacidade()
+    except Exception as e:  # noqa: BLE001
+        # Não saber NÃO é "desligado": `None` publica como desconhecido.
+        log.warning("[wiring] capacidade do executor indisponivel: %s", e)
+        sessao.capacidade_execucao = None
 
     if not com_banco:
         # Sem banco não há histórico para semear; a ponta ainda pode abrir.
@@ -415,7 +435,8 @@ def montar(config: Config, *, com_banco: bool = True,
         app.provedor_estado = app.snapshot_estado
         return app
 
-    app.decidir.executor = ExecutorMT5(app.fonte_tick)
+    # MESMA instância do guardião (era `ExecutorMT5(...)` de novo aqui).
+    app.decidir.executor = executor
 
     # ─── GUARDIÃO DE RISCO LIGADO (02/12/2026) ────────────────────────────
     #   Antes isto não existia: a camada estava testada e DESLIGADA, então
