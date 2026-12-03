@@ -22,6 +22,8 @@ import logging
 import secrets
 import time
 
+from ..dominio.execucao import (DESCONHECIDO, EXCESSO, NADA, PARCIAL, TUDO,
+                                classifica)
 from ..dominio.intencao import Intencao, novo_id, novo_id_sequencial
 from ..dominio.porta_diario import PortaDiarioIntencoes
 from ..dominio.parametros import VOLUME_POR_TRADE
@@ -335,31 +337,107 @@ class DecidirEntrada:
             self._desfaz(etapa, evento)
             return
 
-        # Executada e confirmada: adota o preço REAL, não o planejado.
-        sessao.ultimo_erro = None
+        # ─── EXECUÇÃO PARCIAL (02/12/2026, P0.2) ──────────────────────────
+        #
+        #   `confirmada` só olhava `preco_exec`. Ordem de 5 que executa 2
+        #   passava como confirmada e a posição virtual assumia 5 — stop e
+        #   alvo passavam a proteger volume que não existe.
+        #
+        #   Agora o volume é CLASSIFICADO antes de adotar qualquer coisa.
+        exec_ = classifica(VOLUME_POR_TRADE,
+                           getattr(r, "volume_exec", None),
+                           getattr(r, "preco_exec", None))
+
+        if exec_.tipo == NADA:
+            # A corretora respondeu e não executou volume: falha confirmada.
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: corretora NAO executou volume "
+                f"(volume_exec={r.volume_exec}) — {exec_.motivo}")
+            self._desfaz(etapa, evento)
+            return
+
+        if exec_.tipo == DESCONHECIDO:
+            # Não sei o que aconteceu com o volume: não adotar é o único
+            # caminho honesto. Nem inventar o pedido nem zerar.
+            sessao.estado_indeterminado = {
+                "etapa": etapa, "erro": exec_.motivo,
+                "motivo": "volume executado desconhecido",
+                "desde": time.time(),
+            }
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: INDETERMINADA — {exec_.motivo}. "
+                f"Estado NAO foi alterado.")
+            log.error("[ordem] %s", sessao.ultimo_erro)
+            return
+
+        if exec_.tipo == EXCESSO:
+            # Exposição acima do planejado: não adotar em silêncio.
+            sessao.estado_indeterminado = {
+                "etapa": etapa, "erro": exec_.motivo,
+                "motivo": "volume executado acima do pedido",
+                "desde": time.time(),
+            }
+            sessao.ultimo_erro = (
+                f"ordem {etapa}: INDETERMINADA — {exec_.motivo}. "
+                f"Conferir a mao antes de operar.")
+            log.error("[ordem] %s", sessao.ultimo_erro)
+            return
+
+        # TUDO ou PARCIAL: a posição existe. Adotar preço E volume REAIS.
+        sessao.ultimo_erro = (None if exec_.tipo == TUDO else
+                              f"ordem {etapa}: {exec_.motivo}")
         p = getattr(sessao, "posicao", None)
         if p is not None and etapa == "entrada":
-            self._adota_preenchimento(p, float(r.preco_exec))
+            self._adota_preenchimento(p, float(r.preco_exec),
+                                      volume_real=exec_.adotar_volume,
+                                      volume_pedido=VOLUME_POR_TRADE)
         elif etapa == "saida":
             # O trade na fita fica com o preço efetivamente fechado.
             ultimo = getattr(sessao, "ultimo_trade", None)
             if isinstance(ultimo, dict):
                 ultimo["saida"] = float(r.preco_exec)
+                # Volume de saída parcial importa para o P&L: o restante
+                # continua posicionado e será fechado depois.
+                if exec_.tipo == PARCIAL:
+                    ultimo["volume_saida"] = exec_.adotar_volume
+
+        if exec_.tipo == PARCIAL:
+            log.warning("[ordem] execucao parcial: %s", exec_.motivo)
 
     @staticmethod
-    def _adota_preenchimento(posicao: dict, preco_real: float) -> None:
+    def _adota_preenchimento(posicao: dict, preco_real: float,
+                             volume_real: float | None = None,
+                             volume_pedido: float | None = None) -> None:
         """Substitui o preço planejado pelo preenchido e reancora alvo/stop.
 
         A sessão abriu a posição no `mid`/`ask` do instante do sinal. Se a
         corretora preencheu em outro preço, alvo e stop têm que ser reancorados
         — senão o alvo vira um deslocamento do preço planejado, não da entrada
         real, e o P&L sai errado por exatamente esse desvio.
+
+        VOLUME REAL (02/12/2026, P0.2)
+            `volume_real` é o que a corretora EXECUTOU. A posição passa a
+            carregar esse número, e `volume_planejado` guarda o que se pediu
+            — a diferença é o que permite a tela mostrar "2 de 5" em vez de
+            fingir 5.
+
+            `None` mantém o volume que já estava (não inventar): acontece
+            quando a origem não informa volume, e a chamada antiga de duas
+            posições continua válida.
         """
         direcao = posicao["direcao"]
         alvo, stop = posicao["alvo"], posicao["stop"]
         posicao["entrada"] = preco_real
         posicao["alvoPreco"] = preco_real + direcao * alvo
         posicao["stopPreco"] = preco_real - direcao * stop
+        if volume_real is not None:
+            # `volume_pedido` vem de quem PEDIU a ordem. Ler de `posicao`
+            # seria errado: a posição da sessão não carrega volume (ela
+            # assume 1 contrato), e o fallback gravaria o EXECUTADO como
+            # planejado — apagando exatamente a divergência que se quer ver.
+            if volume_pedido is not None:
+                posicao["volume_planejado"] = float(volume_pedido)
+            posicao["volume"] = float(volume_real)
 
     def _resolve_indeterminado(self, etapa: str, evento: dict,
                                erro: str | None) -> None:
