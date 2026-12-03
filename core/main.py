@@ -295,6 +295,27 @@ class Core:
                     except Exception:  # noqa: BLE001 — reassinar é best-effort
                         log.exception("reassinar %s falhou", qual)
                     continue
+            # ─── RISCO TAMBÉM SEM SNAPSHOT (03/12/2026) ──────────────────
+            #   O `continue` de `n_snap == 0` pulava o ciclo INTEIRO,
+            #   incluindo o guardião. Com o book caído — ou o mercado
+            #   fechado — o kill switch ficava cego exatamente quando a
+            #   proteção mais importa: é aí que uma posição pode estar
+            #   aberta sem ninguém vendo.
+            #
+            #   Aqui o risco roda em todo ciclo. `idade_dado_s()` devolve
+            #   None sem snapshot, e o risco trata como dado ausente —
+            #   BLOQUEANDO entrada, que é o certo, sem zerar as cegas.
+            if app.guardiao is not None:
+                try:
+                    app.guardiao.talvez_avaliar(
+                        idade_dado_s=app.idade_dado_s(),
+                        tem_indeterminada=app.tem_ordem_indeterminada(),
+                        perdas_consecutivas=getattr(
+                            s, "perdas_consecutivas", 0),
+                    )
+                except Exception:  # noqa: BLE001
+                    log.exception("avaliacao de risco falhou")
+
             if self.estado.n_snap == 0:
                 continue
             ev = app.ciclo()

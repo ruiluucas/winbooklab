@@ -337,6 +337,22 @@ class ExecutorMT5:
     def __init__(self, cliente_fonte: FonteMT5):
         self._fonte = cliente_fonte
 
+    def posicoes(self, symbol: str | None = None):
+        """Posições abertas — DELEGA à fonte.
+
+        O guardião de risco recebe o EXECUTOR, não a fonte. Os métodos de
+        consulta estavam só em `FonteMT5`, então `getattr(executor, "posicoes")`
+        falhava e o risco concluía "P&L indisponível" — bloqueando entrada com
+        a ponte perfeitamente saudável. Medido em 03/12: `risco.permitido`
+        ficava `false` com `fonte=indisponivel` mesmo com `last_error=Success`.
+        """
+        return self._fonte.posicoes(symbol)
+
+    def negocios(self, de_epoch_s: int, ate_epoch_s: int,
+                 symbol: str | None = None):
+        """Negócios fechados — DELEGA à fonte (ver `posicoes`)."""
+        return self._fonte.negocios(de_epoch_s, ate_epoch_s, symbol)
+
     def enviar(self, etapa: str, direcao: int, volume: float, preco: float,
                symbol: str, ident: str | None = None) -> ResultadoOrdem:
         """Envia a ordem. `ident` vai no `comment` para reconciliação.
