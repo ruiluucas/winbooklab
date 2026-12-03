@@ -21,7 +21,7 @@
 //   senao     -> dist/index.html (build), com fallback para renderer/ legado.
 'use strict';
 
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, powerSaveBlocker } = require('electron');
 
 // IDENTIDADE PARA O DESKTOP (Linux/KDE) — roda ANTES de qualquer janela.
 // Sem isso o KDE não encontra a .desktop correspondente e agrupa a janela sob
@@ -233,6 +233,34 @@ app.whenReady().then(() => {
 
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+
+  // ─── INIBE SUSPENSÃO ENQUANTO O APP ESTÁ ABERTO (03/12/2026) ────────────
+  //   Pedido do dono: "com tampa aberta e WINBOOKMAP DESKTOP ABERTO, fica
+  //   sem suspender; com tampa fechada, suspende direto, independente do
+  //   app". E só com o app aberto — serviço em segundo plano não segura
+  //   a máquina acordada.
+  //
+  //   POR QUE `powerSaveBlocker` E NÃO `systemd-inhibit`:
+  //     o `systemd-inhibit` dentro da sessão exige um processo que sobreviva
+  //     ao app — foi o que eu fiz antes e virou serviço de usuário que
+  //     segurava a máquina mesmo com o app fechado. O `powerSaveBlocker` do
+  //     Electron é um FD preso ao processo: app morre, inibidor morre junto.
+  //     Não há daemon, não há sentinela, não há o que "esquecer ligado".
+  //
+  //   `prevent-app-suspension` inibe SUSPENSÃO (o idle do sistema), não a
+  //   tela. `prevent-display-sleep` seria apagar a tela — não é o pedido.
+  //
+  //   SOBRE A TAMPA: o lid-switch é do systemd-logind/PowerDevil e NÃO
+  //   respeita este bloqueio — foi verificado no journal (03/12, 16:10:24:
+  //   "Performing sleep operation 'suspend'" com este tipo de inibidor no
+  //   ar). Fechar a tampa suspende, que é exatamente o que se quer.
+  try {
+    powerSaveBlocker.start('prevent-app-suspension');
+  } catch (e) {
+    // Sem o bloqueio o app funciona; só não segura a máquina acordada.
+    // Falhar aqui não pode derrubar a janela que já abriu.
+    console.warn('powerSaveBlocker indisponivel:', e && e.message);
+  }
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
