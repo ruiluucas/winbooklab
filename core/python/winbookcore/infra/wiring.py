@@ -272,16 +272,14 @@ class Aplicacao:
         self.coletar.repoe_agressao()
 
         # ─── RISCO AVALIADO ANTES DE QUALQUER DECISÃO (02/12/2026) ────────
-        #   O guardião roda ANTES de `decidir.executar()` porque pode zerar
-        #   posição: se a perda estourou, a ordem de fechamento tem de sair
-        #   neste ciclo, não depois de a regra avaliar um sinal novo.
+        #   Roda ANTES de `decidir.executar()` porque pode zerar posição: se a
+        #   perda estourou, a ordem de fechamento tem de sair neste ciclo.
         #
-        #   `talvez_avaliar` respeita o intervalo (1 Hz por padrão) — não
-        #   consulta a ponte a cada 100 ms. Fora do intervalo é no-op.
-        #
-        #   Idade do dado vem do estado; sem snapshot ela é `None`, que o
-        #   risco trata como "dado ausente" e BLOQUEIA. É o comportamento
-        #   desejado: sem saber a idade, não se entra no escuro.
+        #   O `main` TAMBÉM chama `talvez_avaliar` antes do portão de
+        #   `n_snap == 0` (03/12/2026): sem snapshot o ciclo não chega aqui, e
+        #   o guardião ficaria cego com o book caído. O `talvez_avaliar` é
+        #   idempotente por intervalo — chamar duas vezes na mesma volta não
+        #   consulta a ponte duas vezes.
         if self.guardiao is not None:
             try:
                 self.guardiao.talvez_avaliar(
@@ -393,6 +391,23 @@ def montar(config: Config, *, com_banco: bool = True,
                           fonte_tick=app.fonte_tick, coletar=coletar,
                           sessao=sessao)
 
+    # ─── GUARDIÃO DE RISCO (02/12/2026) ──────────────────────────────────
+    #   Criado ANTES do desvio por banco: a proteção não pode depender de
+    #   haver banco. Construído só no ramo `com_banco` do wiring original,
+    #   ficava `None` quando a app subia sem banco — e `decidir` não
+    #   bloqueava nada.
+    #
+    #   Quando não há executor ligado ainda, `posicoes()` indisponível faz o
+    #   risco tratar como "P&L desconhecido" e BLOQUEAR entrada. É o certo.
+    from ..aplicacao.guardiao_risco import GuardiaoDeRisco
+
+    app.guardiao = GuardiaoDeRisco(
+        ExecutorMT5(app.fonte_tick),
+        symbol=config.simbolo,
+        escopo="nosso",
+    )
+    app.decidir.risco = app.guardiao
+
     if not com_banco:
         # Sem banco não há histórico para semear; a ponta ainda pode abrir.
         app.ponta = LigarPonta(sessao, app.coletor)
@@ -406,21 +421,6 @@ def montar(config: Config, *, com_banco: bool = True,
     #   Antes isto não existia: a camada estava testada e DESLIGADA, então
     #   nenhum limite era avaliado e a entrada nunca era bloqueada.
     #
-    #   `escopo="nosso"` fecha apenas ordens do winbooklab (magic + símbolo).
-    #   Zerar por símbolo atingiria outro robô ou operação manual.
-    #
-    #   Quando o executor ainda não existe (boot sem ponte), o guardião fica
-    #   sem consulta e trata como "P&L indisponível" — que BLOQUEIA entrada.
-    #   É o comportamento certo: sem saber o P&L não se abre posição.
-    from ..aplicacao.guardiao_risco import GuardiaoDeRisco
-
-    app.guardiao = GuardiaoDeRisco(
-        ExecutorMT5(app.fonte_tick),
-        symbol=config.simbolo,
-        escopo="nosso",
-    )
-    app.decidir.risco = app.guardiao
-
     # ─── REVISÃO DE INTENÇÕES PENDENTES NO BOOT (02/12/2026, P0.1) ─────────
     #
     #   Se o processo morreu entre o envio e a resposta, o diário tem uma
