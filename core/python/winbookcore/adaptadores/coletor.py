@@ -649,6 +649,20 @@ class Coletor:
         self.estado = EstadoDeMercado(simbolo)
         self.coletar = coletar or ColetarSnapshot(self.estado, self.sessao)
         self.parar_ev = threading.Event()
+        # LOCK DO CICLO DE VIDA (03/12/2026 — achado C2)
+        #   `reassinar()` e `parar()` percorrem e reescrevem `_threads` e
+        #   `_eventos`. Sem lock comum, um `parar()` que chega na janela do
+        #   `reassinar()` (entre fechar/reabrir a fonte e publicar a thread
+        #   nova) NÃO vê a thread que está sendo criada: ele join-a o
+        #   conjunto antigo, zera `_threads`, fecha as fontes RPyC — e a
+        #   thread nova nasce lendo uma conexão já fechada.
+        #
+        #   REPRODUZIDO com o Coletor real sobre PonteFalsa: depois de
+        #   `parar()`, `threading.enumerate()` ainda mostrava `['book']`.
+        #
+        #   O lock é RLock porque `reassinar` pode chamar caminhos que já
+        #   o têm; e é SEPARADO do `parar_ev` (que é sinal, não exclusão).
+        self._lock_ciclo = threading.RLock()
         self._threads: list[threading.Thread] = []
         self.erro: str | None = None
         self._fonte_book = fonte_book
@@ -776,6 +790,13 @@ class Coletor:
         """
         if qual not in ("book", "tick"):
             return {"ok": False, "qual": qual, "msg": "fluxo desconhecido"}
+        # SERIALIZA COM `parar()` (achado C2): sem isto, um parar concorrente
+        # chega na janela entre reabrir a fonte e publicar a thread nova.
+        with self._lock_ciclo:
+            return self._reassinar(qual)
+
+    def _reassinar(self, qual: str) -> dict:
+        """Corpo de `reassinar` — já sob `_lock_ciclo`."""
         agora = time.time()
         ultimo = self._ultima_reassinatura.get(qual, 0.0)
         if agora - ultimo < COOLDOWN_REASSINAR_S:
@@ -843,6 +864,14 @@ class Coletor:
         return self.coletar.saudavel()
 
     def parar(self, prazo: float = PRAZO_PARADA_S):
+        # SERIALIZA COM `reassinar()` (achado C2). O lock cobre o join E a
+        # zeragem de `_threads`: é exatamente a janela em que a reassinatura
+        # publicaria uma thread nova depois de este método já ter percorrido
+        # o conjunto antigo.
+        with self._lock_ciclo:
+            self._parar(prazo)
+
+    def _parar(self, prazo: float) -> None:
         self.parar_ev.set()
         # Parada GLOBAL sinaliza também os Events por fluxo (achado #4):
         # com um Event por fluxo, setar só `parar_ev` deixaria as threads
