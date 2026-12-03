@@ -62,9 +62,14 @@ class DecidirEntrada:
     """Lê o evento da sessão e, em `real`, aplica pela porta de execução."""
 
     def __init__(self, sessao: SessaoA9, executor: ExecutorDeOrdem | None = None,
-                 diario: PortaDiarioIntencoes | None = None):
+                 diario: PortaDiarioIntencoes | None = None,
+                 risco=None):
         self.sessao = sessao
         self.executor = executor
+        #: O guardião de risco (02/12/2026). Qualquer objeto com `decisao`
+        #: serve — a aplicação não importa `infra` nem a classe concreta.
+        #: `None` = sem camada de risco ligada: entrada liberada.
+        self.risco = risco
         # DIÁRIO DE INTENÇÕES (02/12/2026, P0.1)
         #   Persiste a intenção ANTES do envio, para que um crash entre o
         #   envio e a resposta não apague a memória de que a ordem foi tentada.
@@ -76,6 +81,27 @@ class DecidirEntrada:
         self._fabricar_id = _id_padrao
         #: Última intenção criada nesta execução (útil para o teste e o log).
         self._ultima_intencao: Intencao | None = None
+
+    def _checa_risco(self, etapa: str) -> str | None:
+        """Devolve o motivo do bloqueio, ou `None` se pode operar.
+
+        SÓ BLOQUEIA ENTRADA (02/12/2026)
+            Saída nunca é bloqueada. Fechar posição reduz exposição; impedir
+            uma saída por "risco" manteria aberto justamente o que se quer
+            fechar. Um limite estourado deve acelerar a saída, não travá-la.
+        """
+        if etapa != "entrada" or self.risco is None:
+            return None
+        decisao = getattr(self.risco, "decisao", None)
+        if decisao is None:
+            # AINDA NÃO AVALIADO: não é "liberado", é indeterminado.
+            # Antes da primeira avaliação o guardião não sabe se há limite
+            # estourado. Entrar às cegas é o que se está tentando evitar.
+            return ("risco ainda nao avaliado — sem isso nao ha como saber "
+                    "se o limite foi estourado")
+        if decisao.get("permitido"):
+            return None
+        return str(decisao.get("motivo") or "bloqueado pelo risco")
 
     def _nova_intencao(self, etapa: str, direcao: int,
                        preco: float) -> Intencao | None:
@@ -158,6 +184,28 @@ class DecidirEntrada:
         #     `magic` identifica a ESTRATÉGIA (todas as ordens do A9 têm o
         #     mesmo). Para reencontrar UMA ordem no histórico da corretora é
         #     preciso algo por ordem, que é o `id` — enviado no `comment`.
+        # ─── PORTÃO DE RISCO (02/12/2026) ─────────────────────────────────
+        #
+        #   Antes de tudo, inclusive de persistir a intenção: se o guardião
+        #   bloqueou, não há ordem a criar, a enviar nem a reconciliar.
+        #
+        #   POR QUE ANTES DE PERSISTIR
+        #     Gravar intenção de uma ordem que não vai sair polui o diário
+        #     com pendentes falsos — e o boot acabaria "conferindo" uma
+        #     ordem que nunca existiu.
+        #
+        #   SEM GUARDIÃO = PERMITIDO
+        #     `self.risco is None` significa "nenhuma camada de risco ligada"
+        #     (teste, modo paper). Não inventar bloqueio aí: quem não ligou o
+        #     risco está dizendo que não quer limite. Em produção a wiring
+        #     sempre liga.
+        bloqueio = self._checa_risco(etapa)
+        if bloqueio is not None:
+            self.sessao.ultimo_erro = (
+                f"entrada BLOQUEADA pelo risco: {bloqueio}")
+            log.warning("[ordem] %s", self.sessao.ultimo_erro)
+            return
+
         intencao = self._nova_intencao(etapa, direcao, preco)
         if intencao is not None:
             try:

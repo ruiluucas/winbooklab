@@ -16,8 +16,11 @@ MONTAGEM
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
+
+log = logging.getLogger("core.wiring")
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -59,6 +62,12 @@ class Aplicacao:
     # Dono das threads de leitura. Construído AQUI: o entrypoint não monta
     # peças, só liga e desliga (era `from compat.coletor import Coletor`).
     coletor: object | None = None
+    # GUARDIÃO DE RISCO (02/12/2026)
+    #   Era uma camada construída, testada e DESLIGADA: `grep guardiao
+    #   wiring.py` devolvia vazio, então nenhum limite era avaliado e a
+    #   entrada nunca era bloqueada. Aqui ele passa a rodar no ciclo e
+    #   `decidir` consulta `permitido` antes de abrir posição.
+    guardiao: object | None = None
 
     # ---------------------------------------------------------- commandos
     def tratar_cmd(self, msg: dict) -> dict:
@@ -66,6 +75,28 @@ class Aplicacao:
         return self.comandos.executar(msg)
 
     # -------------------------------------------------------- ponta/leitura
+    def idade_dado_s(self) -> float | None:
+        """Há quantos segundos o último dado chegou. `None` = não sei.
+
+        `None` não é zero: sem snapshot não há como saber a idade, e o risco
+        trata isso como dado ausente (bloqueia entrada). Antes de a coleta
+        produzir o primeiro snapshot, não se entra — que é o certo.
+        """
+        with self.estado.lock:
+            snap = self.estado.snapshot
+        if snap is None or getattr(snap, "t_recv_ns", None) is None:
+            return None
+        return max(0.0, (time.monotonic_ns() - snap.t_recv_ns) / 1e9)
+
+    def tem_ordem_indeterminada(self) -> bool:
+        """Há ordem cujo resultado é desconhecido? Bloqueia novas entradas.
+
+        A fonte é a sessão (`estado_indeterminado`), preenchida pela
+        reconciliação e pela revisão de boot. Consultar aqui evita que a
+        regra abra posição em cima de uma ordem que pode ter executado.
+        """
+        return getattr(self.sessao, "estado_indeterminado", None) is not None
+
     def _marca_fluxos(self) -> tuple:
         """(t_recv_ns do book, contador de tick) — o que diz "chegou dado"."""
         with self.estado.lock:
@@ -182,6 +213,10 @@ class Aplicacao:
             watchdog=self.watchdog.stats() if self.watchdog is not None else None,
             volume_agressao=self.sessao.volume_agressao(),
             microestrutura=micro,
+            # Risco publicado: o operador precisa saber POR QUE não entra.
+            # Antes a camada existia e nada aparecia na tela.
+            risco=(self.guardiao.decisao if self.guardiao is not None
+                   else None),
             # Volume DISCRETO por segundo: cada coluna do bookmap pega o seu.
             # `volume_agressao` (janela de 30 s) continua no frame para o
             # painel; o bookmap usa este.
@@ -235,6 +270,30 @@ class Aplicacao:
         """
         ini = time.perf_counter()
         self.coletar.repoe_agressao()
+
+        # ─── RISCO AVALIADO ANTES DE QUALQUER DECISÃO (02/12/2026) ────────
+        #   O guardião roda ANTES de `decidir.executar()` porque pode zerar
+        #   posição: se a perda estourou, a ordem de fechamento tem de sair
+        #   neste ciclo, não depois de a regra avaliar um sinal novo.
+        #
+        #   `talvez_avaliar` respeita o intervalo (1 Hz por padrão) — não
+        #   consulta a ponte a cada 100 ms. Fora do intervalo é no-op.
+        #
+        #   Idade do dado vem do estado; sem snapshot ela é `None`, que o
+        #   risco trata como "dado ausente" e BLOQUEIA. É o comportamento
+        #   desejado: sem saber a idade, não se entra no escuro.
+        if self.guardiao is not None:
+            try:
+                self.guardiao.talvez_avaliar(
+                    idade_dado_s=self.idade_dado_s(),
+                    tem_indeterminada=self.tem_ordem_indeterminada(),
+                )
+            except Exception as e:  # noqa: BLE001
+                # Risco que levanta não pode derrubar a coleta. Mas também
+                # não pode passar em silêncio: a entrada fica bloqueada
+                # porque `permitido` continua no último valor conhecido.
+                log.error("[risco] avaliacao falhou: %s", e)
+
         evento = self.decidir.executar()
         if evento is not None:
             self._arquiva_decisao(evento)
@@ -337,6 +396,25 @@ def montar(config: Config, *, com_banco: bool = True,
         return app
 
     app.decidir.executor = ExecutorMT5(app.fonte_tick)
+
+    # ─── GUARDIÃO DE RISCO LIGADO (02/12/2026) ────────────────────────────
+    #   Antes isto não existia: a camada estava testada e DESLIGADA, então
+    #   nenhum limite era avaliado e a entrada nunca era bloqueada.
+    #
+    #   `escopo="nosso"` fecha apenas ordens do winbooklab (magic + símbolo).
+    #   Zerar por símbolo atingiria outro robô ou operação manual.
+    #
+    #   Quando o executor ainda não existe (boot sem ponte), o guardião fica
+    #   sem consulta e trata como "P&L indisponível" — que BLOQUEIA entrada.
+    #   É o comportamento certo: sem saber o P&L não se abre posição.
+    from ..aplicacao.guardiao_risco import GuardiaoDeRisco
+
+    app.guardiao = GuardiaoDeRisco(
+        ExecutorMT5(app.fonte_tick),
+        symbol=config.simbolo,
+        escopo="nosso",
+    )
+    app.decidir.risco = app.guardiao
 
     # ─── REVISÃO DE INTENÇÕES PENDENTES NO BOOT (02/12/2026, P0.1) ─────────
     #

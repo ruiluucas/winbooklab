@@ -33,6 +33,10 @@ def _ladder_para_contrato(snap: Snapshot | None) -> list[list]:
 def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, int],
                   stats_coleta: dict, stats_arquivo: dict,
                   ciclo_ms: float = 0.0, ciclos: int = 0,
+                  # RISCO (02/12/2026). Opcional para não quebrar chamadores
+                  # antigos (replay, testes). `None` = camada não ligada; o
+                  # painel trata como "sem risco armado", não como liberado.
+                  risco: dict | None = None,
                   # Percentis do ciclo (02/12/2026). Opcionais para não
                   # quebrar chamadores antigos (replay, testes), mas o painel
                   # precisa deles: `ciclo_ms` sozinho é UM instante, e a
@@ -127,6 +131,10 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
         # Chave sempre presente: `None` quando o motor não foi passado.
         "microestrutura": microestrutura,
         "erro": estado_a9.get("erro"),
+        # RISCO (02/12/2026): por que a entrada está (ou não) liberada.
+        # `None` = camada desligada. `permitido` é o veredito do ÚLTIMO
+        # ciclo — não uma promessa de que segue liberado.
+        "risco": risco,
         # HÁ QUANTO TEMPO O DADO PAROU (segundos), ou null se está fluindo.
         #
         # POR QUE ESTE CAMPO EXISTE
