@@ -20,6 +20,17 @@
 #   scripts/start_server.sh --status
 #
 # O MT5 precisa estar ABERTO: o initialize() conversa com o terminal.
+#
+# BIND EM LOOPBACK (03/12/2026 — achado de segurança)
+#   Antes: `--host 0.0.0.0`. A ponte é RPyC com pickle e não tem autenticação
+#   própria; escutando em TODAS as interfaces, qualquer máquina da rede local
+#   alcançava o terminal logado. `ss -lntp` mostrava `0.0.0.0:18812`.
+#
+#   O core roda em `network_mode: host` e alcança `127.0.0.1:18812` direto
+#   (medido de dentro do container: 35 ms). Loopback basta.
+#
+#   Override por `WBL_PONTE_BIND` para quem precisar expor de propósito —
+#   nesse caso, ciente de que a ponte fica aberta sem autenticação.
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,6 +39,10 @@ PREFIXO="${WINEPREFIX:-$HOME/.local/share/mt5/wineprefix}"
 SERVIDOR="$RAIZ/bridge/server.py"
 LOG="$RAIZ/logs/ponte.log"
 PORTA="${1:-18812}"
+#: Onde a ponte escuta. 127.0.0.1 é o padrão desde 03/12/2026: o core é
+#: `network_mode: host` e fala por loopback. `WBL_PONTE_BIND=0.0.0.0` reabre
+#: para a rede — decisão explícita, não default.
+BIND="${WBL_PONTE_BIND:-127.0.0.1}"
 mkdir -p "$RAIZ/logs"
 
 if [ "$PORTA" = "--status" ]; then
@@ -36,7 +51,7 @@ if [ "$PORTA" = "--status" ]; then
 fi
 
 if ss -ltn 2>/dev/null | grep -q ":${PORTA} "; then
-  echo "ponte ja ativa em 127.0.0.1:${PORTA}"
+  echo "ponte ja ativa em ${BIND}:${PORTA}"
   exit 0
 fi
 
@@ -58,12 +73,12 @@ XAUTH="$(ls -t /run/user/$(id -u)/xauth_* 2>/dev/null | head -1)"
 # -m em vez de exec(open(...)): o server.py tem guarda __main__ e usa argparse;
 # exec() com sys.argv mexido funcionava mas escondia traceback com nome de
 # arquivo "<string>", o que custava tempo ao depurar.
-setsid nohup wine "$WINPY/python.exe" "$SERVER_WIN" -p "$PORTA" --host 0.0.0.0 \
+setsid nohup wine "$WINPY/python.exe" "$SERVER_WIN" -p "$PORTA" --host "$BIND" \
   >>"$LOG" 2>&1 </dev/null &
 
 for _ in $(seq 1 40); do
   if ss -ltn 2>/dev/null | grep -q ":${PORTA} "; then
-    echo "ponte ativa em 0.0.0.0:${PORTA} (log: $LOG)"
+    echo "ponte ativa em ${BIND}:${PORTA} (log: $LOG)"
     exit 0
   fi
   sleep 0.5

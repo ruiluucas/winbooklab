@@ -1,5 +1,30 @@
 // reconexao.js — politica de reconexao com backoff e fachada sobre o WebSocket.
 //
+// TOKEN DO WEBSOCKET (03/12/2026)
+//   O core recusa origem opaca (`file://` / `null`, que é o que o Chromium
+//   manda para página carregada por `loadFile`) sem token. A origem `null` é
+//   a MESMA de iframe sandboxed, `data:` e `blob:` — por isso ela não basta
+//   como identificação, e o token é exigido.
+//
+//   A API `WebSocket` do navegador não aceita headers: `new WebSocket(url)` é
+//   a única forma (é o que este arquivo já usava). Então o token vai na query.
+//   Lido de `window.__WBL_WS_TOKEN__`, que o processo principal injeta.
+
+/** Anexa `token=` à URL do WebSocket, se houver token configurado. */
+function withToken(url) {
+  const t = (typeof window !== 'undefined' && window.__WBL_WS_TOKEN__) || '';
+  if (!t) return url;
+  try {
+    const u = new URL(url);
+    u.searchParams.set('token', t);
+    return u.toString();
+  } catch {
+    // URL inválida: deixa como está — o erro aparece no conectar, com o
+    // endereço que o usuário digitou (ver mensagem em app.js).
+    return url;
+  }
+}
+//
 // REQUISITO: se o WS cair, mostrar 'desconectado' e tentar de novo a cada 2 s.
 // Backoff: 2 s fixo nas primeiras tentativas, dobrando ate 30 s. "A cada 2 s" e o
 // comportamento no caso comum (container reiniciando leva < 2 s); o teto evita
@@ -67,7 +92,16 @@
       this._muda('conectando');
       let ws;
       try {
-        ws = new this.WS(this.url);
+        // TOKEN NA URL (03/12/2026 — segurança)
+        //   O core recusa origem opaca (`file://`, `null`) sem token. Em
+        //   build o app roda por `loadFile`, então o Chromium manda uma
+        //   dessas origens — e a única forma de mandar o token é a query,
+        //   porque a API `WebSocket` do navegador não aceita headers.
+        //
+        //   A origem `null` é compartilhada com iframe sandboxed, `data:` e
+        //   `blob:`: sem token, aceitar por origem aceitaria qualquer página
+        //   que se declarasse nula.
+        ws = new this.WS(withToken(this.url));
       } catch (e) {
         this.onLog('falha ao abrir: ' + (e && e.message));
         this._agenda();

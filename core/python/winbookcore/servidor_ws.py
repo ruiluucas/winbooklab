@@ -71,6 +71,7 @@ from picows import (
 
 # Vem do domínio, não mais de `estrategia.py` (removido em 01/12/2026).
 from .dominio.parametros import CONFIRMACAO_REAL
+from .politica_ws import avalia_handshake
 
 log = logging.getLogger("core.ws")
 # O loop asyncio congelado é o sintoma MAIS confuso possível: o app mostra
@@ -277,8 +278,23 @@ class ServidorWS:
 
     # ------------------------------------------------------------ ciclo
     async def iniciar(self):
-        def fabrica(_request):
-            # O peer não está no request (ver `_Cliente.__init__`).
+        def fabrica(request):
+            """Decide se esta conexão entra. `_request` era ignorado.
+
+            O `request` carrega os headers do handshake (`transport.request`
+            no picows). É a ÚNICA oportunidade de recusar: depois do upgrade
+            aceito a conexão já está de pé.
+
+            Recusar aqui = levantar no factory; o picows fecha o socket sem
+            completar o upgrade, e o cliente recebe erro em vez de estado.
+            """
+            headers = getattr(request, "headers", None)
+            caminho = getattr(request, "path", None)
+            aceito, motivo = avalia_handshake(
+                dict(headers) if headers else {}, caminho)
+            if not aceito:
+                log.warning("WebSocket recusado: %s", motivo)
+                raise PermissionError(motivo)
             return _Cliente(self)
 
         self._servidor = await ws_create_server(
