@@ -39,8 +39,17 @@ def _porta_livre() -> int:
 PORTA_PONTE = _porta_livre()
 PORTA_WS = _porta_livre()
 
-pytestmark = pytest.mark.skipif(
-    not os.path.exists(os.path.join(CORE, "main.py")), reason="sem main.py")
+# MARCADO `lento` (03/12/2026) — 10,3 s medidos em --durations=50.
+#   Sobe o `main.py` como SUBPROCESSO de verdade e espera a porta abrir
+#   (`sleep(0.3)` em laço), mais `sleep(2.0)`/`sleep(2.5)` deliberados para
+#   provar que o laço NÃO religa sozinho. É o teste mais valioso do repo
+#   (só ele pega erro de fiação e shutdown sujo) — por isso não sai da
+#   suíte, só sai do loop rápido:  pytest -m "not lento"
+pytestmark = [
+    pytest.mark.lento,
+    pytest.mark.skipif(
+        not os.path.exists(os.path.join(CORE, "main.py")), reason="sem main.py"),
+]
 
 
 def _livre(porta):

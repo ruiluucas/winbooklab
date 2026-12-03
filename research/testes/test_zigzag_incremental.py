@@ -9,6 +9,13 @@ estratégia que não sobrevive ao out-of-sample.
 import os
 import random
 import sys
+import pytest
+
+# MARCADO `lento` (03/12/2026) — medido em --durations=50.
+#   Consome tempo por laço O(n^2): prova o mesmo invariante milhares de
+#   vezes sobre janela crescente. Continua rodando por padrão; o marker
+#   só permite a suíte rápida:  pytest -m "not lento"
+pytestmark = pytest.mark.lento
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
