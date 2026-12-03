@@ -742,8 +742,26 @@ class Coletor:
                     pass
 
     def iniciar(self):
+        # RECUSA COM ÓRFÃ (achado C1, 03/12/2026)
+        #   `_threads` deixou de ser "tudo ou nada": `parar()` agora mantém
+        #   as threads que não morreram. Iniciar um par novo sobre as mesmas
+        #   `FonteMT5` enquanto uma viva ainda lê é o defeito do C1 —
+        #   duas threads na MESMA conexão RPyC serializada.
+        with self._lock_ciclo:
+            return self._iniciar()
+
+    def _iniciar(self):
         if self._threads:
-            return self
+            vivas = [t for t in self._threads if t.is_alive()]
+            if vivas:
+                nomes = ", ".join(sorted(t.name for t in vivas))
+                self.erro = (f"iniciar recusado: thread(s) {nomes} ainda "
+                             f"viva(s) de um parar() anterior")
+                log.error("[coletor] %s", self.erro)
+                return self
+            # Registradas mas mortas: limpa e segue. É o caso normal de
+            # uma thread que saiu sozinha (fonte caiu).
+            self._threads = []
         self._constroi_fontes()
         self.parar_ev.clear()
         # UM EVENT POR FLUXO (auditoria 02/12/2026, achado #4)
@@ -878,11 +896,36 @@ class Coletor:
         # girando para sempre.
         for ev in getattr(self, "_eventos", {}).values():
             ev.set()
+        sobreviventes: list[threading.Thread] = []
         for t in self._threads:
             t.join(timeout=prazo)
             if t.is_alive():
-                log.error("thread %s nao terminou em %.1fs", t.name, prazo)
-        self._threads = []
+                # NÃO ESQUECER A VIVA (achado C1, 03/12/2026)
+                #   Antes: `log.error` e `self._threads = []`. A lista
+                #   vazia fazia `iniciar()` (que só checa `if self._threads`)
+                #   criar um PAR NOVO sobre as mesmas FonteMT5 — duas
+                #   threads lendo a MESMA conexão RPyC serializada, com a
+                #   fonte das antigas já fechada por baixo.
+                #
+                #   Medido com o Coletor real: 2 threads 'book' vivas para
+                #   um fluxo só.
+                #
+                #   Agora a viva fica registrada. `iniciar()` recusa enquanto
+                #   houver órfã, e o operador vê o motivo em `self.erro`.
+                log.error("thread %s nao terminou em %.1fs — mantida no "
+                          "registro (iniciar() recusa até ela sair)",
+                          t.name, prazo)
+                sobreviventes.append(t)
+        self._threads = sobreviventes
+        if sobreviventes:
+            nomes = ", ".join(sorted(t.name for t in sobreviventes))
+            self.erro = (f"parada incompleta: thread(s) {nomes} ainda viva(s) "
+                         f"apos {prazo:.1f}s")
+            # Fontes NÃO são fechadas por baixo de thread viva. É a regra
+            # que já existia para o caso feliz; agora vale também aqui.
+            log.error("[coletor] %s — fontes mantidas abertas", self.erro)
+            return
+        self.erro = None
         # DEPOIS do join, nunca antes (auditoria 01/12/2026): `_fecha_fontes`
         # faz `mt5.shutdown()`. Fechar por baixo de uma thread ainda viva é o
         # que produz "fd cannot be a negative integer" e socket reciclado.
