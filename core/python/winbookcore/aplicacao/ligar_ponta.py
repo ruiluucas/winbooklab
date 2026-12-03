@@ -311,17 +311,37 @@ class LigarPonta:
 
     def _tenta_religar(self, modo: str, confirmacao: str | None,
                        origem: str) -> dict | None:
-        """Tentativa de reabrir sem virar pedido de operador em caso de falha."""
+        """Tentativa de reabrir sem virar pedido de operador em caso de falha.
+
+        DEVOLVER `r` SÓ QUANDO A PONTE ESTÁ LIGADA (03/12/2026 — medido)
+            Antes, qualquer `r` com `ok` era devolvido, inclusive
+            "ponte ligada em paper (aquecendo)" — que é a ponte ABERTA mas a
+            sessão ainda SEM DIA. O `main` vê `reab is not None`, loga
+            "religando" e faz `continue`; na volta, `ponte` ainda não é
+            "ligada" nem `ativo` é True, então religa de novo.
+
+            Medido no log, um único evento:
+
+                13:25:49 coletor ativo + religando a pedido do operador
+                13:25:52 coletor ativo + religando a pedido do operador
+
+            Cada tentativa abre as duas threads do coletor e refaz a
+            assinatura do book — em cima de uma ponte que está saindo de uma
+            queda, que é o pior momento.
+
+            Devolvendo None enquanto não estiver LIGADA de fato, o pedido
+            continua pendente e o `main` espera em vez de reabrir. Quem
+            aplica a autorização pendente é `armar_pendente()`, no caminho
+            normal do laço.
+        """
         err_antes = self.sessao.ponte_erro
         r = self._abrir(modo, confirmacao)
         s = self.sessao
         if s.ponte == "ligada" and s.ativo:
             return r
-        # falhou: devolve o pedido ao canal do VIGIA, não ao do operador
+        # Ainda não está ligada (falhou ou está aquecendo): o pedido volta ao
+        # canal do VIGIA e NÃO é reportado como religamento feito.
         self._reabrir_vigia = (modo, confirmacao)
-        if r.get("ok") or s.ponte_erro != err_antes:
-            r["origem"] = origem
-            return r
         return None
 
     def armar_pendente(self) -> dict | None:
