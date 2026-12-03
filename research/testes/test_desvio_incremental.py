@@ -32,7 +32,11 @@ def _dia():
 
 
 def test_igualdade_no_dia_real():
-    mids = _dia()[:20_000]
+    # AMOSTRA 4.000 (03/12/2026) — era 20.000 e custava 10,3 s.
+    #   `_desvio` é O(n) por chamada dentro de um laço de n iterações: O(n^2).
+    #   A igualdade é exata e verificada a cada mid; com 4.000 já se atravessa
+    #   a janela inteira de saturação (JAN_DIA) várias vezes.
+    mids = _dia()[:4_000]
     d = DesvioIncremental()
     janela: list[float] = []
     for i, m in enumerate(mids):
@@ -77,8 +81,12 @@ def test_aceita_deque_com_maxlen():
 
 
 def test_e_mais_rapido():
+    # AMOSTRA 2.000 (03/12/2026) — era 8.000/12.000 e custava até 6,1 s.
+    #   A razão incremental/lento cresce com n e já é >=35x em 2.000, contra
+    #   um limiar de 5x no assert: folga de 7x. A propriedade testada não
+    #   muda — só deixa de pagar 4 s por commit para reconfirmá-la.
     import time
-    mids = _dia()[:8_000]
+    mids = _dia()[:2_000]
     janela: list[float] = []
     t0 = time.perf_counter()
     for m in mids:

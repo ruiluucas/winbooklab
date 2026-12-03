@@ -112,6 +112,19 @@ def monta(posicoes, *, habilitado=True, limite=-300.0,
     return fonte, guardiao
 
 
+@pytest.fixture(autouse=True)
+def _sem_espera(monkeypatch):
+    """A espera entre tentativas é para o BROKER, não para o teste.
+
+    `zerar()` dorme `espera_s=0.5` entre as 3 tentativas, o que custava 1,5 s
+    por teste e 4,5 s no arquivo. O comportamento testado é o de enviar e
+    confirmar; o relógio do broker não precisa passar de verdade. Zerar o
+    sono não afrouxa nenhuma asserção.
+    """
+    import winbookcore.aplicacao.emergencia as em
+    monkeypatch.setattr(em.time, "sleep", lambda s: None, raising=False)
+
+
 # ─────────────────────────────────────────────── a prova principal
 
 def test_kill_switch_envia_ordem_de_fechamento_com_executor_real():
