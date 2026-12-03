@@ -75,10 +75,36 @@ async def _um_frame() -> dict | None:
 
 
 def avaliar(dados: dict) -> tuple[bool, str]:
-    """(saudável, motivo). Separado do I/O para ser testável sem socket."""
+    """(saudável, motivo). Separado do I/O para ser testável sem socket.
+
+    ONDE ESTÃO OS CAMPOS (03/12/2026 — defeito medido)
+        A versão anterior lia `dados["stats"]["idade_tick_s"]`. Mas `stats`
+        no contrato é o do A9: `{n, total, mediana, acerto}`. Os campos de
+        COLETA vivem em `dados["coleta"]`:
+
+            coleta = {n_tick, n_snap, tick_ok, book_ok, idade_tick_s,
+                      idade_book_s, lat_med, lat_p95, uptime, ...}
+
+        Resultado: `idade_tick_s` era SEMPRE None, e o health respondia
+        "nenhum tick nem book recebido desde o boot" com 33.807 ticks
+        chegando e gravando. O container ficava `unhealthy` com a coleta
+        perfeita — alarme falso permanente, que é pior que alarme nenhum:
+        treina o operador a ignorar o vermelho.
+
+        Fallback para `stats` mantido: se algum caminho publicar os campos
+        lá (replay, teste antigo), continua funcionando.
+    """
+    coleta = dados.get("coleta") or {}
     stats = dados.get("stats") or {}
-    idade_t = stats.get("idade_tick_s")
-    idade_b = stats.get("idade_book_s")
+    idade_t = coleta.get("idade_tick_s")
+    idade_b = coleta.get("idade_book_s")
+    if idade_t is None:
+        idade_t = stats.get("idade_tick_s")
+    if idade_b is None:
+        idade_b = stats.get("idade_book_s")
+    # MARCADORES VÊM DA COLETA, não do A9. `stats` não tem `tick_ok`.
+    tick_ok = coleta.get("tick_ok", stats.get("tick_ok", True))
+    book_ok = coleta.get("book_ok", stats.get("book_ok", True))
 
     # `None` = nunca chegou. Não é "zero segundos", é ausência de dado.
     if idade_t is None and idade_b is None:
@@ -96,7 +122,7 @@ def avaliar(dados: dict) -> tuple[bool, str]:
 
     # O próprio core já julga os fluxos; respeitamos o veredito dele para
     # não discordar de quem vê o dado de dentro.
-    if not stats.get("tick_ok", True):
+    if not tick_ok:
         return False, f"core marcou tick_ok=false (idade {idade_t}s)"
     if not stats.get("book_ok", True):
         return False, f"core marcou book_ok=false (idade {idade_b}s)"
