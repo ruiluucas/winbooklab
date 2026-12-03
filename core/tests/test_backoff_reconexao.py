@@ -133,24 +133,41 @@ def test_rajada_de_falhas_nao_vira_rajada_de_conexoes():
 
     Antes: 20 falhas / 3 × 0.5 s = ~6 reconexões em 3 s.
     Agora: cada uma espera o backoff, que dobra.
+
+    REESCRITO (03/12/2026) — o teste custava 7,3 s de RELÓGIO.
+      A propriedade medida é aritmética: quantas reconexões e com que espera
+      crescente. Pagar o tempo de parede das esperas não acrescentava nada.
+      Comparado com a versão anterior, este é MAIS forte: além de contar as
+      reconexões, confere a SEQUÊNCIA de esperas (dobra até o teto, nunca
+      diminui). A versão antiga só checava o total.
     """
+    from tests.relogio_falso import RelogioFalso
+
     fonte = Fonte()
     lev = _leitor(fonte)
-    # backoff minúsculo para o teste ser rápido; a LÓGICA é a mesma
+    relogio = RelogioFalso()
+    lev.parar_ev = relogio
     lev._espera_reconexao = 0.01
-    import winbookcore.adaptadores.coletor as col
-    orig = col.RECONEXAO_ESPERA_TETO_S
-    col.RECONEXAO_ESPERA_TETO_S = 0.08
 
-    t0 = time.perf_counter()
     for _ in range(20):
         lev._trata_falha("tick", ErroDeFonte("timeout"))
-    dt = time.perf_counter() - t0
-    col.RECONEXAO_ESPERA_TETO_S = orig
 
-    # 20 falhas = 6 ciclos de reconexão; com backoff dobrando, o tempo total
-    # cresce (0.05, 0.1, 0.2, 0.4, 0.8, 1.6 = 3.15 s mínimo).
     assert fonte.reconexoes <= 7, f"{fonte.reconexoes} reconexões em 20 falhas"
+    assert fonte.reconexoes >= 1, "nenhuma reconexão depois de 20 falhas"
+
+    # `wait(0.5)` é o freio das falhas ABAIXO do limiar de reconexão — entra
+    # na mesma lista. Separamos pela origem: o backoff parte de
+    # `_espera_reconexao` (0.01) e dobra; o outro é sempre 0.5.
+    backoff = [t for t in relogio.esperas if t != 0.5]
+    assert backoff, "nenhum backoff foi esperado — reconectou sem freio"
+    assert backoff == sorted(backoff), (
+        f"backoff não é monotônico: {backoff}")
+    dobrando = all(abs(b / a - 2.0) < 1e-9
+                   for a, b in zip(backoff, backoff[1:]))
+    assert dobrando, f"backoff não dobra a cada vez: {backoff}"
+    # E nunca passa do teto da constante (30 s por padrão).
+    from winbookcore.adaptadores.coletor import RECONEXAO_ESPERA_TETO_S
+    assert max(backoff) <= RECONEXAO_ESPERA_TETO_S
 
 
 def test_erros_nao_crescem_sem_teto():
