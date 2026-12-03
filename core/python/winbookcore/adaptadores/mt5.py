@@ -443,6 +443,37 @@ class ExecutorMT5:
         """Negócios fechados — DELEGA à fonte (ver `posicoes`)."""
         return self._fonte.negocios(de_epoch_s, ate_epoch_s, symbol)
 
+    def enviar_dict(self, request: dict) -> dict:
+        """`order_send` com payload PRONTO — usado pelo ZERAMENTO de emergência.
+
+        POR QUE NÃO REUSAR `enviar` (03/12/2026 — achado K1)
+            `enviar` recebe (etapa, direcao, volume, preco) e MONTA um
+            `TRADE_ACTION_DEAL` novo. O fechamento de emergência precisa do
+            oposto: um payload que já traz `position=ticket`, porque é esse
+            campo que faz o MT5 FECHAR em vez de abrir a posição contrária.
+
+            Antes, `guardiao_risco.py` chamava `executor.enviar_dict(req)` e o
+            método NÃO EXISTIA — o limit de perda estourava, o log gritava
+            "EMERGENCIA ATIVA" e ZERO ordens saíam. Nenhum teste pegava porque
+            os dublês definiam `enviar_dict` e o real não.
+
+        Capacidade: `MT5_ALLOW_TRADING != 1` recusa aqui também. O fechamento
+        de emergência não é exceção — e o guardião registra o fracasso.
+        """
+        if not self._fonte._c.ordem_habilitada():
+            return {"retcode": None,
+                    "comment": "MT5_ALLOW_TRADING != 1"}
+        try:
+            r = self._fonte._c.envia_ordem_crua(request)
+        except Exception as e:  # noqa: BLE001 — emergência não levanta
+            return {"retcode": None, "comment": str(e)[:200]}
+        if isinstance(r, dict):
+            return r
+        return {"retcode": getattr(r, "retcode", None),
+                "comment": getattr(r, "comment", "") or "",
+                "price": getattr(r, "price", None),
+                "volume": getattr(r, "volume", None)}
+
     def enviar(self, etapa: str, direcao: int, volume: float, preco: float,
                symbol: str, ident: str | None = None) -> ResultadoOrdem:
         """Envia a ordem. `ident` vai no `comment` para reconciliação.

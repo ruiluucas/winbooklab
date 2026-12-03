@@ -219,13 +219,39 @@ def _pedido_fechamento(p: dict, *, symbol: str, magic: int) -> dict | None:
         # Defesa em profundidade: `_em_escopo` já filtrou, mas montar ordem
         # de símbolo diferente do configurado nunca pode acontecer.
         return None
+
+    # ─── PREÇO: nunca zero (03/12/2026 — achado K2) ────────────────────────
+    #   Era `float(p.get("price_current") or 0.0)`. Quando `price_current`
+    #   falta em `positions_get`, o payload saía com `price = 0.0`, e o MT5
+    #   rejeita ordem de preço zero (`Invalid price`).
+    #
+    #   A saída é SEMPRE a mercado (o terminal preenche no book), então o
+    #   número aqui só precisa ser plausível — mas plausível não é zero.
+    #   Ordem: `price_current` > `price_open` > recusa.
+    #
+    #   RECUSAR, nunca inventar: mandar um preço tirado do nada executa longe,
+    #   o que é pior que não fechar. O chamador registra "dados incompletos".
+    def _preco_valido(*chaves) -> float | None:
+        for chave in chaves:
+            try:
+                v = float(p.get(chave) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if v > 0:
+                return v
+        return None
+
+    preco = _preco_valido("price_current", "price_open")
+    if preco is None:
+        return None
+
     return {
         "action": _ACAO_DEAL,
         "symbol": symbol,
         "volume": volume,
         "type": _espelho(tipo),
         "position": ticket,        # fecha ESTA posicao
-        "price": float(p.get("price_current") or 0.0),
+        "price": preco,
         "deviation": 20,           # tolerado ao fechar: sair importa mais
         "magic": int(magic),
         "type_filling": 2,         # ORDER_FILLING_IOC

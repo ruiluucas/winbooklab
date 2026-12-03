@@ -793,3 +793,32 @@ class ClienteMT5:
         else:
             log.info("ordem %s retcode=%s", etapa, getattr(r, "retcode", r))
         return r
+
+    def envia_ordem_crua(self, request: dict):
+        """`order_send` com o PAYLOAD PRONTO (03/12/2026 — achado K1).
+
+        POR QUE EXISTE SEPARADO DE `envia_ordem`
+            `envia_ordem` monta um `TRADE_ACTION_DEAL` NOVO a partir de
+            (etapa, direcao, volume, preco) — é a abertura, não o fechamento.
+            Ela nunca põe o campo `position`, que é justamente o que faz o MT5
+            FECHAR uma posição em vez de abrir a contrária.
+
+            O zeramento de emergência (`aplicacao/emergencia.py`) já monta o
+            payload completo com `position=ticket`. Passar aquilo por
+            `envia_ordem` abriria posição no sentido oposto. Daí este caminho
+            separado: payload cru, sem reinterpretação.
+
+        A checagem de `MT5_ALLOW_TRADING` continua AQUI também. O fechamento
+        de emergência não é exceção: se a capacidade está desligada, nada sai
+        — e o guardião registra que não conseguiu zerar.
+        """
+        if not self.ordem_habilitada():
+            raise ErroPonte("MT5_ALLOW_TRADING != 1: envio de ordem bloqueado")
+        r = self._chama("order_send", request)
+        if isinstance(r, dict):
+            log.info("ordem crua retcode=%s (position=%s)",
+                     r.get("retcode"), request.get("position"))
+        else:
+            log.info("ordem crua retcode=%s (position=%s)",
+                     getattr(r, "retcode", r), request.get("position"))
+        return r
