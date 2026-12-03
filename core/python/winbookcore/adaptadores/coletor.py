@@ -676,13 +676,48 @@ class Coletor:
         self._constroi_fontes()
         try:
             self._fonte_book.abrir()
-            # market_book_get devolve 0 logo depois do add
-            time.sleep(1.0)
+            # ESPERA PELO BOOK (03/12/2026) — era `time.sleep(1.0)` fixo.
+            #
+            #   `market_book_get` devolve nada logo depois do `market_book_add`
+            #   enquanto o MT5 popula o livro. O sleep fixo de 1 s cobria isso
+            #   pagando o pior caso SEMPRE — e `prepara()` roda a cada ciclo do
+            #   laço quando a ponta não abre, então 1 s por tentativa.
+            #
+            #   Agora: pergunta ao book até ele responder, saindo assim que
+            #   vier. O TETO é o mesmo 1 s, então quando o MT5 realmente demora
+            #   o comportamento não muda. Uma leitura de book é barata (é a
+            #   mesma chamada que a thread de book já faz 10×/s).
+            #
+            #   Isto NÃO é otimização de teste: no boot real com a ponte
+            #   saudável, `prepara()` deixa de custar 1 s por tentativa.
+            self._espera_book(limite_s=1.0)
             self._fonte_tick.abrir()
         except ErroDeFonte:
             self._fecha_fontes()
             raise
         return self
+
+    def _espera_book(self, limite_s: float = 1.0) -> bool:
+        """Espera o book responder, até `limite_s`. Devolve se veio.
+
+        Não levanta: book vazio não é erro de conexão. A thread de book trata
+        o caso depois; aqui só evitamos abrir a segunda conexão antes de a
+        primeira ter dado sinal de vida.
+        """
+        leitor = getattr(self._fonte_book, "ler_book", None)
+        if not callable(leitor):
+            time.sleep(limite_s)
+            return False
+        t0 = time.monotonic()
+        while True:
+            try:
+                if leitor() is not None:
+                    return True
+            except Exception:  # noqa: BLE001 — book vazio, não queda
+                pass
+            if time.monotonic() - t0 >= limite_s:
+                return False
+            time.sleep(0.02)
 
     def _fecha_fontes(self):
         for f in (self._fonte_book, self._fonte_tick):
