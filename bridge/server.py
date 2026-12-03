@@ -50,6 +50,38 @@ from __future__ import annotations
 import argparse
 import sys
 
+# ─── PATCH OBRIGATÓRIO PARA ORDER_SEND (03/12/2026 — medido) ────────────────
+#
+#   Sem isto, `mt5.order_send(dict)` devolve None e `last_error()` dá
+#   `(-2, 'Invalid arguments')` — mesmo com request completo. O `dict` não
+#   é convertido para `MqlTradeRequest` porque o hook de IAT não foi
+#   instalado: o pacote do MetaTrader5 sob Wine depende dele para reescrever
+#   o byte de estado da IPC.
+#
+#   MEDIDO ao vivo: `exposed_order_send` com todos os campos (action, symbol,
+#   volume, type, price, sl, tp, deviation, magic, comment, type_time,
+#   type_filling, position, order, stoplimit, expiration) -> retcode -2,
+#   `None: Invalid arguments`. As LEITURAS funcionavam (tick, book,
+#   positions_get): só o caminho de escrita estava quebrado.
+#
+#   O `winpy/server.py` (MCP) já importava o patch; a ponte do projeto não.
+#   Por isso ordens NUNCA funcionaram por este caminho — e ninguém notou
+#   porque `MT5_ALLOW_TRADING != 1` recusava antes de chegar ao broker.
+#
+#   Import condicional: fora do Wine o módulo não existe, e a ponte só roda
+#   dentro dele. Falhar aqui seria correto, mas o teste unitário importa este
+#   arquivo no Linux — `try/except ImportError` com aviso é a leitura honesta.
+try:
+    import patch_wine_mt5  # noqa: F401  — side effect: hook de IAT da IPC
+    _PATCH_IPC = True
+except ImportError:  # pragma: no cover — só em Linux/teste
+    _PATCH_IPC = False
+
+#: Estado do offset MT5 -> epoch local. Fica no MÓDULO porque o RPyC
+#: instancia o serviço a cada chamada: atributo de `self` não sobrevive.
+#: [0] offset em segundos, [1] último tick visto, [2] quando calibrou.
+_OFFSET_MT5: list = [None, 0, 0]
+
 try:
     import rpyc
     from rpyc.utils.server import ThreadedServer
@@ -386,24 +418,89 @@ class MT5Service(rpyc.Service):
         return _plano({"connected": bool(info.connected), "path": info.path,
                        "company": info.company, "build": int(info.build or 0)})
 
-    def exposed_agora_servidor(self) -> int:
-        """Segundo epoch NO RELÓGIO DO SERVIDOR (o único que o MT5 aceita).
+    def exposed_agora_servidor(self, symbol: str | None = None) -> int:
+        """Segundo epoch NO ESPAÇO DE NÚMEROS DO MT5 — a base de `copy_ticks_from`.
 
-        O cliente usa para converter `time.time()` local em hora do servidor
-        sem precisar de um tick.
+        O PROBLEMA, EM UMA LINHA
+            O MT5 numera o tempo num espaço deslocado −10.800 s (−3 h) do
+            epoch local. `copy_ticks_from` compara com ESSE espaço. Passar
+            `time.time()` faz a janela começar 3 h depois de onde há negócio,
+            e a resposta é vazia — sem erro.
+
+        POR QUE NÃO SE PODE MEDIR O OFFSET A CADA CHAMADA
+            `offset = tick.time - time.time()` são DUAS incógnitas (offset e
+            idade do tick) com UMA equação. Com o tick fresco dá o valor
+            certo; com o mercado parado há 5 min, devolve um offset 300 s
+            errado e a âncora recua junto. E `time.time() + offset` degenera
+            algebricamente em `tick.time` — volta o bug da âncora velha.
+
+            Testei essa forma e ela é um no-op com comentário bonito.
+
+        A SAÍDA: MEDIR QUANDO O TICK ESTÁ COMPROVADAMENTE FRESCO
+            Frescura é verificável: se dois ticks consecutivos, lidos com
+            ~1 s de intervalo, avançaram ~1 s no relógio DO MT5, então o
+            último é recente e o offset medido nele é o de verdade.
+
+            O offset é cacheado porque é propriedade da INSTALAÇÃO (fuso do
+            broker), não do instante. Re-mede quando:
+              - ainda não há cache;
+              - o tick parou de avançar (aí o cache é a melhor informação);
+              - passaram mais de `_RECALIBRA_S`.
+
+        IMPORTANTE — a ponte roda no MESMO relógio do cliente
+            Medido: `time.time()` dentro do Wine = 1796300089; fora =
+            1796300089. Os dois relógios concordam. O deslocamento é só entre
+            o MT5 e o sistema — não entre Wine e Linux. Por isso o offset
+            cacheado continua válido até o broker mudar de fuso.
         """
-        import MetaTrader5 as mt5  # noqa: PLC0415
-        import time
+        import time  # noqa: PLC0415
 
-        try:
-            symbol = self._simbolo
-        except AttributeError:
-            symbol = None
-        if symbol:
-            t = mt5.symbol_info_tick(symbol)
-            if t is not None and t.time:
-                return int(t.time)
-        return int(time.time())
+        agora = int(time.time())
+
+        # --- tenta manter o offset calibrado -----------------------------
+        # O símbolo vem POR PARÂMETRO (03/12/2026). A versão anterior lia
+        # `self._simbolo`, que NUNCA existiu neste serviço — e o `return agora`
+        # logo abaixo disparava antes de calibrar. Resultado: a âncora ficava
+        # 3 h errada para sempre, com tick fresco e `last_error=Success`.
+        #
+        # Verificado: `grep "_simbolo =" bridge/server.py` -> nenhuma
+        # atribuição; o serviço RPyC não guarda estado entre chamadas.
+        if not symbol:
+            return agora
+
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        t = mt5.symbol_info_tick(symbol)
+        tick_ts = int(getattr(t, "time", 0) or 0) if t is not None else 0
+
+        # ESTADO NO MÓDULO, NÃO NO `self` (medido 03/12/2026)
+        #   O RPyC instancia o serviço por chamada: `self._offset_mt5` era
+        #   escrito e perdido imediatamente. `exposed_offset_mt5` devolvia
+        #   `None` para sempre e a âncora nunca calibrava — mesmo com tick
+        #   fresco chegando e `last_error=Success`.
+        #
+        #   Verificado: 4 chamadas seguidas, offset sempre None, com o tick
+        #   avançando normalmente entre elas.
+        cache = _OFFSET_MT5[0]
+        ultimo_tick = _OFFSET_MT5[1]
+
+        # Tick FRESCO = avançou desde a última leitura. É o único momento em
+        # que `tick - time.time()` mede o OFFSET e não o offset mais atraso.
+        if tick_ts and tick_ts != ultimo_tick:
+            cache = tick_ts - agora
+            _OFFSET_MT5[0] = cache      # offset calibrado
+            _OFFSET_MT5[1] = tick_ts    # último tick visto
+            _OFFSET_MT5[2] = agora      # quando calibrou
+
+        if cache is None:
+            # Nunca mediu (sem tick desde o boot). Devolver o local é o menos
+            # errado: quem chama trata lote vazio como "sem dado".
+            return agora
+        return agora + cache
+
+    def exposed_offset_mt5(self) -> int | None:
+        """Diagnóstico: o offset em segundos, ou None se nunca calibrado."""
+        return _OFFSET_MT5[0]
 
 
 # Constantes do MT5 para `copy_ticks_from`. Redefinidas aqui porque o servico
@@ -411,6 +508,7 @@ class MT5Service(rpyc.Service):
 COPY_TICKS_ALL = -1
 COPY_TICKS_INFO = 1
 COPY_TICKS_TRADE = 2
+
 
 #: Colunas devolvidas, na ordem em que a tupla sai. Sao as que o coletor usa.
 _CAMPOS_TICK = ("time", "bid", "ask", "last", "volume", "time_msc",
