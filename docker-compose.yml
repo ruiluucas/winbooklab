@@ -9,14 +9,21 @@
 # FONTE DO MT5 — duas, escolhidas por MT5_HOST/MT5_PORT no .env:
 #   (a) container  : MT5_HOST=mt5     MT5_PORT=8001
 #                    docker compose --profile mt5 up -d     (sobe o serviço mt5)
-#   (b) host (Wine): MT5_HOST=172.25.0.1 MT5_PORT=18813   <- padrão hoje
-#                    MT5 + ponte no host (127.0.0.1:18812) e o andaime do host
-#                    (winbookcore.abrir_mt5 andaime) em 172.25.0.1:18813
-#                    docker compose up -d                   (sem o serviço mt5)
+#   (b) host (Wine): MT5_HOST=127.0.0.1 MT5_PORT=18812    <- o que roda HOJE
+#                    MT5 + ponte no host (Wine). O core é `network_mode: host`,
+#                    então alcança o loopback do host direto — medido de dentro
+#                    do container: 127.0.0.1:18812 responde em 35 ms.
+#
+#                    O caminho antigo por 172.25.0.1:18813 (andaime) NÃO existe
+#                    mais nesta máquina: medido, dá TimeoutError. Os comentários
+#                    anteriores anunciavam 18813 como "padrão hoje" — era falso,
+#                    e o `ss -lntp` mostra só 0.0.0.0:18812 (ponte no Wine).
+#
 # Em (b) o andaime roda no HOST (processo de usuário, sem root): o kernel não
-# entrega pacotes do docker0 para 127.0.0.1 (route_localnet=0, rp_filter=2), e
-# por isso a ponte, que só escuta no loopback, precisa de alguém do lado do
-# host para sair da rede do compose. Não é firewall. O perfil `mt5` existe porque, em 19/11/2026, a imagem
+# entrega pacotes do docker0 para 127.0.0.1 (route_localnet=0, rp_filter=2).
+# Como o core está em `network_mode: host`, ele usa a pilha do host e o
+# loopback basta — não há travessia de rede do compose a resolver.
+# O perfil `mt5` existe porque, em 19/11/2026, a imagem
 # gmag11/metatrader5_vnc:latest subiu com mt5linux quebrado (pyparsing 3.0.9 +
 # SyntaxError na linha 1755) e o core ficava em `Created` para sempre.
 #
@@ -63,11 +70,17 @@ services:
 
   # -------------------------------------------------------------- ANDAIME ---
   # NÃO é serviço do compose: roda no HOST (`winbookcore.abrir_mt5 andaime`).
-  # Por quê: a ponte RPyC escuta em 127.0.0.1:18812 do host, e o kernel NÃO
-  # entrega pacotes de docker0 para 127.0.0.1 (route_localnet=0, rp_filter=2
-  # em docker0 — conferido 19/11/2026). Logo o andaime tem de ser do lado do
-  # host: escuta em 172.25.0.1:18813 (gateway desta rede) -> 127.0.0.1:18812.
-  # O core aponta para `andaime:18813`? Não: para o gateway. Ver MT5_HOST.
+  #
+  # DESATUALIZADO por decisão (03/12/2026). O andaime existia para atravessar
+  # de docker0 até o loopback do host escutando em 172.25.0.1:18813. O core
+  # hoje é `network_mode: host`, então já está na pilha do host e fala
+  # 127.0.0.1:18812 DIRETO — medido de dentro do container: 35 ms.
+  #
+  # O caminho 172.25.0.1:18813 NÃO responde mais (medido: TimeoutError), e o
+  # `.env` usa MT5_HOST=127.0.0.1 / MT5_PORT=18812. O andaime fica registrado
+  # aqui como history: se alguém voltar o core para rede do compose, é o
+  # escape que funciona (route_localnet=0 e rp_filter=2 barram o loopback).
+  # Não apagar sem reavaliar isso.
 
   # --------------------------------------------------------------- CORE ----
   # Cliente RPyC + estado do book em memoria + estrategia + WebSocket :8765.
@@ -119,7 +132,10 @@ services:
     environment:
       # host mode: a ponte esta no MESMO namespace de rede do core
       MT5_HOST: ${MT5_HOST:-127.0.0.1}
-      MT5_PORT: ${MT5_PORT:-18813}
+      # Default alinhado ao que roda hoje (03/12/2026): a ponte no Wine escuta
+      # 18812 no loopback do host, e o core é `network_mode: host`. O 18813 do
+      # andaime não responde mais nesta máquina.
+      MT5_PORT: ${MT5_PORT:-18812}
       # nome do container deste core para o `docker exec` de volta ao host
       WBL_CONTAINER: wbl-core
       # gateway do HOST na rede do compose (informação para o CLI do host)

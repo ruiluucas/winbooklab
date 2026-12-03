@@ -13,6 +13,19 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+// TOKEN DO WEBSOCKET (03/12/2026)
+//   O core recusa origem opaca (`file://` / `null`, que é o que o Chromium
+//   manda para página carregada por `loadFile`) sem token. A API `WebSocket`
+//   do navegador não aceita headers, então o token vai na query — e este é o
+//   único caminho limpo para o renderer recebê-lo: `process.env` não existe
+//   lá (contextIsolation ligado).
+//
+//   Vazio quando `WBL_WS_TOKEN` não está configurado: o renderer então não
+//   anexa nada, e o core recusa a conexão com origem opaca. Falhar visível é
+//   melhor que aceitar sem token.
+contextBridge.exposeInMainWorld('__WBL_WS_TOKEN__',
+  (process.env.WBL_WS_TOKEN || '').trim());
+
 contextBridge.exposeInMainWorld('win', {
   min: () => ipcRenderer.send('win-min'),
   max: () => ipcRenderer.send('win-max'),
