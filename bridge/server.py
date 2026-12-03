@@ -82,6 +82,73 @@ except ImportError:  # pragma: no cover — só em Linux/teste
 #: [0] offset em segundos, [1] último tick visto, [2] quando calibrou.
 _OFFSET_MT5: list = [None, 0, 0]
 
+#: CONTADORES DE CONEXAO (03/12/2026). O RPyC instancia o servico por
+#: chamada, entao estado de instrumentacao vive no MODULO.
+_CONTADOR_CONEX = [0, 0]            # [aceitas, encerradas]
+#: Chave é o FD, não o objeto socket (03/12/2026).
+#:   MEDIDO no incidente: aceitas=101, encerradas=100, abertas=101 — 100
+#:   conexões entraram no set e NUNCA saíram. `discard(sock)` comparava por
+#:   identidade e o objeto devolvido em `on_disconnect` não é o mesmo de
+#:   `on_connect` (o rpyc reconstrói o stream).
+#:
+#:   O fd é estável dentro da vida da conexão e é o recurso que de fato
+#:   vaza. Se o fd for reusado após o close, o registro do novo sobrescreve
+#:   o antigo — que é o comportamento correto.
+_CONEXOES_ABERTAS: dict = {}       # fd -> socket
+_INICIO_CONEX: dict = {}           # fd -> instante
+
+
+def _AGORA() -> float:
+    import time  # noqa: PLC0415
+    return time.time()
+
+
+def _socket_de(conn):
+    """Extrai o socket REAL da conexao, tolerando versoes do rpyc."""
+    for caminho in (("_channel", "stream", "sock"),
+                    ("_channel", "stream", "socket"),
+                    ("_channel", "sock")):
+        obj = conn
+        try:
+            for attr in caminho:
+                obj = getattr(obj, attr)
+        except AttributeError:
+            continue
+        if obj is not None:
+            return obj
+    return None
+
+
+def _fd_de(sock) -> int | None:
+    """O descritor, ou None. É a CHAVE de rastreio — objeto não serve."""
+    if sock is None or not hasattr(sock, "fileno"):
+        return None
+    try:
+        fd = int(sock.fileno())
+    except (OSError, ValueError):
+        return None
+    return fd if fd >= 0 else None
+
+
+def _recv_q_de(sock) -> int:
+    """Bytes no `Recv-Q` do socket — dado recebido e nao lido pelo servidor."""
+    import array  # noqa: PLC0415
+    import socket as _socket  # noqa: PLC0415
+    import struct  # noqa: PLC0415
+
+    if sock is None or not hasattr(sock, "fileno"):
+        return 0
+    try:
+        fd = sock.fileno()
+        if fd < 0:
+            return 0
+        buf = array.array("i", [0])
+        # FIONREAD: quantos bytes estao no buffer de recepcao
+        _socket.ioctl(sock, 0x541B, buf)
+        return int(buf[0])
+    except (OSError, ValueError, AttributeError):
+        return 0
+
 try:
     import rpyc
     from rpyc.utils.server import ThreadedServer
@@ -110,7 +177,6 @@ def _plano(obj):
 
 class MT5Service(rpyc.Service):
     """Serviço RPyC RESTRITO — só os métodos abaixo, mais nada.
-
     POR QUE NÃO `SlaveService` (mudança de 23/11/2026)
         `SlaveService` expõe `execute`, `eval` e `getattr` remotos: quem
         alcança a porta roda CÓDIGO PYTHON ARBITRÁRIO dentro do Wine, com o
@@ -126,13 +192,103 @@ class MT5Service(rpyc.Service):
     """
 
     def on_connect(self, conn):
+        # Instrumentação ANTES do print: se o print falhar (stdout cheio num
+        # log redirecionado), a contagem não pode se perder.
+        self._registra_conexao(conn)
         print(f">>> cliente conectado: {conn}", flush=True)
 
     def on_disconnect(self, conn):
+        self._esquece_conexao(conn)
         print(f">>> cliente saiu: {conn}", flush=True)
 
+    def exposed_stats_conexoes(self) -> dict:
+        """Conexões: aceitas/encerradas/abertas, idade e `recv_q`.
+
+        POR QUE (03/12/2026 — incidente de conexão vazada)
+            Medido: 15 conexões ESTAB na porta 18812, `Recv-Q=94` de dado não
+            lido, e `positions_get` estourando timeout de 20 s — respondendo
+            4,7 ms quando consultada DIRETO no Wine. A ponte estava soterrada.
+
+            Reiniciar limpa o sintoma, não a causa. Sem contador, a única
+            evidência era `ss -tn | grep -c 18812` — que mostra TAMBÉM
+            conexões de outros processos e não diz QUEM abriu.
+
+            `abertas` crescendo sem `encerradas` acompanhar É o vazamento.
+            `recv_q` crescente com `abertas` estável é cliente lento — a
+            distinção que o incidente não permitia fazer.
+        """
+        abertas = list(_CONEXOES_ABERTAS.values())
+        # FILTRA PELO ESTADO REAL DO FD (03/12/2026)
+        #   Medido depois da 1ª correção: o registro dizia 32 "abertas"
+        #   enquanto `ss -tn state established | grep 18812` dizia 4, com
+        #   `recv_q = 0`.
+        #
+        #   Não era socket vazado — eram ENTRADAS ÓRFÃS no registro. O
+        #   `on_disconnect` não dispara em todo caminho (cliente que some,
+        #   thread morta, kill do container), e o fd reciclado por outra
+        #   conexão deixa o registro fora de sincronia.
+        #
+        #   Um fd cujo socket está fechado (`fileno() == -1`) não é conexão
+        #   ativa: some do número. O registro é limpo junto, senão cresce sem
+        #   limite numa mutação que nunca chega a `del`.
+        vivas = []
+        for fd, sock in list(_CONEXOES_ABERTAS.items()):
+            if _fd_de(sock) is None:
+                _CONEXOES_ABERTAS.pop(fd, None)
+                _INICIO_CONEX.pop(fd, None)
+                continue
+            vivas.append(sock)
+        abertas = vivas
+        return _plano({
+            "aceitas": _CONTADOR_CONEX[0],
+            "encerradas": _CONTADOR_CONEX[1],
+            "abertas": len(abertas),
+            "recv_q": sum(_recv_q_de(s) for s in abertas),
+            "idades_s": sorted(int(_AGORA() - t) for t in _INICIO_CONEX.values()),
+        })
+
     def exposed_ping(self) -> str:
+        """Sinal de vida. É o PRIMEIRO handshake do cliente.
+
+        NÃO REMOVER (quebrado em 03/12/2026 por uma edição minha).
+            `ClienteMT5` decide qual cliente RPyC usar checando
+            `getattr(conn.root, "exposed_ping", None)`:
+
+                tem  -> ponte RESTRITA, usa `exposed_*` (o certo)
+                não  -> ponte ANTIGA, tenta `rpyc.classic.connect`
+
+            `classic.connect` exige `getmodule`/`eval` do servidor — que a
+            ponte restrita NÃO expõe de propósito. Resultado: cada tentativa
+            abria uma conexão, falhava com `cannot access 'getmodule'` e
+            reconectava.
+
+            MEDIDO no incidente: 14.921 conexões aceitas na ponte, ~90 novas a
+            cada 24 s, `abertas` crescendo sem parar, e a ponte soterrada.
+
+            Sem este método a ponte funciona para tudo, MENOS para o cliente
+            conectado — o modo de falha mais silencioso possível.
+        """
         return "pong"
+
+    def _registra_conexao(self, conn) -> None:
+        """Guarda o socket e o instante de abertura. Nunca levanta."""
+        socket_ = _socket_de(conn)
+        _CONTADOR_CONEX[0] += 1
+        fd = _fd_de(socket_)
+        if fd is None:
+            return
+        _CONEXOES_ABERTAS[fd] = socket_
+        _INICIO_CONEX[fd] = _AGORA()
+
+    def _esquece_conexao(self, conn) -> None:
+        """Remove o socket do registro. Nunca levanta."""
+        socket_ = _socket_de(conn)
+        _CONTADOR_CONEX[1] += 1
+        fd = _fd_de(socket_)
+        if fd is None:
+            return
+        _CONEXOES_ABERTAS.pop(fd, None)
+        _INICIO_CONEX.pop(fd, None)
 
     # --------------------------------------------------------- ciclo de vida --
     # Os quatro abaixo fecham a lista que o `mt5_cliente.py` chama. Sem eles o
