@@ -367,6 +367,15 @@ class ClienteMT5:
         except ErroPonte:
             return False
 
+    def agora_servidor(self) -> int:
+        """Segundo epoch em UTC, do relógio do servidor (ver `exposed_*`).
+
+        NÃO usar `tick()["time"]`: aquele campo é o do ÚLTIMO NEGÓCIO e está
+        em UTC. Com o mercado parado ele fica velho, e a janela de ticks cai
+        num intervalo vazio — 0 negócios, sem erro (medido 03/12/2026).
+        """
+        return self._chama("agora_servidor", self.simbolo)
+
     def posicoes(self, symbol: str | None = None):
         """Posições ABERTAS na corretora (ver `exposed_positions_get`)."""
         return self._chama("positions_get", symbol or self.simbolo)

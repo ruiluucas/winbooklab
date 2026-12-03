@@ -30,15 +30,33 @@ COPY_TICKS_TRADE = 2
 
 #: Quantos negócios pedir por poll.
 #:
-#: MEDIDO 23/11/2026 (o lote saturava e o tick perdia o laço)
-#:     COUNT_TICKS=500 -> poll de 200 ms com lote SEMPRE cheio em 500.
-#:     O laço pede 50 ms. Atraso crescente, cursor não alcança, o vigia
-#:     declara o tick parado e reassina; cada reassinatura reabre conexão.
-#:     Foi isso que produziu os buracos de 60 s e o de 1h41.
+#: MEDIDO 03/12/2026 (WINZ26, mercado aberto) — e DEPOIS CORRIGIDO duas vezes,
+#: porque a primeira correção derrubou a captura. Registro a sequência inteira:
 #:
-#:     150 cobre ~1,2 s de mercado a 123 ticks/s (a taxa de hoje). Com a
-#:     janela de pedido em 1 s e poll abaixo de 40 ms, o cursor acompanha.
-COUNT_TICKS = 150
+#:   1ª medição (taxa por segundo, 60 s de fita):
+#:        p50 = 544/s | p95 = 1.827/s | máx = 2.318/s
+#:        segundos acima de 150: 24 de 26 (92%)
+#:
+#:   1ª correção — subi para 2.000. FALHOU, e foi grave:
+#:        o coletor faz poll a 20 Hz (`INTERVALO_TICK_S = 0.05`) e pede a
+#:        JANELA INTEIRA a cada poll. 2.000 linhas × 20 Hz = 40.000
+#:        linhas/s atravessando RPyC. Medido: ciclo de 60.048 ms, watchdog
+#:        disparando, ponte travada e captura parada.
+#:
+#:   2ª correção — 600, e a conta que faltava:
+#:        o lote TÍPICO não é a taxa/s, é taxa × intervalo do poll:
+#:            p50 544/s × 0,05 s = 27 ticks por poll
+#:            p95 1.827/s × 0,05 s = 91
+#:            máx 2.318/s × 0,05 s = 116
+#:        600 cobre o pior caso com 5× de folga e cabe no orçamento de 50 ms.
+#:
+#: LIÇÃO: dimensionar por "quantos ticks o mercado faz" sem olhar o custo de
+#: serialização POR POLL transforma medição correta em defeito pior.
+COUNT_TICKS = 600
+
+#: Teto de lote que dispara o aviso de saturação. Igual a `COUNT_TICKS`:
+#: quando o lote volta cheio, pode haver mais negócio no mesmo instante.
+SATURACAO_LOTE = COUNT_TICKS
 
 
 def _normaliza_linha(x) -> tuple:
@@ -90,6 +108,17 @@ class FonteMT5:
                                   tentativas_conexao=0)
         self.simbolo = simbolo
         self.com_book = com_book
+        #: SATURAÇÃO DA FITA (03/12/2026). `lotes_saturados` conta polls em
+        #: que o lote voltou cheio em `COUNT_TICKS` — sinal de que pode haver
+        #: negócio além do teto. `ultimo_lote` é o tamanho do último lote.
+        #:
+        #: Por que contar em vez de só paginar: paginar custa ida-extra à
+        #: ponte em TODO poll saturado, e a taxa medida (p50 544/s) já
+        #: obrigou a subir o teto para 2.000. Primeiro torna a perda
+        #: observável; se o contador mostrar saturação persistente, aí sim
+        #: paginação se paga.
+        self.lotes_saturados = 0
+        self.ultimo_lote = 0
 
     # ------------------------------------------------------------ vida
     def abrir(self) -> None:
@@ -187,6 +216,25 @@ class FonteMT5:
             raise ErroDeFonte(str(e)) from e
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
+
+        # ─── SATURAÇÃO DETECTADA (03/12/2026) ─────────────────────────────
+        #   Lote cheio significa "pode haver mais negócio além deste". Antes
+        #   esse fato era INVISÍVEL: o cursor recebia 150 linhas, deduplicava
+        #   as repetidas, e não tinha como saber que existia um 151º.
+        #
+        #   MEDIDO: com COUNT_TICKS=150, 150 linhas continham apenas 5 msc
+        #   únicos (145 repetidos) enquanto o segundo tinha 177 negócios —
+        #   15,3% de perda, sem erro nenhum.
+        #
+        #   O contador fica no adaptador (é a fonte que sabe o teto), e o
+        #   coletor lê para publicar. Detecção sem paginação ainda não
+        #   recupera o excedente — mas torna a perda OBSERVÁVEL, que é o
+        #   pré-requisito para decidir se vale paginar.
+        n = len(linhas) if linhas else 0
+        if n >= SATURACAO_LOTE:
+            self.lotes_saturados += 1
+        self.ultimo_lote = n
+
         if not linhas:
             return []
         return [_normaliza_linha(x) for x in linhas]
@@ -226,34 +274,31 @@ class FonteMT5:
                     flags_tick=flags)
 
     def agora_servidor(self) -> int:
-        """Segundo atual NO RELÓGIO DO MT5 (epoch).
+        """Segundo epoch em UTC — a base que `copy_ticks_from` espera.
 
-        `copy_ticks_from`/`copy_ticks_range` comparam o `from` com o relógio
-        do SERVIDOR, não com o local. Nesta instalação o servidor estava 3 h
-        atrás (UTC vs BRT), e passar `time.time()` fazia a janela começar no
-        futuro — o MT5 devolvia 0 negócios e o coletor achava que o mercado
-        estava parado.
+        MEDIDO 03/12/2026 — o código anterior lia `tick()["time"]` direto,
+        que é o timestamp do ÚLTIMO NEGÓCIO em UTC. Dois defeitos:
 
-        O valor vem de um tick REAL (`symbol_info_tick().time`), então o
-        offset não é presumido: se o servidor mudar de fuso (horário de
-        verão) ou trocar de corretora, isso acompanha.
+          1. Âncora velha: sem negócio, o valor é de minutos/horas atrás, e a
+             janela `agora - 1 s` cai onde não há mais tick -> 0 negócios,
+             sem erro. Foi o que deixou a fita vazia com o mercado aberto.
+          2. `t.time` é UTC e o resto do sistema é local: confundir os dois
+             dá exatamente 10.800 s (3 h) de deslocamento nesta instalação.
 
-        Devolve 0 se não houver tick — quem chama decide o fallback.
+        A ponte já resolve os dois em `exposed_agora_servidor` (relógio UTC,
+        tick usado só para corrigir deriva dentro de ±5 min). Aqui só se
+        consome — uma fonte, não duas versões da mesma regra.
+
+        Devolve 0 se a ponte não responder: quem chama decide o fallback.
         """
         try:
-            t = self._c.tick()
+            agora = self._c.agora_servidor()
         except Exception:  # noqa: BLE001
             return 0
-        if t is None:
+        try:
+            return int(agora or 0)
+        except (TypeError, ValueError):
             return 0
-        # `tick()` devolve DICT (a ponte restrita serializa em JSON e o
-        # cliente desserializa). `getattr(t, "time", 0)` num dict devolve
-        # SEMPRE 0 — a janela começava na época 0, `copy_ticks_from` não
-        # achava nada e o coletor relatava "tick parado" com a ponte
-        # respondendo 150 ticks normalmente. Pego em 01/12/2026.
-        if isinstance(t, dict):
-            return int(t.get("time", 0) or 0)
-        return int(getattr(t, "time", 0) or 0)
 
     def posicoes(self, symbol: str | None = None) -> list[dict] | None:
         """Posições ABERTAS na corretora. `None` = não sei (ponte falhou).
