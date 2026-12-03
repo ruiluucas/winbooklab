@@ -38,7 +38,18 @@ log = logging.getLogger("core.watchdog")
 #: Sem batimento por este tempo = laço travado. O laço bate a 10 Hz, então
 #: 15 s é 150 voltas perdidas — muito acima de qualquer GC ou pico normal,
 #: e ainda dentro do que o operador percebe como "travou agora".
-LIMITE_PADRAO_S = 15.0
+#: Limite de batimento, em segundos.
+#:
+#: 15 -> 25 s (03/12/2026 — cinco quedas medidas no pregão)
+#:   15 s é MAIS CURTO que uma reconexão legítima: o cliente espera até 20 s
+#:   por uma resposta da ponte (`sync_request_timeout`), e o watchdog
+#:   disparava em TODA queda — 5 de 5 testes de fogo. Alarme que sempre
+#:   toca não sinaliza nada; só treina a ignorar o vermelho.
+#:
+#:   35 s = connect (5 s) + request (20 s) + 10 s de folga real. Igualar ao
+#:   pior caso não basta: o batimento é do LAÇO, que pode estar a meio ciclo
+#:   quando a reconexão começa — precisa sobrar tempo para um ciclo inteiro.
+LIMITE_PADRAO_S = 35.0
 
 #: Intervalo de verificação. Menor que o limite para detectar perto do prazo.
 INTERVALO_PADRAO_S = 1.0

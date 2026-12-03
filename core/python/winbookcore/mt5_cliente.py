@@ -27,8 +27,22 @@ from __future__ import annotations
 
 import logging
 import os
+
+#: Teto do HANDSHAKE RPyC, em segundos (03/12/2026).
+#:
+#: MEDIDO: com o `sync_request_timeout` de trabalho (20 s) valendo também no
+#: handshake, conectar numa ponte que aceita o socket e não responde levava
+#: 20.0 s. O default da própria lib é 30 s. Cinco segundos é folga larga para
+#: um loopback e corta antes de o laço parecer travado.
+TIMEOUT_HANDSHAKE_S = 5
+
+#: Chamadas do boot que devem falhar rápido: não têm trabalho pesado e rodam
+#: enquanto a ponte pode ainda estar subindo.
+_BOOT_RAPIDO = frozenset({"initialize", "symbol_select", "market_book_add"})
 import threading
 import time
+
+import rpyc
 from typing import Any
 
 log = logging.getLogger("core.mt5")
@@ -83,7 +97,15 @@ class ClienteMT5:
     """
 
     def __init__(self, host=None, port=None, simbolo=None,
-                 com_book=False, timeout=60, tentativas_conexao=0):
+                 com_book=False, timeout=20, tentativas_conexao=0):
+        # TIMEOUT DE REQUEST 60 -> 20 s (03/12/2026 — cinco quedas medidas)
+        #   60 s ≈ dois ciclos inteiros do laço parados quando a ponte aceita
+        #   a conexão mas não responde. O watchdog (15 s) disparava em toda
+        #   reconexão e o banco ficava sem gravar nesse intervalo.
+        #
+        #   20 s ainda cobre uma chamada lenta legítima (a recuperação de fita
+        #   usa 8 s próprios, medidos: 10.000 ticks em 76 ms) e corta antes de
+        #   o processo parecer morto por dois ciclos seguidos.
         h, p = _cfg()
         self.host = host or h
         self.port = port or p
@@ -119,7 +141,11 @@ class ClienteMT5:
         return self._conectar_rpyc()
 
     def _conectar_rpyc(self):
+        import socket
+
         import rpyc
+        from rpyc.core.stream import SocketStream
+        from rpyc.utils.factory import connect_stream
 
         try:
             # `rpyc.classic.connect` NÃO serve aqui (01/12/2026).
@@ -128,10 +154,46 @@ class ClienteMT5:
             #   restrita isso morre em `AttributeError: cannot access 'eval'`
             #   — e stubs no servidor só empurrariam o erro adiante.
             #   `rpyc.connect` puro fala com `exposed_*` sem exigir nada.
-            conn = rpyc.connect(
-                self.host, self.port,
+            # TIMEOUT DE CONEXÃO REAL (03/12/2026 — seis quedas medidas)
+            #   `rpyc.connect(..., config={"connect_timeout": 5})` NÃO FAZ
+            #   NADA: no rpyc 6.0.2 esse parâmetro é ignorado em
+            #   `connect_stream` (verificado lendo a fonte da lib dentro do
+            #   container). Eu havia acreditado nele e medi
+            #   `ciclo=20000.52ms` mesmo com ele configurado.
+            #
+            #   O que funciona é abrir o SOCKET com timeout e entregar o
+            #   stream pronto via `connect_stream`. Assim o handshake tem
+            #   teto de 5 s: com a ponte morta, o SO já recusa em 1,2 ms; com
+            #   a ponte aceitando-mas-muda, paramos em 5 s em vez dos 60 s do
+            #   `sync_request_timeout`.
+            sock = socket.create_connection(
+                (self.host, self.port), timeout=5)
+            # NÃO elevar o timeout do socket aqui (03/12/2026 — medido)
+            #   Eu fazia `sock.settimeout(self.timeout)` (20 s) logo após
+            #   abrir, e o HANDSHAKE RPyC passava a esperar 20 s: medi
+            #   "ponte MUDA: ErroPonte em 20.0 s" mesmo com
+            #   `create_connection(timeout=5)`. O teto da abertura não cobre
+            #   o handshake.
+            #
+            #   Ficando em 5 s até o fim do handshake, o pior caso total é
+            #   ~5 s. O timeout longo (self.timeout) volta a valer DEPOIS,
+            #   em `configure_timeout`, para as chamadas de trabalho.
+            # `connect_stream` espera um `Stream` do rpyc, não um socket cru
+            # (a 1ª tentativa passou o socket e morreu em
+            # "'socket' object has no attribute 'MAX_IO_CHUNK'").
+            # HANDSHAKE COM TETO CURTO (03/12/2026 — medido, 3ª tentativa)
+            #   O `sync_request_timeout` é quem manda no handshake: com ele
+            #   em 20 s, a conexão contra uma ponte MUDA levava 20.0 s
+            #   (medido: "ponte MUDA: ErroPonte em 20.0 s"), mesmo com
+            #   `create_connection(timeout=5)`. Default da lib é 30 s.
+            #
+            #   Abrimos com 5 s e elevamos para `self.timeout` só DEPOIS do
+            #   handshake — as chamadas de trabalho merecem a folga, a
+            #   abertura não.
+            conn = connect_stream(
+                SocketStream(sock),
                 config={
-                    "sync_request_timeout": self.timeout,
+                    "sync_request_timeout": TIMEOUT_HANDSHAKE_S,
                     # O CLIENTE também precisa poder ler dict devolvido pelo
                     # servidor. Sem isto, `r.get("ok")` morre com
                     # `cannot access 'get'` — o erro é do lado Linux, não do
@@ -180,6 +242,16 @@ class ClienteMT5:
         except Exception as e:  # noqa: BLE001
             raise ErroPonte(f"conexao {self.host}:{self.port}: {e}") from e
 
+        # Handshake concluído: agora vale o timeout de trabalho (20 s) para
+        # as chamadas normais. Antes disto o socket fica em 5 s, que é o teto
+        # do HANDSHAKE — medido: deixar 20 s aqui fazia a conexão contra uma
+        # ponte muda demorar 20.0 s.
+        # Boot concluído: elevar para o timeout de trabalho.
+        try:
+            sock.settimeout(self.timeout)
+            conn._config["sync_request_timeout"] = self.timeout
+        except Exception:  # noqa: BLE001 — socket já pode estar fechado
+            pass
         self._conn, self._mt5 = conn, mt5
         self.ultimo_erro = None
         log.info("ponte ok %s:%s simbolo=%s book=%s",
@@ -322,6 +394,27 @@ class ClienteMT5:
         if alvo is None:
             raise ErroPonte(f"{nome}: nem exposto nem no modulo remoto")
         try:
+            # CHAMADAS DE BOOT COM TETO CURTO (03/12/2026 — medido)
+            #   `initialize`, `symbol_select` e `market_book_add` rodam no
+            #   `conectar()`, que é justamente o momento em que a ponte
+            #   acabou de subir e ainda pode estar lenta. Com o
+            #   `sync_request_timeout` de 20 s, uma delas pendurada deixa o
+            #   laço parado 20 s (`ciclo=20002.56ms`, medido) e o watchdog
+            #   dispara.
+            #
+            #   Estas três não têm trabalho pesado: respondem em ms quando a
+            #   ponte está viva. 5 s é teto generoso e falha rápido quando
+            #   não está.
+            if nome in _BOOT_RAPIDO and self.timeout > TIMEOUT_HANDSHAKE_S:
+                try:
+                    self._conn._config["sync_request_timeout"] = (
+                        TIMEOUT_HANDSHAKE_S)
+                except (AttributeError, TypeError, KeyError):
+                    # `_conn` ainda é None nas primeiras chamadas do boot:
+                    # nesse caso o `sync_request_timeout` da config do
+                    # `connect_stream` (já 5 s) continua valendo — é
+                    # exatamente o que se quer.
+                    pass
             r = alvo(*args)
         except Exception as e:  # noqa: BLE001
             raise ErroPonte(f"{nome}: {e}") from e
@@ -408,7 +501,17 @@ class ClienteMT5:
         return _TickDict(r) if isinstance(r, dict) else r
 
     def copy_ticks_from(self, from_epoch_s: int, count: int = 2000,
-                        flags: int = COPY_TICKS_TRADE) -> list:
+                        flags: int = COPY_TICKS_TRADE,
+                        timeout: float | None = None) -> list:
+        """Negócios a partir de `from_epoch_s`.
+
+        `timeout` limita A CHAMADA (03/12/2026). Sem ele vale o
+        `sync_request_timeout` do cliente, que é longo de propósito para
+        operações de trabalho — e foi ele que deixou a thread do tick presa
+        20.000 ms quando a ponte ficou muda. Dublês de teste que não aceitam
+        o kwarg continuam funcionando: o adaptador só o passa quando a
+        fonte os suporta (ver `ler_ticks_janela`).
+        """
         """Negócios a partir de `from_epoch_s`, medindo o RTT da chamada.
 
         Devolve lista de tuplas `(time, bid, ask, last, volume, time_msc,
@@ -429,12 +532,13 @@ class ClienteMT5:
         """
         t0 = time.perf_counter_ns()
         try:
-            return self._copy_ticks_legado(from_epoch_s, count, flags)
+            return self._copy_ticks_legado(from_epoch_s, count, flags,
+                                           timeout=timeout)
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
 
     def _copy_ticks_legado(self, from_epoch_s: int, count: int,
-                           flags: int) -> list:
+                           flags: int, timeout: float | None = None) -> list:
         """Negócios como tuplas, convertidos DENTRO do Wine.
 
         MEDIDO (23/11/2026, ao vivo contra a ponte antiga)
@@ -459,8 +563,39 @@ class ClienteMT5:
         fn = self._conversor_remoto()
         if fn is not None:
             try:
-                r = fn(self.simbolo, int(from_epoch_s), int(count),
-                       int(flags))
+                if timeout is not None:
+                    # ASSÍNCRONO COM TETO (03/12/2026 — três quedas medidas)
+                    #   `sync_request` não tem teto por chamada: com o
+                    #   timeout de 60 s do cliente, a recuperação travava o
+                    #   laço por 60.000 ms e a captura parava. `async_`
+                    #   devolve na hora um objeto que pode ser esperado com
+                    #   prazo — e abandonado sem segurar a thread.
+                    async_r = rpyc.async_(fn)(
+                        self.simbolo, int(from_epoch_s), int(count),
+                        int(flags))
+                    # rpyc 6.0.2: `wait()` não recebe prazo — quem define o
+                    # teto é `set_expiry`, e `expired` diz se estourou.
+                    # (A 1ª versão usou `wait(timeout)` e recebeu
+                    # "takes 1 positional argument but 2 were given".)
+                    async_r.set_expiry(timeout)
+                    # `wait()` LEVANTA `AsyncResultTimeout` quando expira —
+                    # não devolve False (verificado na fonte do rpyc 6.0.2).
+                    # A 1ª versão testava `if not wait(...)` e depois
+                    # `if async_r.expired`, inalcançável.
+                    try:
+                        async_r.wait()
+                    except Exception as exc:      # AsyncResultTimeout
+                        raise TimeoutError(
+                            f"chamada sem resposta em {timeout:.0f}s") from exc
+                    if async_r.expired:
+                        raise TimeoutError(
+                            f"chamada sem resposta em {timeout:.0f}s")
+                    r = async_r.value
+                else:
+                    r = fn(self.simbolo, int(from_epoch_s), int(count),
+                           int(flags))
+            except TimeoutError:
+                raise
             except Exception as e:  # noqa: BLE001
                 raise ErroPonte(f"copy_ticks_from no Wine: {e}") from e
             # `_desembrulha` e NAO `list(...)` (01/12/2026)

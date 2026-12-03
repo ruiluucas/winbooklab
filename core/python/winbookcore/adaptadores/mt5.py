@@ -92,6 +92,17 @@ def _cliente_base():
     return ClienteMT5
 
 
+def _aceita_timeout(cliente) -> bool:
+    """O cliente aceita `timeout=`? Cliente real sim; dublê de teste não."""
+    import inspect  # noqa: PLC0415
+
+    try:
+        params = inspect.signature(cliente.copy_ticks_from).parameters
+    except (TypeError, ValueError):
+        return False
+    return "timeout" in params
+
+
 class FonteMT5:
     """`FonteDeMercado` sobre a ponte RPyC do MT5.
 
@@ -194,7 +205,8 @@ class FonteMT5:
                         bid=float(bid), ask=float(ask), ladder=norm,
                         t_ponte_ns=t1, t_commit_ns=t1, rtt_ponte_ns=t1 - t0)
 
-    def ler_ticks_janela(self, desde_s: int, ultimo_msc: int = 0) -> list:
+    def ler_ticks_janela(self, desde_s: int, ultimo_msc: int = 0, *,
+                         count: int | None = None) -> list:
         """Janela de negócios desde `desde_s`, como TUPLAS cruas.
 
         Devolve a lista no formato da ponte (ver `_normaliza_linha`) — NÃO
@@ -210,8 +222,41 @@ class FonteMT5:
             # `copy_ticks_from(from_epoch_s, count, flags)` — o símbolo é do
             # cliente (ver `ClienteMT5.copy_ticks_from`). NÃO é a assinatura
             # da API do MT5, que levaria `symbol` primeiro.
-            linhas = self._c.copy_ticks_from(desde_s, count=COUNT_TICKS,
-                                             flags=COPY_TICKS_TRADE)
+            # `count` explícito é para RECUPERAÇÃO de buraco (03/12/2026):
+            # o poll normal cabe no orçamento de COUNT_TICKS, mas preencher
+            # uma queda precisa de muito mais linhas de uma vez. Medido: 60 s
+            # de histórico = 20.256 ticks em 151 ms — não caberia em 600.
+            #
+            # TIMEOUT CURTO NA RECUPERAÇÃO (03/12/2026 — três quedas medidas)
+            #   A recuperação roda logo após reconectar, quando a ponte ainda
+            #   está aceitando conexões. Com o timeout de 60 s do cliente, a
+            #   chamada travava o laço por 60.000 ms (`ciclo=60000.64ms`),
+            #   watchdog disparava e a captura PARAVA — o remédio virava a
+            #   doença. 8 s dá folga para 10.000 ticks (76 ms medido) e
+            #   aborta antes de rotular o processo como travado.
+            # `timeout` só quando é RECUPERAÇÃO. O poll normal não passa o
+            # kwarg: dublês de teste e clientes antigos não o aceitam, e o
+            # caminho quente não precisa dele.
+            # TETO NO POLL NORMAL TAMBÉM (03/12/2026 — medido)
+            #   O poll de produção não passava `timeout`, então usava o
+            #   `sync_request_timeout` de 20 s do cliente. Quando a ponte
+            #   ficava muda, a thread do tick parava 20.000 ms
+            #   (`ciclo=20001.03ms`), o `parar()` esperava 5 s e desistia
+            #   ("thread tick nao terminou em 5.0s"), e a ponta era fechada
+            #   com a thread viva.
+            #
+            #   Medido em regime: o poll real responde em 5-14 ms (582 ticks
+            #   em 5 ms). 5 s é 350× a mediana — inalcançável sem que a ponte
+            #   esteja morta. Passar o teto em TODO caminho custa nada e
+            #   impede o laço de parar por 20 s numa queda.
+            kwargs = {"count": count if count else COUNT_TICKS,
+                      "flags": COPY_TICKS_TRADE}
+            # `timeout` só se o cliente o suportar: dublês de teste não têm o
+            # kwarg, e o teto é proteção de produção, não requisito do
+            # contrato da porta.
+            if _aceita_timeout(self._c):
+                kwargs["timeout"] = 8 if count else 5
+            linhas = self._c.copy_ticks_from(desde_s, **kwargs)
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
         finally:
