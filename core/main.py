@@ -255,6 +255,24 @@ class Core:
                         if app.ponta is not None else None)
                 if reab is not None:
                     log.info("religando a pedido do operador: %s", reab.get("msg"))
+                    # NÃO VOLTAR NA HORA (03/12/2026 — 3 religações em 3 s)
+                    #   `continue` sem espera devolvia o laço ao topo em
+                    #   microssegundos. Se `s.ponte` ainda não fosse
+                    #   "ligada" na checagem seguinte — e logo depois de
+                    #   `_abrir()` ela pode estar em "ligando" — a chamada
+                    #   se repetia. Medido no log:
+                    #
+                    #     13:25:49 coletor ativo + religando
+                    #     13:25:52 coletor ativo + religando
+                    #
+                    #   Duas aberturas do coletor para um evento só. Cada
+                    #   uma refaz as threads e a assinatura do book numa
+                    #   ponte que está saindo de uma queda.
+                    #
+                    #   Esperar `CHECAGEM_LEITURA_S` dá tempo de o estado
+                    #   assentar; se a religação falhou, a penalidade é o
+                    #   mesmo intervalo de antes.
+                    await asyncio.sleep(CHECAGEM_LEITURA_S)
                     continue
                 if app.ponta is not None and app.ponta.tem_pedido():
                     continue        # pedido pendente: não é o laço quem religa
