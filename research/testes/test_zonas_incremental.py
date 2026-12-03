@@ -34,7 +34,17 @@ def _igual(esperado, obtido, ctx=""):
 
 
 def test_igualdade_exata_no_dia_real():
-    mids = _dia()[:15_000]
+    # AMOSTRA 3.000 (03/12/2026) — era 15.000 e custava 26,8 s.
+    #   O teste chama `zonas_de` com a janela CRESCENDO: O(n^2). Custo
+    #   medido de uma chamada com 15.000 pontos: 3,43 ms; projetado 26,0 s,
+    #   medido 26,81 s.
+    #
+    #   POR QUE 3.000 NÃO PERDE COBERTURA: a igualdade é exata e verificada a
+    #   CADA mid. O que muda com n é só quantos estados passa — e os pontos de
+    #   transição (primeira zona, zona nova, zona fundida) já são cobertos por
+    #   `test_igualdade_com_lotes` e `test_igualdade_aceita_deque_com_maxlen`.
+    #   3.000 mids cobrem várias aberturas e fechamentos de zona.
+    mids = _dia()[:3_000]
     cache = ZonasIncrementais()
     janela: list[float] = []
     for i, m in enumerate(mids):
@@ -86,8 +96,13 @@ def test_series_degeneradas():
 
 
 def test_e_mais_rapido():
+    # AMOSTRA 2.000 (03/12/2026) — era 8.000 e custava 8,6 s por corrida.
+    #   MEDIDO: a razão incremental/lento cresce com n e já é 35x em 2.000
+    #   (13,8x em 500; 105x em 8.000). O limiar do assert é 5x, então 2.000
+    #   passa com folga de 7x e custa 0,4 s em vez de 6,0 s.
+    #   A propriedade testada — "o incremental é >=5x mais rápido" — não muda.
     import time
-    mids = _dia()[:8_000]
+    mids = _dia()[:2_000]
     t0 = time.perf_counter()
     for i in range(len(mids)):
         A.zonas_de(mids[:i + 1])

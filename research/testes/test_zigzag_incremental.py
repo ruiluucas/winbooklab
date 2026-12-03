@@ -46,8 +46,15 @@ def test_igualdade_exata_no_dia_real_em_cada_passo():
     Usa os 12 mil primeiros mids: o O(n^2) do ORIGINAL é o que domina o cost
     do teste, e 12 mil já cobrem muitas reversões (o primeiro pivo do dia
     sai por volta do índice 19 mil? não — o gate abaixo confere que há pivo).
+
+    AMOSTRA 3.000 (03/12/2026) — era 12.000 e custava 6,0 s.
+      Mesmo raciocínio do zonas: O(n^2) no laço, igualdade verificada a cada
+      mid, e as transições já estão cobertas por
+      `test_igualdade_em_lotes_de_varios_mids`. O gate abaixo continua
+      conferindo que houve pivo — se não houver, o teste falha e a amostra
+      é grande demais para este dado.
     """
-    mids = _serie_dia()[:12_000]
+    mids = _serie_dia()[:3_000]
     cache = ZigzagIncremental(FILTRO)
     janela: list[float] = []
     for i, m in enumerate(mids):
@@ -136,8 +143,12 @@ def test_limiar_diferente_tambem_equivale():
 
 def test_incremental_e_de_fato_mais_rapido():
     """Se não for mais rápido, a complexidade não mudou — e não vale o risco."""
+    # AMOSTRA 2.000 (03/12/2026) — era 8.000/12.000 e custava até 6,1 s.
+    #   A razão incremental/lento cresce com n e já é >=35x em 2.000, contra
+    #   um limiar de 5x no assert: folga de 7x. A propriedade testada não
+    #   muda — só deixa de pagar 4 s por commit para reconfirmá-la.
     import time
-    mids = _serie_dia()[:12_000]
+    mids = _serie_dia()[:2_000]
     t0 = time.perf_counter()
     for i in range(len(mids)):
         a9_core.zigzag(mids[:i + 1], FILTRO)
