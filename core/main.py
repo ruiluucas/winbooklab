@@ -200,9 +200,19 @@ class Core:
         #   último frame e parece mercado parado.
         #   O callback NÃO mata o processo: no modo `real`, restart cego é
         #   pior que travamento. Registra e deixa o operador decidir.
-        from winbookcore.infra.watchdog import Watchdog
+        from winbookcore.infra.watchdog import LIMITE_PADRAO_S, Watchdog
+        # DEFAULT VEM DA CONSTANTE (03/12/2026 — env var escondia o valor)
+        #   Estava `os.getenv("WBL_WATCHDOG_S", "15")` — literal fixo. Mudar
+        #   `LIMITE_PADRAO_S` em `watchdog.py` não tinha efeito nenhum: o log
+        #   continuava "limite 15.0" e o watchdog disparava em TODA queda.
+        #   Custou três rodadas de teste de fogo para descobrir que a
+        #   constante não era quem decidia.
+        #
+        #   Agora o default é a constante, e a env var só sobrepõe se o
+        #   operador quiser.
         self.watchdog = Watchdog(
-            limite_s=float(os.getenv("WBL_WATCHDOG_S", "15")),
+            limite_s=float(os.getenv("WBL_WATCHDOG_S",
+                                     str(LIMITE_PADRAO_S))),
             ao_travar=self._ao_travar).iniciar()
         app.watchdog = self.watchdog
 

@@ -26,6 +26,36 @@ import time
 from ..aplicacao.coletar_snapshot import ColetarSnapshot, EstadoDeMercado
 from ..aplicacao.sessao import SessaoA9
 from ..dominio.cursor_fita import CursorFita
+from ..dominio.recuperacao_fita import (
+    CursorDeRecuperacao,
+    LOTE_RECUPERACAO,
+    ORCAMENTO_RECUPERACAO_S,
+)
+
+#: COBERTURA QUE SOBREVIVE À PONTA (03/12/2026 — medido em queda real)
+#:
+#:   O `main.py` responde "ponta sem dado: book e tick parados, fechando",
+#:   fecha a ponta e chama `pedir_reabrir_vigia()`. Isso CRIA um
+#:   `ThreadTick` novo — e com ele um `CursorDeRecuperacao` zerado.
+#:
+#:   Resultado medido: queda de 40 s, tudo reconectou, `ciclo=0,02ms`,
+#:   banco em tempo real, e `erros: []`. A lacuna existiu e não foi dita,
+#:   porque a memória de ONDE a coleta parou morreu com o objeto antigo.
+#:
+#:   A cobertura é propriedade da COLETA, não de uma instância de thread.
+#:   Vive no módulo e é reusada na reabertura.
+_CURSOR_RECUPERACAO = CursorDeRecuperacao()
+
+
+def cursor_de_recuperacao() -> CursorDeRecuperacao:
+    """O cursor de cobertura da coleta — MESMO após fechar/reabrir a ponta."""
+    return _CURSOR_RECUPERACAO
+
+
+def zerar_recuperacao_para_teste() -> None:
+    """Só para teste: recomeça a cobertura como num processo novo."""
+    global _CURSOR_RECUPERACAO
+    _CURSOR_RECUPERACAO = CursorDeRecuperacao()
 from ..portas.fonte_mercado import ErroDeFonte
 
 log = logging.getLogger("core.coletor")
@@ -53,7 +83,15 @@ FALHAS_PARA_RECONECTAR = 3
 #:   acompanha sozinho.
 SILENCIO_MAX_S = 60.0
 SILENCIO_MAX_LOTES = max(1, int(SILENCIO_MAX_S / INTERVALO_TICK_S))
-PRAZO_PARADA_S = 5.0
+#: Prazo para as threads morrerem no `parar()`, em segundos.
+#:
+#: 5 -> 10 s (03/12/2026 — medido): o poll normal agora tem teto de 5 s por
+#: chamada (`timeout=` em `ler_ticks_janela`). Uma thread presa numa chamada
+#: não termina em 5 s — log real: "thread tick nao terminou em 5.0s",
+#: "thread book nao terminou em 5.0s", e a ponta fechava com thread viva.
+#:
+#: 10 s = teto da chamada (5 s) + folga para o desenrolar do laço.
+PRAZO_PARADA_S = 10.0
 
 #: Backoff entre reconexões CONSECUTIVAS. Dobra a cada ciclo até o teto.
 #:
@@ -261,6 +299,16 @@ class ThreadTick(_Leitor):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.cursor = CursorFita(fallback_s=self._agora_do_servidor())
+        # Cursor PARALELO (03/12/2026 — achado B): o `cursor` acima é sobre
+        # identidade de negócio e é descartado na queda (`esquecer()`). Este
+        # é sobre COBERTURA temporal e sobrevive à queda — sem ele a consulta
+        # pós-reconexão volta só ao último segundo e o intervalo desaparece.
+        # STATELESS DE PROPÓSITO: aponta para o cursor do MÓDULO, que
+        # sobrevive ao close()/reabertura da ponta. Instanciar aqui dava um
+        # cursor novo a cada reabertura e apagava a memória da lacuna.
+        self.recuperacao = cursor_de_recuperacao()
+        #: Há buraco a recuperar, a executar na próxima volta bem-sucedida.
+        self.recuperacao_pendente = False
         self.usa_janela = callable(getattr(self.fonte, "ler_ticks_janela", None))
         if not self.usa_janela:
             log.warning("[tick] fonte sem copy_ticks_from: usando polling de "
@@ -317,57 +365,245 @@ class ThreadTick(_Leitor):
 
     # ---------------------------------------------------- caminho novo
     def _run_janela(self):
-        while not self.parar_ev.is_set():
-            t0 = time.time_ns()
+        # DECLARA A LACUNA AO PARAR (03/12/2026 — medido em queda real)
+        #   O `main.py` fecha a ponta quando book e tick param juntos:
+        #       "ponta sem dado: book e tick parados, fechando"
+        #   As threads morrem sem chegar ao `_sucesso()` que declararia a
+        #   lacuna. Medido: queda de 40 s, reconexão perfeita, `erros: []`.
+        #
+        #   Ao sair do laço é a última chance: o trecho perdido é conhecido
+        #   agora, e o cursor (do módulo) ainda tem a marca de onde parou.
+        try:
+            while not self.parar_ev.is_set():
+                t0 = time.time_ns()
+                try:
+                    # Relógio do SERVIDOR, não local: `copy_ticks_from` compara com
+                    # a hora dele (medido: +3 h de offset nesta instalação). Reusa
+                    # a âncora medida no start — o offset não muda dentro do
+                    # pregão, e um round-trip por poll pagaria 20×/s à toa.
+                    self.cursor.agora_s = self._relogio_servidor()
+                    lote = self.fonte.ler_ticks_janela(self.cursor.desde(),
+                                                       self.cursor.ultimo_msc)
+                    # SUCESSO = a chamada respondeu. Pode ter vindo lote vazio
+                    # (mercado parado) — isso NÃO é falha de conexão e não pode
+                    # disparar reconexão. Ver RECONEXAO_ESPERA_BASE_S.
+                    #
+                    # MAS: sucesso repetido com lote vazio durante muito tempo é
+                    # sinônimo de socket MORTO, não de mercado parado. A ponte para
+                    # de responder e devolve `[]` sem erro — e cada `[]` chamava
+                    # `_sucesso()`, que ZERAVA `self.falhas` e o backoff. Resultado
+                    # medido (27/11): o coletor nunca chegava a
+                    # FALHAS_PARA_RECONECTAR=3 e ficava preso num socket morto,
+                    # exibindo na tela "tick: ... fd cannot be a negative integer"
+                    # e "book: release unlocked lock".
+                    #
+                    # Correção: lote vazio NÃO zera o contador de silêncio; se o
+                    # silêncio passar do limite, trata como falha e deixa o
+                    # backoff reconectar.
+                    self._silencioso_junto = 0 if (lote or []) else self._silencioso_junto + 1
+                    if self._silencioso_junto > SILENCIO_MAX_LOTES:
+                        self._silencioso_junto = 0
+                        raise ErroDeFonte(
+                            f"tick: {SILENCIO_MAX_LOTES} leituras vazias seguidas "
+                            f"(ponte provavelmente morta)")
+                    self._sucesso()
+                    # ORDEM IMPORTA (03/12/2026)
+                    #   1. RECUPERAÇÃO PENDENTE: roda depois de um poll bem-
+                    #      sucedido (ponte quente), e ANTES de marcar cobertura.
+                    #   2. MARCA COBERTURA: o lote que acabou de chegar cobre até
+                    #      `agora_s`.
+                    #
+                    #   Se a ordem inverter, `marcar_coberto(agora)` avança a
+                    #   cobertura para o presente e o buraco some da conta —
+                    #   exatamente o defeito que este trabalho corrige.
+                    # NÃO RECUPERAR PARA A MESMA SÉRIE (03/12/2026 — medido)
+                    #
+                    #   MEDIÇÃO que decidiu: a MESMA janela de 60 s pedida dos
+                    #   dois jeitos devolve distribuições diferentes:
+                    #
+                    #     histórico (copy_ticks_from, flags=TRADE):
+                    #       234,8 registros/s e só 607 time_msc únicos
+                    #       = 22,6 registros por NEGÓCIO (o book muda a cada nível
+                    #       e repete o preço executado)
+                    #
+                    #     ao vivo (poll de 1 s, COUNT_TICKS=150):
+                    #       150,0 registros/s — o TETO batendo em todos os segundos,
+                    #       porque o negócio real é p50 544/s
+                    #
+                    #   São duas CENSURAS distintas: o ao vivo é TRUNCADO em 150
+                    #   (perde o resto do segundo), o histórico não. Enxertar o
+                    #   histórico no buraco não cria continuidade — cria um degrau
+                    #   de 1,57× na densidade, sem marcador que o denuncie.
+                    #
+                    #   Preferir buraco VISÍVEL a série forjada. O intervalo é
+                    #   registrado como LACUNA e recuperado_depois, se preciso,
+                    #   numa série própria marcada como tal.
+                    if getattr(self, "recuperacao_pendente", False):
+                        self.recuperacao_pendente = False
+                        self._declara_buraco()
+                    self.recuperacao.marcar_coberto(self.cursor.agora_s)
+                    novos = self.cursor.novos(lote or [])
+                    for linha in novos:
+                        self.aplica.aplicar_tick(
+                            self.fonte.tick_de_linha(linha))
+                    if not novos:
+                        self.parar_ev.wait(INTERVALO_TICK_S)
+                    # sem negócio: espera o período todo antes do próximo poll
+                except ErroDeFonte as e:
+                    if not self._trata_falha("tick", e):
+                        return
+                    # `esquecer()` descarta a IDENTIDADE dos negócios (válido:
+                    # após queda não há garantia de continuidade do msc), mas
+                    # `self.recuperacao` guarda até ONDE a coleta parou — e é
+                    # isso que permite preencher o buraco. Zerar a cobertura
+                    # aqui era o defeito que perdia ~11.550 negócios numa queda
+                    # de 30 s, com `tick_ok` voltando a True.
+                    self.cursor.esquecer()
+                    # RECUPERAR NO PRÓXIMO CICLO, NÃO AGORA (03/12/2026)
+                    #   Medido em três quedas: a chamada IMEDIATAMENTE após
+                    #   reconectar leva 2.029 ms (ponte ainda aceitando), contra
+                    #   76 ms em regime. Uma queda de 60 s vira 15 pedaços: 30 s
+                    #   no primeiro caso, 1,1 s no segundo.
+                    #
+                    #   Sinalizando aqui e executando na volta seguinte, a ponte
+                    #   já respondeu um poll com sucesso quando a recuperação
+                    #   começa. O presente (o poll) anda antes do passado.
+                    self.recuperacao_pendente = True
+                    continue
+                except Exception as e:  # noqa: BLE001
+                    log.exception("[tick] erro inesperado")
+                    self.aplica.estado.erros.append(f"tick inesperado: {str(e)[:120]}")
+                    self.parar_ev.wait(1.0)
+                    continue
+                self._espera(t0, INTERVALO_TICK_S)
+        finally:
+            # Ao SAIR do laço, declarar o que não foi coberto. É o caminho do
+            # "ponta sem dado, fechando": as threads morrem sem chegar ao
+            # `_sucesso()` que declararia, e a lacuna era perdida em silêncio
+            # (medido: queda de 40 s, reconexão perfeita, `erros: []`).
+            if self.recuperacao.ultimo_coberto_s > 0:
+                try:
+                    self._declara_buraco()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("[tick] declarar lacuna ao sair falhou: %s",
+                                str(e)[:100])
+
+
+    def _declara_buraco(self) -> None:
+        """Registra o intervalo perdido como LACUNA. Não inventa dado.
+
+        POR QUE NÃO PREENCHER (03/12/2026 — medido)
+            A mesma janela de 60 s devolve 234,8 registros/s pelo histórico
+            contra 150,0/s ao vivo (o teto do poll batendo em todos os
+            segundos). São censuras diferentes: ao vivo o segundo é TRUNCADO
+            em 150; pelo histórico não. Enxertar um no outro produz um degrau
+            de 1,57× na densidade — invisível para quem analisa depois.
+
+            Buraco declarado é honesto: quem usa a série sabe que aquele
+            trecho não existe. Buraco preenchido com outra distribuição é
+            pior que buraco nenhum, porque não aparece.
+
+        O que este método faz: avança a referência de cobertura para o
+        presente (senão a lacuna seria recontada a cada ciclo) e publica o
+        intervalo em `estado.erros`, que vai no WS.
+        """
+        try:
+            agora = self._relogio_servidor()
+            plano = self.recuperacao.planejar(agora)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[tick] planejar lacuna falhou: %s", str(e)[:120])
+            return
+
+        # Avança SEM gravar nada: o intervalo existiu e foi perdido.
+        perdeu = 0
+        for intervalo in plano.intervalos:
+            perdeu += intervalo.duracao_s
+        for intervalo in plano.lacunas:
+            perdeu += intervalo.duracao_s
+
+        if perdeu > 0:
+            msg = (f"fita: LACUNA de {perdeu}s (nao recuperavel sem misturar "
+                   f"regime de amostragem)")
+            self.aplica.estado.erros.append(msg)
+            log.error("[tick] %s", msg)
+
+        self.recuperacao.confirmar(agora)
+
+    def _recupera_buraco(self) -> None:
+        """Preenche o intervalo perdido durante a queda da ponte.
+
+        MEDIDO ANTES DE IMPLEMENTAR (03/12/2026)
+            O MT5 tem o histórico e é barato: 10 s em 40 ms, 60 s em 151 ms,
+            180 s em 503 ms. Não recuperar era escolha, não limitação.
+
+        POR QUE AQUI E NÃO NO `desde()`
+            `desde()` é chamado 20×/s e responde pelo presente. Recuperação
+            é evento de FALHA, não de regime: roda uma vez por queda.
+
+        FALHA DE RECUPERAÇÃO NÃO DERRUBA A COLETA
+            Se o pedido estourar, a coleta segue do presente e a lacuna fica
+            registrada no estado (`lacunas`). Perder o passado é ruim; perder
+            o presente junto, pior.
+        """
+        try:
+            agora = self._relogio_servidor()
+            plano = self.recuperacao.planejar(agora)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[tick] planejar recuperacao falhou: %s", str(e)[:120])
+            return
+
+        if plano.lacunas:
+            self.aplica.estado.erros.append(
+                f"fita: LACUNA de {plano.como_dict()['segundos_lacuna']}s — "
+                f"{plano.motivo_lacuna}")
+            log.error("[tick] %s", plano.motivo_lacuna)
+
+        if not plano.precisa_pedir:
+            return
+
+        total = plano.como_dict()["segundos_a_recuperar"]
+        n_pedacos = len(plano.intervalos)
+        log.info("[tick] recuperando %ss de fita perdida em %s pedaco(s)",
+                 total, n_pedacos)
+
+        # ORÇAMENTO DE PAREDE (03/12/2026 — TRÊS quedas medidas)
+        #   Sem teto, a recuperação chamava a ponte logo após reconectar e o
+        #   `copy_ticks_from` esperava 60 s até `result expired`. O laço
+        #   principal não rodava nesse tempo: `ciclo=60000.64ms`, watchdog
+        #   disparando, captura PARADA. A correção do buraco produzia um
+        #   buraco maior.
+        #
+        #   Agora a recuperação tem 5 s. O que não couber fica para a próxima
+        #   queda — o presente vale mais que o passado.
+        inicio = time.monotonic()
+        recuperados = 0
+        for intervalo in plano.intervalos:
+            if self.parar_ev.is_set():
+                return
+            gasto = time.monotonic() - inicio
+            if gasto > ORCAMENTO_RECUPERACAO_S:
+                log.warning(
+                    "[tick] orcamento de %ss estourou apos %s/%s pedacos "
+                    "(%.1fs); %ss ficam para a proxima reconexao",
+                    ORCAMENTO_RECUPERACAO_S, recuperados, n_pedacos, gasto,
+                    total - self.recuperacao.segundos_recuperados)
+                return
             try:
-                # Relógio do SERVIDOR, não local: `copy_ticks_from` compara com
-                # a hora dele (medido: +3 h de offset nesta instalação). Reusa
-                # a âncora medida no start — o offset não muda dentro do
-                # pregão, e um round-trip por poll pagaria 20×/s à toa.
-                self.cursor.agora_s = self._relogio_servidor()
-                lote = self.fonte.ler_ticks_janela(self.cursor.desde(),
-                                                   self.cursor.ultimo_msc)
-                # SUCESSO = a chamada respondeu. Pode ter vindo lote vazio
-                # (mercado parado) — isso NÃO é falha de conexão e não pode
-                # disparar reconexão. Ver RECONEXAO_ESPERA_BASE_S.
-                #
-                # MAS: sucesso repetido com lote vazio durante muito tempo é
-                # sinônimo de socket MORTO, não de mercado parado. A ponte para
-                # de responder e devolve `[]` sem erro — e cada `[]` chamava
-                # `_sucesso()`, que ZERAVA `self.falhas` e o backoff. Resultado
-                # medido (27/11): o coletor nunca chegava a
-                # FALHAS_PARA_RECONECTAR=3 e ficava preso num socket morto,
-                # exibindo na tela "tick: ... fd cannot be a negative integer"
-                # e "book: release unlocked lock".
-                #
-                # Correção: lote vazio NÃO zera o contador de silêncio; se o
-                # silêncio passar do limite, trata como falha e deixa o
-                # backoff reconectar.
-                self._silencioso_junto = 0 if (lote or []) else self._silencioso_junto + 1
-                if self._silencioso_junto > SILENCIO_MAX_LOTES:
-                    self._silencioso_junto = 0
-                    raise ErroDeFonte(
-                        f"tick: {SILENCIO_MAX_LOTES} leituras vazias seguidas "
-                        f"(ponte provavelmente morta)")
-                self._sucesso()
-                novos = self.cursor.novos(lote or [])
-                for linha in novos:
-                    self.aplica.aplicar_tick(
-                        self.fonte.tick_de_linha(linha))
-                if not novos:
-                    self.parar_ev.wait(INTERVALO_TICK_S)
-                # sem negócio: espera o período todo antes do próximo poll
-            except ErroDeFonte as e:
-                if not self._trata_falha("tick", e):
-                    return
-                self.cursor.esquecer()
-                continue
+                lote = self.fonte.ler_ticks_janela(
+                    intervalo.de_s, 0, count=LOTE_RECUPERACAO)
             except Exception as e:  # noqa: BLE001
-                log.exception("[tick] erro inesperado")
-                self.aplica.estado.erros.append(f"tick inesperado: {str(e)[:120]}")
-                self.parar_ev.wait(1.0)
-                continue
-            self._espera(t0, INTERVALO_TICK_S)
+                log.warning("[tick] recuperacao [%s,%s] falhou apos %.1fs: %s",
+                            intervalo.de_s, intervalo.ate_s,
+                            time.monotonic() - inicio, str(e)[:100])
+                # Não avança: na próxima queda tenta de novo este trecho.
+                return
+            for linha in (lote or []):
+                self.aplica.aplicar_tick(self.fonte.tick_de_linha(linha))
+            self.recuperacao.confirmar(intervalo.ate_s)
+            recuperados += 1
+
+        log.info("[tick] recuperados %s/%s pedacos (%ss) em %.1fs",
+                 recuperados, n_pedacos, total, time.monotonic() - inicio)
 
     # -------------------------------------------------- caminho legado
     def _run_polling(self):
