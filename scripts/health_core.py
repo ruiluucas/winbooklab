@@ -124,7 +124,14 @@ def avaliar(dados: dict) -> tuple[bool, str]:
     # não discordar de quem vê o dado de dentro.
     if not tick_ok:
         return False, f"core marcou tick_ok=false (idade {idade_t}s)"
-    if not stats.get("book_ok", True):
+    # `book_ok` — a VARIÁVEL calculada acima, não `stats.get("book_ok")`
+    # (04/12/2026 — achado N4). `stats` é o bloco do A9
+    # (`{n, total, mediana, acerto}`) e não tem este campo: reler de lá
+    # devolvia o default `True` e o health dizia saudável com o book parado.
+    #
+    # Mesma classe do defeito que este arquivo já corrigiu para
+    # `idade_tick_s` — ler `stats` onde o dado mora em `coleta`.
+    if not book_ok:
         return False, f"core marcou book_ok=false (idade {idade_b}s)"
 
     return True, f"tick {float(idade_t):.1f}s, book {float(idade_b):.1f}s"
