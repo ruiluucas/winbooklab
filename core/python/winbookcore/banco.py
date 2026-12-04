@@ -74,6 +74,44 @@ def _colunas_do_insert(insert: str) -> str:
     return m.group(1)
 
 
+def _sem_repetidos(linhas: list, chave: tuple[int, ...]) -> list:
+    """Remove linhas com a mesma chave natural, preservando a ordem.
+
+    POR QUE EXISTE (04/12/2026 — achado N3)
+        `tick` e `book` ganharam UNIQUE natural. Mas a gravação é COPY, e
+        COPY não tem `ON CONFLICT`: uma duplicata no lote faz o COPY INTEIRO
+        falhar, perdendo o lote — pior que duplicar.
+
+        A duplicata nasce da reconexão: o coletor pede a janela de novo e as
+        linhas já gravadas voltam. Medido no banco: book com 27.752 grupos
+        duplicados por (symbol, ts).
+
+    QUAL SOBREVIVE
+        A PRIMEIRA. As linhas de um mesmo re-poll têm o mesmo conteúdo
+        (mesmo snapshot, mesmos preços) — exceto pela instrumentação de
+        latência, que muda. Preservar a primeira mantém a leitura mais
+        antiga, que é a que corresponde ao instante original.
+
+    `chave` são POSIÇÕES na tupla, não nomes, porque o lote chega como
+    tuplas posicionais direto do coletor.
+    """
+    vistos = set()
+    saida = []
+    for r in linhas:
+        try:
+            k = tuple(r[i] for i in chave)
+        except (IndexError, TypeError):
+            # Linha malformada: deixa passar e o COPY acusa. Sumir em
+            # silêncio é pior que falhar visível.
+            saida.append(r)
+            continue
+        if k in vistos:
+            continue
+        vistos.add(k)
+        saida.append(r)
+    return saida
+
+
 SCHEMA = {
     # `%s` por coluna (psycopg3 nao tem `execute_values`). O caminho de
     # gravacao e COPY, nao INSERT — ver `_grava`. Estes INSERTs ficam para
@@ -375,6 +413,38 @@ class Gravador:
         livros = [r for r in arq if len(r) == 11]
         ticks = [r for r in arq if len(r) == 14]
         ags = [r for r in arq if len(r) == 10]
+
+        # DEDUP ANTES DO COPY (04/12/2026 — achado N3)
+        #
+        #   `tick` e `book` ganharam UNIQUE natural (ver 01-schema.sql). Sem
+        #   esta dedup, a duplicata de um re-poll chega ao COPY e o COPY
+        #   INTEIRO falha — perdendo o lote todo, que é pior que duplicar.
+        #
+        #   Medido no banco antes do índice: book com 27.752 grupos
+        #   duplicados por (symbol, ts) — o mesmo snapshot regravado na
+        #   reconexão.
+        #
+        #   Por que não `ON CONFLICT DO NOTHING`: COPY não aceita, e trocar
+        #   COPY por INSERT é a regressão que este arquivo já documentou
+        #   (144 ms -> 395 ms com 3000 linhas). Dedup custa um `set` em
+        #   memória; o passe de I/O continua o mesmo.
+        #
+        # AS CHAVES (posições na tupla, não nomes):
+        #   book : 0=ts 1=symbol 2=lado 3=nivel 4=preco
+        #          -> (symbol, ts, lado, nivel, preco)
+        #   tick : 1=symbol 2=time_msc 8=t_recv_ns
+        #          -> (symbol, time_msc, t_recv_ns)
+        #
+        # `preco` no book NÃO é enfeite: sem ele, um segundo snapshot no mesmo
+        # microssegundo com preço diferente é tratado como duplicata e o dado
+        # LEGÍTIMO se perde. Medido num Postgres de teste: 100.0 e 100.9 no
+        # mesmo (symbol, ts, lado, nivel) colidiam.
+        #
+        # Posições vêm da ordem do INSERT em `SCHEMA` acima; o teste
+        # `test_n3_dedup_banco.py` confere a correspondência.
+        livros = _sem_repetidos(livros, (1, 0, 2, 3, 4))
+        ticks = _sem_repetidos(ticks, (1, 2, 8))
+
         cur = conn.cursor()
         try:
             # COPY NO LUGAR DE execute_values (02/12/2026, migração psycopg3)

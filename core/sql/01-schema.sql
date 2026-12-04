@@ -58,6 +58,20 @@ SELECT create_hypertable('tick', 'ts', if_not_exists => TRUE,
 
 CREATE INDEX IF NOT EXISTS tick_sym_ts_idx ON tick (symbol, ts DESC);
 
+-- UNIQUE DO TICK (04/12/2026 — achado N3)
+--   Mesmo problema do `book`: re-poll após reconexão regrava o que já está
+--   no banco. Aqui a chave natural é (symbol, time_msc, t_recv_ns) — o
+--   negócio do MT5 MAIS o instante local de recepção.
+--
+--   MEDIDO no banco real (04/12/2026): 430.752 linhas, ZERO duplicatas por
+--   esta chave. É o que permite criar o índice sem falhar.
+--
+--   `t_recv_ns` entra porque dois negócios podem ter o mesmo `time_msc`
+--   (o MT5 carimba em milissegundos e há rajadas): sem ele, a UNIQUE
+--   descartaria negócio legítimo, que é pior que duplicar.
+CREATE UNIQUE INDEX IF NOT EXISTS tick_natural_uidx
+    ON tick (symbol, time_msc, t_recv_ns);
+
 -- ---------------------------------------------------------------- book ----
 -- Snapshot do livro: 10 linhas por instante (5 bids + 5 asks).
 -- CONVENÇÃO DO MT5 (importante, e fonte de bug se invertida):
@@ -86,6 +100,31 @@ SELECT create_hypertable('book', 'ts', if_not_exists => TRUE,
                          chunk_time_interval => INTERVAL '1 day');
 
 CREATE INDEX IF NOT EXISTS book_sym_ts_idx ON book (symbol, ts DESC);
+
+-- UNIQUE DO BOOK (04/12/2026 — achado N3)
+--   Re-poll depois de reconexão gravava o MESMO snapshot de novo. Medido no
+--   banco real: 27.752 grupos duplicados por (symbol, ts).
+--
+-- A chave é (symbol, ts, lado, nivel, PRECO). `ts` se repete nas 10 linhas
+--   do snapshot (mesmo instante de captura, como o schema documenta), então
+--   sozinho não identifica a linha.
+--
+--   `preco` ENTRA porque (symbol, ts, lado, nivel) sozinho REJEITA DADO
+--   LEGÍTIMO: medido num Postgres de teste, um segundo snapshot no mesmo
+--   microssegundo com preço diferente (100.0 -> 100.9) foi rejeitado como
+--   duplicata. Perder dado real é pior que duplicar.
+--
+--   `t_recv_ns` NÃO serve como chave: medido no banco real, é o MESMO nas
+--   10 linhas do snapshot e muda a cada re-poll — ou seja, nunca colide, e
+--   portanto nunca deduplicaria nada.
+--
+--   CREATE UNIQUE INDEX em vez de UNIQUE inline na tabela: assim vale
+--   também para bancos que já existiam antes desta mudança (`IF NOT EXISTS`
+--   torna idempotente). Linhas duplicadas ANTIGAS continuam lá — este
+--   índice não as apaga, e criar um UNIQUE sobre dado duplicado FALHA. Ver
+--   `scripts/dedup_historico.sql` para a limpeza única.
+CREATE UNIQUE INDEX IF NOT EXISTS book_natural_uidx
+    ON book (symbol, ts, lado, nivel, preco);
 
 -- --------------------------------------------------------- book_delta_v2 --
 -- Diferença entre dois snapshots consecutivos, por preço.
