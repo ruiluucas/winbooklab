@@ -9,6 +9,39 @@ import type { ConstrutorSocket, OpcoesCliente, SocketMinimo } from './socket'
 import { agendar, tratarQueda } from './cliente-queda'
 import { abrirSocket, mensagemDe } from './cliente-abrir'
 
+/**
+ * Anexa `?token=` na URL do handshake — o que `politica_ws.py` exige.
+ *
+ * POR QUE ESTA FUNÇÃO EXISTE (04/12/2026)
+ *   O core recusa origem `file://`/`null` sem token, e é essa a origem que o
+ *   Electron manda em `loadFile()`. O preload expõe `__WBL_WS_TOKEN__` desde
+ *   a primeira versão; nenhum código do renderer lia. Medido: 205 recusas
+ *   "origem opaca file://" no log do core, com o coletor ativo e a tela
+ *   dizendo "core desconectado" — a proteção existia de um lado só.
+ *
+ * REGRAS
+ *   - Sem token: devolve a URL INTACTA. Nada de `?token=undefined`.
+ *   - Token vazio/whitespace: idem (falhar visível, não mandar lixo).
+ *   - Se o usuário já pôs `token` na URL, respeita a dele.
+ *   - Preserva a query existente (`?x=1` + token vira `?x=1&token=...`).
+ */
+export function urlComToken(
+  url: string,
+  token: string | null | undefined,
+): string {
+  const t = (token ?? '').trim()
+  if (!t) return url
+  try {
+    const u = new URL(url)
+    if (u.searchParams.has('token')) return url
+    u.searchParams.set('token', t)
+    return u.toString()
+  } catch {
+    // URL malformada: não inventa nada, deixa o erro aparecer na conexão.
+    return url
+  }
+}
+
 export class ClienteWS {
   url: string
   onMensagem: (texto: string) => void

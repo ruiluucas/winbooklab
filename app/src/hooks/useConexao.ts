@@ -8,6 +8,7 @@
 // vanilla.
 import { useEffect, useRef } from 'react';
 import { ClienteWS, PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
+import { urlComToken } from '../nucleo/cliente-ws';
 import { envelope } from '../nucleo/contrato';
 import { useConexao, registrarSocket, despacharAck } from '../store/conexao';
 import { useStoreMercado } from '../store/mercado';
@@ -43,9 +44,16 @@ export function conectar(url: string): void {
   const c = useConexao.getState();
   c.setUrl(url);
   c.setEstado('conectando');
-  c.registrarLog(`abrindo ${url}`);
+  const token =
+    (globalThis as { __WBL_WS_TOKEN__?: string }).__WBL_WS_TOKEN__;
+  // NUNCA logar a URL com token: ela vai para a tela e para o log do app.
+  c.registrarLog(`abrindo ${url}${token ? ' (com token)' : ' (sem token)'}`);
 
-  cliente = new ClienteWS(url, {
+  // TOKEN NO HANDSHAKE (04/12/2026)
+  //   O core recusa origem `file://`/`null` (o que o Electron manda em
+  //   `loadFile()`) sem token. O preload expõe `__WBL_WS_TOKEN__`; sem ler
+  //   aqui, o app nunca conectava — 205 recusas medidas no log do core.
+  cliente = new ClienteWS(urlComToken(url, token), {
     politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
     onMensagem: processar,
     onEstado: (e: EstadoConexao) => useConexao.getState().setEstado(e),
