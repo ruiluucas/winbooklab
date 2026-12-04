@@ -45,6 +45,48 @@ if [ ! -x "$ELECTRON" ]; then
 fi
 [ -x "$ELECTRON" ] || fora "não consegui instalar o Electron — detalhes em logs/app-launch.log"
 
+# ---- renderer atualizado? (04/12/2026) --------------------------------------
+#
+#   `main.js` serve `app/dist/` ESTÁTICO quando não está em modo dev, e
+#   `dist/` está no `.gitignore` (é artefato, não fonte). Este script nunca
+#   buildava.
+#
+#   Consequência medida: editei a Titlebar, 5 testes passaram, commit feito —
+#   e o app abriu o bundle de 01/12. SEM erro, sem aviso: só o código velho.
+#   Quem abria o app via a UI de três dias atrás.
+#
+#   Agora builda quando algum fonte do renderer for mais novo que o
+#   `dist/index.html`. Build é ~55 s (o Tailwind domina), então a checagem é
+#   por mtime: sem fonte novo, o launcher abre em 1 s como antes.
+#
+#   `WBL_SKIP_BUILD=1` pula — para quando o build já foi feito à mão e não se
+#   quer pagar a checagem.
+DIST="$PWD/dist/index.html"
+precisa_build() {
+  [ "${WBL_SKIP_BUILD:-0}" = "1" ] && return 1
+  [ -f "$DIST" ] || return 0                    # não há o que servir
+  local mt_dist fonte
+  mt_dist=$(stat -c '%Y' "$DIST")
+  # Só `src/` e os arquivos de raiz que o Vite lê (index.html, config, css).
+  while IFS= read -r fonte; do
+    [ -n "$fonte" ] || continue
+    [ "$(stat -c '%Y' "$fonte")" -gt "$mt_dist" ] && return 0
+  done < <(find src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.css' \
+              -o -name '*.html' \) 2>/dev/null; ls index.html 2>/dev/null)
+  return 1
+}
+
+if precisa_build; then
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -u low "WIN Book Lab" "Reconstruindo o renderer…" 2>/dev/null || true
+  fi
+  echo "=== build do renderer ($(date -Is)) ===" >>"$ERROS"
+  if ! npx vite build >>"$ERROS" 2>&1; then
+    # Build quebrado NÃO abre a UI velha escondido: avisa e sai.
+    fora "o build do renderer falhou — detalhes em logs/app-launch.log"
+  fi
+fi
+
 # ---- display: Wayland do usuário quando não houver DISPLAY ----------------
 # Mesma decisão do app/scripts/smoke.js: sem DISPLAY, o Wayland da sessão;
 # com DISPLAY, X11. `--headless` não serve aqui: a janela é o ponto.

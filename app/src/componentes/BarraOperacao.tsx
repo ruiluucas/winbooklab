@@ -9,6 +9,7 @@
 // punha "parar" e "mudar para dinheiro real" como vizinhos do mesmo alvo. Agora
 // são controles distintos e o REAL pede CONFIRMO (o core também recusa).
 import { useRef, useState } from 'react';
+import { Play, Square } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 import { derivar, type MemoriaOperacao, type EstadoOperacao } from '../nucleo/operacao';
 import { useMercado } from '../hooks/useMercado';
@@ -90,11 +91,12 @@ export function BarraOperacao() {
           className={`${real ? 'real ' : ''}flex h-[26px] items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold uppercase tracking-[.4px] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${COR[op.estado]}`}
         >
           <span className={`h-1.5 w-1.5 flex-none rounded-full ${corLed}`} />
-          <svg viewBox="0 0 16 16" className="h-2.5 w-2.5 fill-current">
-            {op.estado === 'ligado' || op.estado === 'ligando'
-              ? <rect x="4" y="4" width="8" height="8" rx="1" />
-              : <path d="M5 3l8 5-8 5z" />}
-          </svg>
+          {/* Ícone do lucide (04/12/2026). Era `<rect>`/`<path>` em 16px
+              escritos à mão; não escalavam e eram os últimos restos de SVG
+              artesanal na barra superior. */}
+          {op.estado === 'ligado' || op.estado === 'ligando'
+            ? <Square className="h-2.5 w-2.5 flex-none" strokeWidth={2.5} aria-hidden />
+            : <Play className="h-2.5 w-2.5 flex-none" strokeWidth={2.5} aria-hidden />}
           <span data-testid="op-txt">{TEXTO[op.estado]}</span>
         </button>
       </Tooltip>
