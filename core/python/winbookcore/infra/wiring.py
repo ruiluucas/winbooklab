@@ -197,10 +197,20 @@ class Aplicacao:
         # `empurra_tick`/`empurra_snapshot`). Ver `dominio/rastreador.py`.
         micro = (self.estado.micro.leitura().como_dict()
                  if getattr(self.estado, "micro", None) is not None else None)
+
+        # TICKS FORA DE ORDEM NO CONTRATO (04/12/2026 — achado N2)
+        #   O contador existe para o operador saber que faltou dado. Contar
+        #   sem publicar é o mesmo que não contar: vai no bloco `arquivo`,
+        #   que é o retrato do caminho de gravação — o mesmo lugar em que o
+        #   tick seria escrito.
+        arquivo = (self.gravador.estatisticas()
+                   if self.gravador is not None else {})
+        arquivo["ticks_fora_de_ordem"] = self.ticks_fora_de_ordem
+
         return montar_estado(
             snap, e, self.sessao.agressao(),
             self.estado.stats(),
-            self.gravador.estatisticas() if self.gravador is not None else {},
+            arquivo,
             ciclo_ms=self._ciclo_ms,
             ciclos=self._ciclos,
             ciclo_p50=self._ciclo_percentil(0.50),
@@ -242,6 +252,12 @@ class Aplicacao:
 
     _ciclo_ms: float = 0.0
     _ciclos: int = 0
+    #: Ticks descartados por `t_recv_ns` fora de ordem (04/12/2026 — N2).
+    #:
+    #: Não é erro: descartar é a política de backpressure. Mas sem contar,
+    #: o dado some sem rastro e o operador não sabe que faltou.
+    #: `arquiva()` incrementa; o estado publicado expõe o número.
+    ticks_fora_de_ordem: int = 0
     #: Janela móvel dos últimos ciclos (~30 s a 10 Hz). `deque(maxlen=)` em
     #: vez de lista: descarta o mais antigo em O(1).
     _ciclos_ms: deque[float] = field(default_factory=lambda: deque(maxlen=300))
@@ -349,7 +365,18 @@ class Aplicacao:
             #   `t_recv_ns` é `perf_counter_ns()` do processo: monotônico,
             #   sem saltos. Deduplica o que precisa (o mesmo tick entrando
             #   duas vezes no buffer) e nunca descarta em bloco.
+            #
+            # TICK FORA DE ORDEM É CONTADO (04/12/2026 — achado N2)
+            #   Descartar continua sendo a política certa (backpressure que
+            #   descarta, não bloqueia — AGENTS.md). O que faltava era
+            #   CONTAR: um tick com `t_recv_ns` menor some e nada registra,
+            #   então o operador não tem como saber que faltou dado.
+            #
+            #   Contador, não linha de erro: `estado.erros` tem teto de 20 e
+            #   aparece no dashboard; uma rajada invertida entupiria a lista
+            #   e esconderia os erros verdadeiros.
             if tk.t_recv_ns <= getattr(self, "_ultimo_tick_arq", -1):
+                self.ticks_fora_de_ordem += 1
                 continue
             self._ultimo_tick_arq = tk.t_recv_ns
             self.gravador.gravar_tick(tk)
