@@ -6,6 +6,7 @@
 import { useEffect, useMemo } from 'react';
 import { CandlestickChart } from 'lucide-react';
 import { CabecalhoPainel, Info, Painel } from './Tooltip';
+import { temVolumeDesenhavel } from './PainelPreco.partes';
 import { useChart } from '../hooks/useChart';
 import { useMercadoComVersao } from '../hooks/useMercado';
 import { useGrafico, type Timeframe } from '../store/grafico';
@@ -75,9 +76,17 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
     [bucket],
   );
 
-  // Há volume REAL no gráfico? Basta um candle com `volume` numérico. Se
-  // todos forem `null`, o core não manda `volPorSegundo` e a legenda avisa.
-  const temVolume = passado.some((c) => c.volume !== null);
+  // Há volume REAL no gráfico? Basta UM candle com `volume` numérico.
+  //
+  // DEFEITO (05/12/2026 — "fica mostrando vol: indisponível")
+  //   Olhava `passado` (o histórico que vem do BANCO), não `candles` (a série
+  //   que está desenhada). O banco devolve [t,o,h,l,c] sem volume, então
+  //   `passado` era 100% `null` e a legenda dizia "indisponível" para SEMPRE —
+  //   mesmo com o core mandando 297 buckets e o candle ao vivo valendo 27.
+  //
+  //   O histórico só poderia ter volume se o banco guardasse agressão; hoje
+  //   não guarda. Quem tem o dado é o push ao vivo.
+  const temVolume = temVolumeDesenhavel(candles);
 
   return (
     <Painel className="flex min-h-0 flex-col" data-testid="painel-preco">

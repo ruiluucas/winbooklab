@@ -10,7 +10,7 @@ import {
 } from 'lightweight-charts';
 import type { UTCTimestamp } from 'lightweight-charts';
 import type { Candle } from '../nucleo/candles';
-import { OPCOES, paraCandle, paraVolume } from './useChart.partes';
+import { OPCOES, decidirDesenho, paraCandle, paraVolume } from './useChart.partes';
 
 export interface ChartHandle {
   ref: React.RefObject<HTMLDivElement | null>;
@@ -23,9 +23,15 @@ export function useChart(): ChartHandle {
   const api = useRef<IChartApi | null>(null);
   const velas = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const vol = useRef<ISeriesApi<'Histogram'> | null>(null);
-  // Guarda a MARCA (string) do último candle desenhado, não a referência:
-  // o agregador devolve o mesmo array mutável, e comparar referência sempre dava igual.
-  const ultima = useRef<string | null>(null);
+  // Faixa [primeiro, último] JÁ DESENHADA, por valor.
+  //
+  //   Antes guardava a marca do último candle e decidia `mudouJanela` olhando
+  //   `serie.data()` — que a doc descreve como CÓPIA, então era O(n) por frame
+  //   só para decidir. Com 6.000 candles isso virava dezenas de milhares de
+  //   alocações em rajada (travada ao voltar de segundo plano).
+  //
+  //   Agora a decisão sai dos números que já temos: `decidirDesenho`.
+  const desenhado = useRef<[number, number] | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -55,7 +61,7 @@ export function useChart(): ChartHandle {
       api.current = null;
       velas.current = null;
       vol.current = null;
-      ultima.current = null;
+      desenhado.current = null;
     };
   }, []);
 
@@ -65,33 +71,26 @@ export function useChart(): ChartHandle {
     const chart = api.current;
     if (!serie || !v || !chart || !lista.length) return;
 
-    // GUARDA POR CONTEÚDO, NÃO SÓ POR REFERÊNCIA.
-    // `ultima.current === lista` só comparava o array: quando o `useMemo` do
-    // painel devolvia a MESMA referência (passado e ao vivo inalterados), o
-    // `aplicar` saía cedo mesmo com o ÚLTIMO candle diferente — que é o caso do
-    // candle em andamento, cujo preço muda sem o `time` mudar. O gráfico ficava
-    // parado. Agora compara também o fechamento e o extremo do último candle.
+    // DECISÃO SEM `serie.data()` (05/12/2026) — ver `decidirDesenho`.
+    //
+    //   Antes: `serie.data()` a cada frame só para decidir se a janela mudou.
+    //   A doc é explícita de que `data()` devolve CÓPIA; com até 6.000 candles
+    //   isso era O(n) por frame, somado a dois `map` de 6.000. Quando a janela
+    //   rolava em rajada (volta do segundo plano), travava.
+    //
+    //   Agora a decisão usa os números que já temos, e `data()` nunca roda.
     const ultimo = lista[lista.length - 1];
+    const decisao = decidirDesenho(lista, desenhado.current);
+    if (decisao.modo === 'nada') return;
+    if (decisao.modo === 'atualiza') {
+      const pontoVol = paraVolume(ultimo);
+      serie.update(paraCandle(ultimo));
+      v.update(pontoVol ?? { time: ultimo.time as UTCTimestamp });
+      desenhado.current = [lista[0].time, ultimo.time];
+      return;
+    }
 
-    // GUARDA POR VALOR, NÃO POR REFERÊNCIA DE OBJETO.
-    // A tentativa anterior guardava `ultima.current = lista` e comparava
-    // `anterior[last]` com `ultimo` — mas o agregador devolve o MESMO array
-    // mutável, então `anterior[last]` e `ultimo` eram literalmente o mesmo
-    // objeto e a comparação dava sempre igual: o `aplicar` saía cedo em ~97%
-    // das chamadas (medido: saiu 73 de 75). O gráfico congelava no candle de
-    // abertura. Aqui guardo os NÚMEROS do último candle desenhado.
-    const marca = `${ultimo.time}|${ultimo.open}|${ultimo.high}|${ultimo.low}|${ultimo.close}`;
-    if (ultima.current === marca) return;
-    ultima.current = marca;
-
-    const dados = serie.data();
-    const primeira = lista[0];
-    // Mesma referência do agregador: se só o último candle mudou, `update` basta.
-    const mudouJanela = dados.length === 0
-      || dados[0].time !== primeira.time
-      || dados[dados.length - 1].time !== ultimo.time;
-
-    if (mudouJanela) {
+    {
       serie.setData(lista.map(paraCandle));
       // Volume: ponto ausente vira WHITESPACE (buraco explícito), não zero.
       // `null` do `paraVolume` significa "não sei", e zero desenharia uma
@@ -100,11 +99,8 @@ export function useChart(): ChartHandle {
       // Ancorar no intervalo REAL dos dados: com o core fora do ar a lib ancora
       // em "agora" e os candles vão para a borda direita.
       try { chart.timeScale().setVisibleLogicalRange({ from: -1, to: lista.length + 1 }); } catch { /* versão sem a API */ }
-      return;
+      desenhado.current = [lista[0].time, ultimo.time];
     }
-    serie.update(paraCandle(ultimo));
-    const pontoVol = paraVolume(ultimo);
-    v.update(pontoVol ?? { time: ultimo.time as UTCTimestamp });
   };
 
   return { ref, aplicar };

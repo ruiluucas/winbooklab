@@ -95,6 +95,49 @@ export const paraCandle = (c: Candle): CandlestickData => ({
 });
 
 /**
+ * Decide COMO desenhar — a parte cara, isolada para ser testável sem canvas.
+ *
+ * O DEFEITO (05/12/2026 — "o gráfico às vezes dá uma travada")
+ *   O agregador guarda até 6.000 candles (`AgregadorCandles(60, 6000)`) e a
+ *   `aplicar` roda a cada push do WebSocket. Sempre que o `time` do último
+ *   candle mudava, ela mandava a série INTEIRA de novo:
+ *
+ *       serie.data()          -> cópia de 6.000 objetos (a doc é explícita)
+ *       lista.map(paraCandle) -> 6.000 objetos novos
+ *       lista.map(paraVolume) -> 6.000 objetos novos
+ *       setData() x2
+ *
+ *   ~18 mil alocações POR FRAME. Em regime parado isso não dispara (só o
+ *   `update` roda) — daí a travada ser intermitente e não aparecer medindo
+ *   90 s com a janela visível (medido: 60 fps, p99 40 ms). Aparece quando a
+ *   janela fica em segundo plano e o WS continua entrando: ao voltar, a
+ *   rajada de `setData` completos acontece toda de uma vez.
+ *
+ * A REGRA
+ *   `completo`  -> só quando o gráfico está vazio ou quando o candle MAIS
+ *                  ANTIGO mudou (a janela rolou e o expulso precisa sumir).
+ *   `atualiza`  -> candle novo no fim OU último candle mudando. Custo O(1):
+ *                  manda um objeto, não seis mil.
+ *
+ *   `anterior` = [time do primeiro, time do último] já desenhados, ou `null`.
+ */
+export function decidirDesenho(
+  lista: readonly Candle[],
+  anterior: readonly [number, number] | null,
+): { modo: 'nada' | 'completo' | 'atualiza'; ultimo?: Candle } {
+  if (!lista.length) return { modo: 'nada' };
+  const ultimo = lista[lista.length - 1];
+  if (!anterior) return { modo: 'completo' };
+  const [primeiroAntes, ultimoAntes] = anterior;
+  // O candle mais antigo saiu da janela: o gráfico ainda o tem desenhado.
+  if (lista[0].time !== primeiroAntes) return { modo: 'completo' };
+  // Candle novo OU o último mudando de preço — os dois cabem em `update`.
+  if (ultimo.time >= ultimoAntes) return { modo: 'atualiza', ultimo };
+  // Regressão temporal (histórico recarregado com menos candles): refaz.
+  return { modo: 'completo' };
+}
+
+/**
  * Ponto da série de volume, ou `null` quando não há dado.
  *
  * A série do lightweight-charts não aceita `value: null` — o ponto tem de

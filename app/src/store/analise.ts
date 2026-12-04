@@ -95,8 +95,20 @@ export function volumeDoSegundo(e: EstadoWS): number | null {
     if (s < seg) lo = mid + 1
     else hi = mid - 1
   }
-  // Segundo presente na lista mas sem entrada = ninguém agrediu AINDA.
-  return 0
+  // NÃO ACHOU O SEGUNDO -> "não sei", nunca zero (05/12/2026).
+  //
+  //   Zero AFIRMA "nenhum negócio neste segundo". Quando o segundo não está
+  //   na janela, a afirmação é falsa: o dado só não chegou ainda.
+  //
+  //   Medido em produção: o `ts` do frame vem ~3 s à frente do último bucket
+  //   publicado de `volPorSegundo` (frame 1796387280 vs último bucket
+  //   1796387277). Com o `return 0` de antes, TODO candle saía com volume 0,
+  //   o histograma ficava vazio e a legenda dizia "vol: indisponível" —
+  //   mesmo com o core mandando 298 buckets com centenas de contratos.
+  //
+  //   Quem lê isto não pode "corrigir" para 0: a distinção entre "sei que foi
+  //   zero" e "não sei" é o que faz o gráfico ser honesto.
+  return null
 }
 
 export function derivarAnalise(e: EstadoWS): { r: ResultadoAnalise; colunas: readonly Coluna[] } {
