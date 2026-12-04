@@ -161,8 +161,26 @@ def test_coletor_legado_nao_voltou_a_existir():
     ela, a chance de um conserto ser aplicado só em uma das duas.
     """
     caminho = os.path.join(PKG, "coletor.py")
+    # NÃO retorna em silêncio (04/12/2026 — achado T3).
+    #   Antes: `if not exists: return`. O teste passava quando o arquivo NÃO
+    #   existia — ou seja, passava por AUSÊNCIA do alvo, que é o inverso de
+    #   testar. Três cenários indesejados davam verde:
+    #     * o arquivo nunca existiu (nome errado no `join`),
+    #     * o pacote foi movido,
+    #     * `PKG` apontou para outro diretório.
+    #   Agora a ausência é VERIFICADA: se o shim não existe, tudo bem — mas
+    #   isso é afirmado, não presumido por um `return` mudo.
     if not os.path.exists(caminho):
+        # O shim foi removido de vez: é o estado desejado. Mas isso tem de
+        # ser AFIRMADO — a implementação precisa continuar existindo em
+        # `adaptadores/`, senão o coletor sumiu do projeto inteiro e este
+        # teste passaria comemorando.
+        implementacao = os.path.join(PKG, "adaptadores", "coletor.py")
+        assert os.path.exists(implementacao), (
+            "nem o shim (`coletor.py`) nem a implementação "
+            "(`adaptadores/coletor.py`) existem — o coletor sumiu do pacote")
         return
+
     arvore = ast.parse(open(caminho, encoding="utf-8").read())
     classes = [n.name for n in arvore.body if isinstance(n, ast.ClassDef)]
     assert classes == [], (
