@@ -24,6 +24,9 @@ import type { MercadoState } from '../store/mercado';
 import type { ConfigApp } from './ModalConfig';
 import type { Nivel } from './formato';
 import { LayoutGrid } from 'lucide-react';
+import { Loader } from 'lucide-react';
+import { Receipt } from 'lucide-react';
+import { EstadoVazio } from './EstadoVazio';
 
 const DICA_BOOKMAP = 'Profundidade do book por preço ao longo do tempo. Cada coluna = um snapshot '
   + 'recebido pelo WS, sem query. Azul = bid, vermelho/quente = ask. Linha branca = mid. '
@@ -187,12 +190,24 @@ export function Layout({ config }: { config: ConfigApp }) {
 
         {metricas
           ? <Metricas posicao={metricas.posicao} pernadas={metricas.pernadas} alvo={metricas.alvo} stop={metricas.stop} stats={metricas.stats} />
-          : <div className="rounded-[10px] border border-panel-border bg-panel p-3.5 text-[11px] text-panel-dim">aguardando o primeiro estado do core…</div>}
+          : <EstadoVazio
+              icone={Loader}
+              titulo="aguardando o core"
+              texto="o painel preenche no primeiro estado que chegar pelo WebSocket"
+              tom="neutro"
+            />}
 
         <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
           {trades
             ? <PainelTrades trades={trades.trades} n={trades.n} mediana={trades.mediana} sigma={trades.sigma} />
-            : <Painel><span className="text-[11px] text-panel-dim">— sem trades —</span></Painel>}
+            : <Painel>
+                <EstadoVazio
+                  icone={Receipt}
+                  titulo="nenhum trade ainda"
+                  texto="as operações aparecem aqui quando a regra autorizar uma entrada"
+                  tom="ok"
+                />
+              </Painel>}
           <PainelLog linhas={log.map((l) => `${l.hora}  ${l.texto}`)} aoLimpar={() => useConexao.getState().limparLog()} />
         </div>
       </section>

@@ -12,6 +12,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { stackApi, type EstadoStack, type NomePeca, type Resposta } from '../ipc/stack';
 import { Painel } from './Tooltip';
 import { BarraAcoes, CelulaPeca } from './PainelStack.partes';
+import { PlugZap } from 'lucide-react';
+import { EstadoVazio } from './EstadoVazio';
 
 const ORDEM: NomePeca[] = ['mt5', 'ponte', 'andaime', 'core', 'db'];
 /** O "subir tudo" cobre estes; o banco é opcional e fica de fora. */
@@ -98,9 +100,13 @@ export function PainelStack() {
   if (!stackApi) {
     return (
       <Painel data-testid="painel-stack">
-        <span className="text-[11px] text-panel-dim">
-          controle da stack só existe no app (Electron), não no navegador
-        </span>
+        <EstadoVazio
+          icone={PlugZap}
+          titulo="controle da stack só no app"
+          texto="esta tela é o renderer no navegador; no Electron aparecem os pilares"
+          tom="neutro"
+          papel="dica"
+        />
       </Painel>
     );
   }

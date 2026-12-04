@@ -16,6 +16,7 @@
 // esse endereço deixa de existir (mock em porta efêmera, container em outra
 // porta), o usuário via "tentando de novo" para sempre, sem caminho de volta na
 // tela. O modal de configurações é esse caminho.
+import { BellRing, RefreshCw, TriangleAlert, Unplug } from 'lucide-react';
 import { useMercado } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
 import type { MercadoState } from '../store/mercado';
@@ -24,6 +25,17 @@ interface Aviso {
   oculto: boolean;
   texto: string;
   ruim: boolean;
+  /**
+   * Ícone e tom visual (04/12/2026). `ruim` já existia e é o que os testes
+   * usam; `tom` só o desdobra em três leituras que o operador precisa
+   * distinguir de relance:
+   *
+   *   `bad`  — caiu e NÃO volta sozinho (core desconectado, MT5 sem leitura)
+   *   `warn` — degradado ou transitório (conectando, mercado sem dado)
+   *   `ok`   — silencioso (a faixa está oculta)
+   */
+  tom?: 'bad' | 'warn' | 'ok';
+  icone?: 'pluge' | 'carga' | 'alerta' | 'sino';
 }
 
 /**
@@ -41,15 +53,19 @@ export function derivarAviso(
 ): Aviso {
   if (conexao === 'desconectado') {
     const onde = url ? ` (${url})` : '';
-    return { oculto: false, texto: `core desconectado${onde} — tentando de novo`, ruim: true };
+    return { oculto: false, texto: `core desconectado${onde} — tentando de novo`,
+             ruim: true, tom: 'bad', icone: 'pluge' };
   }
   if (conexao === 'conectando') {
-    return { oculto: false, texto: 'conectando ao core…', ruim: false };
+    return { oculto: false, texto: 'conectando ao core…', ruim: false,
+             tom: 'warn', icone: 'carga' };
   }
   if (!ponte) {
     // Aqui está o ponto: o core está no ar, quem não está é o MT5.
     const motivo = ponteErro ? ` — ${ponteErro}` : '';
-    return { oculto: false, texto: `MT5: sem leitura${motivo} · core conectando normalmente`, ruim: true };
+    return { oculto: false,
+             texto: `MT5: sem leitura${motivo} · core conectando normalmente`,
+             ruim: true, tom: 'bad', icone: 'alerta' };
   }
   // PONTE LIGADA, MAS O DADO PAROU.
   // Medido em 19/11 com o mercado fechado: `ponte=true`, `mid` congelado e o
@@ -66,9 +82,11 @@ export function derivarAviso(
         ? `mercado sem dado há ${m} · provável fechamento; religa sozinho na abertura`
         : `sem dado do book há ${m} · ponte ligada, aguardando o mercado`,
       ruim: !fechado,
+      tom: fechado ? 'warn' : 'warn',
+      icone: 'sino',
     };
   }
-  return { oculto: true, texto: '', ruim: false };
+  return { oculto: true, texto: '', ruim: false, tom: 'ok' };
 }
 
 const selPonte = (s: MercadoState) => ({
@@ -98,7 +116,19 @@ export function FaixaAviso({ onConfig, onRestaurar }: {
         a.ruim ? 'border-bad/30 bg-bad/10 text-bad' : 'border-panel-border bg-panel2 text-panel-dim'
       }`}
     >
-      <span className={`h-1.5 w-1.5 flex-none rounded-full ${a.ruim ? 'bg-bad' : 'bg-warn'}`} />
+      {/* ÍCONE no lugar da bolinha (04/12/2026): a bolinha dizia "tem algo",
+          não QUAL elo. O ícone identifica o culpado de relance:
+            plugue partido  -> WS com o core
+            triângulo       -> ponte com o MT5
+            sino            -> ponte OK, dado parado
+            seta circular   -> reconectando */}
+      {(() => {
+        const Icone = a.icone === 'pluge' ? Unplug
+          : a.icone === 'alerta' ? TriangleAlert
+            : a.icone === 'sino' ? BellRing
+              : RefreshCw;
+        return <Icone className="h-3.5 w-3.5 flex-none" strokeWidth={2} aria-hidden />;
+      })()}
       <span id="aviso-txt">{a.texto}</span>
       {semCore && (
         <span className="ml-auto flex items-center gap-1.5">
