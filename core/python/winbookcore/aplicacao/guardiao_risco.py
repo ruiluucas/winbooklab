@@ -26,6 +26,7 @@ from __future__ import annotations
 import logging
 import time
 
+from ..dominio.realizado import perdas_consecutivas as conta_perdas_seguidas
 from ..dominio.realizado import soma_realizado
 from ..dominio.risco import (
     FONTE_CORRETORA,
@@ -74,11 +75,15 @@ class GuardiaoDeRisco:
     # ------------------------------------------------------------- ciclo
     def talvez_avaliar(self, agora_s: float | None = None,
                        idade_dado_s: float | None = None,
-                       perdas_consecutivas: int = 0,
+                       perdas_consecutivas: int | None = None,
                        tem_indeterminada: bool = False) -> bool:
         """Roda a avaliação se o intervalo venceu. Devolve True se rodou.
 
         Fora do intervalo é no-op de propósito: não consulta a ponte.
+
+        `perdas_consecutivas=None` (K4, 04/12/2026) = "derive dos deals".
+        O default era `0` e era repassado SEMPRE, o que anulava a derivação
+        dentro de `avaliar` — o limite nunca disparava no caminho real.
         """
         agora = self._relogio() if agora_s is None else agora_s
         if agora < self._proxima:
@@ -90,9 +95,19 @@ class GuardiaoDeRisco:
         return True
 
     def avaliar(self, *, idade_dado_s: float | None = None,
-                perdas_consecutivas: int = 0,
+                perdas_consecutivas: int | None = None,
                 tem_indeterminada: bool = False) -> dict:
-        """Consulta a corretora, monta o retrato, decide e (se preciso) zera."""
+        """Consulta a corretora, monta o retrato, decide e (se preciso) zera.
+
+        `perdas_consecutivas` (04/12/2026 — achado K4)
+            Antes: recebido como `int = 0` e repassado ao retrato. Como
+            NINGUÉM passava nada, o valor era sempre 0 e o limite
+            `perdas_consecutivas_max` nunca disparava.
+
+            Agora: `None` significa "derive dos deals" (o normal). Um `int`
+            explícito continua aceito — é o que os testes de regra usam para
+            medir `pode_operar` sem montar histórico.
+        """
         consulta = getattr(self.executor, "posicoes", None)
         posicoes = None
         if callable(consulta):
@@ -101,6 +116,12 @@ class GuardiaoDeRisco:
             except Exception as e:  # noqa: BLE001
                 log.error("[risco] positions_get levantou: %s", e)
                 posicoes = None
+
+        # DERIVAÇÃO (K4): `None` = "conte dos deals". Feita UMA vez, antes de
+        # qualquer retorno, para que os dois ramos (com e sem posições)
+        # usem o mesmo número.
+        if perdas_consecutivas is None:
+            perdas_consecutivas = self._conta_perdas_do_dia()
 
         if posicoes is None:
             retrato = RetratoRisco(
@@ -140,6 +161,35 @@ class GuardiaoDeRisco:
         return self.decisao
 
     # ------------------------------------------------- interno
+    def _conta_perdas_do_dia(self) -> int:
+        """Perdas seguidas do dia, lidas dos deals da corretora (K4).
+
+        POR QUE AQUI E NÃO NO ENVIO DA ORDEM
+            Contar no envio anda a sequência antes da resposta do broker: um
+            fechamento REJEITADO viraria perda que não existiu. O deal é o
+            registro do que aconteceu — a decisão do dono é "só operação
+            encerrada e confirmada conta".
+
+        FALHA DA PONTE -> 0
+            Diferente do realizado do dia, aqui `0` é o valor certo: sem
+            deals conhecidos não há evidência de sequência de perdas, e
+            inventar um número bloquearia entrada por motivo falso. O
+            realizado usa `None` porque lá `0` significaria "não perdeu",
+            que é uma afirmação — e essa não podemos fazer sem dado.
+        """
+        consulta = getattr(self.executor, "negocios", None)
+        if not callable(consulta):
+            return 0
+        agora = time.time()
+        try:
+            deals = consulta(agora - 48 * 3600, agora + 3600)
+        except Exception as e:  # noqa: BLE001
+            log.error("[risco] deals para perdas seguidas falharam: %s", e)
+            return 0
+        if deals is None:
+            return 0
+        return conta_perdas_seguidas(deals, self.symbol, self.magic, agora)
+
     def _retrato_da_corretora(self, posicoes: list[dict], *,
                               idade_dado_s, perdas_consecutivas,
                               tem_indeterminada) -> RetratoRisco:
@@ -187,6 +237,21 @@ class GuardiaoDeRisco:
                 realizado = r.total
                 dia_confiavel = r.dia_confiavel
                 motivo_dia = r.motivo
+                # ─── PERDAS SEGUIDAS (04/12/2026 — achado K4) ────────────
+                #   O limite `perdas_consecutivas_max` era LIDO aqui e
+                #   comparado com `RetratoRisco.perdas_consecutivas` — campo
+                #   que ninguém escrevia. O limite existia no papel e não
+                #   podia disparar.
+                #
+                #   Derivamos dos MESMOS deals do realizado, e não do envio
+                #   da ordem: fechamento rejeitado pelo broker não é perda, e
+                #   só o deal prova o que aconteceu.
+                # SÓ quando o chamador não forneceu (K4): um valor explícito
+                # é o que os testes de regra passam para medir `pode_operar`
+                # sem montar histórico, e sobrescrevê-lo apagava o limite.
+                if perdas_consecutivas is None:
+                    perdas_consecutivas = conta_perdas_seguidas(
+                        deals, self.symbol, self.magic, agora)
 
         if realizado is None:
             # Sem os deals não há como aplicar o limite diário com honestidade.

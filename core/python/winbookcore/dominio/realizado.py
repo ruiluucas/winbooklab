@@ -137,3 +137,72 @@ def soma_realizado(deals, simbolo: str, magic: int,
 
     return Realizado(total=round(total, 2), n_deals=n, inicio=inicio,
                      fim=fim, dia_confiavel=confiavel, motivo=motivo)
+
+
+def perdas_consecutivas(deals, simbolo: str, magic: int,
+                        agora_epoch: float,
+                        fuso_servidor: dt.tzinfo | None = None) -> int:
+    """Quantas SAÍDAS negativas seguidas, do nosso escopo, no dia.
+
+    POR QUE ISSO EXISTE (04/12/2026 — achado K4)
+        `LimitesRisco.perdas_consecutivas_max` era lido pelo guardião e
+        comparado com `RetratoRisco.perdas_consecutivas` — campo que NUNCA
+        era escrito. O limite existia no papel e não podia disparar.
+
+    POR QUE DERIVAR DOS DEALS, E NÃO CONTAR NO ENVIO DA ORDEM
+        Contar "mandei a saída" anda a sequência antes de o broker responder:
+        um fechamento REJEITADO viraria perda que não aconteceu. Os deals são
+        o registro do que ocorreu, então a contagem só enxerga operação
+        encerrada de verdade — que é a decisão do dono.
+
+    A REGRA (decidida pelo dono, 04/12/2026)
+        * `profit < 0`  -> incrementa
+        * `profit == 0` -> INCREMENTA. Empate exato não é ganho: "pq teve os
+          custos". Sem custo zero o resultado nunca é neutro, e fingir que
+          zera daria ao sistema uma pausa que o dinheiro não autoriza.
+        * `profit > 0`  -> zera a sequência.
+        * `entry in (1, 2)` (saída / inout) — abertura não realiza nada.
+
+    ORDEM PELO TEMPO, NÃO PELA LISTA
+        O MT5 pode devolver os deals fora de ordem; a sequência é cronológica.
+        Deal com `time` inválido é IGNORADO (dado corrompido não vira nem
+        ganho nem perda).
+
+    SÓ O DIA
+        Mesma janela de `soma_realizado`: a sequência não atravessa o
+        fechamento do dia — reinício de sessão não herda a contagem de ontem.
+    """
+    inicio, fim, _ = janela_do_dia(agora_epoch, fuso_servidor)
+
+    saidas = []
+    for d in deals or []:
+        if not isinstance(d, dict):
+            continue
+        if str(d.get("symbol") or "") != simbolo:
+            continue
+        try:
+            if int(d.get("magic") or 0) != int(magic):
+                continue
+            entry = int(d.get("entry", -1))
+            bruto_t = d.get("time")
+            if bruto_t in (None, ""):
+                continue
+            t = float(bruto_t)
+            profit = float(d.get("profit") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if entry not in _ENTRY_SAIDA:
+            continue
+        if not (inicio <= t < fim):
+            continue
+        saidas.append((t, profit))
+
+    saidas.sort(key=lambda x: x[0])
+
+    seq = 0
+    for _t, profit in saidas:
+        if profit > 0:
+            seq = 0
+        else:
+            seq += 1
+    return seq
