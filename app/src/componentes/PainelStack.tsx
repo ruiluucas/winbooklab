@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { stackApi, type EstadoStack, type NomePeca, type Resposta } from '../ipc/stack';
 import { Painel } from './Tooltip';
-import { BarraAcoes, CelulaPeca } from './PainelStack.partes';
+import { BarraAcoes, CelulaPeca, mensagemDaSubida } from './PainelStack.partes';
 import { PlugZap } from 'lucide-react';
 import { EstadoVazio } from './EstadoVazio';
 
@@ -31,7 +31,11 @@ export function PainelStack() {
 
   const aplicar = useCallback((r: Resposta) => {
     if (r.estado) setEstado(r.estado);
-    setMsg({ texto: r.saida, ruim: !r.ok });
+    // MESMA REGRA do "subir tudo" (05/12/2026): sucesso não fala.
+    //   `r.saida` num sucesso é eco do que a pílula já mostra — "ponte no ar
+    //   em :18812" repete a bolinha verde da ponte. E fica na tela para
+    //   sempre, envelhecendo sem avisar. Falha continua falando.
+    setMsg(r.ok ? null : { texto: r.saida || 'não subiu', ruim: true });
   }, []);
 
   // Estado é PROCESSO, não websocket: consulta no boot e a cada 5 s. É barato
@@ -66,9 +70,11 @@ export function PainelStack() {
     setMsg({ texto: 'subindo o que falta…', ruim: false });
     try {
       const r = await stackApi.subirTudo();
-      const feitos = (r.passos || []).map((p) => `${p.peca}: ${p.ok ? 'ok' : 'falhou'}`).join(' · ');
       if (r.estado) setEstado(r.estado);
-      setMsg({ texto: feitos || r.saida, ruim: !r.ok });
+      // Sucesso não gera mensagem: as pílulas acima já mostram cada peça com
+      // bolinha. `mt5: ok · ponte: ok · core: ok` era a MESMA informação três
+      // vezes, e ficava na tela para sempre como se fosse o agora.
+      setMsg(mensagemDaSubida(r.passos || [], r.ok));
     } finally { setBusy(null); }
   };
 

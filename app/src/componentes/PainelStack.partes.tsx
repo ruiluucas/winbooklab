@@ -11,6 +11,41 @@
 //   clique na peça que está fora ainda sobe só ela.
 import type { NomePeca, PecaEstado } from '../ipc/stack';
 
+/**
+ * Mensagem do "subir tudo" — a regra de QUANDO falar.
+ *
+ * O DEFEITO (05/12/2026, apontado pelo usuário)
+ *   Depois de subir, o card mostrava a saída crua:
+ *
+ *       mt5: ok · ponte: ok · core: ok
+ *
+ *   enquanto as pílulas ao lado já mostravam as mesmas três peças com bolinha
+ *   verde. Três vezes a mesma informação. E a linha FICAVA para sempre: não
+ *   era um toast, era estado permanente que nunca envelhecia — o operador
+ *   lia "ok" de uma subida de horas atrás como se fosse o agora.
+ *
+ * A REGRA
+ *   Sucesso  -> `null`. As pílulas falam; mensagem que repete vira ruído e
+ *               rouba espaço da única coisa que importa quando algo falha.
+ *   Falha    -> só o que FALHOU. Nomear o que deu certo ao lado de uma falha
+ *               dilui o sinal.
+ */
+export function mensagemDaSubida(
+  passos: readonly { peca: string; ok: boolean }[],
+  ok: boolean,
+): { texto: string; ruim: boolean } | null {
+  const falharam = passos.filter((p) => !p.ok).map((p) => p.peca);
+  if (ok && falharam.length === 0) return null;
+  if (falharam.length === 0) {
+    // Falhou sem dizer QUAL peça: não inventa nome, avisa o fato.
+    return { texto: 'a subida falhou — veja o diagnóstico', ruim: true };
+  }
+  return {
+    texto: `falhou: ${falharam.join(', ')}`,
+    ruim: true,
+  };
+}
+
 /** Bolinha: verde = no ar, âmbar = no ar sem dado, vermelha = fora. */
 export function Cor({ noAr, degradada }: { noAr: boolean; degradada?: boolean }) {
   const cor = !noAr
