@@ -41,21 +41,21 @@ export function PainelStack() {
     return () => clearInterval(id);
   }, [recarregar]);
 
-  // ARRANQUE (01/12/2026) — a razão de existir do painel.
-  //   Antes o atalho do desktop subia tudo ANTES de abrir a janela: o usuário
-  //   esperava ~2 min de terminal para só então ver o app. Agora a janela abre
-  //   na hora e é ELA quem liga o que falta, ao montar. Roda uma vez por sessão
-  //   do renderer; se a stack já estiver no ar, `subirTudo` é no-op.
-  useEffect(() => {
-    if (!stackApi) return;
-    let vivo = true;
-    setBusy('arranque');
-    void stackApi.arranque()
-      .then((r) => { if (vivo) aplicar(r); })
-      .finally(() => { if (vivo) setBusy(null); });
-    return () => { vivo = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // NADA SOBE AO ABRIR O APP (04/12/2026 — decisão do dono)
+  //
+  //   Aqui havia um `useEffect` de montagem chamando `stackApi.arranque()`,
+  //   que é `subirTudo()` no main: MT5, ponte, core e `docker compose up`.
+  //   A janela abria e a stack inteira subia sozinha.
+  //
+  //   O comentário original justificava: "antes o atalho do desktop subia tudo
+  //   ANTES de abrir a janela; agora a janela abre na hora e é ela quem liga".
+  //   O problema daquilo era a JANELA BLOQUEADA por ~2 min, e isso já está
+  //   resolvido — a janela abre na hora de qualquer jeito. Subir a stack sem
+  //   pedido é efeito colateral que o operador não quer.
+  //
+  //   Agora quem sobe é o BOTÃO "subir (n)" ou o pilar da peça, e só ele.
+  //   O `useEffect` acima continua: ele LÊ o estado a cada 5 s, não sobe nada.
+  //
 
 
   const subirTudo = async () => {
