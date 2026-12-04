@@ -18,6 +18,20 @@ export interface Candle {
   high: number
   low: number
   close: number
+  /**
+   * Contratos negociados no balde, somados da agressão do contrato.
+   *
+   * `null` = NÃO SEI (o core antigo não manda `volPorSegundo`, ou o balde
+   * ainda não recebeu evento). Diferente de `0`, que afirma "nenhum negócio".
+   *
+   * POR QUE NÃO DERIVAR DE high/low (auditoria 04/12/2026 — P0)
+   *   `useChart.partes.ts` fazia `volume = |high - low| * 10 + 1`, que é
+   *   AMPLITUDE disfarçada de volume, e `.max(1, ...)` garantia que a barra
+   *   nunca ficasse vazia. Um candle sem negócio nenhum mostrava volume 1.
+   */
+  volume: number | null
+  /** Quantos eventos de agressão chegaram no balde. Diagnóstico, não sinal. */
+  nTicks: number
 }
 
 export interface ResultadoPush {
@@ -45,16 +59,23 @@ export class AgregadorCandles {
     return Math.floor(ts / this.bucketSeg) * this.bucketSeg
   }
 
-  // Recebe um preco no instante ts (s). Devolve {novo, candle} ou null se a
-  // mensagem estava atrasada (nao reescreve candle fechado — o high/low que ja
-  // foi para a tela nao pode mudar).
-  push(ts: number, preco: number): ResultadoPush | null {
+  // Recebe um preco no instante ts (s) e o volume agressivo do intervalo.
+  // Devolve {novo, candle} ou null se a mensagem estava atrasada (nao
+  // reescreve candle fechado — o high/low que ja foi para a tela nao pode
+  // mudar).
+  //
+  // VOLUME REAL (auditoria 04/12/2026 — P0)
+  //   `volumeAgressao` vem do `volPorSegundo` do contrato: contratos
+  //   efetivamente negociados, nao a amplitude do candle. `null` significa
+  //   "nao sei" e o candle guarda `null` — nunca 0 e nunca 1.
+  push(ts: number, preco: number, volumeAgressao: number | null = null): ResultadoPush | null {
     if (!Number.isFinite(ts) || !Number.isFinite(preco)) return null
     const time = this.baldeDe(ts)
     const u = this.ultimo
 
     if (!u || time > u.time) {
-      const c: Candle = { time, open: preco, high: preco, low: preco, close: preco }
+      const c: Candle = { time, open: preco, high: preco, low: preco, close: preco,
+                          volume: volumeAgressao, nTicks: volumeAgressao === null ? 0 : 1 }
       this.lista.push(c)
       if (this.lista.length > this.max) this.lista.splice(0, this.lista.length - this.max)
       return { novo: true, candle: c }
@@ -63,6 +84,12 @@ export class AgregadorCandles {
       if (preco > u.high) u.high = preco
       if (preco < u.low) u.low = preco
       u.close = preco
+      // Acumula volume. `null` + numero vira numero (o dado chegou); numero +
+      // `null` mantem o numero (nao apaga o que ja se sabe).
+      if (volumeAgressao !== null) {
+        u.volume = (u.volume ?? 0) + volumeAgressao
+        u.nTicks += 1
+      }
       return { novo: false, candle: u }
     }
     return null

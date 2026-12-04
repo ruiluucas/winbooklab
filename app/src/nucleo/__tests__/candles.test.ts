@@ -8,7 +8,10 @@ describe('candles (paridade)', () => {
     a.push(100, 10); a.push(110, 12); a.push(119, 9) // balde 60..119
     a.push(120, 15) // novo balde 120..179
     expect(a.tamanho).toBe(2)
-    expect(a.lista[0]).toEqual({ time: 60, open: 10, high: 12, low: 9, close: 9 })
+    // `volume`/`nTicks` desde 04/12 (P0): sem evento de agressão passa `null`,
+    // e `null` significa "não sei" — o candle não inventa volume.
+    expect(a.lista[0]).toEqual({ time: 60, open: 10, high: 12, low: 9, close: 9,
+                                volume: null, nTicks: 0 })
     expect(a.ultimo?.time).toBe(120)
     expect(a.ultimo?.open).toBe(15)
   })

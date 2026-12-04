@@ -68,7 +68,25 @@ export const OPCOES = {
   },
 } as const;
 
-export const volume = (c: Candle): number => Math.max(1, Math.round(Math.abs(c.high - c.low) * 10 + 1));
+/**
+ * Volume NEGOCIADO do candle, em contratos. `null` = não sei.
+ *
+ * ERA (até 04/12/2026 — P0 da auditoria):
+ *     Math.max(1, Math.round(Math.abs(c.high - c.low) * 10 + 1))
+ *
+ *   Isso é AMPLITUDE DE PREÇO, não volume. Um candle de 5 pts de variação
+ *   mostrava "51 contratos"; um de 50 pts, "501". E o `.max(1, ...)`
+ *   garantia barra em todo candle — inclusive nos que não tiveram negócio
+ *   nenhum, escondendo a ausência de dado.
+ *
+ *   Numa tela de tape reading, histograma de volume é leitura de
+ *   PARTICIPAÇÃO. Mostrar amplitude ali é pior que não mostrar nada.
+ *
+ * Agora vem de `c.volume`, somado do `volPorSegundo` do contrato. Quando o
+ * core não manda o dado, `null` — e o histograma fica vazio, com o painel
+ * dizendo "volume indisponível" em vez de inventar número.
+ */
+export const volume = (c: Candle): number | null => c.volume;
 export const corVol = (c: Candle): string =>
   c.close >= c.open ? 'rgba(47,191,113,.45)' : 'rgba(229,72,77,.45)';
 
@@ -76,6 +94,15 @@ export const paraCandle = (c: Candle): CandlestickData => ({
   time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close,
 });
 
-export const paraVolume = (c: Candle): HistogramData => ({
-  time: c.time as UTCTimestamp, value: volume(c), color: corVol(c),
-});
+/**
+ * Ponto da série de volume, ou `null` quando não há dado.
+ *
+ * A série do lightweight-charts não aceita `value: null` — o ponto tem de
+ * ser OMITIDO. Devolver `null` aqui e filtrar no chamador é mais honesto
+ * que colocar 0, que desenharia uma barra vazia indistinguível de "sem
+ * negócio".
+ */
+export const paraVolume = (c: Candle): HistogramData | null => {
+  const v = volume(c);
+  return v === null ? null : { time: c.time as UTCTimestamp, value: v, color: corVol(c) };
+};

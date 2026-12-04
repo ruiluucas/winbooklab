@@ -26,7 +26,14 @@ export interface Sessao {
 
 /** Converte [t, o, h, l, c] do core para o formato do gráfico. */
 const paraCandles = (bruto: number[][]): Candle[] =>
-  bruto.map(([time, open, high, low, close]) => ({ time, open, high, low, close }));
+  // O histórico do core traz [t, o, h, l, c] — SEM volume. `null` declara
+  // "não sei", e o gráfico mostra buraco em vez de barra inventada. Se um
+  // dia o core mandar [t,o,h,l,c,v], o índice 5 entra aqui.
+  bruto.map(([time, open, high, low, close, v]) => ({
+    time, open, high, low, close,
+    volume: typeof v === 'number' ? v : null,
+    nTicks: 0,
+  }));
 
 export function useHistorico(
   enviar: ((cmd: Comando) => boolean) | undefined,
