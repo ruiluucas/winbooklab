@@ -152,7 +152,22 @@ class RunnerDeExecucao:
                 janela_livros.append(ev)
                 # Mesmo mid = o A9 não mudaria de estado. Chamar `ao_livro`
                 # de novo seria recomputar zigzag e zonas para descartar.
-                if self.so_mid_distinto and ev.mid == ultimo_mid_chamado:
+                #
+                # MAS COM POSIÇÃO ABERTA O PASSO ACONTECE (04/12/2026 — E3)
+                #   `ao_livro` é o único caminho que chama `passo()`, e é
+                #   `passo()` quem avalia stop e alvo. Pular o evento com o
+                #   mid repetido significava NÃO TESTAR A SAÍDA — enquanto o
+                #   live (`sessao.py::passo`) roda `_gerencia(mid)` em todo
+                #   passo, com o mid parado ou não.
+                #
+                #   Medido em `sessao.py`: o filtro por mid lá condiciona só
+                #   o `_recalcula()` (o caro). A avaliação de saída fica
+                #   fora do `if`. O replay tem de fazer o mesmo.
+                #
+                #   A economia continua quando ela é segura: sem posição
+                #   aberta não há stop a avaliar, e o descarte é legítimo.
+                if (self.so_mid_distinto and ev.mid == ultimo_mid_chamado
+                        and posicao is None):
                     intencao = None
                 else:
                     ultimo_mid_chamado = ev.mid
