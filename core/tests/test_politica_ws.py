@@ -171,3 +171,62 @@ def test_token_nao_destrava_origem_externa(monkeypatch):
     assert not aceito, (
         "com token, uma página externa entrou — o token não pode substituir "
         "a checagem de origem para http/https")
+
+
+# ---------------------------------------------------------------------------
+# O PATH CHEGA EM BYTES (04/12/2026 — defeito medido em produção)
+#
+#   O picows 2.3.2 entrega `request.path` como BYTES:
+#
+#       path = b'/?token=abc123'
+#
+#   `_token_da_query` fazia `urlparse(path)` direto. Com bytes, o urlparse
+#   não devolve o que se espera — e o `except ValueError` não cobria o caso.
+#   Resultado: `_token_da_query` devolvia None SEMPRE no servidor real, o
+#   token da query era ignorado, e o app (que manda `?token=`) era recusado
+#   com "origem opaca file:// sem token valido".
+#
+#   Só o header `x-wbl-token` funcionava — por isso os testes de política e
+#   os scripts passavam, e o app build não. O defeito estava no delta entre
+#   o que o teste passava (str) e o que o servidor recebia (bytes).
+# ---------------------------------------------------------------------------
+
+
+def test_token_na_query_em_bytes_e_aceito(monkeypatch):
+    """O formato REAL do path do picows: bytes."""
+    monkeypatch.setenv(ENV_TOKEN, "segredo123")
+    aceito, motivo = avalia_handshake(
+        {"origin": "file://"},
+        b"/?token=segredo123",
+    )
+    assert aceito, f"recusou path em bytes: {motivo}"
+
+
+def test_token_errado_em_bytes_e_recusado(monkeypatch):
+    """Converter bytes não pode virar "aceita qualquer coisa"."""
+    monkeypatch.setenv(ENV_TOKEN, "segredo123")
+    aceito, _ = avalia_handshake({"origin": "file://"}, b"/?token=errado")
+    assert not aceito
+
+
+def test_path_bytes_sem_query_e_recusado(monkeypatch):
+    monkeypatch.setenv(ENV_TOKEN, "segredo123")
+    aceito, _ = avalia_handshake({"origin": "file://"}, b"/")
+    assert not aceito
+
+
+def test_token_em_str_continua_funcionando(monkeypatch):
+    """A correção não pode quebrar o formato que já funcionava."""
+    monkeypatch.setenv(ENV_TOKEN, "segredo123")
+    aceito, motivo = avalia_handshake({"origin": "file://"}, "/?token=segredo123")
+    assert aceito, f"recusou path em str: {motivo}"
+
+
+def test_headers_em_bytes_tambem(monkeypatch):
+    """picows também entrega chaves/valores de header como bytes."""
+    monkeypatch.setenv(ENV_TOKEN, "segredo123")
+    aceito, motivo = avalia_handshake(
+        {b"Origin": b"file://", b"x-wbl-token": b"segredo123"},
+        b"/",
+    )
+    assert aceito, f"recusou headers em bytes: {motivo}"

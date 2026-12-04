@@ -110,15 +110,35 @@ def _token_confere(recebido: str | None) -> bool:
     return hmac.compare_digest(recebido, esperado)
 
 
-def _token_da_query(path: str | None) -> str | None:
-    """Extrai `?token=...` do caminho do handshake."""
+def _token_da_query(path: str | bytes | None) -> str | None:
+    """Extrai `?token=...` do caminho do handshake.
+
+    BYTES, NÃO STR (04/12/2026 — defeito medido em produção)
+        O picows 2.3.2 entrega `request.path` como BYTES:
+
+            path = b'/?token=abc123'
+
+        A versão anterior chamava `urlparse(path)` direto. Com bytes, o
+        `except ValueError` não cobria o caso e a função devolvia None
+        SEMPRE no servidor real — o token que o app mandava era jogado fora
+        e a conexão recusada com "origem opaca file:// sem token valido".
+
+        Os testes não pegaram porque passavam `str`: a política era testada
+        no formato que o teste escolhia, não no que o servidor recebia.
+        Agora aceita os dois — nunca se sabe quem chama.
+    """
     if not path:
         return None
     from urllib.parse import parse_qs, urlparse
 
+    if isinstance(path, (bytes, bytearray)):
+        try:
+            path = bytes(path).decode("latin-1")
+        except Exception:  # noqa: BLE001 — path corrompido é "sem token"
+            return None
     try:
         q = parse_qs(urlparse(path).query)
-    except ValueError:
+    except (ValueError, TypeError):
         return None
     valores = q.get(PARAM_TOKEN)
     return valores[0] if valores else None
@@ -143,7 +163,12 @@ def avalia_handshake(headers: dict | None,
     # O picows PRESERVA a capitalização ("Origin"), por isso normalizei para
     # minúsculas: ler `headers.get("origin")` devolvia None em silêncio e
     # fazia todo mundo parecer "sem Origin" (medido ao depurar este módulo).
-    norm = {str(k).lower(): v for k, v in dict(headers).items()}
+    # Chaves E valores podem chegar em bytes (picows 2.3.2). Comparar bytes
+    # com str dava "sem Origin" silencioso — o cliente parecia não-navegador.
+    def _txt(v) -> str:
+        return v.decode("latin-1") if isinstance(v, (bytes, bytearray)) else str(v)
+
+    norm = {_txt(k).lower(): _txt(v) for k, v in dict(headers).items()}
 
     origem = normaliza_origem(norm.get("origin"))
     if origem is None:
