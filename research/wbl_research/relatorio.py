@@ -55,15 +55,60 @@ def monta_plano(sessoes: list[str], hashes: dict) -> PlanoDeExperimento:
     )
 
 
+def _separa_holdout(dados: dict) -> tuple[dict, dict, str]:
+    """Divide as sessões em calibração e teste, POR DIA (04/12/2026 — E6).
+
+    POR QUE POR DIA E NÃO POR OPERAÇÃO
+        Operações do mesmo pregão compartilham regime: uma sessão de tendência
+        produz uma série de trades parecidos. Separar metade das operações de
+        cada dia coloca a MESMA manhã dos dois lados, e o teste vira cópia.
+
+    A REGRA
+        Com `n` dias, os últimos `max(1, n // 5)` vão para teste (o mais
+        recente NÃO entra em calibração, que é o que um walk-forward faria) e
+        o resto calibra. Com 1 dia não há como segurar nada, e isso é dito.
+
+    O QUE ISTO NÃO É
+        Não é walk-forward com janelas deslizantes; é uma separação mínima,
+        honesta, que impede o número de ser apresentado como out-of-sample
+        quando não é. Com menos de `MIN_SESSOES` o portão reprova de todo
+        jeito — o holdout não substitui amostra.
+    """
+    dias = sorted(dados)
+    if len(dias) <= 1:
+        # Nada a segurar. Devolver o conjunto inteiro e DIZER isso é melhor
+        # que inventar uma divisão que não divide nada.
+        return dict(dados), {}, (
+            "1 dia: não há conjunto de teste separável; o número é "
+            "IN-SAMPLE e não mede generalização")
+
+    n_teste = max(1, len(dias) // 5)
+    corte = dias[:-n_teste] or dias[:1]
+    treino = {d: dados[d] for d in corte}
+    teste = {d: dados[d] for d in dias[len(corte):]}
+
+    if not teste:
+        return treino, {}, (
+            f"{len(dias)} dia(s): sem conjunto de teste; IN-SAMPLE")
+
+    return treino, teste, (
+        f"calibração em {len(treino)} dia(s), teste em {len(teste)} "
+        f"({', '.join(sorted(teste))})")
+
+
 def relatorio(n_simulacoes: int = 2_000, semente: int = 42) -> dict:
     from .mercado.banco import carrega_todas
     from .estrategias.a9 import EstrategiaA9
 
     dados = carrega_todas()
+    treino, teste, nota_conjunto = _separa_holdout(dados)
     plano = monta_plano(sorted(dados), {k: v["sha"] for k, v in dados.items()})
 
     perfil = PerfilDeExecucao()
-    resultado = RunnerDeExecucao(perfil).roda(EstrategiaA9(), dados)
+    # O RELATÓRIO MEDE O CONJUNTO DE TESTE quando ele existe (E6). Calibrar e
+    # medir no mesmo dado é o que fazia o "nível B" ser in-sample.
+    alvo = teste or treino
+    resultado = RunnerDeExecucao(perfil).roda(EstrategiaA9(), alvo)
     trades = resultado.trades
 
     em_r = [t.em_r for t in trades]
@@ -101,6 +146,15 @@ def relatorio(n_simulacoes: int = 2_000, semente: int = 42) -> dict:
         "plano_hash": plano.hash(),
         "sessoes": sorted(dados),
         "hashes_dados": plano.dados["hashes"],
+        # CONJUNTO USADO (04/12/2026 — achado E6). Sem isso, quem lê o número
+        # não sabe se ele é in-sample ou out-of-sample, e a leitura fica
+        # ambígua no único ponto que importa.
+        "conjunto": {
+            "dias_calibracao": len(treino),
+            "dias_teste": len(teste),
+            "nota": nota_conjunto,
+            "medido_em": "teste" if teste else "calibracao",
+        },
         "execucao": {
             "trades": len(trades),
             "ordens_enviadas": resultado.ordens_enviadas,
@@ -154,6 +208,13 @@ def imprime(s: dict) -> None:
     print(f"execução          : {e['trades']} trades | {e['ordens_enviadas']} "
           f"ordens | {e['nao_executadas']} não executadas | "
           f"{e['parciais']} parciais")
+    # CONJUNTO vem da RAIZ, não de `execucao` (04/12/2026 — E6). `e` é
+    # `s["execucao"]`; procurar `conjunto` ali devolvia sempre vazio e a
+    # linha nunca era impressa — o teste de texto não pegaria isso, porque
+    # ele lê a FONTE e não a saída.
+    cj = s.get("conjunto") or {}
+    if cj.get("nota"):
+        print(f"conjunto          : {cj['nota']}")
     print(f"premissas         : latência {e['perfil']['latencia_ms']} ms, "
           f"fila {e['perfil']['fracao_disponivel']:.0%}, "
           f"custo {e['perfil']['custo_lado_pts']} pts/lado, "
