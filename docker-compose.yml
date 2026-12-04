@@ -117,11 +117,28 @@ services:
       #   projeto — procurar o script lá dá ENOENT. Um arquivo explícito é
       #   mais claro que ampliar o mount só para alcançar um script.
       - ./scripts/health_core.py:/app/health_core.py:ro
-      # CONTROLE do host: o core tem de conseguir abrir o MT5 e a ponte sozinho
-      # (`winbookcore.abrir_mt5` roda no host via `docker exec`). Montar o socket
-      # é um poder real — por isso o núcleo só o usa para executar o script
-      # fixo `abrir_mt5.py` dentro do próprio repositório, nunca comando livre.
-      - /var/run/docker.sock:/var/run/docker.sock
+    # NÃO RODA COMO ROOT, E SEM `docker.sock` (04/12/2026 — achado I1, CRÍTICO)
+    #
+    #   O serviço montava `/var/run/docker.sock` R/W e, sem `user:`, rodava
+    #   como ROOT. Essa combinação é root-no-host: quem escreve no socket
+    #   cria um container privilegiado e monta `/`. Não é escalada teórica.
+    #
+    #   A justificativa do próprio arquivo era que "o core abre o MT5 e a
+    #   ponte via `docker exec`". MEDIDO (04/12/2026): é FALSO.
+    #       grep -rn "docker.sock\|docker.from_env" core/python/  -> 0 matches
+    #       abrir_mt5.py usa subprocess/socket/xdotool, nunca o daemon
+    #
+    #   Ou seja: o socket era um túnel de root-no-host concedido a nada.
+    #   Foi REMOVIDO, não só restringido.
+    #
+    #   `user: 1000:1000` continua: o core escreve em `./core` e nos logs, e
+    #   rodar como root deixa os arquivos do host com dono root.
+    #
+    #   Se um dia o core PRECISAR falar com o daemon, prefira um socket-proxy
+    #   com allowlist a montar o socket cru.
+    user: "1000:1000"
+    group_add:
+      - "955"
     # MT5 no host (modo b). ATENÇÃO: host.docker.internal:host-gateway aponta
     # para 172.17.0.1 (docker0), e a ponte RPyC escuta em 127.0.0.1 → do
     # container esse IP dá TIMEOUT (DOCKER-USER/INPUT do ufw). O caminho que
