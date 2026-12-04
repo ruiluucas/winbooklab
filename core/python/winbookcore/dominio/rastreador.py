@@ -88,6 +88,31 @@ class Microestrutura:
         }
 
 
+def _ts_do(snap) -> float | None:
+    """Carimbo do snapshot em epoch, ou None.
+
+    Isolado numa função porque `ts` pode vir de fontes diferentes (replay,
+    live, teste) e o rastreador não deve assumir um tipo. `None` = não sei,
+    e `ofi.soma` já trata isso.
+
+    POR QUE NÃO `_ts_ultimo` (04/12/2026 — achado E5)
+        `_ts_ultimo` é a marca do último TICK. Usá-la como âncora do OFI faz
+        a janela de 1 s medir a partir do último NEGÓCIO, não do instante do
+        livro. Com fluxo parado, os dois divergem sem limite — e é nesse
+        regime que a exaustão precisa acertar.
+    """
+    ts = getattr(snap, "ts", None)
+    if ts is None:
+        return None
+    try:
+        return float(ts.timestamp())
+    except AttributeError:
+        try:
+            return float(ts)          # replay/teste pode entregar epoch
+        except (TypeError, ValueError):
+            return None
+
+
 class RastreadorMicroestrutura:
     """Acumula tudo em O(1) por evento e responde `leitura()`."""
 
@@ -225,7 +250,17 @@ class RastreadorMicroestrutura:
             preco_ini=p_ini, preco_fim=preco,
             q_bid=q_bid, q_bid_antes=self._ultimo_q_bid,
             q_ask=q_ask, q_ask_antes=self._ultimo_q_ask,
-            ofi_1s=self.ofi.soma(JANELA_OFI_CURTA_S, self._ts_ultimo or None),
+            # ÂNCORA NO RELÓGIO DO SNAPSHOT (04/12/2026 — achado E5)
+            #   Era `self._ts_ultimo`, que é o carimbo do último TICK. Quando
+            #   o tick para (fluxo morto, rajada, queda de fita), ele congela
+            #   no passado enquanto o snapshot continua chegando — e o "último
+            #   segundo" do OFI passa a ser o último segundo COM NEGÓCIO, que
+            #   pode ser minutos atrás.
+            #
+            #   O erro aparece justamente no regime que a exaustão precisa
+            #   detectar. `Snapshot.ts` é o instante de captura do livro
+            #   (ver `dominio/mercado.py`), que é o que a janela quer medir.
+            ofi_1s=self.ofi.soma(JANELA_OFI_CURTA_S, _ts_do(snap)),
         )
         self.absorcao_atual = absorcao(leitura, d)
         self.exaustao_atual = exaustao(leitura, d, self._agressao_janela_anterior)
@@ -247,13 +282,18 @@ class RastreadorMicroestrutura:
             poc_d1_virgem=self.sessao.poc_d1_virgem,
             microprice=microprice(snap),
             book_skew=book_skew(snap),
-            ofi_1s=self.ofi.soma(1.0, self._ts_ultimo or None),
-            ofi_5s=self.ofi.soma(5.0, self._ts_ultimo or None),
+            # Mesma âncora do snapshot (E5); ver a explicação acima.
+            ofi_1s=self.ofi.soma(1.0, _ts_do(snap)),
+            # TODAS as janelas do OFI ancoradas no SNAPSHOT (04/12/2026 —
+            # achado E5). Só trocar a `ofi_1s` deixava 5s, norm e recomposição
+            # presas no relógio do tick — meio conserto, que é pior que
+            # nenhum porque o painel mistura janelas de âncoras diferentes.
+            ofi_5s=self.ofi.soma(5.0, _ts_do(snap)),
             ofi_norm_1s=ofi_normalizado(
-                self.ofi.soma(1.0, self._ts_ultimo or None),
-                self.ofi.profundidade_media(1.0, self._ts_ultimo or None)),
+                self.ofi.soma(1.0, _ts_do(snap)),
+                self.ofi.profundidade_media(1.0, _ts_do(snap))),
             taxa_recomposicao_l1=self.ofi.recomposicao(
-                1.0, self._ts_ultimo or None),
+                1.0, _ts_do(snap)),
             absorcao=self.absorcao_atual,
             exaustao=self.exaustao_atual,
             dist_zona=d if d != float("inf") else None,
