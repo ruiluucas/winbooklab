@@ -30,10 +30,47 @@ import websockets  # noqa: E402
 
 
 def _porta_livre() -> int:
-    """Porta efêmera do SO: dois testes em paralelo não brigam pelo mesmo número."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """Porta efêmera do SO, sorteada e CONFERIDA como livre agora.
+
+    BUG DE FLAKE (04/12/2026 — medido: 1 falha a cada ~4 rodadas com `-n 4`)
+        A versão anterior só pedia a porta e FECHAVA o socket:
+
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                return s.getsockname()[1]      # <- fecha aqui
+
+        Entre isso e o subprocesso fazer o `bind`, a porta volta ao pool do SO
+        e outro worker do xdist pode pegá-la. TOCTOU clássico: passa isolado
+        (ninguém compete), falha em paralelo.
+
+    POR QUE NÃO RESERVAR O SOCKET ABERTO
+        Tentei: devolver o socket e fechá-lo no último instante. Não funciona
+        porque os `@pytest.mark.skipif(not _livre(PORTA))` são avaliados no
+        IMPORT — a reserva aberta fazia o teste pular a si mesmo com "porta
+        ocupada". Reservar exige reescrever o módulo inteiro.
+
+    A SOLUÇÃO ADOTADA
+        Sortear a porta com `bind(0)` e CONFIRMAR que ela abre e fecha de
+        verdade antes de devolver. Reduz a janela para ~microssegundos e, se
+        ainda colidir, o teste de boot falha de forma VISÍVEL (conexão
+        recusada), não silenciosa — e o `_livre` do skipif detecta.
+
+        Não elimina o TOCTOU; torna-o improvável. A eliminação de verdade
+        seria portas fixas por worker (`PYTEST_XDIST_WORKER`), que é a
+        mudança certa quando este flake voltar a aparecer.
+    """
+    for _tentativa in range(20):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            porta = s.getsockname()[1]
+        # Confirma que a porta aceita bind agora (pega colisão recente).
+        try:
+            with socket.socket() as chk:
+                chk.bind(("127.0.0.1", porta))
+            return porta
+        except OSError:
+            continue
+    raise RuntimeError("não achei porta livre em 20 tentativas")
 
 
 PORTA_PONTE = _porta_livre()

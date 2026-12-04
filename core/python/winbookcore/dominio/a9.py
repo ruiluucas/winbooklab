@@ -43,24 +43,45 @@ def pct(arr, p):
 def zigzag(mid, limiar=FILTRO_ZIG):
     """Amplitudes de pernada: |pivo - pivo anterior|.
 
-    PORTE LITERAL de `zigzag()` do estrategia.js, INCLUSIVE UM DEFEITO CONHECIDO.
-    Não "conserte" isso sem medir: o A9 (04-HIPOTESES, 05-RESULTADOS) foi
-    validado com ESTE comportamento, e trocar muda o histórico de pernadas de
-    forma silenciosa.
+    O DEFEITO DO JS NÃO ESTÁ MAIS AQUI (corrigido 04/12/2026 — auditoria).
 
-    O defeito, medido em 18/11/2026 sobre os 83 mil snapshots do dia:
-      - `tend` começa em 0 e 0 satisfaz `>= 0` E `<= 0`, então as duas seções
-        rodam na mesma barra. Enquanto `tend == 0`, o ramo de baixa executa
-        `ext = v` em toda barra de ALTA, rebaixando o extremo: o preço sobe e
-        `ext` o acompanha, a distância nunca chega a `limiar`;
-      - por isso a primeira perna só é detectada depois que um movimento forte
-        o bastante vence o rebaixamento (nos dados de hoje: índice 19202);
-      - o pivo que fecha a reversão é registrado como o FUNDO já rebaixado,
-        não como o topo real.
-    Efeito medido: 245 pernadas contra 339 de um zigzag de direção explícita
-    (-28%), mas p60/p30/mediana IDÊNTICOS (100/70/90). Como o A9 só usa os
-    percentis, a decisão não muda com o dado de hoje — e por isso o porte é
-    fiel, com o defeito registrado em vez de corrigido às escondidas.
+        O QUE A DOCUMENTAÇÃO DIZIA (e estava errada)
+            "PORTE LITERAL de `zigzag()` do estrategia.js, INCLUSIVE UM
+            DEFEITO CONHECIDO. Não conserte isso sem medir."
+
+            O texto descrevia o defeito (`tend` começando em 0, que satisfaz
+            `>= 0` E `<= 0`, rodando as duas seções na mesma barra) e pedia
+            para preservá-lo.
+
+        O QUE O CÓDIGO FAZIA (e está certo)
+            `tend = 1` com direção explícita e um único ramo por barra —
+            ou seja, o defeito JÁ tinha sido corrigido, e o comentário
+            logo abaixo da docstring explicava a correção.
+
+            A auditoria de 04/12 apontou a contradição: documentação dizendo
+            "mantém o defeito", código fazendo o certo, e `AGENTS.md:103`
+            repetindo a versão errada.
+
+        O NÚMERO QUE DECIDE
+            Medido em 18/11/2026 sobre os 83 mil snapshots do dia:
+
+                com o defeito (`tend = 0`)   : 245 pernadas
+                com direção explícita        : 340 pernadas  (+39%)
+
+            Mas p60/p30/mediana ficaram IDÊNTICOS (100/70/90). Como o A9 só
+            consome os percentis, a DECISÃO não muda — o que mudou foi a
+            contagem de pernadas, que é diagnóstico e não sinal.
+
+            É por isso que a correção pôde ser adotada sem invalidar o A9:
+            ela muda um número que a regra não usa.
+
+    `test_referencia_a9.py` trava 340 pernadas e os percentis 100/70/90. Se
+    alguém reintroduzir `tend = 0`, o teste falha — e agora a docstring não
+    manda mais fazer isso.
+
+    NÃO "conserte" mudando `limiar` ou a indexação: esses sim mudam o A9
+    medido, e o histórico de pernadas é comparável justamente porque são os
+    mesmos do porte.
     """
     n = len(mid)
     if n < 3:

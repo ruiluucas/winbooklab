@@ -100,7 +100,7 @@ vermelho, **não "conserte o teste"** — leia o porquê.
 | 3 | **paper e real nunca se misturam.** `paper` não gera ordem em caminho nenhum; `real` exige CONFIRMO **e** `MT5_ALLOW_TRADING=1`. | `aplicacao/decidir_entrada.py`, `adaptadores/mt5.py` |
 | 4 | **alvo = p60, stop = p30 das pernadas, custo 7.5, campo 10, filtro 50, fator 1.5.** | `dominio/parametros.py`, `test_constantes_do_a9_nao_mudaram` |
 | 5 | **uma posição por vez.** | `aplicacao/sessao.py`, `test_motor_uma_posicao_por_vez` |
-| 6 | **o zigzag é causal e mantém o defeito do JS** (`tend` preso em 0). Corrigir muda o A9 medido. | `dominio/a9.py::zigzag`, `test_zigzag_serra_limpa...` |
+| 6 | **o zigzag é causal e o defeito do JS foi CORRIGIDO** (`tend = 1`, direção explícita). O defeito (`tend = 0`, duas seções por barra) dava 245 pernadas; corrigido, 340. p60/p30/mediana IDÊNTICOS (100/70/90) — por isso a correção não invalidou o A9, que só usa percentis. `test_referencia_a9` trava 340. | `dominio/a9.py::zigzag`, `test_referencia_a9` |
 | 7 | **`arredonda_tick` é half-up, não banker's.** 97,1 % dos mids terminam em .5. | `dominio/a9.py::arredonda_tick` |
 | 8 | **a decisão nunca lê o banco.** O banco é arquivo, escrito em lote. | `test_boot` (sobe com DSN morto) |
 | 9 | **contrato do WS:** `ts` em segundos, `pernadas` é CONTAGEM, `ladder` bid primeiro. Sem `ts` o app descarta o frame. | `aplicacao/publicar_estado.py`, `contrato.js`, `test_boot` |
