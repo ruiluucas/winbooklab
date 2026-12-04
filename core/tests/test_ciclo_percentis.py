@@ -28,31 +28,37 @@ from winbookcore.aplicacao.publicar_estado import montar_estado  # noqa: E402
 
 
 def _motor_com(amostras_ms):
-    """Monta o `motor` do contrato a partir de uma lista de ciclos."""
+    """Monta o `motor` do contrato a partir de uma lista de ciclos.
 
-    class W:
-        _ciclos_ms = list(amostras_ms)
-        _lock_ciclos = threading.Lock()
-        _ciclo_ms = amostras_ms[-1] if amostras_ms else 0.0
-        _ciclos = len(amostras_ms)
+    USA A `Aplicacao` DE VERDADE (04/12/2026 — achado T3).
+        Antes esta função definia uma classe `W` LOCAL com uma CÓPIA de
+        `_ciclo_percentil`. O teste medía a cópia: se o cálculo de produção
+        mudasse (interpolação, descarte, teto), a cópia continuava igual e a
+        suíte seguia verde. É a forma mais silenciosa de falso positivo — a
+        asserção está certa, o alvo é que não é o de produção.
 
-        def _ciclo_percentil(self, q):
-            with self._lock_ciclos:
-                a = sorted(self._ciclos_ms)
-            if not a:
-                return None
-            return round(a[min(int(len(a) * q), len(a) - 1)], 2)
+        Agora instanciamos `Aplicacao` e semeamos só `_ciclos_ms`. O
+        percentil vem do método real.
+    """
+    import collections
 
-    w = W()
+    from winbookcore.infra.wiring import Aplicacao
+
+    app = Aplicacao.__new__(Aplicacao)
+    app._ciclos_ms = collections.deque(amostras_ms, maxlen=300)
+    app._lock_ciclos = threading.Lock()
+    app._ciclo_ms = amostras_ms[-1] if amostras_ms else 0.0
+    app._ciclos = len(amostras_ms)
+
     return montar_estado(
         None, {"zonas": [], "pernadas": 0, "alvo": 0, "stop": 0,
                "posicao": None, "trades": [], "stats": {}, "sigma": 0,
                "ativo": False, "mid": None, "modo": "paper"},
         (0, 0), {}, {},
-        ciclo_ms=w._ciclo_ms, ciclos=w._ciclos,
-        ciclo_p50=w._ciclo_percentil(0.50),
-        ciclo_p95=w._ciclo_percentil(0.95),
-        ciclo_p99=w._ciclo_percentil(0.99),
+        ciclo_ms=app._ciclo_ms, ciclos=app._ciclos,
+        ciclo_p50=app._ciclo_percentil(0.50),
+        ciclo_p95=app._ciclo_percentil(0.95),
+        ciclo_p99=app._ciclo_percentil(0.99),
     )["motor"]
 
 
