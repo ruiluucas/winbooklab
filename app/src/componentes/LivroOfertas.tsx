@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Info } from './Tooltip';
 import { fmt, fmtP, separarLadder, type Nivel } from './formato';
+import { Rows3 } from 'lucide-react';
 
 export interface LivroOfertasProps {
   ladder: readonly Nivel[];
@@ -59,7 +60,9 @@ export function LivroOfertas({ ladder, mid, spread, obi, niveis = 5 }: LivroOfer
   return (
     <div className="flex flex-col" data-testid="livro-ofertas">
       <div className="mb-2.5 flex items-center gap-2">
-        <h2 className="flex items-center text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+        <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
+          {/* Rows3: linhas empilhadas de preço — é o que o ladder é. */}
+          <Rows3 className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
           Book
           <Info texto={TIP_BOOK} />
         </h2>

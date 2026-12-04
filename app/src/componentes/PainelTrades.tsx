@@ -1,6 +1,7 @@
 import { Info } from './Tooltip';
 import { fmt, fmtSinal } from './formato';
 import { ScrollArea } from './ui/scroll-area';
+import { Receipt } from 'lucide-react';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from './ui/table';
@@ -51,7 +52,9 @@ export function PainelTrades({ trades, n, mediana, sigma, limite = 12 }: PainelT
   return (
     <section className="panel min-w-0 rounded-[10px] border border-panel-border bg-panel p-3.5">
       <div className="mb-2.5 flex items-center gap-2">
-        <h2 className="flex items-center text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+        <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
+          {/* Receipt: cada linha do painel é um comprovante de operação. */}
+          <Receipt className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
           Últimos trades
           <Info texto={DICA} />
         </h2>
