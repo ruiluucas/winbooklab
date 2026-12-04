@@ -129,7 +129,7 @@ def test_estrategia_enxerga_zonas_do_dado_vivo(coletor):
 
 # ------------------------------------------------------------------- WS
 def test_ws_entrega_estado_e_aceita_comandos(coletor):
-    import websockets
+    from winbookcore.cliente_ws import sessao
 
     async def cenario():
         motor = SessaoA9(SIMB)
@@ -165,7 +165,7 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
         await srv.iniciar()
         try:
             out = {"estados": [], "acks": []}
-            async with websockets.connect(f"ws://127.0.0.1:{porta}") as ws:
+            async with await sessao(f"ws://127.0.0.1:{porta}") as ws:
                 for _ in range(4):
                     m = json.loads(await asyncio.wait_for(ws.recv(), 5))
                     if m.get("tipo") == "estado":
@@ -197,7 +197,7 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
 
 
 def test_ws_push_tem_cadencia_de_100ms(coletor):
-    import websockets
+    from winbookcore.cliente_ws import sessao
 
     async def cenario():
         def provedor():
@@ -212,7 +212,7 @@ def test_ws_push_tem_cadencia_de_100ms(coletor):
         await srv.iniciar()
         try:
             stamps = []
-            async with websockets.connect(f"ws://127.0.0.1:{porta}") as ws:
+            async with await sessao(f"ws://127.0.0.1:{porta}") as ws:
                 t0 = time.time()
                 while time.time() - t0 < 1.0:
                     await asyncio.wait_for(ws.recv(), 2)

@@ -177,21 +177,16 @@ def check_book(cur, sym, desde):
 def check_ws(porta=8765, timeout=3.0):
     """5. O JSON microestrutura está no frame do WebSocket?"""
     print(f"\n5. PAYLOAD DO WEBSOCKET (:{porta})")
+    # picows (05/12/2026): decisão de arquitetura — uma só pilha de WS.
     try:
-        import asyncio
-        import websockets
+        from winbookcore.cliente_ws import pedir_json_sync
     except ImportError:
-        print("   AVISO biblioteca `websockets` ausente; pulando.")
+        print("   AVISO cliente WS do projeto ausente; pulando.")
         return None
 
-    async def _le():
-        uri = f"ws://127.0.0.1:{porta}"
-        async with websockets.connect(uri, open_timeout=timeout) as ws:
-            msg = await asyncio.wait_for(ws.recv(), timeout=timeout)
-            return json.loads(msg)
-
     try:
-        frame = asyncio.run(_le())
+        frame = pedir_json_sync(f"ws://127.0.0.1:{porta}", None,
+                                timeout_s=timeout)
     except Exception as e:  # noqa: BLE001
         print(f"   AVISO não consegui ler o WS: {str(e)[:100]}")
         return None

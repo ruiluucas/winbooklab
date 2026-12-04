@@ -146,7 +146,7 @@ def test_coletor_popula_estado_e_motor_ve_mid():
 # ---------------------------------------------------------- websocket
 def test_ws_entrega_estado_valido():
     """Consome o WS com cliente Python e valida o envelope do contrato.js."""
-    import websockets
+    from winbookcore.cliente_ws import sessao
     from winbookcore.servidor_ws import ServidorWS
 
     async def cenario():
@@ -176,7 +176,7 @@ def test_ws_entrega_estado_valido():
         await servidor.iniciar()
         try:
             recebidos = []
-            async with websockets.connect("ws://127.0.0.1:8799") as ws:
+            async with await sessao("ws://127.0.0.1:8799") as ws:
                 for _ in range(3):
                     recebidos.append(json.loads(await asyncio.wait_for(ws.recv(), 5)))
                 await ws.send(json.dumps({"cmd": "ping"}))
