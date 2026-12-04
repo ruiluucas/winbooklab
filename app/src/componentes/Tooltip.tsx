@@ -8,29 +8,43 @@
 //
 // A API NÃO MUDOU: `<Tooltip texto="..." className="...">alvo</Tooltip>`.
 // Os 11 componentes que usam continuam iguais; só o motor trocou.
+import { Info as InfoIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 export { Tooltip, TooltipProvider } from './ui/tooltip';
 import { Tooltip } from './ui/tooltip';
 import { useRef, type ReactNode } from 'react';
 
 /** O `<span class="info" data-tip="…">i</span>` do original. */
+/**
+ * "Info" com ÍCONE de verdade, não a letra `i`.
+ *
+ * A letra em fonte mono dentro de um círculo imitava um ícone; ao lado de
+ * ícones do lucide (traço 2, viewBox 24) ficava claramente de fora da
+ * linguagem visual. `Info` do lucide tem o mesmo papel sem falsificar.
+ */
 export function Info({ texto, className = 'ml-1' }: { texto: string; className?: string }) {
   return (
     <Tooltip texto={texto} className={`${className} cursor-help`}>
-      <span
+      <InfoIcon
         aria-label="informação"
-        className="grid h-[13px] w-[13px] place-items-center rounded-full border border-panel-border font-mono text-[9px] font-bold text-panel-dim"
-      >
-        i
-      </span>
+        className="h-[13px] w-[13px] text-panel-dim"
+        strokeWidth={2}
+      />
     </Tooltip>
   );
 }
 
-/** Cabeçalho de painel: h2 + slot de controles à direita. */
-export function CabecalhoPainel({ titulo, children }: { titulo: ReactNode; children?: ReactNode }) {
+/** Cabeçalho de painel: ícone + h2 + slot de controles à direita. */
+export function CabecalhoPainel({ titulo, icone: Icone, children }: {
+  titulo: ReactNode;
+  /** Ícone do lucide. Opcional: nem todo painel tem um símbolo óbvio. */
+  icone?: LucideIcon;
+  children?: ReactNode;
+}) {
   return (
     <div className="mb-2.5 flex items-center gap-2">
-      <h2 className="flex items-center text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+      <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+        {Icone && <Icone className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />}
         {titulo}
       </h2>
       <div className="ml-auto flex items-center gap-2">{children}</div>

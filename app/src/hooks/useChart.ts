@@ -8,6 +8,7 @@ import {
   createChart, CandlestickSeries, HistogramSeries,
   type IChartApi, type ISeriesApi,
 } from 'lightweight-charts';
+import type { UTCTimestamp } from 'lightweight-charts';
 import type { Candle } from '../nucleo/candles';
 import { OPCOES, paraCandle, paraVolume } from './useChart.partes';
 
@@ -92,14 +93,18 @@ export function useChart(): ChartHandle {
 
     if (mudouJanela) {
       serie.setData(lista.map(paraCandle));
-      v.setData(lista.map(paraVolume));
+      // Volume: ponto ausente vira WHITESPACE (buraco explícito), não zero.
+      // `null` do `paraVolume` significa "não sei", e zero desenharia uma
+      // barra de altura zero indistinguível de "nenhum negócio".
+      v.setData(lista.map((c) => paraVolume(c) ?? { time: c.time as UTCTimestamp }));
       // Ancorar no intervalo REAL dos dados: com o core fora do ar a lib ancora
       // em "agora" e os candles vão para a borda direita.
       try { chart.timeScale().setVisibleLogicalRange({ from: -1, to: lista.length + 1 }); } catch { /* versão sem a API */ }
       return;
     }
     serie.update(paraCandle(ultimo));
-    v.update(paraVolume(ultimo));
+    const pontoVol = paraVolume(ultimo);
+    v.update(pontoVol ?? { time: ultimo.time as UTCTimestamp });
   };
 
   return { ref, aplicar };

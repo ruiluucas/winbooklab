@@ -12,6 +12,12 @@ import { BufferColunas, deEstado, type Coluna } from '../nucleo/buffer';
 import type { EstadoWS } from '../nucleo/tipos';
 import type { ResultadoAnalise } from '../store/mercado';
 
+/** Número finito, com fallback. O contrato pode mandar string ou null. */
+const num = (v: unknown, padrao = 0): number => {
+  const n = typeof v === 'number' ? v : Number(v)
+  return Number.isFinite(n) ? n : padrao
+};
+
 const MAX_CRU = 20000;
 
 let agregador = new AgregadorCandles(60, 6000);
@@ -63,8 +69,44 @@ export function limparAnalise(): void {
   colunasCache = [];
 }
 
+/**
+ * Volume agressivo do segundo corrente, em contratos. `null` = core antigo.
+ *
+ * SOMA compra + venda do balde do segundo no `volPorSegundo`. É o mesmo dado
+ * que a faixa lateral usa — fonte única, sem inventar.
+ *
+ * POR QUE NÃO SOMAR A JANELA MÓVEL (`volAgressivo`)
+ *   `volAgressivo` é uma janela deslizante: somar disso a cada mensagem
+ *   contaria o mesmo contrato várias vezes (a janela repete). O balde por
+ *   segundo é discreto e cada contrato aparece uma vez.
+ */
+export function volumeDoSegundo(e: EstadoWS): number | null {
+  if (!e.volPorSegundo || !e.volPorSegundo.length) return null
+  const seg = Math.floor(e.ts)
+  let lo = 0
+  let hi = e.volPorSegundo.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const [s] = e.volPorSegundo[mid]
+    if (s === seg) {
+      const [, compra, venda] = e.volPorSegundo[mid]
+      return num(compra, 0) + num(venda, 0)
+    }
+    if (s < seg) lo = mid + 1
+    else hi = mid - 1
+  }
+  // Segundo presente na lista mas sem entrada = ninguém agrediu AINDA.
+  return 0
+}
+
 export function derivarAnalise(e: EstadoWS): { r: ResultadoAnalise; colunas: readonly Coluna[] } {
-  const r = e.mid !== null && Number.isFinite(e.mid) ? agregador.push(e.ts, e.mid) : null;
+  // VOLUME REAL NO CANDLE (auditoria 04/12/2026 — P0)
+  //   Antes: `push(e.ts, e.mid)` e o gráfico derivava volume de high/low.
+  //   Agora o volume agressivo do segundo entra junto — é o único dado do
+  //   contrato que representa contrato negociado.
+  const r = e.mid !== null && Number.isFinite(e.mid)
+    ? agregador.push(e.ts, e.mid, volumeDoSegundo(e))
+    : null;
   if (e.mid !== null && Number.isFinite(e.mid)) {
     cru.push([e.ts, e.mid]);
     if (cru.length > MAX_CRU) cru.splice(0, cru.length - MAX_CRU);
