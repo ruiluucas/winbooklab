@@ -20,6 +20,8 @@ ESTRATÉGIA COMO PROTOCOLO
 """
 from __future__ import annotations
 
+from collections import deque
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
@@ -116,6 +118,17 @@ class RunnerDeExecucao:
         posicao: Posicao | None = None
         ordem = 0
         ultimo_livro: EventoBook | None = None
+        # JANELA DE LIVROS PARA A LATÊNCIA (04/12/2026 — achado E4)
+        #   `latencia_livro_idx` era guardado e nunca lido: o fill usava
+        #   `ultimo_livro`, o MESMO livro que motivou o sinal. O simulador
+        #   comprava no preço que acabou de ver — look-ahead no teste de
+        #   execução, enquanto o relatório imprimia "latência 50 ms".
+        #
+        #   Guardamos os últimos `latencia_livro_idx + 1` livros. O fill usa o
+        #   mais ANTIGO da janela, que é o livro que existia quando a ordem
+        #   teria chegado ao mercado.
+        janela_livros: deque[EventoBook] = deque(
+            maxlen=max(1, int(getattr(self, "latencia_livro_idx", 1)) + 1))
         ultimo_mid_chamado: float | None = None
         fluxo_no_intervalo = 0.0
 
@@ -136,6 +149,7 @@ class RunnerDeExecucao:
                 intencao = estrategia.ao_tick(ev)
             else:
                 ultimo_livro = ev
+                janela_livros.append(ev)
                 # Mesmo mid = o A9 não mudaria de estado. Chamar `ao_livro`
                 # de novo seria recomputar zigzag e zonas para descartar.
                 if self.so_mid_distinto and ev.mid == ultimo_mid_chamado:
@@ -160,10 +174,15 @@ class RunnerDeExecucao:
             if intencao is not None and ultimo_livro is not None:
                 ordem += 1
                 res.ordens_enviadas += 1
+                # LIVRO DEFASADO (E4): o mais antigo da janela, não o
+                # corrente. Com `latencia_livro_idx=1` isso é o livro
+                # anterior ao sinal — a ordem chega ao mercado um evento
+                # depois de ser decidida, como na vida real.
+                livro_do_fill = janela_livros[0]
                 execucao = executa_mercado(
                     self.perfil,
-                    LivroParaExecucao(ultimo_livro.ladder,
-                                      ultimo_livro.bid, ultimo_livro.ask),
+                    LivroParaExecucao(livro_do_fill.ladder,
+                                      livro_do_fill.bid, livro_do_fill.ask),
                     intencao.direcao, intencao.qtd,
                     volume_negociado=fluxo_no_intervalo)
                 fluxo_no_intervalo = 0.0
