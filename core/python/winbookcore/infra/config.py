@@ -60,11 +60,24 @@ class Config(BaseSettings):
     caminho_intencoes: str = Field(
         default="/app/dados/intencoes.json", alias="WBL_INTENCOES")
 
-    # O WS escuta em 0.0.0.0 DENTRO do container, e o compose publica só em
-    # loopback (`127.0.0.1:8765:8765`). Escutar em 127.0.0.1 aqui dentro
-    # deixaria a porta publicada inútil: o container só o vê em loopback dele.
-    # O que protege é o PUBLISHED, não o bind interno.
-    ws_host: str = Field(default="0.0.0.0", alias="WBL_WS_HOST")
+    # ESCUTA EM LOOPBACK POR PADRÃO (04/12/2026 — achado I2 da auditoria)
+    #
+    #   Antes o default era `0.0.0.0`, com o argumento de que "o compose
+    #   publica só em loopback". O argumento vale DENTRO do compose — mas o
+    #   serviço `core` roda com `network_mode: host`, onde não existe
+    #   mapeamento: o bind do processo é o bind real da máquina.
+    #
+    #   E `wiring.py` monta o servidor com `host=config.ws_host`, então o
+    #   default que vale é ESTE, não o do `servidor_ws.py` (que já era
+    #   127.0.0.1 desde a auditoria de 02/12). Os dois discordavam: o caminho
+    #   testado (compose injeta `WBL_WS_HOST`) escondia o caminho errado
+    #   (rodar o core no host), onde o WS ia para a LAN aceitando
+    #   `ligar`/`parar` sem autenticação.
+    #
+    #   Agora os dois concordam e falham fechado. Quem quer expor define
+    #   `WBL_WS_HOST=0.0.0.0` explicitamente — o cadeado é no default, não na
+    #   possibilidade.
+    ws_host: str = Field(default="127.0.0.1", alias="WBL_WS_HOST")
     ws_port: int = Field(default=8765, alias="WBL_WS_PORT_CONTAINER")
     ws_max_msg_mb: int = Field(default=4, alias="WBL_WS_MAX_MSG")
 
