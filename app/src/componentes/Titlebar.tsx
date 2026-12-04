@@ -4,6 +4,7 @@
 // operador olha e a última que precisa de 10 Hz — reprocessar pílula por
 // mensagem foi uma das causas do travamento na versão vanilla.
 import { useEffect, useState } from 'react';
+import { Settings } from 'lucide-react';
 import { BarraOperacao } from './BarraOperacao';
 import { BotaoJanela, Pilula, selPilulas } from './Titlebar.partes';
 import { useMercado } from '../hooks/useMercado';
@@ -68,19 +69,20 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
           onClick={onConfig}
           className="nao-arrasta grid h-8 w-8 place-items-center rounded-md text-panel-dim transition-colors hover:bg-panel2 hover:text-panel-txt"
         >
-          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none stroke-current [stroke-width:1.2]">
-            <circle cx="8" cy="8" r="2.2" />
-            <path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3" />
-          </svg>
+          {/* Ícone do lucide (04/12/2026). Era um `<svg viewBox="0 0 16 16">`
+              com uma engrenagem desenhada à mão em 8 traços de coordenada
+              fixa: não escalava, mudava de espessura a cada edição e nenhum
+              outro botão do app o seguia. */}
+          <Settings className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden />
         </button>
         <span className="mx-1 h-5 w-px bg-panel-border" />
-        <BotaoJanela d="M2 6h8" titulo="Minimizar" aoClicar={janela.min} />
+        <BotaoJanela icone="min" titulo="Minimizar" aoClicar={janela.min} />
         <BotaoJanela
-          d={maximizada ? 'M3.5 3.5h5v5h-5zM5.5 8.5v1h3v-3h-1' : 'M2.5 2.5h7v7h-7z'}
+          icone={maximizada ? 'rest' : 'max'}
           titulo={maximizada ? 'Restaurar' : 'Maximizar'}
           aoClicar={janela.max}
         />
-        <BotaoJanela d="M3 3l6 6M9 3l-6 6" titulo="Fechar" fechar aoClicar={janela.close} />
+        <BotaoJanela icone="fechar" titulo="Fechar" fechar aoClicar={janela.close} />
       </div>
     </header>
   );
