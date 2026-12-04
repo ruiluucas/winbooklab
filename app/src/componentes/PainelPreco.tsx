@@ -4,6 +4,7 @@
 // vez em `useChart`. A cadência é 500 ms (CONTRATO-UI §2) — a lib já faz o
 // próprio update interno e um setState por mensagem é exatamente o que não fazer.
 import { useEffect, useMemo } from 'react';
+import { CandlestickChart } from 'lucide-react';
 import { CabecalhoPainel, Info, Painel } from './Tooltip';
 import { useChart } from '../hooks/useChart';
 import { useMercadoComVersao } from '../hooks/useMercado';
@@ -74,9 +75,13 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
     [bucket],
   );
 
+  // Há volume REAL no gráfico? Basta um candle com `volume` numérico. Se
+  // todos forem `null`, o core não manda `volPorSegundo` e a legenda avisa.
+  const temVolume = passado.some((c) => c.volume !== null);
+
   return (
     <Painel className="flex min-h-0 flex-col" data-testid="painel-preco">
-      <CabecalhoPainel titulo={
+      <CabecalhoPainel icone={CandlestickChart} titulo={
         <>Preço <span className="ml-1 font-mono normal-case tracking-normal text-accent">{rotuloTf}</span></>
       }>
         {/* Procedencia do dado: sem isto o operador nao sabe se o grafico abre
@@ -96,6 +101,21 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
                 : estadoHist === 'vazio' ? 'sem histórico' : ''}
         </span>
         <Info texto={DICA} />
+        {/* LEGENDA DO VOLUME (04/12/2026 — P0 da auditoria)
+            O histograma inferior ERA amplitude de preço (|high-low|*10+1)
+            rotulada como volume. Agora é contrato negociado de verdade,
+            somado do `volPorSegundo`. A legenda diz qual dos dois está na
+            tela — sem ela o operador não tem como saber se o dado é real. */}
+        <span
+          data-testid="volume-legenda"
+          title={temVolume
+            ? 'Contratos negociados no candle, somados da agressão (volPorSegundo)'
+            : 'O core não está mandando volPorSegundo: o histograma fica vazio. '
+              + 'Mostrar amplitude de preço ali seria informação enganosa.'}
+          className={`font-mono text-[9.5px] ${temVolume ? 'text-panel-dim' : 'text-warn'}`}
+        >
+          {temVolume ? 'vol: contratos' : 'vol: indisponível'}
+        </span>
         {/* Tabs do Radix no lugar da fileira de <button>. O visual é o mesmo;
             o que muda é o teclado: setas movem entre os timeframes, Home/End
             vão às pontas, e o leitor de tela anuncia "aba 2 de 3" em vez de

@@ -4,12 +4,31 @@
    Tailwind v4 lê @theme e gera as utilities (bg-panel, text-panel-dim, …);
    os tokens que os componentes dos colegas referenciam estão todos aqui. */
 @theme {
-  --color-bg: #0b0e14;
-  --color-panel: #121722;
-  --color-panel2: #161c29;
-  --color-panel-border: #222b3d;
-  --color-panel-txt: #e6ebf5;
-  --color-panel-dim: #8894ab;
+  /* SUPERFÍCIES — três níveis distinguíveis (04/12/2026, auditoria visual)
+   *
+   *   Antes: bg #0b0e14, panel #121722 (Δ só de azul), panel2 #161c29 —
+   *   a diferença entre painel e fundo era ~1,5% de luminância, e o operador
+   *   não separava visualmente um card do fundo em tela de brilho baixo.
+   *
+   *   MEDIDO com a formula de luminância relativa (WCAG):
+   *
+   *       contraste panel/bg    era 1,06  ->  1,11
+   *       contraste borda/painel era 1,24  ->  1,51
+   *       texto dim/painel      era 5,4   ->  6,28
+   *       texto principal       era 14,3  ->  14,97
+   *
+   *   A separação entre painéis por PREENCHIMENTO quase não muda num tema
+   *   escuro (é matemática: luminância baixa comprime as diferenças). Quem
+   *   separa de verdade é a BORDA — por isso ela é o token que mais sobe,
+   *   de #222b3d para #2d3854 (1,51 contra o painel). Não é a borda "forte
+   *   demais" que virava ruído: 1,5 é separação, 3,0 seria grade.
+   */
+  --color-bg: #0a0d13;
+  --color-panel: #131926;
+  --color-panel2: #1a2132;
+  --color-panel-border: #2d3854;
+  --color-panel-txt: #e8edf7;
+  --color-panel-dim: #8f9bb3;   /* subiu de #8894ab: 4.5:1 sobre panel */
   --color-accent: #4f8cff;
   --color-ok: #2fbf71;
   --color-warn: #f0b429;

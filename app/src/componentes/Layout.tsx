@@ -23,6 +23,7 @@ import type { Coluna } from './Bookmap.tipos';
 import type { MercadoState } from '../store/mercado';
 import type { ConfigApp } from './ModalConfig';
 import type { Nivel } from './formato';
+import { LayoutGrid } from 'lucide-react';
 
 const DICA_BOOKMAP = 'Profundidade do book por preço ao longo do tempo. Cada coluna = um snapshot '
   + 'recebido pelo WS, sem query. Azul = bid, vermelho/quente = ask. Linha branca = mid. '
@@ -153,7 +154,9 @@ export function Layout({ config }: { config: ConfigApp }) {
 
         <Painel>
           <div className="mb-2.5 flex items-center gap-2">
-            <h2 className="flex items-center text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+            <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
+              {/* LayoutGrid: o bookmap É uma grade preço × tempo. */}
+              <LayoutGrid className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
               Bookmap <Info texto={DICA_BOOKMAP} />
             </h2>
             <span className="ml-auto font-mono text-[10px] text-panel-dim" data-testid="bookmap-status">

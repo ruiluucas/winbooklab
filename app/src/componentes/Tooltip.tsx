@@ -43,7 +43,7 @@ export function CabecalhoPainel({ titulo, icone: Icone, children }: {
 }) {
   return (
     <div className="mb-2.5 flex items-center gap-2">
-      <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+      <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
         {Icone && <Icone className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />}
         {titulo}
       </h2>

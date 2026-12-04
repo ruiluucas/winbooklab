@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { ScrollArea } from './ui/scroll-area';
+import { ScrollText } from 'lucide-react';
 
 export interface PainelLogProps {
   /** Uma entrada por linha. O componente não guarda histórico: o store manda. */
@@ -22,7 +23,9 @@ export function PainelLog({ linhas, aoLimpar, maxAltura = '300px' }: PainelLogPr
       data-testid="painel-log"
     >
       <div className="mb-2.5 flex items-center gap-2">
-        <h2 className="flex items-center text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+        <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
+          {/* ScrollText: o painel é o log rolável do sistema. */}
+          <ScrollText className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
           Diagnóstico
           <span
             className="ml-1 grid h-[13px] w-[13px] cursor-help place-items-center rounded-full border border-panel-border font-mono text-[9px] font-bold text-panel-dim"

@@ -82,7 +82,7 @@ export function ReplayTrade() {
     <div className="flex h-full min-h-0 flex-col gap-3 p-4">
       {/* ─────────── barra de controles */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+        <span className="text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
           Replay
         </span>
 
@@ -198,7 +198,7 @@ export function ReplayTrade() {
 
         {/* ─────────── lista de trades */}
         <Painel className="min-h-0 overflow-auto">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-[.8px] text-panel-dim">
+          <div className="mb-2 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
             Trades do bloco ({tradesDoBloco.length})
           </div>
           {tradesDoBloco.length === 0 ? (
