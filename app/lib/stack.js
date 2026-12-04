@@ -466,10 +466,37 @@ async function subirTudo() {
   return { ok: passos.every((x) => x.ok), passos, estado: await estado() };
 }
 
-/** Derruba a stack na ordem inversa. Não derruba o banco por padrão. */
+/**
+ * Derruba a stack na ordem inversa.
+ *
+ * `fecharApp` (04/12/2026 — pedido do dono: "ao apertar no exit do app,
+ * desligar tudo menos o MT5, que pode sobreviver sem o app")
+ *   Quando `true`:
+ *     - MT5 e PONTE ficam de pé. O MT5 nasce com `start_new_session=True`
+ *       (abrir_mt5.py:184), então não está na árvore do app e sobrevive
+ *       sozinho; a ponte sobe junto com ele e sem ela o terminal fica sem a
+ *       RPyC que o operador reinicia na mão.
+ *     - `matarWine()` NÃO roda. É ele que mata o terminal (`wineserver -k`)
+ *       e era o motivo de o MT5 sumir junto com o app.
+ *     - O BANCO ENTRA na parada, ao contrário do default. O dono escolheu
+ *       "parar core + andaime + ponte + db".
+ *
+ * `comBanco`
+ *   Força o banco na ordem (o `fecharApp` já o inclui).
+ */
 async function derrubar(opcoes = {}) {
   const passos = [];
-  const ordem = opcoes.comBanco ? ['core', 'db', 'andaime', 'ponte', 'mt5'] : ['core', 'andaime', 'ponte', 'mt5'];
+  let ordem;
+
+  if (opcoes.fecharApp) {
+    // Ordem do dono: core, andaime, db. MT5 e ponte ficam.
+    ordem = ['core', 'andaime', 'db'];
+  } else if (opcoes.comBanco) {
+    ordem = ['core', 'db', 'andaime', 'ponte', 'mt5'];
+  } else {
+    ordem = ['core', 'andaime', 'ponte', 'mt5'];
+  }
+
   for (const nome of ordem) {
     const p = PECAS[nome];
     let r;
@@ -487,11 +514,14 @@ async function derrubar(opcoes = {}) {
     }
     passos.push({ peca: nome, ...r });
   }
+
   // ÚLTIMO passo: encerrar o Wine. Sem isto o `wineserver` fica de pé e
   // relança o terminal64 a cada ~4 s — medido em 25/11, PID novo a cada
   // ciclo, para sempre. `matarPonte()` sozinho não resolve: testado, o
   // terminal sobreviveu com a ponte morta.
-  if (opcoes.comWine !== false) {
+  //
+  // NÃO no fechamento do app: lá o MT5 DEVE sobreviver.
+  if (!opcoes.fecharApp && opcoes.comWine !== false) {
     passos.push({ peca: 'wine', ...(await matarWine()) });
   }
   return { ok: true, passos, estado: await estado() };

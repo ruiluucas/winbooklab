@@ -317,7 +317,18 @@ app.on('before-quit', (evento) => {
       return;                     // nada para limpar: deixa o quit normal
     }
     evento.preventDefault();
-    st.derrubar({ comBanco: false })
+    // FECHA A STACK, PRESERVA O MT5 (04/12/2026)
+    //   Pedido do dono: fechar o app desliga core, andaime e banco, mas o
+    //   MT5 pode sobreviver — ele é o terminal de operação e o operador o
+    //   fecha quando quiser.
+    //
+    //   `fecharApp` tira mt5 e ponte da ordem e PULA `matarWine()`, que é o
+    //   `wineserver -k` que matava o terminal. O MT5 nasce com
+    //   `start_new_session=True`, então não está na árvore do app: ele
+    //   sobrevive por construção, não por sorte.
+    //
+    //   O banco ENTRA aqui (antes era `comBanco:false`).
+    st.derrubar({ fecharApp: true })
       .catch(() => { /* fecha de qualquer forma */ })
       .finally(() => { clearTimeout(trava); libera(); });
   }).catch(() => { clearTimeout(trava); /* estado falhou: não bloqueia */ });
