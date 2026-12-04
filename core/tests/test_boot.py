@@ -25,8 +25,11 @@ sys.path.insert(0, AQUI)
 
 from ponte_falsa import PonteFalsa  # noqa: E402
 
-pytest.importorskip("websockets")
-import websockets  # noqa: E402
+# picows (05/12/2026): decisão de arquitetura — o projeto não usa `websockets`.
+# Antes o teste se pulava quando `websockets` faltava; a dependência real é
+# o cliente do próprio projeto, então é ele que precisa existir.
+pytest.importorskip("picows")
+from winbookcore.cliente_ws import sessao  # noqa: E402
 
 
 def _porta_livre() -> int:
@@ -126,7 +129,7 @@ def test_main_sobe_serve_estado_e_nao_morre_com_banco_fora():
 
         async def cenario():
             out = {"estados": [], "acks": [], "pong": False}
-            async with websockets.connect(f"ws://127.0.0.1:{PORTA_WS}") as ws:
+            async with await sessao(f"ws://127.0.0.1:{PORTA_WS}") as ws:
                 for _ in range(6):
                     m = json.loads(await asyncio.wait_for(ws.recv(), 10))
                     if m.get("tipo") == "estado":
@@ -221,7 +224,7 @@ def _estado_ate(ws_send, condicao, limite=20.0):
     """Lê frames de 'estado' até `condicao(dados)` ou estourar o prazo."""
     async def corpo():
         ultimo = None
-        async with websockets.connect(f"ws://127.0.0.1:{PORTA_WS2}") as ws:
+        async with await sessao(f"ws://127.0.0.1:{PORTA_WS2}") as ws:
             t0 = time.time()
             while time.time() - t0 < limite:
                 m = json.loads(await asyncio.wait_for(ws.recv(), limite))
@@ -260,7 +263,7 @@ def test_ligar_e_parar_abrem_e_fecham_a_ponta(tmp_path):
 
         async def _comando(cmd, condicao, limite):
             """Manda o comando e devolve (ack, primeiro estado que bate)."""
-            async with websockets.connect(f"ws://127.0.0.1:{PORTA_WS2}") as ws:
+            async with await sessao(f"ws://127.0.0.1:{PORTA_WS2}") as ws:
                 await ws.send(json.dumps(cmd))
                 ack = None
                 t0 = time.time()

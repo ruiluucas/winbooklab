@@ -62,7 +62,10 @@ def avalia(d: dict, janela: list) -> tuple[str, dict]:
 
 
 async def roda(ws_url: str, segundos: float) -> None:
-    import websockets
+    # picows (05/12/2026): decisão de arquitetura — uma só pilha de WS no
+    # projeto. `websockets.connect` era uma segunda implementação do mesmo
+    # protocolo dentro da mesma casa.
+    from winbookcore.cliente_ws import transmitir
 
     contagem = Counter()
     exemplos = {}
@@ -70,34 +73,32 @@ async def roda(ws_url: str, segundos: float) -> None:
     ativo_antes = None
     bordas_tocadas = 0
     fim = time.time() + segundos
-    async with websockets.connect(ws_url) as ws:
-        while time.time() < fim:
-            try:
-                bruto = await asyncio.wait_for(ws.recv(), 5)
-            except asyncio.TimeoutError:
-                continue
-            try:
-                d = json.loads(bruto).get("dados") or {}
-            except (ValueError, AttributeError):
-                continue
-            if d.get("mid") is None:
-                continue
-            classe, info = avalia(d, janela=[])
-            contagem[classe] += 1
-            if classe in ("fora-da-borda", "sem-zona"):
-                if classe not in exemplos:
-                    exemplos[classe] = info
-            elif classe == "entraria":
-                bordas_tocadas += 1
-                print(f"!! ENTRARIA  mid={d['mid']}  {info}  posicao ja aberta={d.get('posicao')}")
-            if classe != ultima:
-                print(f"{time.strftime('%H:%M:%S')}  {classe:16s} {info}")
-                ultima = classe
-            # o que a REGRA fez, para separar "sem oportunidade" de "regra parada"
-            ativo_agora = bool(d.get("ativo"))
-            if ativo_antes is not None and ativo_agora != ativo_antes:
-                print(f"   >> ativo mudou: {ativo_antes} -> {ativo_agora}")
-            ativo_antes = ativo_agora
+    def _processa(bruto: str) -> None:
+        # `nonlocal` porque o laço virou callback: `transmitir` chama esta
+        # função a cada frame, e os contadores vivem no escopo de `roda`.
+        nonlocal ultima, ativo_antes, bordas_tocadas
+        try:
+            d = json.loads(bruto).get("dados") or {}
+        except (ValueError, AttributeError):
+            return
+        if d.get("mid") is None:
+            return
+        classe, info = avalia(d, janela=[])
+        contagem[classe] += 1
+        if classe in ("fora-da-borda", "sem-zona"):
+            if classe not in exemplos:
+                exemplos[classe] = info
+        elif classe == "entraria":
+            bordas_tocadas += 1
+            print(f"!! ENTRARIA  mid={d['mid']}  {info}  posicao ja aberta={d.get('posicao')}")
+        if classe != ultima:
+            print(f"{time.strftime('%H:%M:%S')}  {classe:16s} {info}")
+            ultima = classe
+        # o que a REGRA fez, para separar "sem oportunidade" de "regra parada"
+        ativo_agora = bool(d.get("ativo"))
+        if ativo_antes is not None and ativo_agora != ativo_antes:
+            print(f"   >> ativo mudou: {ativo_antes} -> {ativo_agora}")
+        ativo_antes = ativo_agora
 
     total = sum(contagem.values()) or 1
     print("\n=== resumo")

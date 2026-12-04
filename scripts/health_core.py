@@ -60,14 +60,21 @@ IDADE_MAX_S = float(os.getenv("WBL_HEALTH_IDADE_MAX_S", "10"))
 async def _um_frame() -> dict | None:
     """Conecta, pede um frame de estado e devolve `dados`.
 
-    Usa o cliente `websockets` que já está na imagem do core. O timeout é
-    curto de propósito: health que demora é health que atrasa o Docker.
-    """
-    import websockets
+    Usa o cliente `picows` do próprio projeto (05/12/2026).
+        Antes: `import websockets` — uma SEGUNDA pilha de WebSocket dentro da
+        imagem, ao lado do `picows` que serve. Duas implementações versionando
+        o mesmo protocolo por conta própria é dívida silenciosa: um bug de
+        framing reproduzido numa e não na outra faz o health mentir sobre um
+        core que serviria bem.
 
-    async with websockets.connect(f"ws://{HOST}:{PORTA}",
-                                  open_timeout=LEITURA_S) as ws:
-        bruto = await asyncio.wait_for(ws.recv(), timeout=LEITURA_S)
+    O timeout é curto de propósito: health que demora é health que atrasa o
+    Docker.
+    """
+    from winbookcore.cliente_ws import pedir
+
+    bruto = await pedir(f"ws://{HOST}:{PORTA}", None, timeout_s=LEITURA_S)
+    if bruto is None:
+        return None
     msg = json.loads(bruto)
     if msg.get("tipo") != "estado":
         return None

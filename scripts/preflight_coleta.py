@@ -162,21 +162,17 @@ def check_ws(porta=WS_PORTA) -> bool | None:
         print("         (esperado antes de ligar a ponta)")
         return None
     print(f"   {_ok(True)} porta ativa — conferindo o contrato")
+    # picows (05/12/2026): decisão de arquitetura — uma só pilha de WS no
+    # projeto. `websockets` era uma segunda implementação do mesmo protocolo.
     try:
-        import asyncio
-        import websockets
+        from winbookcore.cliente_ws import pedir_json_sync
     except ImportError:
-        print("   AVISO `websockets` ausente; não consigo validar o JSON")
+        print("   AVISO cliente WS do projeto ausente; não consigo validar o JSON")
         return None
 
-    async def _le():
-        async with websockets.connect(f"ws://127.0.0.1:{porta}",
-                                      open_timeout=TIMEOUT_S) as ws:
-            return json.loads(await asyncio.wait_for(ws.recv(),
-                                                     timeout=TIMEOUT_S))
-
     try:
-        frame = asyncio.run(_le())
+        frame = pedir_json_sync(f"ws://127.0.0.1:{porta}", None,
+                                timeout_s=TIMEOUT_S)
     except Exception as e:  # noqa: BLE001
         print(f"   {_ok(False)} conectou mas não leu frame válido: "
               f"{str(e)[:90]}")

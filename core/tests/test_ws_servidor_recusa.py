@@ -45,7 +45,7 @@ def _porta_livre() -> int:
 
 def _roda(origem: str | None, token: str | None = None):
     """Sobe o servidor E conecta no MESMO event loop. Devolve (ok, erro)."""
-    import websockets
+    from winbookcore.cliente_ws import tentar_conectar
 
     porta = _porta_livre()
     resultado: dict = {}
@@ -61,15 +61,11 @@ def _roda(origem: str | None, token: str | None = None):
                 hdrs["Origin"] = origem
             if token is not None:
                 hdrs["x-wbl-token"] = token
-            try:
-                async with websockets.connect(
-                        f"ws://127.0.0.1:{porta}",
-                        additional_headers=hdrs, open_timeout=4):
-                    resultado["ok"] = True
-                    resultado["erro"] = None
-            except Exception as e:  # noqa: BLE001
-                resultado["ok"] = False
-                resultado["erro"] = e
+            # picows (05/12/2026): a recusa É o dado do teste.
+            erro = await tentar_conectar(
+                f"ws://127.0.0.1:{porta}", headers=hdrs, timeout_s=4)
+            resultado["ok"] = erro is None
+            resultado["erro"] = erro
         finally:
             await srv.parar()
 
