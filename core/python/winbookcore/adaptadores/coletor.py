@@ -147,6 +147,35 @@ class _Leitor(threading.Thread):
             raise ErroDeFonte(f"{self.name}: reconexao esgotada")
         self.falhas = 0
 
+        # RECUPERA O BURACO DA QUEDA (04/12/2026 — achado N1)
+        #
+        #   `_recupera_buraco` existia desde 03/12, com medição real do custo
+        #   (10 s em 40 ms, 60 s em 151 ms, 180 s em 503 ms) e orçamento de
+        #   parede — e ZERO chamadores. Toda queda virava LACUNA declarada
+        #   para sempre, mesmo com o MT5 tendo o histórico e ele sendo barato.
+        #
+        #   O lugar é AQUI: é o único ponto em que a ponte acabou de voltar e
+        #   o intervalo perdido ainda é conhecido. `desde()` roda 20×/s e
+        #   responde pelo presente — recuperação é evento de FALHA.
+        #
+        #   SÓ QUEM TEM: `_reconectar` mora em `_Leitor`, base de `ThreadTick`
+        #   E `ThreadBook`; `_recupera_buraco` só existe em `ThreadTick` (book
+        #   não tem fita para recuperar). Por isso o teste de existência.
+        #
+        #   RECUPERAR É OPCIONAL. Se estourar, a coleta tem de seguir do
+        #   presente: perder o passado é ruim, perder o presente junto é pior.
+        #   O próprio método já trata o caso de `planejar` falhar; o `try`
+        #   aqui é a segunda rede, para erro fora dele.
+        recupera = getattr(self, "_recupera_buraco", None)
+        if callable(recupera):
+            try:
+                recupera()
+            except Exception as e:  # noqa: BLE001
+                log.warning("[%s] recuperar buraco falhou (%s): %s",
+                            self.name, type(e).__name__, str(e)[:120])
+                self._registra_erro(
+                    f"{self.name}: recuperacao de lacuna falhou: {str(e)[:120]}")
+
     def _trata_falha(self, rotulo: str, e: Exception) -> bool:
         """Conta a falha e decide se continua. False = encerra a thread.
 
