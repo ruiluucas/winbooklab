@@ -28,23 +28,60 @@ CONSERVADORISMO COMO CONTRATO
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+
+# FONTE ÚNICA DO CUSTO (04/12/2026 — achado E1).
+#   O simulador cobrava 1,3 pts por round-trip enquanto o core paga 10,06.
+#   Importar do domínio, em vez de repetir números, é o que impede os dois
+#   de divergirem de novo em silêncio.
+from winbookcore.dominio.parametros import (
+    CORRETAGEM_PTS,
+    EMOL_PTS,
+    SLIPPAGE_PTS,
+    SPREAD_PTS,
+)
 
 
 @dataclass(frozen=True)
 class PerfilDeExecucao:
     """Premissas de execução. Todos os campos pioram o resultado se crescidos
-    (exceto `taxa_preenchimento_minima`, que ajuda quando cresce)."""
+    (exceto `taxa_preenchimento_minima`, que ajuda quando cresce).
+
+    CUSTO VEM DO DOMÍNIO (04/12/2026 — achado E1 da auditoria, CRÍTICO)
+        Antes: `custo_lado_pts=0.15` e `slippage_pts=0.5`, ou seja **1,3 pts**
+        por round-trip.
+
+        O core paga `CUSTO = SPREAD_PTS + EMOL_PTS + CORRETAGEM_PTS +
+        SLIPPAGE_PTS` = **10,06 pts** (`dominio/parametros.py:49`).
+
+        Delta: 8,76 pts por trade. O relatório que reprovou a A9
+        ("expectativa líquida -0.2714 R por operação") foi produzido com 13%
+        do custo real — e o erro é A FAVOR da estratégia, porque custo menor
+        sempre parece melhor. "Não paga 7,5" nunca foi medido contra 7,5.
+
+        Agora os defaults DERIVAM do domínio, repartidos pelo que cada campo
+        significa:
+
+            custo_lado_pts = (EMOL + CORRETAGEM) / 2   custo transacional/lado
+            slippage_pts   = (SPREAD + SLIPPAGE) / 2   spread/lado, cruzar
+
+        Assim `(custo_lado_pts + slippage_pts) * 2 == CUSTO` por construção, e
+        mudar o parâmetro num lugar só propaga. O teste `test_e1_custo_real`
+        fixa essa igualdade.
+    """
 
     latencia_ms: int = 50            # observação -> ordem no livro
     # Fração do volume negociado no nível que de fato está disponível para
     # preencher a SUA ordem. 1.0 = você é o primeiro da fila (otimista).
     fracao_disponivel: float = 0.25
-    # Custo por contrato por lado, em pontos: emolumentos B3 + corretagem.
-    # Piso de emergência apenas; o custo real deve vir do plano.
-    custo_lado_pts: float = 0.15
-    # Slippage adicional em pontos, por contrato, aplicado contra você.
-    slippage_pts: float = 0.5
+    # Custo transacional por contrato por lado, em pontos: emolumentos B3 +
+    # corretagem. Derivado de `dominio/parametros.py`; NÃO hardcode aqui.
+    custo_lado_pts: float = field(
+        default_factory=lambda: (EMOL_PTS + CORRETAGEM_PTS) / 2)
+    # Spread + slippage por lado, em pontos, aplicado contra você. Cruzar o
+    # spread é o custo de execução que o preço de tela não mostra.
+    slippage_pts: float = field(
+        default_factory=lambda: (SPREAD_PTS + SLIPPAGE_PTS) / 2)
     # Multiplicador do custo de execução (estresse de margem/execução).
     estresse: float = 1.0
 
