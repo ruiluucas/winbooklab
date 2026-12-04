@@ -45,6 +45,22 @@ if [ ! -x "$ELECTRON" ]; then
 fi
 [ -x "$ELECTRON" ] || fora "não consegui instalar o Electron — detalhes em logs/app-launch.log"
 
+# TOKEN DO HANDSHAKE (04/12/2026)
+#   `politica_ws.py` recusa origem `file://`/`null` sem `?token=`, e é essa a
+#   origem que o Electron manda em `loadFile()`. O preload lê
+#   `process.env.WBL_WS_TOKEN` e repassa ao renderer. Sem carregar o .env
+#   aqui, o Electron sobe SEM a variável e a tela fica em "core desconectado"
+#   para sempre — 205 recusas medidas no log do core antes desta correção.
+#
+#   Carregado à mão (não `source`) porque o .env não é shell: valores podem
+#   ter espaços e `#` que o bash interpretaria. Só a linha do token importa.
+RAIZ_APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -z "${WBL_WS_TOKEN:-}" ] && [ -f "$RAIZ_APP/.env" ]; then
+  _tok=$(grep -E '^WBL_WS_TOKEN=' "$RAIZ_APP/.env" | tail -1 | cut -d= -f2-)
+  [ -n "$_tok" ] && export WBL_WS_TOKEN="$_tok"
+  unset _tok
+fi
+
 # ---- renderer atualizado? (04/12/2026) --------------------------------------
 #
 #   `main.js` serve `app/dist/` ESTÁTICO quando não está em modo dev, e
@@ -91,6 +107,9 @@ fi
 # Mesma decisão do app/scripts/smoke.js: sem DISPLAY, o Wayland da sessão;
 # com DISPLAY, X11. `--headless` não serve aqui: a janela é o ponto.
 ARGS=(-no-sandbox)
+# Debug remoto só sob demanda (inspeção). Sem WBL_DEBUG=1 a porta não abre —
+# abrir sempre seria uma superfície a mais no terminal do operador.
+[ -n "${WBL_DEBUG:-}" ] && ARGS+=(--remote-debugging-port=9333)
 if [ -n "${DISPLAY:-}" ]; then
   ARGS+=(--ozone-platform=x11)
 elif [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then

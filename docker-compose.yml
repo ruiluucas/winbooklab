@@ -188,6 +188,14 @@ services:
       #   `WBL_WS_PORT_CONTAINER` é o nome que o código lê; é este que vai.
       WBL_WS_HOST: ${WBL_WS_HOST:-127.0.0.1}
       WBL_WS_PORT_CONTAINER: ${WBL_WS_PORT:-8765}
+      # TOKEN DO HANDSHAKE (04/12/2026)
+      #   `politica_ws.py` exige token para origem `file://`/`null` (que é
+      #   exatamente o que o Electron manda em `loadFile()`). O token NUNCA
+      #   foi configurado: medido, 205 recusas "origem opaca file://" no log
+      #   do core, e a tela mostrando "core desconectado" com o core de pé.
+      #   A proteção existia de um lado só — o core recusava, o app não sabia
+      #   mandar. Aqui ela passa a existir dos dois.
+      WBL_WS_TOKEN: ${WBL_WS_TOKEN:-}
     healthcheck:
       # SAÚDE REAL DA COLETA, NÃO SÓ O SOCKET (auditoria 02/12/2026)
       #   Antes: `create_connection(('127.0.0.1',8765))`. Isso prova apenas
