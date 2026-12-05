@@ -195,3 +195,95 @@ se foi o operador que pediu, o laço do core insiste sozinho (a primeira
 tentativa que der certo aplica o mesmo modo). O cadeado do modo real continua
 **antes** de qualquer I/O: real sem CONFIRMO não abre conexão nenhuma.
 O legado (`MotorA9`, `research/`) não foi tocado — ele roda sobre replay.
+
+---
+
+## ADR-0011 — `COUNT_TICKS` é medição, não arquitetura; rajada se pagina
+
+**Contexto.** `COUNT_TICKS = 600` foi fixado em 23/11/2026 com o feed **BTG**
+(p50 544/s, máx 2.318/s): o lote típico é `taxa × 0,05 s`, então 600 dava 5× de
+folga. A tentativa anterior, 2.000, derrubou a ponte — 2.000 × 20 Hz = 40.000
+linhas/s atravessando RPyC, ciclo de 60.048 ms, captura parada.
+
+Em 05/12/2026 o feed mudou para **Clear** (conta demo) e a ordem de grandeza
+mudou junto. Medido no MT5, janela 09:30–16:00 de 04/12:
+
+| | valor |
+|---|---|
+| ticks TRADE | **1.250.606** |
+| média | ~53/s |
+| picos de rajada | **acima de 600/s** |
+| linhas no banco | 227.980 = **18,2%** |
+
+E o limite não é da ponte, é do nosso `count`: no segundo de 10:30:00,
+`copy_ticks_from(count=5000)` devolveu **5.000** e `copy_ticks_range(1 s)`
+devolveu **643**. O feed tem o dado; nós pedíamos de menos.
+
+**Decisão.** (1) `COUNT_TICKS` fica em 600 — o orçamento por poll continua
+válido e a regressão de 2.000 é real. (2) Quando o lote volta **cheio**, a fonte
+pagina com `PAGINA_COUNT` até esvaziar, deduplicando por assinatura dentro da
+própria paginação. (3) `PAGINAS_MAX` limita o esforço; estourado o teto,
+`lotes_saturados` conta e o log avisa — a perda continua **observável**, que era
+o que não era antes.
+
+**Consequência.** O custo alto só existe onde há negócio que hoje se perde: no
+poll normal o `count` é idêntico ao de antes. Em troca, `_pagina_o_resto` tem
+dois modos de parada (lote curto, ou fonte que repete o mesmo conjunto) e
+precisa de teste para cada um — sem eles, fonte muda gera laço infinito.
+
+**Reverificar** sempre que o feed mudar de corretora.
+
+---
+
+## ADR-0012 — Fuso do MT5: o epoch JÁ é hora de parede
+
+**Contexto.** A auditoria de 04/12 comparava OHLC do banco com o D1 do MT5 e
+divergia 1.265 pontos no fechamento. Parte do diagnóstico foi tempo perdido
+porque o epoch do MT5 era lido com `tz=BRT`, deslocando a janela em 3 h — e a
+busca voltava vazia sem erro, indistinguível de "mercado parado".
+
+**Medição (05/12/2026).** O epoch `1796383920` é **04/12 11:32**, não 08:32. O
+MT5 embala a hora de parede de Brasília num inteiro que *parece* UTC.
+
+**Decisão.** Entrada com `calendar.timegm(quando_naive)`; leitura com
+`fromtimestamp(epoch, tz=timezone.utc)`, **sem aplicar offset**. As duas pontas
+usam a mesma convenção em `scripts/auditar_tops_mt5.py` (`_hora_mt5` /
+`_epoch_mt5`) — misturar `timegm` com `fromtimestamp(..., BRT)` desalinha 3 h.
+
+**Consequência.** O teste ponta a ponta exige a hora **impressa na linha do
+tick**, não só o preço: o cabeçalho vem do input e continua certo com a leitura
+errada. Foi o furo da primeira versão do teste.
+
+---
+
+## ADR-0013 — Legado fica executável, não apagado, e fora do caminho quente
+
+**Contexto.** O caminho de polling de `symbol_info_tick` foi substituído em
+23/11/2026 pelo de janela (`CursorFita`), mas continuava no meio do
+`coletor.py`, competindo por atenção com o caminho real.
+
+**Decisão.** Mover para `adaptadores/legado/polling.py`, com cabeçalho de
+STATUS e os dois defeitos medidos documentados (rajada: dois negócios no mesmo
+ms, o segundo descartado; salto: entre dois polls, o que não foi lido some).
+O `ler_tick()` de `FonteMT5` ganha a mesma marcação inline. Não apagar: é o
+registro do que o modelo de polling fazia e por que o de janela tem o desenho
+que tem.
+
+**Consequência.** `ThreadTick` só cai no legado quando a fonte não implementa
+`ler_ticks_janela` (dublês de teste). Nada de lógica nova no legado.
+
+---
+
+## ADR-0014 — Constante medida aponta para a medição, com data
+
+**Contexto.** `COUNT_TICKS = 600` parecia configuração e era uma medição do feed
+BTG. Quando o feed mudou, o número virou defeito ativo e ninguém sabia que
+deveria ser revisto — foi preciso medir ticks/s contra o feed novo para
+descobrir.
+
+**Decisão.** Todo número no código que veio de medição carrega, no comentário,
+**quando foi medido**, **com que feed/ambiente**, e **quando reverificar**. Este
+arquivo guarda o histórico longo; o código guarda a regra e o ponteiro.
+
+**Consequência.** Comentário deixa de ser narração de bug e passa a ser
+procedência. Um número sem essa marcação é suspeito de ter sido chutado.

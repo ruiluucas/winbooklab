@@ -30,8 +30,8 @@ COPY_TICKS_TRADE = 2
 
 #: Quantos negócios pedir por poll.
 #:
-#: MEDIDO 03/12/2026 (WINZ26, mercado aberto) — e DEPOIS CORRIGIDO duas vezes,
-#: porque a primeira correção derrubou a captura. Registro a sequência inteira:
+#: MEDIDO 03/12/2026 (WINZ26, feed BTG, mercado aberto) — e DEPOIS CORRIGIDO
+#: duas vezes, porque a primeira correção derrubou a captura:
 #:
 #:   1ª medição (taxa por segundo, 60 s de fita):
 #:        p50 = 544/s | p95 = 1.827/s | máx = 2.318/s
@@ -50,13 +50,63 @@ COPY_TICKS_TRADE = 2
 #:            máx 2.318/s × 0,05 s = 116
 #:        600 cobre o pior caso com 5× de folga e cabe no orçamento de 50 ms.
 #:
-#: LIÇÃO: dimensionar por "quantos ticks o mercado faz" sem olhar o custo de
-#: serialização POR POLL transforma medição correta em defeito pior.
+#: ⚠ MEDIÇÃO, NÃO ARQUITETURA (05/12/2026)
+#:     Os 544/s acima sao do feed BTG. O feed mudou para Clear (conta demo,
+#:     server ClearInvestimentos-DEMO) e a ordem de grandeza mudou junto:
+#:
+#:         janela 09:30-16:00 de 04/12, medido no MT5 da Clear:
+#:             ticks TRADE ..... 1.250.606
+#:             media ........... ~53/s
+#:             pior hora ....... 87/s (10h, o payroll)
+#:             picos de rajada . acima de 600/s
+#:
+#:     Com teto de 600 e janela de 1 s, a rajada faz o MT5 devolver os 600
+#:     MAIS ANTIGOS e os novos ficam no fim da lista — nunca chegam. Medido
+#:     no banco: 227.980 de 1.250.606 linhas = 18,2%.
+#:
+#:     A resposta NAO e aumentar a constante: 2.000 ja derrubou a ponte. A
+#:     resposta e PAGINAR — pedir o resto quando o lote volta cheio. Ver
+#:     `_pagina_o_resto` abaixo. O teto fica em 600 (orcamento de serializacao
+#:     por poll continua valendo); o que muda e que lote cheio deixa de ser
+#:     perda silenciosa.
+#:
+#:     RE-VERIFICAR sempre que o feed mudar de corretora.
 COUNT_TICKS = 600
 
-#: Teto de lote que dispara o aviso de saturação. Igual a `COUNT_TICKS`:
-#: quando o lote volta cheio, pode haver mais negócio no mesmo instante.
+#: Teto de lote que dispara paginacao. Igual a `COUNT_TICKS`:
+#: lote cheio = "pode haver mais negocio neste intervalo".
 SATURACAO_LOTE = COUNT_TICKS
+
+#: Quantos lotes extras, no maximo, para esvaziar uma rajada.
+#:
+#: POR QUE UM TETO (05/12/2026)
+#:     Paginar sem limite troca "perda silenciosa" por "laco infinito" quando
+#:     a fonte continua devolvendo o mesmo lote cheio (ponte muda, cursor
+#:     parado). 10 lotes x 600 = 6.000 ticks num poll — cobre uma rajada de
+#:     120 ms a 50.000/s, muito acima de qualquer pico real do WIN.
+#:     Se ainda assim estourar, `lotes_saturados` conta e o log avisa: perda
+#:     continua sendo OBSERVAVEL, que e o que nao era antes.
+PAGINAS_MAX = 10
+
+#: Quantos ticks pedir em cada pagina de recuperacao.
+#:
+#: MEDIDO 05/12/2026 (MT5 da Clear, segundo de 10:30:00, o payroll):
+#:     copy_ticks_from(count=600)  ->    600   <- teto corta
+#:     copy_ticks_from(count=5000) ->  5.000
+#:     copy_ticks_range(1 s)       ->    643   <- o feed TEM mais que 600
+#:
+#: Ou seja: o teto de COUNT_TICKS (600) e o que corta, nao a ponte. Numa
+#: rajada real o feed entrega milhares por segundo.
+#:
+#: So e usado DEPOIS de o primeiro lote voltar cheio — nunca no poll normal.
+#: E o que evita a regressao de 2000 x 20 Hz (40.000 linhas/s, ponte travada):
+#: o custo alto existe apenas onde ha negocio que hoje se perde.
+PAGINA_COUNT = 5_000
+
+
+def segundo_do(time_msc: int) -> int:
+    """Segundo epoch de um `time_msc` (o parametro que `copy_ticks_from` usa)."""
+    return int(time_msc) // 1000
 
 
 def _normaliza_linha(x) -> tuple:
@@ -257,6 +307,28 @@ class FonteMT5:
             if _aceita_timeout(self._c):
                 kwargs["timeout"] = 8 if count else 5
             linhas = self._c.copy_ticks_from(desde_s, **kwargs)
+
+            # ─── PAGINACAO (05/12/2026) ────────────────────────────────
+            #   Ate aqui, lote cheio so ERA CONTADO (`lotes_saturados`). O
+            #   comentario admitia: "deteccao sem paginacao ainda nao
+            #   recupera o excedente". Com o feed BTG caindo em 600 com
+            #   folga, isso nao doia. Com a Clear, 82% da fita ficava de
+            #   fora — medido: 227.980 de 1.250.606 linhas.
+            #
+            #   `copy_ticks_from` devolve os negocio MAIS ANTIGOS a partir de
+            #   `desde_s`. Se vier lotado, pede de novo a partir do ULTIMO
+            #   `time_msc` recebido — o resto da rajada esta depois dele.
+            #
+            #   NAO usar `count` maior no primeiro pedido: 2.000 ja derrubou
+            #   a ponte (ver o comentario da constante). Paginar mantem o
+            #   orcamento POR POLL e so gasta mais quando ha mais negocio.
+            if len(linhas or []) >= SATURACAO_LOTE:
+                linhas, paginas, sobrou = self._pagina_o_resto(
+                    linhas, desde_s, kwargs)
+                if sobrou:
+                    # Ainda cheio depois de PAGINAS_MAX: a perda continua
+                    # possivel, mas agora e DECLARADA no log em vez de sumir.
+                    self.lotes_saturados += 1
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
         finally:
@@ -283,6 +355,106 @@ class FonteMT5:
         if not linhas:
             return []
         return [_normaliza_linha(x) for x in linhas]
+
+    def _pagina_o_resto(self, primeira: list, desde_s: int,
+                        kwargs: dict) -> tuple[list, int, bool]:
+        """Continua pedindo ate o lote vir curto.
+
+        POR QUE AQUI E NAO NO CURSOR (05/12/2026)
+            O cursor (`cursor_fita.py`) deduplica por assinatura e sabe o que
+            ja consumiu — mas ele recebe o lote JA TRUNCADO. Ele nunca soube
+            que existia um 601º. A fonte e a unica que pode pedir de novo, e
+            e ela que conhece o `count` e o `desde_s`.
+
+        POR QUE AUMENTAR O `count` E NAO SO AVANCAR O SEGUNDO
+            `copy_ticks_from` recebe `desde` em SEGUNDOS. Medido no MT5 da
+            Clear em 05/12/2026, no segundo de 10:30:00:
+
+                copy_ticks_from(count=600)  ->    600 ticks
+                copy_ticks_from(count=5000) ->  5.000 ticks
+                copy_ticks_range(1 s)       ->    643 ticks
+
+            Ou seja: o feed TEM mais de 600 no MESMO segundo, e o teto de 600
+            e o que corta. Avancar para `ultimo_msc // 1000` nao ajuda quando
+            a rajada cabe toda no mesmo segundo — volta o mesmo lote.
+
+            Entao cada pagina pede `PAGINA_COUNT` de uma vez, e so quando a
+            fonte para de crescer (mesmo ultimo `time_msc`) e que se recorre
+            ao segundo seguinte.
+
+        O CUSTO DE PEDIR MAIS — e por que nao voltar a COUNT_TICKS = 2000
+            O comentario da constante registra a medicao: 2.000 x 20 Hz =
+            40.000 linhas/s atravessando RPyC, ciclo de 60.048 ms, ponte
+            travada. Mas isso era pedir 2.000 em TODO poll, inclusive nos
+            ociosos (a maioria). Aqui o `PAGINA_COUNT` so e usado quando o
+            PRIMEIRO lote ja voltou cheio — rajada real. No caso comum o custo
+            e identico ao de hoje.
+
+        DEVOLVE (linhas, paginas, sobrou)
+            `sobrou=True` quando ainda vinha cheio depois de `PAGINAS_MAX`.
+        """
+        total = list(primeira)
+        paginas = 0
+        ultimo_msc = max(int(x[5]) for x in total)  # I_MS na tupla canonica
+        #: Assinatura do que ja entrou, para nao duplicar entre paginas.
+        #:
+        #: POR QUE ISSO E OBRIGATORIO AQUI (05/12/2026)
+        #:   `copy_ticks_from` recebe `desde` em SEGUNDOS. Pedir de novo a
+        #:   partir de `ultimo_msc // 1000` repete o segundo inteiro — com
+        #:   1.800 ticks no mesmo segundo, a pagina devolve os MESMOS 1.800 e
+        #:   o total vira 3.600. Medido no teste antes desta correcao:
+        #:   "chegaram 2400 de 1800".
+        #:
+        #:   O cursor deduplica depois, mas contar duas vezes aqui ja teria
+        #:   custado serializacao e — pior — mascarado o tamanho real da
+        #:   recuperacao. Deduplicar na fonte e o que torna `PAGINA_COUNT`
+        #:   uma medida honesta do que existe.
+        vistos: set[tuple] = {
+            (int(x[5]), float(x[3]), float(x[7]), int(x[6])) for x in total
+        }
+        segundo = desde_s
+
+        while paginas < PAGINAS_MAX:
+            pedido = dict(kwargs)
+            pedido["count"] = PAGINA_COUNT
+            linhas = self._c.copy_ticks_from(segundo, **pedido)
+            paginas += 1
+            if not linhas:
+                return total, paginas, False
+
+            novas = []
+            for x in linhas:
+                assinatura = (int(x[5]), float(x[3]), float(x[7]), int(x[6]))
+                if assinatura in vistos:
+                    continue
+                vistos.add(assinatura)
+                novas.append(x)
+
+            novo_ultimo = max(int(x[5]) for x in linhas)
+            progresso = novo_ultimo > ultimo_msc
+            total.extend(novas)
+            if progresso:
+                ultimo_msc = novo_ultimo
+
+            if len(linhas) < PAGINA_COUNT:
+                # lote curto: esvaziou.
+                return total, paginas, False
+
+            if not progresso:
+                # A fonte devolveu o mesmo conjunto cheio. Dentro do MESMO
+                # segundo isso e esperado (o `desde` nao muda) — o proximo
+                # movimento e tentar o segundo seguinte. Se ja estamos no
+                # segundo seguinte e ainda nao ha progresso, a fonte esta
+                # muda: parar e contar.
+                if segundo > segundo_do(ultimo_msc):
+                    return total, paginas, True
+                segundo = segundo_do(ultimo_msc) + 1
+                continue
+
+            # Houve progresso de time_msc: continua do segundo do novo ultimo.
+            segundo = segundo_do(ultimo_msc)
+
+        return total, paginas, True
 
     def tick_de_linha(self, linha) -> Tick:
         """Tupla da ponte -> `Tick` de domínio.
@@ -387,6 +559,18 @@ class FonteMT5:
 
     def ler_tick(self) -> Tick | None:
         """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`).
+
+        ⚠ LEGADO (05/12/2026) — NÃO USAR EM PRODUÇÃO.
+            `symbol_info_tick` lê o ÚLTIMO tick conhecido, sem buffer: entre
+            duas chamadas, tudo que veio no meio some. É o defeito nº2 da
+            classe de polling (ver `adaptadores/legado/polling.py`).
+
+            Quem usa: só `ThreadTick._run_polling()` — que só roda quando a
+            fonte NÃO implementa `ler_ticks_janela`, isto é, em dublês de
+            teste antigos. `FonteMT5` em produção sempre implementa.
+
+            Mantido porque três testes exercitam o caminho e porque apagar
+            perderia a referência do que o modelo de polling fazia.
 
         AGRESSÃO VEM DAS FLAGS (21/11/2026)
             `lado_das_flags()` usa `TICK_FLAG_BUY`/`TICK_FLAG_SELL` quando o

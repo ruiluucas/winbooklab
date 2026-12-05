@@ -636,30 +636,17 @@ class ThreadTick(_Leitor):
 
     # -------------------------------------------------- caminho legado
     def _run_polling(self):
-        ant = None
-        while not self.parar_ev.is_set():
-            t0 = time.time_ns()
-            try:
-                t = self.fonte.ler_tick()
-                self._sucesso()
-                if t is None:
-                    self.parar_ev.wait(INTERVALO_TICK_S)
-                    continue
-                if t.time_msc == ant:
-                    self.parar_ev.wait(0.02)
-                    continue
-                ant = t.time_msc
-                self.aplica.aplicar_tick(t)
-            except ErroDeFonte as e:
-                if not self._trata_falha("tick", e):
-                    return
-                ant = None
-                continue
-            except Exception:  # noqa: BLE001
-                log.exception("[tick] erro inesperado")
-                self.parar_ev.wait(1.0)
-                continue
-            self._espera(t0, INTERVALO_TICK_S)
+        """LEGADO — polling de `symbol_info_tick`. Ver `legado/polling.py`.
+
+        O corpo foi movido para `adaptadores/legado/polling.py` (05/12/2026):
+        ele competia por atenção com o caminho de janela, que é o único usado
+        em produção. O método fica aqui só como ponte de chamada, para os
+        testes antigos que exercitam `run()` com fonte sem `ler_ticks_janela`
+        continuarem funcionando.
+        """
+        from .legado.polling import laco_de_polling
+
+        return laco_de_polling(self)
 
 
 class Coletor:
