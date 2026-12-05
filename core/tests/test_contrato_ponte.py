@@ -46,6 +46,12 @@ EXIGIDOS = [
     "exposed_order_send",
     "exposed_agora_servidor",
     "exposed_last_error",
+    # Auditoria de divergencia OHLC (05/12/2026). `copy_rates_range` e o que o
+    # MT5 ACHA que o candle e; `symbol_info` diz QUAL contrato o terminal tem.
+    # Sem os dois, toda divergencia OHLC termina em hipotese: nao da para
+    # separar filtro do terminal, tick orfao da ponte e outro vencimento.
+    "exposed_copy_rates_range",
+    "exposed_symbol_info",
 ]
 
 
