@@ -167,6 +167,18 @@ DDL_COMANDOS = [
     "ALTER TABLE book ADD COLUMN IF NOT EXISTS t_ponte_ns bigint",
     "ALTER TABLE book ADD COLUMN IF NOT EXISTS t_commit_ns bigint",
     "ALTER TABLE book ADD COLUMN IF NOT EXISTS rtt_ponte_ns bigint",
+    # ---- cobertura de fita (05/12/2026, auditoria de durabilidade) --------
+    # ONDE A CAPTURA PAROU, persistido. `CursorDeRecuperacao.ultimo_coberto_s`
+    # vivia so em memoria: um SIGKILL zerava no boot seguinte e o furo entre a
+    # ultima linha gravada e a abertura nao era recuperado por ninguem.
+    # Primeira versao vive AQUI (DDL idempotente em runtime) para fechar a
+    # diferenca num banco que ja existe; `core/sql/01-schema.sql` tem a mesma
+    # tabela para banco novo. Os dois tem de concordar.
+    """CREATE TABLE IF NOT EXISTS cobertura (
+         symbol text NOT NULL PRIMARY KEY,
+         ultimo_s bigint NOT NULL,
+         atualizado_em timestamptz NOT NULL DEFAULT now(),
+         versao text)""",
     # Saude da instrumentacao: 1 linha por minuto. Separada do dado de mercado
     # de proposito — nao contamina `tick` nem `book` e pode ser consultada
     # sem varrer hypertable.

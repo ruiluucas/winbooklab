@@ -63,6 +63,12 @@ class EstadoDeMercado:
         # tick. `deque(maxlen=...)` descarta o mais antigo em O(1).
         # `list(...)` continua funcionando em todas as leituras (slicing,
         # iteração, `len`) — o contrato público não muda.
+        #: Onde a captura parou, persistível (05/12/2026). `None` = só memória.
+        #: Vive aqui (e não no `Coletor`) porque é o `ThreadTick` que recebe
+        #: este objeto e sabe o relógio do SERVIDOR.
+        self.cobertura = None
+        #: Teto do furo recuperável sozinho no boot.
+        self.janela_cobertura_s = 3600
         self.mids: deque[float] = deque(maxlen=JAN_MEMORIA)   # espelho p/ diagnóstico
         self.ticks: deque[Tick] = deque(maxlen=TICKS_MAX_PADRAO)
         self.agregado: dict[int, AgregadoSegundo] = {}

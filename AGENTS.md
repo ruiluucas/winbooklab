@@ -158,6 +158,27 @@ estrago era outro: `iniciar()` criava uma segunda thread de watchdog).
 | conexão Postgres | `banco.Gravador._conecta` | `_derruba()` | `test_shutdown.py` |
 | conexão RPyC | `mt5_cliente.ClienteMT5` | `fechar()` | `test_ciclo_vida_conexao.py` |
 | conexão WS | `cliente_ws` (picows) | `with` / `close()` | `app/src/nucleo/__tests__` |
+| cobertura de fita | `dominio/CursorDeRecuperacao` | `cobertura` (tabela) | `test_recuperacao_no_boot.py` |
+
+### 5.1.1 Onde a captura parou sobrevive ao processo
+
+`ultimo_coberto_s` vive no módulo do coletor — sobrevive a `fechar()/reabrir()`
+da ponta, **não ao processo**. Um SIGKILL (OOM, reboot, `docker kill`) zerava, e
+`planejar()` lê 0 como "começo de sessão, sem referência": o furo entre a última
+linha gravada e a abertura ficava órfão, embora o MT5 o reenviasse de graça.
+
+Desde 05/12/2026 a cobertura é gravada na tabela `cobertura` (~1 write/s, não
+1 por lote) e **semeada no boot**, antes do laço de tick. Semeou = há furo =
+`recuperacao_pendente`, o mesmo caminho da queda de ponte.
+
+Janela exposta a um SIGKILL, medida: **até 0,3 s** (`estado.ticks` 0,2 s +
+`lote_seg` 0,1 s). Pequena — e recuperável.
+
+Três guardas no `semear_cobertura`, cada uma por um modo de falha real:
+`None` (primeira sessão) não semeia; valor **no futuro** é ignorado (senão
+`planejar()` calcula intervalo negativo e tudo parece coberto); valor **mais
+velho que `janela_cobertura_s`** não é buscado sozinho (o MT5 pode ter
+rotacionado a fita).
 
 **Ao criar um recurso novo:** diga quem o encerra no mesmo commit. Sem dono
 nomeado, o recurso vaza em silêncio — e vazamento de thread num coletor não

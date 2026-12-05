@@ -48,6 +48,8 @@ class Aplicacao:
     coletar: ColetarSnapshot
     decidir: DecidirEntrada
     comandos: TratarComando
+    #: Onde a captura parou, persistido (05/12/2026). `None` = só memória.
+    cobertura: object = field(default=None)
     # Ligar/parar a leitura do MT5 (abre/fecha o coletor e autoriza a regra).
     # `None` só numa `Aplicacao` construída à mão sem fonte.
     ponta: LigarPonta | None = None
@@ -501,6 +503,14 @@ def montar(config: Config, *, com_banco: bool = True,
     # histórico é buscado na hora (callable), nunca aqui — `montar()` não I/O.
     leitor = app.leitor
     simbolo = config.simbolo
+    # ONDE A CAPTURA PAROU, PERSISTIDO (05/12/2026)
+    #   Sem isto, um SIGKILL zerava `CursorDeRecuperacao.ultimo_coberto_s` e
+    #   o furo entre a última linha gravada e a abertura não era recuperado
+    #   por ninguém. Anexado ao `coletar` (não ao `Coletor`) porque é o
+    #   `ThreadTick` que recebe esse objeto e sabe o relógio do servidor.
+    from ..adaptadores.postgres import CoberturaPostgres
+    app.cobertura = CoberturaPostgres(config.dsn)
+    app.coletar.cobertura = app.cobertura
     app.ponta = LigarPonta(sessao, app.coletor)
     app.ponta.provedor = lambda: leitor.mids_do_dia(simbolo)
     app.comandos.ponta = app.ponta

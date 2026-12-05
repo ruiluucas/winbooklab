@@ -52,6 +52,55 @@ def cursor_de_recuperacao() -> CursorDeRecuperacao:
     return _CURSOR_RECUPERACAO
 
 
+def semear_cobertura(persistencia, simbolo: str, agora_s: int,
+                     janela_max_s: int = 3600) -> int | None:
+    """Adota no BOOT onde a captura parou, lendo do banco (05/12/2026).
+
+    POR QUE ISSO EXISTE
+        `_CURSOR_RECUPERACAO` vive no módulo, então sobrevive a
+        `fechar()/reabrir()` da ponta — mas NÃO sobrevive ao processo. Um
+        SIGKILL, OOM ou reboot zerava `ultimo_coberto_s`, e `planejar()` lê 0
+        como "começo de sessão, sem referência": o furo entre a última linha
+        gravada e a abertura do pregão não era recuperado por ninguém.
+
+    AS TRÊS GUARDAS
+        1. `None` (nunca gravou) -> não semeia. Primeira execução não tem
+           furo: o presente começa agora.
+        2. Valor ABSURDO no futuro (relógio do banco adiantado, ou linha de
+           outro dia vinda de um `TRUNCATE` que não limpou) -> não semeia.
+           Semear com futuro faria `planejar()` calcular intervalo negativo e
+           o coletor considerar tudo coberto para sempre.
+        3. Valor mais velho que `janela_max_s` -> não semeia e registra: o
+           que passou disso o MT5 pode ter rotacionado, e pedir de qualquer
+           jeito criaria lacuna declarada maior que a real.
+
+    Devolve o valor semeado, ou `None` se não semeou.
+    """
+    try:
+        lido = persistencia.ler_cobertura(simbolo)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[cobertura] leitura no boot falhou: %s", str(e)[:120])
+        return None
+    if lido is None:
+        log.info("[cobertura] sem registro no banco: primeira sessão")
+        return None
+    if lido > agora_s:
+        log.error("[cobertura] registro no FUTURO (%ds a frente de agora): "
+                  "ignorado — semear assim faria tudo parecer coberto", 
+                  lido - agora_s)
+        return None
+    atraso = agora_s - lido
+    if atraso > janela_max_s:
+        log.warning("[cobertura] último coberto há %ds (> %ds): furo grande "
+                    "demais para recuperar sozinho; será declarado lacuna",
+                    atraso, janela_max_s)
+        return None
+    _CURSOR_RECUPERACAO.semear(lido)
+    log.info("[cobertura] semeado em %d (%ds atrás): o furo desde então "
+             "será recuperado ao ligar", lido, atraso)
+    return lido
+
+
 def zerar_recuperacao_para_teste() -> None:
     """Só para teste: recomeça a cobertura como num processo novo."""
     global _CURSOR_RECUPERACAO
@@ -130,6 +179,14 @@ class _Leitor(threading.Thread):
         self.fonte = fonte
         self.parar_ev = parar
         self.falhas = 0
+        #: Cobertura persistível (05/12/2026). A thread de tick é quem sabe o
+        #: relógio do SERVIDOR — o único que `copy_ticks_from` aceita — então
+        #: semear e gravar precisa acontecer aqui, não no `Coletor`.
+        #: `aplica` é o `ColetarSnapshot`, não o `Coletor`: a cobertura é
+        #: anexada a ele pelo `Coletor`/`wiring` (ver `ColetarSnapshot.cobertura`).
+        self.cobertura = getattr(aplica, "cobertura", None)
+        self.simbolo = getattr(aplica, "simbolo", "")
+        self.janela_cobertura_s = getattr(aplica, "janela_cobertura_s", 3600)
         #: Rotulo do fluxo ('tick' / 'book'), usado por `_sucesso` para
         #: limpar SO os proprios erros. Ver o docstring de `_sucesso`.
         self.rotulo = nome
@@ -406,6 +463,33 @@ class ThreadTick(_Leitor):
         #   Ao sair do laço é a última chance: o trecho perdido é conhecido
         #   agora, e o cursor (do módulo) ainda tem a marca de onde parou.
         try:
+            # SEMEAR A COBERTURA AO LIGAR (05/12/2026)
+            #   `_CURSOR_RECUPERACAO` vive no módulo e sobrevive a
+            #   fechar/reabrir da ponta — mas NÃO ao processo. Um SIGKILL
+            #   (OOM, reboot, `docker kill`) zerava `ultimo_coberto_s`, e
+            #   `planejar()` lê 0 como "começo de sessão, sem referência": o
+            #   furo entre a última linha gravada e a abertura não era
+            #   recuperado por ninguém, embora o MT5 o reenviasse de graça.
+            #
+            #   Aqui é o ponto certo: a fonte já respondeu o relógio do
+            #   servidor (`_relogio_servidor`), que é o único que
+            #   `copy_ticks_from` aceita. Semear com relógio local daria um
+            #   cursor 3 h no futuro e a recuperação viraria laço vazio.
+            if getattr(self, "cobertura", None) is not None \
+                    and self.recuperacao.ultimo_coberto_s <= 0:
+                try:
+                    semeado = semear_cobertura(self.cobertura, self.simbolo,
+                                               self._relogio_servidor(),
+                                               janela_max_s=self.janela_cobertura_s)
+                    # Semeou = há furo desde o último processo. Sinaliza para
+                    # a volta seguinte buscar — o mesmo caminho do buraco de
+                    # reconexão, que já está medido e testado. Não chama
+                    # `_recupera_buraco` aqui: a ponte acabou de subir e a
+                    # primeira chamada custa ~2 s (medido 03/12/2026).
+                    if semeado is not None:
+                        self.recuperacao_pendente = True
+                except Exception as e:  # noqa: BLE001
+                    log.warning("[cobertura] semear falhou: %s", str(e)[:120])
             while not self.parar_ev.is_set():
                 t0 = time.time_ns()
                 try:
@@ -474,6 +558,22 @@ class ThreadTick(_Leitor):
                         self.recuperacao_pendente = False
                         self._declara_buraco()
                     self.recuperacao.marcar_coberto(self.cursor.agora_s)
+                    # GRAVA A COBERTURA, UMA VEZ POR SEGUNDO (05/12/2026)
+                    #   É o que faz o cursor sobreviver ao processo. Só grava
+                    #   quando o SEGUNDO muda (`a_persistir` devolve None no
+                    #   resto): um UPSERT por lote seriam ~72 mil writes/dia
+                    #   para reescrever o mesmo valor.
+                    #   Falha não derruba a coleta: `marcou_persistido` só
+                    #   anda com confirmação, então a próxima volta tenta de
+                    #   novo com o mesmo valor.
+                    valor = self.recuperacao.a_persistir()
+                    if valor is not None and getattr(self, "cobertura", None):
+                        try:
+                            self.cobertura.gravar_cobertura(self.simbolo, valor)
+                            self.recuperacao.marcou_persistido(valor)
+                        except Exception as e:  # noqa: BLE001
+                            log.warning("[cobertura] gravar falhou: %s",
+                                        str(e)[:120])
                     novos = self.cursor.novos(lote or [])
                     for linha in novos:
                         self.aplica.aplicar_tick(
@@ -647,6 +747,7 @@ class Coletor:
     """
 
     def __init__(self, simbolo, host=None, port=None, *,
+                 cobertura=None, janela_cobertura_s: int = 3600,
                  fonte_book=None, fonte_tick=None, coletar=None, sessao=None):
         self.simbolo = simbolo
         self.host, self.port = host, port
@@ -669,6 +770,12 @@ class Coletor:
         #   o têm; e é SEPARADO do `parar_ev` (que é sinal, não exclusão).
         self._lock_ciclo = threading.RLock()
         self._threads: list[threading.Thread] = []
+        #: Onde a captura parou, para sobreviver ao processo (05/12/2026).
+        #: `None` = só memória (testes, execução sem banco).
+        self.cobertura = cobertura
+        #: Teto do furo que vale a pena recuperar sozinho. Acima disso o MT5
+        #: pode ter rotacionado a fita e pedir criaria lacuna enganosa.
+        self.janela_cobertura_s = janela_cobertura_s
         self.erro: str | None = None
         self._fonte_book = fonte_book
         self._fonte_tick = fonte_tick

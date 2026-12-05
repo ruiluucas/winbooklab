@@ -44,3 +44,20 @@ class LeitorDeHistorico(Protocol):
     """Select único no start, para o zigzag ter base. FORA do loop de decisão."""
 
     def mids_do_dia(self, symbol: str, limite: int = 200_000) -> list[float]: ...
+
+
+@runtime_checkable
+class PersistenciaDeCobertura(Protocol):
+    """Onde a captura PAROU, para sobreviver ao processo (05/12/2026).
+
+    Separado de `RepositorioDeBook` de propósito: gravar a cobertura é uma
+    escrita de ponteiro, não de dado de mercado. Numa transação com um lote
+    de tick, uma falha no UPSERT derrubaria o lote; aqui, perder a escrita só
+    custa pedir de novo ao MT5 no próximo boot.
+    """
+
+    def ler_cobertura(self, symbol: str) -> int | None:
+        """Epoch S do último segundo coberto. `None` = não há registro."""
+        ...
+
+    def gravar_cobertura(self, symbol: str, ultimo_s: int) -> None: ...

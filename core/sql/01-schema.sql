@@ -252,6 +252,36 @@ CREATE INDEX IF NOT EXISTS instrumentacao_ts_idx ON instrumentacao (ts DESC);
 SELECT create_hypertable('instrumentacao', 'ts', if_not_exists => TRUE,
                          chunk_time_interval => INTERVAL '7 days');
 
+-- ------------------------------------------------------------ cobertura ----
+-- ONDE A CAPTURA PAROU (05/12/2026, auditoria de durabilidade)
+--
+-- O PROBLEMA QUE ISTO RESOLVE
+--   A cobertura de fita (`CursorDeRecuperacao.ultimo_coberto_s`) vivia SÓ em
+--   memória. Se o processo morresse (SIGKILL, OOM, reboot), a memória ia
+--   junto: no boot seguinte `ultimo_coberto_s = 0`, que `planejar()` lê como
+--   "começo de sessão, não há referência" — e o furo entre a última linha
+--   gravada e a abertura do pregão NÃO era recuperado por ninguém.
+--
+--   Medido: a janela exposta ao SIGKILL é de até 0,3 s (estado.ticks 0,2 s +
+--   lote_seg 0,1 s). O MT5 reenvia qualquer intervalo por `from_epoch_s`, com
+--   paginação. Não recuperar era escolha, não limitação.
+--
+-- POR QUE UMA TABELA E NÃO UMA COLUNA EM `tick`
+--   O que se quer lembrar é o CURSOR, não a linha. Guardar aqui permite
+--   escrever a cada lote sem tocar no caminho quente de gravação, e sobrevive
+--   a `TRUNCATE tick` (o cursor não é derivável só de max(ts) quando o último
+--   lote foi descartado por teto).
+--
+-- `symbol` na chave: dois instrumentos podem estar em cobertura ao mesmo tempo
+-- (WIN e WDO), cada um com o seu ponto.
+CREATE TABLE IF NOT EXISTS cobertura (
+    symbol        text         NOT NULL PRIMARY KEY,
+    ultimo_s      bigint       NOT NULL,   -- epoch S do último segundo COBERTO
+    atualizado_em timestamptz  NOT NULL DEFAULT now(),
+    versao        text                     -- hash do coletor que gravou
+);
+
+
 -- ---------------------------------------------------------- compressao ----
 -- NATIVA DO TIMESCALEDB. Sem isto o banco cresce sem teto: `book` já estava
 -- em 3,37 M linhas com 4 pregoes, ~840 mil/dia (25 M em 30 dias).

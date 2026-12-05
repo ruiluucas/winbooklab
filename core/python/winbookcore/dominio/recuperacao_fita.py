@@ -154,6 +154,10 @@ class CursorDeRecuperacao:
         #: Segundos que viraram lacuna declarada.
         self.segundos_lacuna: int = 0
         self._relogio = relogio
+        #: Último valor ENTREGUE ao persistidor (evita write por lote).
+        #: `semear()` marca aqui também: o que veio do banco não precisa ser
+        #: regravado, senão todo boot reescreve a mesma linha.
+        self.ultimo_persistido_s: int = 0
 
     # ------------------------------------------------------------ marcas
     def marcar_coberto(self, agora_s: int) -> None:
@@ -165,6 +169,51 @@ class CursorDeRecuperacao:
         """Perdeu a cobertura mas MANTÉM o último ponto — é o que salva."""
         # Deliberadamente NÃO zera `ultimo_coberto_s`: é a memória de onde
         # parou. Zerar aqui era o defeito original.
+
+    # --------------------------------------------------------- persistência
+    def semear(self, ultimo_s: int) -> None:
+        """Adota a cobertura lida do banco no BOOT (05/12/2026).
+
+        O PROBLEMA
+            `ultimo_coberto_s` vivia só em memória. Um SIGKILL (OOM, reboot,
+            `docker kill`) levava a memória junto: no boot seguinte valia 0, e
+            `planejar()` lê 0 como "começo de sessão, sem referência" — o furo
+            entre a última linha gravada e a abertura não era recuperado por
+            ninguém. O MT5 tinha o dado; faltava pedir.
+
+        POR QUE SÓ ANDA PARA FRENTE
+            Semear com um valor MENOR que o corrente recuaria a cobertura e
+            faria pedir de novo um intervalo já coberto (dado duplicado no
+            banco). Um valor ABSURDO (relógio do banco adiantado, linha de
+            outro dia) seria pior: `planejar()` calcularia um intervalo
+            negativo e o coletor acharia que está tudo coberto para sempre.
+            A guarda contra absurdo é do chamador — ele compara com
+            `agora` antes de semear.
+        """
+        if ultimo_s > self.ultimo_coberto_s:
+            self.ultimo_coberto_s = int(ultimo_s)
+        # O que veio do banco já está gravado: não regrava no primeiro lote.
+        if self.ultimo_coberto_s > self.ultimo_persistido_s:
+            self.ultimo_persistido_s = self.ultimo_coberto_s
+
+    def a_persistir(self) -> int | None:
+        """Valor a gravar AGORA, ou `None` se nada mudou desde o último write.
+
+        Chamado a cada lote aceito (20×/s). Sem esta guarda, seria um UPSERT
+        por lote — 72 mil writes/dia para escrever o mesmo segundo.
+        """
+        if self.ultimo_coberto_s > self.ultimo_persistido_s:
+            return self.ultimo_coberto_s
+        return None
+
+    def marcou_persistido(self, valor_s: int) -> None:
+        """Confirma que o banco recebeu `valor_s`. Só então o cursor anda.
+
+        Falha de escrita NÃO anda o cursor: se o banco está fora, a próxima
+        chamada de `a_persistir()` devolve o mesmo valor e tenta de novo.
+        """
+        if valor_s > self.ultimo_persistido_s:
+            self.ultimo_persistido_s = int(valor_s)
 
     # ---------------------------------------------------------- planejar
     def planejar(self, agora_s: int,
