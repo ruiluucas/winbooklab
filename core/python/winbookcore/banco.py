@@ -441,9 +441,24 @@ class Gravador:
         # mesmo (symbol, ts, lado, nivel) colidiam.
         #
         # Posições vêm da ordem do INSERT em `SCHEMA` acima; o teste
-        # `test_n3_dedup_banco.py` confere a correspondência.
+        # `test_n3_dedup_banco.py` lê a chave DAQUI e a aplica sobre linhas
+        # geradas por `Gravador.empurra_tick`.
+        #
+        # CORRIGIDO 05/12/2026: era `(1, 2, 8)`, e o índice 8 é `versao`.
+        # `versao` é o hash do código do coletor — IGUAL em toda linha de uma
+        # mesma execução. A chave (symbol, time_msc, versao) colapsava todos os
+        # negócios do mesmo milissegundo num só. Medido: 3 linhas -> 1, com
+        # t_recv_ns 111 e 222 distintos virando uma.
+        #
+        #   INSERT INTO tick (ts, symbol, time_msc, bid, ask, last, volume,
+        #                     lado_inferido, versao, t_recv_ns, ...)
+        #                     0    1       2         3    4    5     6
+        #                     7              8       9
+        #
+        # `t_recv_ns` está no 9. É ele que distingue dois negócios no mesmo
+        # milissegundo — o motivo de estar na chave natural.
         livros = _sem_repetidos(livros, (1, 0, 2, 3, 4))
-        ticks = _sem_repetidos(ticks, (1, 2, 8))
+        ticks = _sem_repetidos(ticks, (1, 2, 9))
 
         cur = conn.cursor()
         try:

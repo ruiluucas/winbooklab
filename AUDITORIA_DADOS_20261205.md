@@ -224,3 +224,108 @@ Criado `lacuna` + views `v_retorno_1s` (recusa retorno que cruza buraco), `v_min
 | O banco é fiel ao MT5? | **Não medido.** Falta segunda |
 | O volume está certo? | **0,62% inflado** por repetição; escala correta |
 | O gráfico desenha preço negociado? | **Não.** Desenha mid |
+
+---
+
+# ADENDO — 05/12/2026, 15:20
+
+**Este adendo CORRIGE três afirmações do documento acima. O texto original fica
+como está, para que o erro e a correção sejam ambos rastreáveis.**
+
+## A.1 O banco NÃO era fiel ao que recebeu
+
+O §9 dizia "O banco é fiel ao que recebeu: Sim". **Está errado.**
+
+A deduplicação em `core/python/winbookcore/banco.py` usava a chave
+`(1, 2, 8)` — e o índice 8 da tupla do `tick` é **`versao`**, não `t_recv_ns`.
+`versao` é o hash do código do coletor, **idêntico em toda linha** da mesma
+execução. Logo a chave efetiva era `(symbol, time_msc, versao)`, que **colapsa
+todo negócio do mesmo milissegundo num só**.
+
+Medido, com o caminho de produção (`Gravador.empurra_tick` +
+`_tick_como_gravador` + `_grava` real, `_copia` interceptado):
+
+| chave | ticks empurrados | ticks que chegaram ao COPY |
+|---|---|---|
+| `(1, 2, 8)` — defeito | 3 (t_recv_ns 111, 222, 999) | **1** |
+| `(1, 2, 9)` — correção | 3 (t_recv_ns 111, 222, 999) | **3** |
+
+Corrigido no **commit que acompanha este adendo** (a produção passa a deduplicar
+por `t_recv_ns`).
+
+Versões em circulação, para que um dia de dado saiba com que código foi gerado
+(a coluna `versao` de `tick` carrega esse hash):
+
+| `versao_coletor()` | estado |
+|---|---|
+| `e12601a2d005` | **com o defeito** — todas as linhas gravadas até 05/12 15:16 |
+| `248c5d5d6b3f` | **corrigida** — a partir do rebuild de 05/12 15:19 |
+
+## A.2 "0,62% inflado" e o `ON CONFLICT (symbol, time_msc)` — RETIRADOS
+
+O §2 e o §7 afirmavam **0,62% de volume inflado** por repetição, medido como
+9.452 linhas repetidas em 219.182 `time_msc` únicos. **Essa afirmação é
+retirada.** Ela foi calculada assumindo que o banco tinha mais linhas do que
+deveria — quando o defeito real era o oposto: a deduplicação **descartava**
+negócios distintos.
+
+> O texto do §2 (linha "Defeito conhecido: 9.452 linhas...") e do §7 fica
+> INTACTO no documento, como registro do que foi afirmado. A retirada vale
+> a partir daqui. A leitura de que "9.452 são negócios repetidos" está errada:
+> 9.452 é a diferença entre linhas e `time_msc` distintos.
+
+A proposta de correção `ON CONFLICT` sobre `(symbol, time_msc)` também está
+**retirada**: ela teria o mesmo defeito da chave antiga, porque
+`(symbol, time_msc)` não distingue dois negócios no mesmo milissegundo. A chave
+natural correta é `(symbol, time_msc, t_recv_ns)` — que é a UNIQUE já existente
+no schema.
+
+**Mas as releituras existem, e são medíveis.** No dia 04/12 há **1.141 linhas
+idênticas** (mesmo `symbol`, `time_msc`, `last`, `volume`, `flags_tick`, `bid`,
+`ask`) gravadas com **mais de 0,5 s de diferença** entre a primeira e a última —
+o padrão de re-poll de reconexão. É **0,5%** das linhas de `tick` (1.141 de
+228.634). A dedup por `t_recv_ns` **não** as remove, porque `t_recv_ns` muda a
+cada leitura — e é o correto: o UNIQUE do banco é que as barra, e a dedup em
+memória só evita que uma duplicata derrube o COPY inteiro.
+
+Ou seja: as duas coisas convivem. O defeito era colapsar negócios distintos; a
+releitura continua sendo gravada e barrada pelo índice. Remover as duas
+releituras do banco seria trabalho separado, e não muda nenhuma conclusão de
+volume — 1.141 linhas de 228.634.
+
+## A.3 Os ticks de 04/12 estão INCOMPLETOS
+
+Consequência direta de A.1: **toda linha de `tick` gravada antes desta correção
+pode ter perdido negócios** — todos os do mesmo `time_msc` exceto o primeiro.
+
+**Perda não quantificada.** 9.452 é linhas menos `time_msc` distintos, ou seja,
+linhas que **sobreviveram**; não é medida nem piso de perda. Indício: o core
+registrou `tick=3.320.689` em memória às 14:59 (log sem data, atribuído a
+04/12), contra cerca de 193 mil linhas no banco até as 15h. O contador inclui
+releituras, então a razão (~17x) é aproximada.
+
+**Não é possível recuperar do banco.** Os negócios descartados nunca foram
+escritos. Só o MT5 tem (`copy_ticks_range`), e o replay não foi feito.
+
+Isso **questiona** as análises de volume, agressão e microestrutura do §7 — o
+"minuto do payroll com volume abaixo da média" passa a ser **hipótese em
+aberto**: pode ser artefato deste defeito, e não coalescência da ponte. Não há
+medição que separe as duas ainda.
+
+| análise do §7 | estado após A.3 |
+|---|---|
+| volume total 720.496 | **incompleto** — subestima, magnitude desconhecida |
+| contratos/tick 3,15 | **não confiável** |
+| payroll com menos volume que a média | **hipótese**, não conclusão: pode ser este defeito ou coalescência, não medido |
+| retornos de 1 s (p99 2,3 bp) | **válidos** — o preço do primeiro tick de cada ms se mantém |
+| spread, book, OHLC de preço | **válidos** — não passam pela dedup do tick |
+
+## A.4 O que continua valendo do documento original
+
+§1 (contagem de tabelas), §2 na parte de integridade de preço (0 invertido,
+0 `last=0`, 0 fora de faixa), §5 (itens abertos), §6 (as duas correções de app e
+ponte), §8 (`lacuna` + views), e o teste de intervalo do §3.
+
+O que **deixa de valer**: "fiel ao que recebeu", o percentual de volume inflado,
+a proposta de `ON CONFLICT` por `(symbol, time_msc)`, e toda leitura de volume
+do §7.
