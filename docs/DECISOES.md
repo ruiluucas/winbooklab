@@ -272,6 +272,38 @@ que tem.
 **Consequência.** `ThreadTick` só cai no legado quando a fonte não implementa
 `ler_ticks_janela` (dublês de teste). Nada de lógica nova no legado.
 
+**SUPERADO em 05/12/2026 — ver ADR-0015.** O legado foi apagado.
+
+---
+
+## ADR-0015 — Nada de código legado: apagar, não arquivar em execução
+
+**Contexto.** O ADR-0013 manteve o polling como arquivo executável "para
+lembrança". Na prática cobrou três custos: (1) `ler_tick` seguia na porta e no
+`FonteMT5`, então uma implementação nova podia ser escrita contra o modelo
+errado; (2) três testes de domínio passavam por I/O morto só para manter o
+caminho vivo; (3) quem lia o coletor tropeçava em dois modelos concorrentes.
+
+**Decisão.** Apagar de vez, e tornar a ausência explícita:
+- `FonteMT5.ler_tick()` e `ler_tick()` da porta `FonteMercado`: **removidos**.
+- `adaptadores/legado/`: **removido**.
+- `winbookcore/compat/` e o shim `winbookcore/coletor.py`: **removidos**. Os
+  dois testes de pipeline que reexportavam passam a importar
+  `winbookcore.adaptadores.coletor` e `winbookcore.dominio.mercado`.
+- `ThreadTick.__init__` **falha alto** se a fonte não implementa
+  `ler_ticks_janela` — fonte desatualizada é erro de construção, não
+  degradação silenciosa para um modelo que perde dado.
+- `research/`: 113 scripts soltos apagados (nenhum import real); ficaram os 9
+  módulos que `research/testes/` importa de verdade, mais os `.md` e PNGs em
+  `docs/legado/`.
+
+**Consequência.** Saldo negativo de linhas. O "registro para lembrança" fica
+onde não é lido por acidente: este arquivo. E o teste de presença do modelo
+atual (`ler_ticks_janela`) substitui a documentação do modelo antigo.
+
+**O que NÃO se apaga:** resultado de pesquisa. 43 `.md` + 47 PNGs foram
+movidos para `docs/legado/`, não apagados.
+
 ---
 
 ## ADR-0014 — Constante medida aponta para a medição, com data

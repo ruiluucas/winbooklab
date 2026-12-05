@@ -33,7 +33,7 @@ sys.path.insert(0, AQUI)
 
 from ponte_falsa import PonteFalsa  # noqa: E402
 from winbookcore.banco import Gravador  # noqa: E402
-from winbookcore.coletor import Coletor  # noqa: E402
+from winbookcore.adaptadores.coletor import Coletor  # noqa: E402
 # SessaoA9 é o sucessor do MotorA9 (removido em 01/12/2026).
 from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.servidor_ws import ServidorWS, valida_modo  # noqa: E402
@@ -274,7 +274,7 @@ def test_gravador_grava_lote_e_conta(coletor, dsn):
 
 def test_gravador_nao_bloqueia_quando_banco_cai(dsn):
     """Banco ruim: produtor nao pode travar. Buffer tem teto e descarta."""
-    from winbookcore.coletor import Snapshot
+    from winbookcore.dominio.mercado import Snapshot
     from datetime import datetime
 
     g = Gravador(SIMB, dsn_url="postgresql://x:y@127.0.0.1:1/nada", lote_seg=0.2)
@@ -296,7 +296,7 @@ def test_gravador_nao_bloqueia_quando_banco_cai(dsn):
 
 def test_buffer_respeita_teto():
     """Teto de linhas: o mais antigo sai, o contador registra o descarte."""
-    from winbookcore.coletor import Snapshot
+    from winbookcore.dominio.mercado import Snapshot
     from datetime import datetime
 
     g = Gravador(SIMB, dsn_url="postgresql://x:y@127.0.0.1:1/nada", teto=50)

@@ -8,8 +8,7 @@ MAPA (a seta de dependência aponta só para dentro)
                   └─> portas/   interfaces             só domínio + stdlib
                         └─> dominio/  A9 e entidades   NADA de fora
 
-    compat/       fachadas com os nomes antigos (winbookcore.estrategia etc.)
-                  existem para os testes originais rodarem contra o código novo.
+    compat/       (REMOVIDO 05/12/2026 — ver ADR-0015)
 
 ONDE ESTÁ O QUÊ
     dominio/a9.py          zigzag, zonas_de, pct, decisao_entrada (puros)

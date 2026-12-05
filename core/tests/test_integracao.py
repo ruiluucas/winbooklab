@@ -26,7 +26,7 @@ import pytest
 AQUI = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(AQUI, "..", "python"))
 
-from winbookcore.coletor import Coletor  # noqa: E402
+from winbookcore.adaptadores.coletor import Coletor  # noqa: E402
 # SessaoA9 é o sucessor do MotorA9 (removido em 01/12/2026).
 from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.mt5_cliente import ClienteMT5, ErroPonte  # noqa: E402
@@ -211,7 +211,7 @@ def test_ws_entrega_estado_valido():
 def test_gravador_persiste_lote_no_postgres():
     import psycopg2
     from winbookcore.banco import Gravador
-    from winbookcore.coletor import Snapshot, Tick
+    from winbookcore.dominio.mercado import Snapshot, Tick
 
     marca = f"TESTE_INTEG_{int(time.time())}"
     g = Gravador(SIMB, dsn_url=DSN_T, lote_seg=0.5)

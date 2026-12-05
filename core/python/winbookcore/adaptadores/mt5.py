@@ -569,8 +569,7 @@ class FonteMT5:
     #   contra `lado_das_flags()` direto — a cobertura continua, sem manter
     #   código morto vivo para justificar teste.
     #
-    #   O registro do que o modelo de polling fazia está em
-    #   `adaptadores/legado/polling.py` e no ADR-0013.
+    #   O registro do que o modelo de polling fazia está no ADR-0013.
 
 
 class ExecutorMT5:

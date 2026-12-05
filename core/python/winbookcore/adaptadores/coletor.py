@@ -338,10 +338,15 @@ class ThreadTick(_Leitor):
         self.recuperacao = cursor_de_recuperacao()
         #: Há buraco a recuperar, a executar na próxima volta bem-sucedida.
         self.recuperacao_pendente = False
-        self.usa_janela = callable(getattr(self.fonte, "ler_ticks_janela", None))
-        if not self.usa_janela:
-            log.warning("[tick] fonte sem copy_ticks_from: usando polling de "
-                        "symbol_info_tick (perde rajadas no mesmo ms)")
+        # A fonte TEM de implementar `ler_ticks_janela` (o modelo de janela).
+        # O caminho de polling, que lia um tick por vez sem buffer, foi
+        # REMOVIDO em 05/12/2026: ele perdia rajada por desenho. Fonte sem a
+        # janela é fonte desatualizada — falhar alto na construção é melhor
+        # que degradar em silêncio para um modelo que já provou perder dado.
+        if not callable(getattr(self.fonte, "ler_ticks_janela", None)):
+            raise ErroDeFonte(
+                f"{type(self.fonte).__name__} nao implementa ler_ticks_janela: "
+                f"o caminho de polling foi removido (perdia rajada no mesmo ms)")
 
     #: Offset (segundos) entre o relógio do servidor MT5 e o local.
     #: Negativo = servidor atrás. Medido uma vez no start.
@@ -388,9 +393,7 @@ class ThreadTick(_Leitor):
         return int(time.time())
 
     def run(self):
-        if self.usa_janela:
-            return self._run_janela()
-        return self._run_polling()
+        return self._run_janela()
 
     # ---------------------------------------------------- caminho novo
     def _run_janela(self):
@@ -633,24 +636,6 @@ class ThreadTick(_Leitor):
 
         log.info("[tick] recuperados %s/%s pedacos (%ss) em %.1fs",
                  recuperados, n_pedacos, total, time.monotonic() - inicio)
-
-    # -------------------------------------------------- legado
-    def _run_polling(self):
-        """LEGADO — polling de `symbol_info_tick`. Ver `legado/polling.py`.
-
-        Só roda quando a fonte NÃO implementa `ler_ticks_janela` — isto é, em
-        dublê de teste construído para o modelo antigo. `FonteMT5` de produção
-        sempre implementa, então este laço nunca executa em produção.
-
-        O corpo mora em `adaptadores/legado/polling.py` (05/12/2026). Aqui fica
-        só a ponte, para não quebrar dublê que exercita `run()`.
-
-        NÃO escrever lógica nova aqui. Se um dublê não tem `ler_ticks_janela`,
-        o dublê é que está desatualizado.
-        """
-        from .legado.polling import laco_de_polling
-
-        return laco_de_polling(self)
 
 
 class Coletor:
