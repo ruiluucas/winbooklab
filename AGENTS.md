@@ -135,6 +135,45 @@ vida, desempenho ou responsabilidades forem de fato separados — `postgres.py`
 delega para `banco.py` de propósito: um fala a língua do domínio, o outro é o
 `COPY FROM STDIN`. **DRY aplicado cegamente no caminho de captura custa tick.**
 
+### 5.1 Dono de recurso (thread, conexão, processo, timer, cache)
+
+Todo recurso que vive além da chamada que o criou precisa de **um dono
+nomeado** e um `parar()` que **não minta**. A regra que nasceu de um defeito
+real (05/12/2026):
+
+> `join(prazo)` é **espera**, não garantia. Quem desiste de esperar **mantém a
+> referência** — senão ninguém mais consegue esperar de novo.
+
+O caso: `Gravador.parar()` fazia `join(5)` e logo `self._thread = None`. Com a
+thread travada em I/O, a referência desaparecia: ninguém mais fazia `join`, e
+como é `daemon=False` o container só morria no SIGKILL, **perdendo o drain do
+buffer**. `Watchdog.parar()` tinha a mesma forma (lá é `daemon=True`, então o
+estrago era outro: `iniciar()` criava uma segunda thread de watchdog).
+
+| recurso | dono | encerra | teste |
+|---|---|---|---|
+| thread `gravador` | `banco.Gravador` | `parar(prazo)` — drain final | `test_lifecycle_recursos.py` |
+| thread `watchdog` | `infra.Watchdog` | `parar(prazo)` | idem |
+| threads book/tick | `adaptadores.Coletor` | `parar()` — recusa órfã | `test_reassinar_*`, `test_ciclo_vida*` |
+| conexão Postgres | `banco.Gravador._conecta` | `_derruba()` | `test_shutdown.py` |
+| conexão RPyC | `mt5_cliente.ClienteMT5` | `fechar()` | `test_ciclo_vida_conexao.py` |
+| conexão WS | `cliente_ws` (picows) | `with` / `close()` | `app/src/nucleo/__tests__` |
+
+**Ao criar um recurso novo:** diga quem o encerra no mesmo commit. Sem dono
+nomeado, o recurso vaza em silêncio — e vazamento de thread num coletor não
+aparece como erro, aparece como "o container não sobe na segunda vez".
+
+**Singletons:** não. Propriedade explícita (um objeto que recebe as dependências
+em `infra/wiring.py`) é mais fácil de testar e de encerrar.
+
+### 5.2 Onde ficam os invariantes executáveis
+
+`core/tests/test_invariantes_estruturais.py` guarda três tabelas: duplicata
+proibida, nome que engana, e `parar()` sem `is_alive()`. Cada linha tem de
+declarar **qual bug ela teria pego**. Nome que você achou feio não entra —
+invariante sem motivo vira folclore. Adicione só quando o defeito **já
+aconteceu e passou despercebido**.
+
 1. **Regra** (`dominio/a9.py`, `dominio/parametros.py`): rode `test_paridade_js.py` — divergir = deixou de ser a estratégia medida.
 2. **Contrato do WS**: `aplicacao/publicar_estado.py` **e** `app/src/nucleo/contrato.ts` **e**
    `app/renderer/nucleo/contrato.js` — os três lados são testados.

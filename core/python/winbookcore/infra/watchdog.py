@@ -146,7 +146,16 @@ class Watchdog:
         self._parar.set()
         if self._thread is not None:
             self._thread.join(prazo)
-            self._thread = None
+            if self._thread.is_alive():
+                # Mesma regra do Gravador (05/12/2026). Aqui a thread e
+                # `daemon=True`, entao nao segura o processo — mas apagar a
+                # referencia faria `iniciar()` criar uma SEGUNDA thread de
+                # watchdog na mesma instancia, e as duas disputariam
+                # `_ultimo`, `maior_intervalo_s` e os contadores de travamento.
+                log.error("watchdog nao terminou em %.1fs — referencia "
+                          "mantida; iniciar() nao vai criar outra", prazo)
+            else:
+                self._thread = None
 
     def stats(self) -> dict:
         with self._lock:

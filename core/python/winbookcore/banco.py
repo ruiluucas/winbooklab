@@ -642,8 +642,18 @@ class Gravador:
         if self._thread is not None:
             self._thread.join(timeout=prazo)
             if self._thread.is_alive():
-                log.error("gravador nao terminou em %.1fs", prazo)
-        self._thread = None
+                # DESISTIU DE ESPERAR (05/12/2026, auditoria de lifecycle)
+                #   A referencia NAO pode ser apagada aqui. `daemon=False`
+                #   significa que esta thread segura o processo: perdido o
+                #   ponteiro, ninguem mais faz `join` e o container so morre
+                #   no SIGKILL — perdendo o drain e o dado do buffer.
+                #   Manter a referencia deixa o proximo `parar()` (ou o
+                #   `finally` do chamador) tentar de novo, e deixa
+                #   `is_alive()` visivel de fora.
+                log.error("gravador nao terminou em %.1fs — thread segue viva "
+                          "(referencia mantida para novo join)", prazo)
+            else:
+                self._thread = None
         self._derruba()
 
     def stats(self):
