@@ -284,14 +284,14 @@ no schema.
 idênticas** (mesmo `symbol`, `time_msc`, `last`, `volume`, `flags_tick`, `bid`,
 `ask`) gravadas com **mais de 0,5 s de diferença** entre a primeira e a última —
 o padrão de re-poll de reconexão. É **0,5%** das linhas de `tick` (1.141 de
-228.634). A dedup por `t_recv_ns` **não** as remove, porque `t_recv_ns` muda a
-cada leitura — e é o correto: o UNIQUE do banco é que as barra, e a dedup em
-memória só evita que uma duplicata derrube o COPY inteiro.
+228.634).
 
-Ou seja: as duas coisas convivem. O defeito era colapsar negócios distintos; a
-releitura continua sendo gravada e barrada pelo índice. Remover as duas
-releituras do banco seria trabalho separado, e não muda nenhuma conclusão de
-volume — 1.141 linhas de 228.634.
+**Nem a dedup em memória nem o UNIQUE `(symbol, time_msc, t_recv_ns)` barram
+releituras: cada leitura gera um `t_recv_ns` novo.** As 1.141 linhas estão no
+banco. Com a chave corrigida, releituras do mesmo lote também passam a ser
+gravadas. Em aberto; **não resolver com `ON CONFLICT (symbol, time_msc)`** —
+essa chave colapsaria negócios distintos, que é o defeito que este commit
+conserta.
 
 ## A.3 Os ticks de 04/12 estão INCOMPLETOS
 
