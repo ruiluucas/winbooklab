@@ -517,6 +517,93 @@ class MT5Service(rpyc.Service):
         # coletor ficava com n_tick=0.
         return _plano(_converte_ticks(ticks))
 
+    def exposed_copy_rates_range(self, symbol: str, timeframe: int,
+                                 de_epoch_s: int, ate_epoch_s: int):
+        """Barras OHLC NATIVAS do MT5 — a fonte que o grafico dele desenha.
+
+        POR QUE ESTA FUNCAO EXISTE (05/12/2026)
+            A auditoria de 04/12 comparou nosso candle com o do MT5 usando os
+            TICKS que gravamos. Divergiu 1.265 pts no fechamento, e nao havia
+            como saber se era filtro do terminal, tick orfao da ponte ou
+            timezone — porque nunca pedimos ao MT5 o que ELE acha que o candle
+            e. Reconstruir do tick e a nossa conta; `copy_rates_range` e a dele.
+
+            Sem isso, todo diagnostico de divergencia OHLC termina em hipotese.
+
+        `timeframe` usa as constantes do MT5: TIMEFRAME_M1 = 1, M5 = 5,
+        M15 = 15, H1 = 16385, D1 = 16408. Aceita o inteiro direto.
+        Datas em SEGUNDOS epoch (o MT5 converte internamente).
+
+        Devolve lista de dicts (nao ndarray): mesmo motivo de
+        `_converte_ticks` — ndarray pelo RPyC vira tipo remoto e cada acesso
+        a campo e um round-trip.
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415 — so existe dentro do Wine
+
+        rates = mt5.copy_rates_range(symbol, int(timeframe),
+                                     int(de_epoch_s), int(ate_epoch_s))
+        if rates is None:
+            return _plano([])
+        # `real_volume` e `tick_volume` sao campos DIFERENTES: o WIN manda
+        # volume real, mas simbolos com apenas tick_volume devolvem 0 no
+        # primeiro. Mandar os dois evita a comparacao trocada que gerou a
+        # razao 354x em 05/12.
+        #
+        # `dtype` mora no ARRAY, nao na linha: `r.dtype.names` estourava com
+        # `AttributeError: 'dict' object has no attribute 'dtype'` (o teste
+        # com MT5 falso pegou — o numpy strucarray nao tem esse problema, mas
+        # ler do array e o que vale para os dois casos).
+        tem_real = False
+        dtype = getattr(rates, "dtype", None)
+        if dtype is not None and getattr(dtype, "names", None):
+            tem_real = "real_volume" in dtype.names
+        return _plano([{
+            "time": int(r["time"]),
+            "open": float(r["open"]),
+            "high": float(r["high"]),
+            "low": float(r["low"]),
+            "close": float(r["close"]),
+            "tick_volume": int(r["tick_volume"]),
+            "real_volume": int(r["real_volume"]) if tem_real else 0,
+            "spread": int(r["spread"]),
+        } for r in rates])
+
+    def exposed_symbol_info(self, symbol: str) -> str | None:
+        """Especificacao do simbolo, como JSON (a ponte serializa tudo).
+
+        O tipo de retorno e `str` porque `_plano` serializa: um dict
+        atravessaria o RPyC como `netref` e `.get()` seria RECUSADO pela
+        ponte restrita. Quem chama tem de fazer `json.loads`.
+
+        POR QUE (05/12/2026)
+            A divergencia de OHLC levantou "e outro vencimento?". Sem
+            `symbol_info` nao da para distinguir WINZ26 de WINF27 — e os dois
+            tem precos diferentes no mesmo dia. Presumir pelo nome do .env e
+            chute. None quando o simbolo nao existe (tipicamente: fora da
+            janela de rolagem de contrato).
+        """
+        import MetaTrader5 as mt5  # noqa: PLC0415
+
+        si = mt5.symbol_info(symbol)
+        if si is None:
+            return None
+        return _plano({
+            "name": str(si.name),
+            "description": str(getattr(si, "description", "") or ""),
+            "path": str(getattr(si, "path", "") or ""),
+            "digits": int(si.digits),
+            "point": float(si.point),
+            "spread": int(si.spread),
+            "trade_tick_size": float(getattr(si, "trade_tick_size", 0.0) or 0.0),
+            "trade_tick_value": float(getattr(si, "trade_tick_value", 0.0) or 0.0),
+            "volume_min": float(getattr(si, "volume_min", 0.0) or 0.0),
+            "trade_contract_size": float(getattr(si, "trade_contract_size", 0.0) or 0.0),
+            "session_deals": int(getattr(si, "session_deals", 0) or 0),
+            "session_buy_orders": int(getattr(si, "session_buy_orders", 0) or 0),
+            "session_sell_orders": int(getattr(si, "session_sell_orders", 0) or 0),
+            "expiration_time": int(getattr(si, "expiration_time", 0) or 0),
+        })
+
     def exposed_market_book_get(self, symbol: str):
         """Livro L2: lista de (tipo, preco, volume). tipo 1=ASK, 2=BID.
 
