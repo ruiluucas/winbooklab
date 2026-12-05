@@ -10,7 +10,9 @@ describe('candles (paridade)', () => {
     expect(a.tamanho).toBe(2)
     // `volume`/`nTicks` desde 04/12 (P0): sem evento de agressão passa `null`,
     // e `null` significa "não sei" — o candle não inventa volume.
+    // mid* desde 05/12: MESMOS valores do OHLC legado (que sempre foi mid).
     expect(a.lista[0]).toEqual({ time: 60, open: 10, high: 12, low: 9, close: 9,
+                                midOpen: 10, midHigh: 12, midLow: 9, midClose: 9,
                                 volume: null, nTicks: 0 })
     expect(a.ultimo?.time).toBe(120)
     expect(a.ultimo?.open).toBe(15)

@@ -37,7 +37,7 @@ describe('estado (puro: nada e mutado no lugar)', () => {
     expect(t.candles.bucketSeg).toBe(300)
     expect(t.candles.tamanho).toBe(1)
     // `volume`/`nTicks` desde 04/12 (P0): sem agressão no frame, `null`.
-    expect(t.candles.ultimo).toEqual({ time: 0, open: 10, high: 14, low: 10, close: 14,
+    expect(t.candles.ultimo).toEqual({ time: 0, open: 10, high: 14, low: 10, close: 14, midOpen: 10, midHigh: 14, midLow: 10, midClose: 14,
                                        volume: null, nTicks: 0 })
     expect(t.sujo.chart).toBe(true)
     expect(s.candles.bucketSeg).toBe(60) // o antigo continua intacto

@@ -28,7 +28,9 @@ import { describe, expect, it } from 'vitest'
 import { decidirDesenho } from './useChart.partes'
 
 const candle = (time: number, close = 100) => ({
-  time, open: 100, high: 101, low: 99, close, volume: 10, nTicks: 1,
+  time, open: 100, high: 101, low: 99, close,
+  midOpen: 100, midHigh: 101, midLow: 99, midClose: close,
+  volume: 10, nTicks: 1,
 })
 
 describe('decidirDesenho', () => {
