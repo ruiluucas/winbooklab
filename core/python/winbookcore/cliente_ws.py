@@ -102,16 +102,6 @@ async def tentar_conectar(
     return None
 
 
-def tentar_conectar_sync(
-    url: str,
-    *,
-    headers: dict | None = None,
-    timeout_s: float = TIMEOUT_PADRAO_S,
-) -> BaseException | None:
-    """`tentar_conectar` para testes síncronos."""
-    return asyncio.run(tentar_conectar(url, headers=headers, timeout_s=timeout_s))
-
-
 async def coletar(
     url: str,
     mensagem: str | None = None,

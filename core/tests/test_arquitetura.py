@@ -236,3 +236,38 @@ def test_raiz_legada_checklist_da_divida():
             f"{arquivo}: esperava `{chamada}` (dívida registrada em "
             "AGENTS.md §7), não achou. Se a dívida foi paga, atualize o "
             "AGENTS.md e esta lista no mesmo commit.")
+
+
+def test_legado_nao_volta_com_nome_que_engana():
+    """`_copy_ticks_legado` foi o NOME mais caro do repositorio. 05/12/2026.
+
+    O metodo NAO era legado: e o caminho RAPIDO. Ele tenta
+    `exposed_copy_ticks_from` (converte o ndarray DENTRO do Wine, ~5 ms) e
+    so cai na conversao local quando a ponte nao tem a conversao remota
+    (~11.500 ms para 500 ticks). O nome convidava a apagar o caminho bom.
+
+    Renomeado para `_copy_ticks_duas_pontes`. Este teste falha se o nome
+    antigo voltar — quem for refatorar no futuro le "legado" e apaga.
+    """
+    fonte = open(os.path.join(PKG, "mt5_cliente.py"), encoding="utf-8").read()
+    assert "_copy_ticks_legado" not in fonte, (
+        "o nome `_copy_ticks_legado` voltou; ele nao e legado — e o caminho "
+        "rapido que tenta `exposed_copy_ticks_from` primeiro")
+    assert "_copy_ticks_duas_pontes" in fonte, (
+        "o metodo `_copy_ticks_duas_pontes` sumiu de `mt5_cliente.py`")
+
+
+def test_preflight_coleta_existe_em_um_lugar_so():
+    """Havia `core/preflight_coleta.py` E `scripts/preflight_coleta.py`,
+    byte-identicos (249 linhas, 05/12/2026). Dois arquivos iguais divergem no
+    primeiro conserto aplicado em um so — que e como os dois `ThreadTick`
+    nasceram. O de `scripts/` e o dono: e o que os humanos rodam.
+    """
+    raiz = os.path.abspath(os.path.join(PKG, "..", "..", ".."))
+    em_core = os.path.exists(os.path.join(raiz, "core", "preflight_coleta.py"))
+    em_scripts = os.path.exists(
+        os.path.join(raiz, "scripts", "preflight_coleta.py"))
+    assert em_scripts, (
+        "`scripts/preflight_coleta.py` sumiu — e o script que os humanos rodam")
+    assert not em_core, (
+        "`core/preflight_coleta.py` voltou: e copia do de `scripts/`")

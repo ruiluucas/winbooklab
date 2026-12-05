@@ -503,15 +503,6 @@ class ClienteMT5:
     def copy_ticks_from(self, from_epoch_s: int, count: int = 2000,
                         flags: int = COPY_TICKS_TRADE,
                         timeout: float | None = None) -> list:
-        """Negócios a partir de `from_epoch_s`.
-
-        `timeout` limita A CHAMADA (03/12/2026). Sem ele vale o
-        `sync_request_timeout` do cliente, que é longo de propósito para
-        operações de trabalho — e foi ele que deixou a thread do tick presa
-        20.000 ms quando a ponte ficou muda. Dublês de teste que não aceitam
-        o kwarg continuam funcionando: o adaptador só o passa quando a
-        fonte os suporta (ver `ler_ticks_janela`).
-        """
         """Negócios a partir de `from_epoch_s`, medindo o RTT da chamada.
 
         Devolve lista de tuplas `(time, bid, ask, last, volume, time_msc,
@@ -527,18 +518,25 @@ class ClienteMT5:
             levantava `ValueError: truth value of an array is ambiguous` e a
             thread do tick morria em loop.
 
+        `timeout` limita A CHAMADA (03/12/2026). Sem ele vale o
+        `sync_request_timeout` do cliente, que é longo de propósito para
+        operações de trabalho — e foi ele que deixou a thread do tick presa
+        20.000 ms quando a ponte ficou muda. Dublês de teste que não aceitam
+        o kwarg continuam funcionando: o adaptador só o passa quando a
+        fonte os suporta (ver `ler_ticks_janela`).
+
         `list(r or ())` estava errado para ndarray: o `or` testa o valor
         booleano da array, que é ambíguo com mais de um elemento.
         """
         t0 = time.perf_counter_ns()
         try:
-            return self._copy_ticks_legado(from_epoch_s, count, flags,
-                                           timeout=timeout)
+            return self._copy_ticks_duas_pontes(from_epoch_s, count, flags,
+                                                timeout=timeout)
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
 
-    def _copy_ticks_legado(self, from_epoch_s: int, count: int,
-                           flags: int, timeout: float | None = None) -> list:
+    def _copy_ticks_duas_pontes(self, from_epoch_s: int, count: int,
+                                flags: int, timeout: float | None = None) -> list:
         """Negócios como tuplas, convertidos DENTRO do Wine.
 
         MEDIDO (23/11/2026, ao vivo contra a ponte antiga)
