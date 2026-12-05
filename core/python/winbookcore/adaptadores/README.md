@@ -1,7 +1,9 @@
 # adaptadores/ — onde o mundo real entra
 
 **O que é.** `FonteMT5`/`ExecutorMT5` (RPyC), `GravadorPostgres`/`LeitorPostgres`
-(batch em TimescaleDB) e `PublicadorWS` (servidor WebSocket). Cada um
+(batch em TimescaleDB), `PublicadorWS` (servidor WebSocket, sobre picows) e
+`historico.py` (paginação de fita). O `Coletor` (`coletor.py`) também mora aqui:
+é quem abre as duas threads de leitura e alimenta `SessaoA9`. Cada um
 **implementa uma porta** e traduz formato de fora ↔ entidade de domínio.
 
 **PODE importar:** `portas/`, `dominio/` e as bibliotecas concretas

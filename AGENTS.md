@@ -1,13 +1,10 @@
-# AGENTS.md — mapa do winbooklab para quem (humano ou IA) vai mexer aqui
+# AGENTS.md — mapa e regras para quem vai MEXER no winbooklab
 
-Repositório: laboratório de microestrutura do **WIN** (mini-índice B3).
-Transforma book e fita do MT5 em sinal **no instante em que o dado chega** e
-guarda tudo depois, fora do caminho crítico.
+Repositório: laboratório de microestrutura do **WIN** (mini-índice B3). Transforma
+book e fita do MT5 em sinal **no instante em que o dado chega** e arquiva depois,
+fora do caminho crítico.
 
-> Este arquivo responde: *onde fica o quê, como rodar, como testar, e o que eu
-> nunca posso quebrar*. Se você só tem 2 minutos, leia a seção 3 e a 6.
-
----
+Este arquivo responde: *onde fica o quê, quais regras não se negociam, como rodar e testar*. Precisa dele **antes de editar código**; para só subir a stack, o `README.md` basta.
 
 ## 1. O desenho em uma tela
 
@@ -20,238 +17,131 @@ guarda tudo depois, fora do caminho crítico.
       │                                   │            └─ DecidirEntrada ─(real)─▶ ordem
       │                                   └─ PublicadorWS ─▶ :8765
       └─ Gravador (lote 1 s) ─▶ [container db] TimescaleDB — ARQUIVO MORTO
-                                          ▲
+                                         ▲
 [host] Electron app ── ws://127.0.0.1:8765 ──┘ (o app NUNCA fala com o banco)
 ```
 
-Dois fatos que explicam quase todas as decisões de código:
-
-1. **A memória é a fonte de verdade durante a sessão; o banco é o registro dela.**
-   A decisão nunca espera I/O de disco. Se o banco cair, o sinal continua.
-2. **Estratégia e coletor são o MESMO processo.** Separar viraria mais um salto
-   de rede no caminho crítico.
-
----
+Dois fatos que explicam quase tudo: (1) **memória é a fonte de verdade na sessão; o banco é
+o registro** — a decisão nunca espera I/O; (2) **estratégia e coletor são o MESMO processo**.
 
 ## 2. Onde fica o quê
 
 ```
 core/
-  main.py                     entrypoint: só orquestra o ciclo (PID 1 no container)
+  main.py                     entrypoint: orquestra o ciclo (PID 1 no container)
   python/winbookcore/
-    dominio/                  ▲ NÃO importa NADA de fora (nem numpy)
-      a9.py                   zigzag, zonas_de, pct, decisao_entrada  ← a REGRA
+    dominio/                  ▲ NÃO importa NADA de fora (nem numpy)  (ver core/README.md)
+      a9.py                   zigzag, zonas_de, pct, decisao_entrada, arredonda_tick ← a REGRA
+      a9_incremental.py       zigzag/zonas/desvio O(1), provados equivalentes
       parametros.py           alvo p60, stop p30, custo 7.5 — número num só lugar
       mercado.py              Snapshot, Tick, AgregadoSegundo (entidades)
       lado.py                 Lado(IntEnum): BID=2, ASK=1 + lado_inferido()
-    portas/                   ▲ interfaces: FonteDeMercado, RepositorioDeBook,
-                              ExecutorDeOrdem, PublicadorDeEstado, LeitorDeHistorico
+    portas/                   ▲ Protocol: FonteDeMercado, Repositorio*, ExecutorDeOrdem…
     aplicacao/                ▲ casos de uso; usa portas, nunca adaptadores
       sessao.py               SessaoA9: janelas, posição, trades — dono do estado
       decidir_entrada.py      decide + aplica efeito pela PORTA (não chama MT5)
-      coletar_snapshot.py     aplica book/tick no estado e na sessão
-      publicar_estado.py      monta o dict do contrato do WS
-      ligar_ponta.py          ligar/parar = abrir/fechar a leitura do MT5
       tratar_comando.py       ligar/parar + AUTORIZAÇÃO de modo real
-    adaptadores/              implementam as portas (é onde o mundo real entra)
-      coletor.py              Coletor + ThreadBook/ThreadTick (execução, 2 threads)
-      mt5.py                  FonteMT5, ExecutorMT5 (RPyC)
-      postgres.py             GravadorPostgres, LeitorPostgres
-      websocket.py            PublicadorWS
-    infra/                    config + wiring (composition root)
-      config.py               Config.do_ambiente()
-      wiring.py               montar() — único lugar que conhece tudo junto
-    compat/                   fachadas com os nomes antigos (ver §5)
-    coletor.py                shim: só reexporta de compat/ (nada de lógica)
-    banco.py, servidor_ws.py, mt5_cliente.py,
-    estrategia.py             ← CÓDIGO ORIGINAL, ainda na raiz do pacote (ver §7)
-  tests/                      ver §4
-  sql/01-schema.sql           schema TimescaleDB
-app/                          Electron no host: renderer/nucleo/* é PURO e testado
-  renderer/nucleo/contrato.js O CONTRATO do WS mora aqui (normaliza o push)
-  renderer/nucleo/operacao.js UM estado de operação (ligado/ligando/falhou) a
-                              partir de `ponte`+`ativo`: o botão único do app
+      guardiao_risco.py · emergencia.py   limites de perda e zeragem
+    adaptadores/              implementam as portas (o mundo real entra aqui)
+      coletor.py              Coletor + ThreadBook/ThreadTick (2 threads)
+      mt5.py · postgres.py · websocket.py · historico.py   FonteMT5/ExecutorMT5,
+                              GravadorPostgres, PublicadorWS, paginação de fita
+    infra/                    config + wiring (composition root): Config, montar(),
+                              diario_intencoes, revisao_intencoes, watchdog
+    banco.py · servidor_ws.py · mt5_cliente.py · politica_ws.py · cliente_ws.py
+                              ← CÓDIGO ORIGINAL na raiz do pacote (ver §7)
+  tests/ · sql/01-schema.sql  102 test_*.py (ver §4) · schema TimescaleDB
+app/
+  src/nucleo/                 TS puro e testado (vitest): contrato, operacao, estado, reconexao
+  src/componentes/            UI React atual (build Vite → dist/)
+  renderer/nucleo/contrato.js contrato do WS legado (JS) · main.js · preload.js
 research/                     HARNESS DE PESQUISA — reusa o A9 do core (não copia)
-  README.md                   como rodar, o que cada garantia custa
-  wbl_research/mercado/       replay cronológico sem lookahead + carga do banco
-  wbl_research/execucao/      simulador com latência, fila e parcial
-  wbl_research/avaliacao/     Monte Carlo por blocos + portão que REPROVA
-  wbl_research/*_incremental  zigzag/zonas/desvio O(1): 38x, equivalência exata
-  testes/                     80 testes; os de equivalência exigem igualdade exata
-docs/                         ARQUITETURA · DECISOES (ADRs) · GLOSSARIO ·
-                              HISTORICO-DE-RESULTADOS · RESEARCH · CONTROLE_PAREADO
-bridge/                       servidor RPyC da ponte (roda DENTRO do Wine)
+  wbl_research/mercado|execucao|avaliacao   replay sem lookahead · simulador com
+                              latência · Monte Carlo + portão que REPROVA
+  wbl_research/*_incremental  zigzag/zonas/desvio O(1), igualdade exata    testes/ 17
+docs/                         ARQUITETURA · DECISOES · GLOSSARIO · RESEARCH · BOOKMAP …
+                              legado/ (pesquisa encerrada)   bridge/ ponte RPyC (Wine)
+scripts/                      start.sh · stop.sh · health_core.py · auditoria/
 ```
 
-**A seta de dependência aponta só para dentro.** `infra → adaptadores →
-aplicação → portas → domínio`. Ninguém importa para fora, exceto `main.py`.
-
----
+**A seta de dependência aponta só para dentro**: `infra → adaptadores → aplicação →
+portas → domínio`. Ninguém importa para fora, exceto `main.py`/`wiring.py`. Exceção
+conhecida: `adaptadores/*` importa o código original da raiz (`..banco`, `..servidor_ws`).
 
 ## 3. Invariantes que NUNCA podem ser quebradas
-
-Cada uma destas é verificada por um teste. Se você mudar e o teste ficar
-vermelho, **não "conserte o teste"** — leia o porquê.
+Várias são verificadas por teste. Vermelho? **Não "conserte o teste"** — leia o porquê.
 
 | # | invariante | onde é garantido |
 |---|---|---|
-| 1 | **lado 2 = BID, lado 1 = ASK** (convenção MT5). Inverter troca compra por venda em silêncio. | `dominio/lado.py`, `test_arquitetura`, `contrato.js` |
-| 2 | **`vol_down` NÃO distingue execução de cancelamento.** É limitação do dado, não bug a corrigir. | `sql/01-schema.sql`, GLOSSARIO |
-| 3 | **paper e real nunca se misturam.** `paper` não gera ordem em caminho nenhum; `real` exige CONFIRMO **e** `MT5_ALLOW_TRADING=1`. | `aplicacao/decidir_entrada.py`, `adaptadores/mt5.py` |
-| 4 | **alvo = p60, stop = p30 das pernadas, custo 7.5, campo 10, filtro 50, fator 1.5.** | `dominio/parametros.py`, `test_constantes_do_a9_nao_mudaram` |
-| 5 | **uma posição por vez.** | `aplicacao/sessao.py`, `test_motor_uma_posicao_por_vez` |
-| 6 | **o zigzag é causal e o defeito do JS foi CORRIGIDO** (`tend = 1`, direção explícita). O defeito (`tend = 0`, duas seções por barra) dava 245 pernadas; corrigido, 340. p60/p30/mediana IDÊNTICOS (100/70/90) — por isso a correção não invalidou o A9, que só usa percentis. `test_referencia_a9` trava 340. | `dominio/a9.py::zigzag`, `test_referencia_a9` |
-| 7 | **`arredonda_tick` é half-up, não banker's.** 97,1 % dos mids terminam em .5. | `dominio/a9.py::arredonda_tick` |
-| 8 | **a decisão nunca lê o banco.** O banco é arquivo, escrito em lote. | `test_boot` (sobe com DSN morto) |
-| 9 | **contrato do WS:** `ts` em segundos, `pernadas` é CONTAGEM, `ladder` bid primeiro. Sem `ts` o app descarta o frame. | `aplicacao/publicar_estado.py`, `contrato.js`, `test_boot` |
-| 9b | **"ligado" só com `ponte=ligada` E `ativo=true`.** Ligar abre a leitura do MT5 e autoriza a regra no MESMO comando; parar fecha as duas. Botão ligado com dado congelado é o modo de falha que o vigia (`main`) e o `test_boot` bloqueiam. | `aplicacao/ligar_ponta.py`, `main.py`, `nucleo/operacao.js` |
+| 1 | **lado 2 = BID, lado 1 = ASK** (convenção MT5). Inverter troca compra por venda em silêncio. | `dominio/lado.py`, `test_arquitetura.py`, `nucleo/contrato.ts` |
+| 2 | **`vol_down` NÃO distingue execução de cancelamento** — limitação do dado, não bug. | `core/sql/01-schema.sql`, GLOSSARIO |
+| 3 | **paper e real nunca se misturam.** `paper` não gera ordem em caminho nenhum; `real` exige `CONFIRMO` **e** `MT5_ALLOW_TRADING=1`. | `aplicacao/decidir_entrada.py`, `test_cadeados_de_dinheiro.py` |
+| 4 | **alvo = p60, stop = p30 das pernadas, custo 7.5, campo 10, filtro 50, fator 1.5.** | `dominio/parametros.py`, `test_referencia_a9.py` |
+| 5 | **uma posição por vez.** | `aplicacao/sessao.py` |
+| 6 | **zigzag causal; defeito do JS CORRIGIDO** (`tend = 1` explícito). O defeito dava 245 pernadas, corrigido dá **340** (18/11); p60/p30/mediana IDÊNTICOS (100/70/90) — o A9 só usa percentis, então a correção não o invalidou. | `dominio/a9.py::zigzag`, `test_referencia_a9.py` |
+| 7 | **`arredonda_tick` é half-up, não banker's.** 97,1 % dos mids do WIN terminam em .5. | `dominio/a9.py::arredonda_tick` |
+| 8 | **a decisão nunca lê o banco.** O banco é arquivo, escrito em lote. | `test_boot.py` (sobe com DSN morto) |
+| 9 | **contrato do WS:** `ts` em **segundos**, `pernadas` é **CONTAGEM**, `ladder` bid primeiro. Sem `ts` o app descarta. | `aplicacao/publicar_estado.py`, `nucleo/contrato.ts`, `test_boot.py` |
+| 9b | **"ligado" só com `ponte=ligada` E `ativo=true`** — ligar abre a leitura do MT5 e autoriza a regra no MESMO comando; botão ligado com dado congelado é o modo de falha bloqueado pelo vigia e pelo `test_boot.py`. | `aplicacao/ligar_ponta.py`, `nucleo/operacao.ts` |
 | 10 | **domínio não importa nada de fora**; aplicação não importa adaptador. | `tests/test_arquitetura.py` (AST) |
-
----
 
 ## 4. Como rodar e como testar
 
-### Testes (não precisa de Docker, MT5, Windows nem banco)
+Testes do core (sem Docker, MT5, Windows ou banco): `cd core && python -m pytest tests -q`
+(ponte real e Postgres real pulam). Sem mexer no Python do sistema: `uv venv .venv --python
+3.12 && uv pip install --python .venv/bin/python -r core/requirements.txt pytest`.
+
+| arquivo | o que prova |
+|---|---|
+| `test_estrategia.py` · `test_referencia_a9.py` | zigzag/zonas/percentis/decisão; 18/11 travado (340/100/70) |
+| `test_paridade_js.py` | paridade com `estrategia.js` (repo `win-book-lab`, precisa de `node`) |
+| `test_aplicacao.py` · `test_arquitetura.py` | caso de uso (dublês) · dependência entre camadas (AST) |
+| `test_pipeline.py` · `test_boot.py` | coletor→WS→banco (ponte falsa) · `main.py` real com banco fora, ligar/parar |
+| `test_gravador.py` · `test_integracao.py` | DDL ⇄ schema · ponte RPyC real + Postgres real (MT5) |
+
+`test_coletor.py` (sem thread órfã), `test_shutdown.py` (SIGTERM limpo) e ~90 outros cobrem execução parcial, fila, watchdog, diário de intenções, risco, WS etc. Research e app:
 
 ```bash
-cd core
-python -m pytest tests -q          # 140 passam; os de ponte real pulam
+cd research && ../.venv/bin/python -m pytest testes -q
+cd app && bun test tests/ && bun run test:ts    # legado JS + nucleo TS
+cd app && bun run smoke                          # Electron real + mock WS
 ```
 
-Ambiente reprodutível sem mexer no Python do sistema:
+**O core não importa `research/`; o research importa o core** (`wbl_research/dominio_compat.py`).
 
-```bash
-uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python \
-  pytest psycopg2-binary rpyc websockets
-.venv/bin/python -m pytest tests -q
-```
-
-| arquivo | o que prova | precisa de |
-|---|---|---|
-| `test_estrategia.py` | zigzag, zonas, percentis, decisão, paper/real | nada |
-| `test_paridade_js.py` | **paridade com `estrategia.js`** sobre o dia real | `node` + repo `win-book-lab` |
-| `test_aplicacao.py` | **um teste por caso de uso, com dublês** | nada |
-| `test_arquitetura.py` | regra de dependência entre camadas (lê o AST) | nada |
-| `test_pipeline.py` | coletor → estratégia → WS → banco, com ponte falsa RPyC | — |
-| `test_boot.py` | `main.py` sobe de verdade e serve o WS **com o banco fora**; ligar/parar abrem e fecham a ponta | nada |
-| `test_coletor.py` | ligar/parar o coletor (ponte falsa): sem thread órfã, sem conexão acumulada | nada |
-| `test_shutdown.py` | SIGTERM encerra limpo (o drain não pode virar laço) | nada |
-| `test_gravador.py` | DDL de `trade` ⇄ schema canônico; decisão recusada **não** derruba o book do lote | nada (SQLite) |
-| `test_integracao.py` | ponte RPyC **real** + Postgres real | MT5 aberto |
-
-Research (harness de pesquisa — não precisa de Docker para testar):
-
-```bash
-cd research && ../.venv/bin/python -m pytest testes -q     # 80 passam
-WBL_RESEARCH_DSN=postgresql://... ../.venv/bin/python -m wbl_research.relatorio
-```
-
-Protocolo completo em `docs/RESEARCH.md`. **O core não importa `research/`;
-o research importa o core** por `dominio_compat.py` (caminho explícito).
-
-App (renderer puro, roda no Node):
-
-```bash
-cd app && bun test                 # bun test tests/  (24 testes)
-cd app && bun run smoke            # Electron real + mock WS (UI de verdade)
-```
-
-### Stack completa
-
-```bash
-./scripts/start.sh                 # docker compose up + healthcheck + abre o app
-./scripts/start.sh --status
-./scripts/stop.sh                  # volumes preservados
-```
-
-### Onde botar teste novo
-
-- Regra de mercado → `test_estrategia.py` (função pura, sem dublê).
-- Caso de uso → `test_aplicacao.py` com dublês de `tests/dubles.py`.
-- Costura entre camadas → `test_boot.py` (processo real) ou `test_pipeline.py`.
-
----
+**Teste novo:** regra → `test_estrategia.py` (puro); caso de uso → `test_aplicacao.py` (dublês de `tests/dubles.py`); costura → `test_boot.py` ou `test_pipeline.py`.
 
 ## 5. Ao mudar código: o caminho curto
 
-1. **Mexeu na regra?** `dominio/a9.py` + `dominio/parametros.py`. Rode
-   `test_paridade_js.py`: ele compara com o JS original. Se divergir, a
-   estratégia deixou de ser a que foi medida.
-2. **Mexeu em ordem/dinheiro?** Leia `docs/DECISOES.md` ADR-0004 antes.
-   Toda mudança aqui exige os dois cadeados continuarem de pé.
-3. **Mexeu no contrato do WS?** Atualize `aplicacao/publicar_estado.py` **e**
-   `app/renderer/nucleo/contrato.js` — os dois lados são testados.
-4. **Mexeu no schema?** `core/sql/01-schema.sql` + `banco.py` (DDL idempotente
-   que roda em banco já existente). Os dois precisam concordar.
-5. **Adicionou dependência ao `core`?** Pine em `core/requirements.txt`.
-
-`compat/` existe para os testes antigos continuarem válidos. **Não adicione
-lógica lá** — se precisar de comportamento, ele pertence à camada real.
-
----
+1. **Regra** (`dominio/a9.py`, `dominio/parametros.py`): rode `test_paridade_js.py` — divergir = deixou de ser a estratégia medida.
+2. **Contrato do WS**: `aplicacao/publicar_estado.py` **e** `app/src/nucleo/contrato.ts` **e**
+   `app/renderer/nucleo/contrato.js` — os três lados são testados.
+3. **Schema**: `core/sql/01-schema.sql` **e** o DDL idempotente de `banco.py` têm de concordar.
+4. **Ordem/dinheiro**: leia `docs/DECISOES.md`; os dois cadeados (§3 item 3) seguem de pé.
+5. **Dependência nova**: pine em `core/requirements.txt` com o porquê — nunca `import` solto.
 
 ## 6. Armadilhas já pagas (leia antes de "melhorar")
 
-- **`mt5linux.MetaTrader5` cria container.** Ele procura um container na porta
-  e, se não achar, faz `docker pull` e sobe outro. O transporte é `rpyc.classic`
-  direto. Não troque sem ler `mt5_cliente.py`.
-- **RPyC serializa request/response por conexão.** Daí duas conexões/threads
-  (book e tick). Compartilhar uma conexão transforma 10 Hz em fila.
-- **O recálculo do A9 é QUADRÁTICO, não "< 1 ms".** `_recalcula()` refaz
-  `zonas_de` + `zigzag` + `_desvio` sobre `mids_dia` a cada mid novo, e a
-  janela cresce o dia todo. Medido (18/11, sessão real): 0,2 ms no início,
-  ~10 ms no fim, 165 s por sessão. `zonas_de` é 5,9x mais caro que o zigzag.
-  O `research/` tem versões incrementais **provadas equivalentes** (38x). Se
-  for otimizar o core, meça também o fim do dia — a medição do começo engana.
-- **`book_1s` já existe** no banco antigo como VIEW. Usamos `book_seg`.
-- **`ts` local**: `TZ=America/Sao_Paulo` no compose. Sem isso o `ts` sai 3 h
-  adiantado em relação à sessão da B3.
-- **Banco fora no start NÃO impede subir.** O gravador acumula/descarta. Mas o
-  drain final não pode re-enfileirar (era laço infinito — corrigido, tem teste).
-- **Uma decisão ruim não pode levar o book junto.** `_grava` roda book/tick/
-  agregado e as decisões na MESMA transação; cada decisão vai em `SAVEPOINT`
-  próprio. Sem isso, uma coluna errada em `trade` derrubava as linhas de
-  arquivo do lote — e essas não voltam ao buffer (`_corta()` já as consumiu).
-  Foi exatamente o que aconteceu: ver ADR-0009 e `test_gravador.py`.
-
----
+- **`mt5linux.MetaTrader5` cria container** (procura na porta, se não achar faz pull e sobe outro). O transporte é `rpyc.classic` direto — não troque sem ler `mt5_cliente.py`.
+- **RPyC serializa request/response por conexão**: daí duas conexões/threads (book e tick).
+- **O recálculo do A9 é QUADRÁTICO.** `SessaoA9._recalcula()` refaz `zonas_de` + `zigzag` + `_desvio` sobre `mids_dia` a cada mid novo: ~10 ms no fim da sessão, 165 s/sessão (dia 18). `zonas_de` custa 5,9x o zigzag. Versão incremental equivalente: `dominio/a9_incremental.py`, `research/` (38x). Otimizar? meça o **fim** do dia.
+- **`book_1s` já existe** como VIEW no banco antigo: usamos `book_seg`.
+- **`ts` local**: `TZ=America/Sao_Paulo` no compose, senão sai 3 h adiantado da B3.
+- **Banco fora no start NÃO impede subir** (o gravador acumula/descarta), mas o drain final não pode re-enfileirar (era laço infinito — corrigido, tem teste).
+- **Uma decisão ruim não pode levar o book junto.** Book/tick/agregado e decisões na MESMA transação, cada decisão em `SAVEPOINT`; senão um erro em `trade` derrubava as linhas de arquivo do lote (já consumidas, não voltam). ADR-0009.
+- **Leilão é mantido**: book com um lado vazio não é descartado a priori.
 
 ## 7. Dívida conhecida (não é surpresa)
 
-- **O código antigo ainda está na raiz do pacote** (`banco.py`,
-  `servidor_ws.py`, `mt5_cliente.py`). Os `adaptadores/` e `compat/` delegam
-  para eles. A remoção é um passo separado, depois que a fachada provar
-  estabilidade — ver `docs/DECISOES.md` ADR-0007.
-  **`estrategia.py` foi removido em 01/12/2026**: era o `MotorA9`, substituído
-  por `SessaoA9` e sem importador em produção. A cobertura dele foi resgatada
-  em `core/tests/test_agressao_sessao.py`.
-  `coletor.py` **também já foi removido** (era cópia morta de
-  `compat/coletor.py`); `winbookcore/coletor.py` hoje é shim de 3 reexports.
-- **D1 — `trade` tem duas autorias** (`banco.py::DDL_COMANDOS` e
-  `core/sql/01-schema.sql`). Elas foram **alinhadas** e agora andam juntas por
-  teste (`test_gravador.py`), mas continuam sendo dois arquivos que descrevem
-  a mesma tabela. Consolidar exige carregar o `.sql` como recurso do pacote —
-  ver ADR-0009.
-- **D2 — `PublicadorDeEstado` não é honrada pelo adaptador.** A porta declara
-  `iniciar()`/`parar()` síncronos; `PublicadorWS` implementa
-  `iniciar_async()`/`parar_async()` e levanta se alguém chamar o nome da
-  porta. Ninguém chama (`publicar()` não é usado). É contrato que mente: ou a
-  porta vira async, ou o adaptador satisfaz o nome.
-- **`config` por `getenv`** ainda ocorre dentro de `servidor_ws.py` e
-  `mt5_cliente.py` (herança). `infra/config.py` é o caminho novo.
-- **Healthcheck do compose** só prova que a porta abriu, não que há dado
-  chegando (`docs/ARQUITETURA.md` §8).
-- **`research/` e `MotorA9` legado não abrem fonte.** Eles chamam
-  `SessaoA9(...).ligar("paper")` direto e rodam sobre replay, não sobre a
-  ponte — de propósito. No core, quem liga a fonte é `LigarPonta`; se um dia
-  o research precisar do caminho real, ele passa por `TratarComando`.
-
----
+- **Código antigo na raiz do pacote**: `banco.py`, `servidor_ws.py`, `mt5_cliente.py`, `politica_ws.py`, `cliente_ws.py` — os `adaptadores/` delegam para eles; remoção depois (ADR-0007). `estrategia.py` e `compat/` **já foram removidos**.
+- **D1 — `trade` tem duas autorias** (`banco.py` DDL e `core/sql/01-schema.sql`); alinhadas e travadas por `test_gravador.py`, mas ainda dois arquivos para a mesma tabela.
+- **D2 — `PublicadorDeEstado` mente**: a porta declara `iniciar()`/`parar()` síncronos, `PublicadorWS` expõe `iniciar_async()`/`parar_async()`. Ou a porta vira async, ou o adaptador satisfaz o nome.
+- **Healthcheck do compose** só prova que a porta abriu, não que há dado chegando (ARQUITETURA §8). **`research/` não abre fonte**: `SessaoA9(...).ligar("paper")` direto, sobre replay — de propósito.
 
 ## 8. Comandos que não se inventa
 
 ```bash
-ss -lnt | grep -E ':(3000|8001|8765|5434)$'   # quem está usando a porta
+ss -lnt | grep -E ':(3000|8001|8765|5435)$'   # quem está usando a porta
 docker compose logs -f --tail=100 core        # log vivo do core
-psql "$DATABASE_URL" -c "select count(*) from book"   # arquivo morto
+psql "$DSN" -c "select count(*) from book"    # arquivo morto
 ```

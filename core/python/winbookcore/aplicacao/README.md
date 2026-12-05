@@ -3,7 +3,9 @@
 **O que é.** `SessaoA9` (estado da sessão: janelas, posição, trades, modo),
 `ColetarSnapshot` (aplica book/tick no estado e na sessão), `DecidirEntrada`
 (decide e aplica o efeito pela **porta** de ordem), `montar_estado` (o dict do
-contrato do WS) e `TratarComando` (ligar/parar + **autorização** de modo real).
+contrato do WS), `LigarPonta` (ligar/parar = abrir/fechar a leitura do MT5),
+`TratarComando` (ligar/parar + **autorização** de modo real), `GuardiaoRisco`
+(limites de perda) e `emergencia.py` (zeragem).
 
 **PODE importar:** `dominio/`, `portas/`, `threading` (lock curto do estado) e
 `time`.

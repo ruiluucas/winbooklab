@@ -29,8 +29,9 @@ disciplina.
 
 **Consequência.** +5 pacotes e algum `import` a mais; em troca, a regra de
 mercado roda em teste sem MT5, sem banco e sem socket, e trocar broker/banco
-passa a ser escrever um adaptador. A fachada `compat/` existe para os 58 testes
-originais continuarem provando não-regressão sem serem reescritos.
+passa a ser escrever um adaptador. A fachada `compat/` (então criada para os 58
+testes originais continuarem provando não-regressão sem serem reescritos) **foi
+removida em 05/12/2026** — ver ADR-0013.
 
 ---
 
@@ -296,6 +297,14 @@ do modelo atual (`ler_ticks_janela`) substitui a documentação do antigo.
 
 **O que NÃO se apaga:** resultado de pesquisa. 43 `.md` + 47 PNGs foram movidos
 para `docs/legado/`.
+
+**REGRA PERMANENTE (05/12/2026).** Código que não serve mais **não fica na
+árvore** — nem comentado, nem em `legado/`, nem "para lembrança". O histórico é
+o git: `git log -- <arquivo>` existe exatamente para isso. A árvore mostra só o
+que roda. Deixar código de banho-maria cria segunda entrada, segunda
+documentação e a chance de alguém escrever contra o modelo errado.
+
+Resultado de pesquisa é a ÚNICA exceção (não é código, é dado medido).
 
 **Armadilha aprendida da pior forma:** "não importado" ≠ "não usado". `research/`
 inteiro parecia morto, e 19 testes liam `research/wbl_research/relatorio.py`

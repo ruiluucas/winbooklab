@@ -1,202 +1,125 @@
-# MÉTODO — a doutrina que governa qualquer número neste projeto
+# MÉTODO E BECOS — a doutrina que governa qualquer número deste projeto
 
-> Consolidado de `win-estrategia/docs/03-METODO.md` e `06-BECOS-SEM-SAIDA.md`
-> em 01/12/2026, quando aquele repositório foi desativado. Os dois documentos
-> existiam porque a maior parte do tempo gasto no projeto foi em **corrigir
-> erro de método, não em testar hipótese**. Cada regra abaixo custou uma sessão.
->
-> Marcadores epistêmicos mantidos: `[MEDIDO]` número de execução real,
-> `[MEDIDO-n=X]` com amostra, `[INFERIDO]` conclusão a partir de medição,
-> `[HIPOTESE]` não testado, `[REFUTADO]` testado e não se sustentou,
-> `[LITERATURA]` paper com DOI.
+> Consolidado de `03-METODO.md`/`06-BECOS-SEM-SAIDA.md` (win-estrategia, 01/12/2026)
+> e do `CONTROLE_PAREADO.md` (absorvido em 05/12/2026). O protocolo do harness é
+> `docs/RESEARCH.md`; aqui é a **doutrina de medição**. Cada regra custou uma sessão.
+> Marcadores: `[MEDIDO]`, `[MEDIDO-n=X]`, `[INFERIDO]`, `[HIPOTESE]`, `[REFUTADO]`, `[LITERATURA]`.
 
 ---
 
-## R1 — Controle obrigatório
+## R1 — Os três controles (e o controle pareado, em concreto)
 
-Nenhum resultado vale sem comparação contra janelas aleatórias da **mesma
-sessão** e do **mesmo horário**. Em dia de tendência qualquer janela de 3 min
-mostra o viés do dia; sem controle, o efeito é inventado.
+**R1.** Nenhum resultado vale sem **pareado por horário** (mesmo bucket de 30 min —
+não ±2 min, que não captura regime), **drift** (instantes aleatórios do mesmo dia,
+mesma direção) e **recorte por dia** (alpha sobrevive em cada dia separado?).
+`[MEDIDO]` 17/11: mid andou **+40 pts** (mediana) em 180 s numa amostra aleatória.
+Num dia que cai 2.891 pts, vender depois de qualquer coisa rende 10 pts.
+**Portão:** eventos sobrepostos não são independentes — uma posição por vez ou
+cluster por dia. `[MEDIDO]` t por evento com 762 disparos (t=2,82) → **t=1,32**
+por cluster: infla ~1 ordem de grandeza.
 
-`[MEDIDO]` 17/11: movimento mediano do mid em 180 s foi **+40 pts** numa amostra
-aleatória. Qualquer padrão medido naquele dia parece funcionar só por isso.
+**Controle pareado** (`scripts/controle_pareado_microestrutura.py`, 21/11/2026,
+semente 20261121, N=50 controles/disparo): 50 instantes do **mesmo dia e bucket
+de 30 min**, fora de ±180 s. `alpha = média(evento) − média(controle)`. Dias 16/17/18/11
+(`--dias 16,17,18`). Par evento/controle/alpha/t aos 15/30/60/180 s:
 
-> No `winbooklab`: `controle_horario()` (direção oposta no mesmo instante) e
-> `drift()` (instante aleatório do dia). Ver `research/exaustao_serie_nova.py`.
+| detector | n | 15 s | 30 s | 60 s | 180 s | veredito |
+|---|---:|---|---|---|---|---|
+| Absorção compra | 66 | +5,6/+2,4/**+3,2** (+1,03) | +12,0/+3,5/**+8,5** (+1,92) | +17,5/+5,9/**+11,6** (+2,12) | +2,0/+13,2/**−11,2** (−0,93) | **FRACO** — média de dentro+fora |
+| Absorção compra **dentro** VA | 53 | +0,3 (+0,12) | −0,1 (−0,03) | +1,9 (+0,54) | −4,3 (−0,35) | **NÃO** — zero |
+| Absorção compra **fora** VA | 13 | +23,5/+8,5/**+15,0** (+1,31) | +53,8/+10,3/**+43,5** (+3,00) | +62,3/+10,9/**+51,4** (+2,42) | −12,3/+26,7/**−39,0** (−1,15) | **NÃO ROBUSTO** |
+| Absorção compra + confluência | 25 | +4,6 (+0,76) | +13,1 (+1,93) | +9,8 (+1,07) | +9,9 (+0,45) | **NÃO AJUDA** — sobe p30, n cai |
+| Absorção venda | 108 | +3,1/+1,1/**+2,0** (+0,51) | +9,9/+3,2/**+6,7** (+1,39) | +0,5/+4,9/**−4,4** (−0,45) | +2,5/+9,4/**−7,0** (−0,56) | **NÃO** — inverte |
+| Absorção venda fora VA | 27 | **+26,2** (+2,57) | **+22,7** (+2,07) | — | — | mesmo padrão, n pequeno |
+| Absorção venda + confluência | 15 | +9,0 (+1,70) | +10,0 (+1,10) | −4,2 (−0,18) | **−70,7** (−2,32) | **NÃO AJUDA** |
+| Exaustão alta | 11 | +17,7/+0,1/**+17,6** (+1,78) | +22,7/+1,1/**+21,7** (+2,12) | +51,8/−0,2/**+52,1** (+2,69) | +45,0/+13,1/**+31,9** (+0,66) | **INCONCLUSIVO** — 5 eventos carregam |
+| Exaustão baixa | 11 | +9,5/+0,8/**+8,7** (+0,92) | +18,2/−1,7/**+19,9** (+1,08) | +6,4/−4,6/**+10,9** (+0,32) | +69,5/−3,3/**+72,8** (+1,47) | **INCONCLUSIVO** — t<2 em tudo |
+
+O quase-edge: **absorção compra fora da VA**, 30 s: evento +53,8 vs controle +10,3
+= **+43,5, t=3,00** (60 s +51,4, t=2,42). Os 5 maiores valem **+110,0 / +95,0 / +85,0 / +80,0 / +75,0**; a média de +43,5 é eles.
+Leave-3-out (n=10): 30 s **+25,5** IC [−1,8; +52,9]; 60 s **+29,1** IC [−16,5; +74,7]
+— **cruzam zero**. Por dia n=5 (+10,3) · 2 (+59,6) · 6 (+65,8). Trocar +43,5 pelo alpha
+robusto é o erro do +6,71 da etapa 9. Impede: n=13, 3 dias de 1 ativo,
+`flags_tick=0` (absorção sobre lado **inferido**, justo onde o book cruza),
+IC cruza zero no pessimista, **alpha @180 s negativo em todos os cortes** (repique,
+não reversão). Próximo teste honesto: "absorção fora da VA em rompimento", ≥10 dias,
+`flags_tick` medido, split por dia (`HISTORICO-DE-RESULTADOS.md` §C.8).
 
 ## R2 — Mediana decide
 
-A distribuição de P&L aqui é bimodal: poucos acertos grandes, muitos erros
-pequenos. A média é dominada por um evento.
-
-`[MEDIDO]` Num teste com 24 trades: média +42,9 e mediana −1,7. O maior trade
-sozinho respondia por **90 % do P&L**.
-
-**Regra:** se média e mediana divergem, reportar as duas e decidir pela mediana.
-Sempre reportar também quanto do P&L vem do maior evento.
+Distribuição bimodal: poucos acertos grandes, muitos erros pequenos. `[MEDIDO]`
+24 trades: média +42,9, mediana −1,7; o maior trade só respondia por **90 % do P&L**.
+Divergiram → reportar as duas, decidir pela mediana, dizer quanto vem do maior evento.
 
 ## R3 — Normalizar dentro da janela comparada
 
-Percentis calculados sobre a sessão inteira distorcem comparações entre horários.
-
-`[MEDIDO]` O mesmo dado deu 11h como **melhor** hora (3,49 %) com normalização
-global e como **pior** (0,00 %) com normalização por hora. As duas são
-defensáveis e dão respostas **opostas** — logo nenhuma decide nada com uma
-sessão.
+`[MEDIDO]` O mesmo dado deu 11h como **melhor** hora (3,49 %) com normalização global e **pior** (0,00 %) por hora. Respostas opostas → nenhuma decide com 1 sessão.
 
 ## R4 — n declarado e respeitado
 
-`n < 30` não decide nada. `n` entre 30 e 100 só detecta efeito grande.
+`n<30` não decide; 30–100 só detecta efeito grande. `[MEDIDO]` com 80 % de poder,
+α=5 %: `n ≈ (2,8/d)²`. Desvio 60 pts, efeito 15 pts → **n ≈ 125**. Fórmula
+bilateral em `RESEARCH.md`.
 
-`[MEDIDO]` Para detectar efeito de magnitude `d` com 80 % de poder e α=5 %:
-`n ≈ (2,8/d)²`. Com desvio de 60 pts e efeito de 15 pts, `n ≈ 125`.
+## R5 — Direção vem do dado, não da ordem da lista
 
-## R5 — Direção vem do dado, nunca da ordem da lista
-
-`[MEDIDO]` Um simulador gerou **9 operações todas de compra** num dia de queda
-porque a direção vinha de "próxima região na lista", e a lista era ordenada por
-preço. A direção tem que vir de onde o preço veio.
+`[MEDIDO]` Um simulador gerou **9 compras** num dia de queda: direção vinha de
+"próxima região na lista", ordenada por preço.
 
 ## R6 — Congelar antes de testar
 
-Hipótese, alvo, custo, régua de decisão e correção para múltiplas comparações
-são definidos **antes** de olhar o resultado. Alterar depois invalida o teste.
+Hipótese, alvo, custo, régua e correção de múltiplas comparações **antes** de
+olhar. Alterar depois invalida. `[MEDIDO]` O look-ahead de 100 % da A5b passou
+porque esta regra não foi aplicada ao script.
 
 ## R7 — P&L executável, não mid-to-mid
 
-Toda medição usa entrada e saída que pagam spread e custo. Resultado que só
-existe em mid-to-mid não é reportado como sucesso.
+mid-to-mid mede **sinal**; executável (compra no ask, vende no bid, menos custo)
+mede **lucro**. Toda tabela diz qual é. `[MEDIDO]` Exaustão: alpha +2,65 bruto,
+**+0,15** com meio spread por lado.
 
-| medida | o que é | quando usar |
-|---|---|---|
-| mid-to-mid | `(mid_saída − mid_entrada) × direção` | mede **sinal** |
-| executável | compra no ask, vende no bid, menos custo | mede **lucro** |
+## Múltiplas comparações, overfitting, validação temporal
 
-Um resultado positivo em mid-to-mid pode ser negativo em executável. **Toda
-tabela deve dizer qual das duas é.**
+`[LITERATURA]` **Holm-Bonferroni**, família declarada, α=0,05; a **primária não
+entra** na família (Holm controla tipo I entre alternativas). Mesmo corrigido, com
+2 sessões e busca, resultado "significativo" é esperado **por construção**: Bailey
+et al. (DOI 10.21314/jcf.2016.322) — random walk, 8.800 configs → Sharpe 1,27
+com p<1 % de falso. Rodar CSCV/PBO e deflação antes de acreditar.
+`[LITERATURA]` Li (2026, arXiv:2609.29530), ruído com IC verdadeiro zero:
+5-fold embaralhado **+0,318**; contíguo +0,004; purgado gap=H +0,000; walk-forward
++0,017. **Purged K-fold só para tuning; walk-forward causal para afirmar ao vivo.**
+Gap/embargo = `H + 2·τ` — rótulo de 5 min pede mais que segundos.
 
----
+**Estrutura de hipótese:** ID, nome · DEFINIÇÃO (condição numérica exata) ·
+DIREÇÃO · ALVO (horizonte/métrica) · CONTROLE · N ESPERADO (estimado antes) · STATUS.
 
-## Estrutura de uma hipótese
-
-```
-ID, nome
-DEFINIÇÃO    condição numérica exata que dispara o gatilho
-DIREÇÃO      o que se aposta e por quê
-ALVO         horizonte e métrica de desfecho
-CONTROLE     o que se compara
-N ESPERADO   quantos eventos por sessão (estimativa antes de medir)
-STATUS       [HIPOTESE] / [MEDIDO-n=X] / [REFUTADO]
-```
-
-## Múltiplas comparações e overfitting
-
-`[LITERATURA]` Holm-Bonferroni com família declarada, α = 0,05. A hipótese
-**primária** não entra na família: Holm controla erro tipo I dentro de um
-conjunto de comparações, e a primária não é escolha entre alternativas.
-
-`[LITERATURA]` Mesmo com correção, com 2 sessões e busca de parâmetros, um
-resultado aparentemente significativo é esperado **por construção**. Bailey et
-al. (DOI 10.21314/jcf.2016.322) mostram que sobre random walk puro, 8.800
-configurações produzem Sharpe anualizado de 1,27 com p<1 % de ser falso —
-corretamente diagnosticado pelo CSCV.
-
-**Consequência:** antes de acreditar em resultado, rodar diagnóstico de
-overfitting (CSCV/PBO) e deflação do Sharpe.
-
-## Validação temporal
-
-`[LITERATURA]` Li (2026, arXiv:2609.29530) mede, em ruído puro com IC verdadeiro
-zero: 5-fold embaralhado reporta IC **+0,318**; contíguo **+0,004**; purgado com
-gap=H **+0,000**; walk-forward **+0,017**.
-
-**Regra adotada:**
-- **Purged K-fold** serve para *tuning* e comparação de modelos.
-- **Walk-forward causal** é o único esquema válido para afirmar performance ao
-  vivo.
-- O gap/embargo deve ser `H + 2·τ`, onde `H` é o horizonte do rótulo e `τ` a
-  escala de dependência. Com rótulos de 5 min e clustering de volatilidade,
-  **embargo de poucos segundos é insuficiente**.
-
-## Réguas de decisão
-
-| achado | decisão |
-|---|---|
-| P&L mediano líquido < 0 em todas as configurações | hipótese refutada |
-| P&L positivo mas só com 1 evento carregando | não conclusivo, ampliar amostra |
-| P&L positivo e estável entre sessões | candidato — testar em amostra nova |
-| efeito some ao controlar por viés de sessão | refutado (era o dia) |
+**Réguas:** mediano líquido <0 em tudo → refutada · positivo só com 1 evento →
+não conclusivo · positivo e estável → candidato, amostra nova · some ao controlar
+viés de sessão → refutado · melhor célula de varredura → nunca é achado · antes de
+aceitar R$/op, plotar 10 trades e provar que o sinal existe **antes** da entrada.
 
 ---
 
-# BECOS SEM SAÍDA — o que já falhou e por quê
+# BECOS SEM SAÍDA
 
-Serve para duas coisas: não repetir, e dar ao revisor a chance de discordar com
-base no erro concreto. Cada entrada tem o que foi tentado, o que deu, e por que
-falhou.
+1. **OFI de 1 s como preditor** — Cont/Kukanov/Stoikov literal, retorno 30 s–5 min: correlação **−0,022 a +0,014**. `[INFERIDO]` o paper mede explicação contemporânea, não previsão; o horizonte forte fica abaixo do polling de 8,5/s.
+2. **Absorção por volume de tick agregado** — 30 s com `vol ≥ p95` **e** `eficiência ≤ p5`: cancelam-se (volume alto vem com eficiência alta).
+3. **"O dia não permite testar reversão"** — descarte de dia de tendência escolhido **depois** do resultado: seleção retroativa.
+4. **Rotulagem invertida em A7** — `>` onde precisava `>=`; empates viravam negativa.
+5. **Direção pela ordem da lista** — ver R5.
+6. **Média em amostra de 9** — bimodal, um evento decide. Ver R2/R4.
+7. **Normalização global de percentil** — ver R3.
+8. **Doctor de timezone duplo** — offset aplicado 2×, série deslocada 6 h ("mercado parado").
+9. **`lado_inferido == 2` para venda** — regra de domínio sobre campo inferido; descartava venda legítima.
+10. **Recuo de janela sobre o índice** — colapsa em dia com gap.
+11. **"Exaustão invertida" — quatro erros somados** — cancelavam-se parcialmente; achar um não revelava os outros.
 
-## 1. OFI de 1 s como preditor
-
-**Tentado:** Cont/Kukanov/Stoikov literal, correlação com retorno futuro em 30 s
-a 5 min. **Deu:** correlação entre **−0,022 e +0,014**.
-**Por que falhou:** `[INFERIDO]` o efeito que o paper mede é de **explicação
-contemporânea** do preço, não de previsão. E o horizonte onde ele é forte está
-abaixo do que o polling de 8,5/s alcança.
-
-## 2. Absorção por volume de tick agregado
-
-**Tentado:** janela de 30 s com `volume ≥ p95` **e** `eficiência ≤ p5`.
-**Por que falhou:** os dois filtros se cancelam — volume alto costuma vir com
-eficiência alta no mesmo instante. Sobram poucos eventos e eles não separam.
-
-## 3. "O dia não permite testar reversão"
-
-**Tentado:** descartar dias de tendência forte para "limpar" a amostra.
-**Por que falhou:** o descarte era escolhido **depois** de ver o resultado. É
-seleção retroativa, não higiene de dado.
-
-## 4. Rotulagem invertida em A7
-
-**Tentado:** classificar operação pelo sinal do retorno esperado.
-**Por que falhou:** o rótulo foi montado com `>` onde precisava `>=`, e
-empates viravam classe negativa. A acurácia caía por um erro de sinal, não por
-falta de edge.
-
-## 5. Direção derivada da ordem da lista
-
-Ver R5. Nove compras num dia de queda, por causa da ordenação da lista.
-
-## 6. Média em amostra de 9
-
-**Por que falhou:** `n=9` com distribuição bimodal. Um evento decide o
-resultado, e a média esconde isso. Ver R2 e R4.
-
-## 7. Normalização global de percentil para comparar horários
-
-Ver R3. Deu a resposta oposta à normalização por hora.
-
-## 8. Doctor de timezone duplo
-
-**Por que falhou:** o offset era aplicado duas vezes (uma na leitura, outra na
-gravação), deslocando a série em 6 h. O sintoma parecia "mercado parado".
-
-## 9. Exigir `lado_inferido == 2` para venda
-
-**Por que falhou:** `lado_inferido` é estimativa; exigir igualdade exata a um
-código específico descartava venda legítima. Regra de domínio escrita sobre
-campo inferido.
-
-## 10. Recuo de janela em gráfico de candles
-
-**Por que falhou:** o recuo era aplicado sobre o índice, não sobre o tempo, e
-colapsava em dias com gap.
-
-## 11. "Exaustão invertida" — quatro erros somados
-
-**Por que falhou:** quatro defeitos independentes se cancelavam parcialmente e
-produziam um número plausível. Encontrar um não revelava os outros.
-
-> **Lição desta entrada:** quando um resultado parece bom demais para o
-> histórico do projeto, procure **mais de um** erro antes de acreditar que
-> achou "o" erro. Erros que se cancelam são os mais difíceis de ver, porque o
-> sintoma é ausência de sintoma.
+> **Lição do 11:** resultado bom demais para o histórico → procure **mais de um**
+> erro. Erros que se cancelam têm como sintoma a ausência de sintoma.
+>
+> **Erros de método já pagos (números):** ρ(1)=+0,934 como autocorrelação (correto
+> **−0,228**, janela sobreposta) e derivados ("673 eventos", "fator 25–28x",
+> "~11.000 eventos"); spread 5,0 + slippage 2,5 (dupla contagem); critério
+> "90 % de cobertura" inventado; `SessaoA9` "+902" sem custo (−938,6 com harness);
+> gráfico a 1 ponto/min (10,5 pts/pixel; stop 75 pts = 7 pixels); MAE até o fechamento real.
+> Origem: `HISTORICO-DE-RESULTADOS.md` D.1.

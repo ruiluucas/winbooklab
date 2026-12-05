@@ -1,204 +1,150 @@
-# GLOSSÁRIO — termos do domínio, com definição numérica precisa
+# GLOSSÁRIO — termos do domínio, com definição numérica
 
-> Sem definição numérica, "zona" e "absorção" viram opinião. Cada entrada aqui
-> ou tem fórmula, ou diz explicitamente **como é medido e onde está o limite**.
-> Marcadores: `[MEDIDO]` veio de execução real · `[HIPÓTESE]` não validado.
-
----
+> Cada entrada tem fórmula, ou diz **como é medido e onde está o limite**.
+> `[MEDIDO]` = execução real · `[HIPÓTESE]` = não validado.
+> Constantes conferidas contra `core/python/winbookcore/dominio/parametros.py`.
 
 ## A. Dados de mercado
 
-### Tick
-Um negócio da fita. Campos: `bid`, `ask`, `last`, `volume`, `time_msc`.
-No WIN, 1 ponto = R$ 0,20 por contrato (1 contrato = R$ 20 mil de notional).
+**Tick** — negócio da fita: `bid, ask, last, volume, time_msc`. 1 ponto = R$ 0,20
+por contrato (1 contrato = R$ 20 mil de notional).
 
-### Book / ladder
-Livro de ofertas. O MT5 entrega **10 níveis** (5 bids + 5 asks) via
-`market_book_get`. Convenção que **não se inverte**:
+**Book / ladder** — 10 níveis (5+5) via `market_book_get`; convenção que **não se
+inverte**:
 
-| `type` | lado | valor em `Lado` | ordem do cru | melhor preço |
+| `type` | lado | `Lado` | ordem do cru | melhor preço |
 |---|---|---|---|---|
-| 2 | BID (compra) | `Lado.BID` | decrescente | `max(preço)` |
-| 1 | ASK (venda) | `Lado.ASK` | crescente | `min(preço)` |
+| 2 | BID | `Lado.BID` | decrescente | `max(preço)` |
+| 1 | ASK | `Lado.ASK` | crescente | `min(preço)` |
 
-### Tick do WIN
-`TICK = 5` pontos. O spread típico é ímpar, então o mid cai em `.5` em
-**97,1 %** dos snapshots `[MEDIDO]` em 18/11/2026 (80.708 de 83.114).
+**Tick do WIN** — `TICK = 5` pts. Spread típico ímpar → mid cai em `.5` em **97,1 %**
+dos snapshots `[MEDIDO]` em 18/11/2026 (80.708/83.114).
 
-### mid
-`(bid + ask) / 2`. Não é preço de negócio; é o meio do book. Os candles do app
-são feitos de **mid**, não de `last`.
+**mid** — `(bid + ask) / 2`; meio do book, não preço de negócio. Candles são de
+**mid**.
 
-### spread
-`ask − bid`, em pontos. Custo implícito de entrar e sair.
+**spread** — `ask − bid`, pts; custo implícito. `p50 = 5,0 pts` em **93,6 %** do
+tempo (336.915 snapshots de 23–26/11 + 1.134 de 01/12) `[MEDIDO]`.
 
-### Snapshot
-Um retrato do book em um instante: `ts`, `bid`, `ask`, `ladder`, `t_recv_ns`
-(recebimento monotônico). Só é aceito se `0 < bid < ask` (book cruzado é dado
-inválido).
+**Snapshot** — `ts, bid, ask, ladder, t_recv_ns`. Aceito só se `0 < bid < ask`;
+book cruzado é inválido (leilão é registrado, não alimenta a regra).
 
-### Agressão (volume agressivo)
-Quantidade negociada **batendo** no book. O MT5 **não expõe** flag de agressor
-e `copy_ticks_from` devolve 0 neste servidor, então é **inferida**:
+**Agressão** — volume negociado **batendo** no book. Sem flag de agressor no MT5,
+é **inferida**: `last >= ask → +1`, `last <= bid → −1`, senão `0` (dentro do
+spread, descartado). `tick.lado_inferido` **é essa inferência**, não dado do servidor.
 
-```
-last >= ask  → +1  (compra agressiva)
-last <= bid  → −1  (venda agressiva)
-senão        →  0  (dentro do spread: lado não observável, descartado)
-```
-
-A coluna `tick.lado_inferido` no banco **é essa inferência**, não dado do
-servidor. Toda análise sobre ela tem de declarar isso.
-
-### Janela de agressão
-`JANELA_AGRESSAO = 30 s`. Agressão é contada em **número de ticks**, não em
-volume de contratos (herança do A9 original).
-
----
+**Janela de agressão** — `JANELA_AGRESSAO = 30 s`, em **nº de ticks**, não volume
+(herança A9). No WS `agressao` = contagem, `volAgressivo` = volume.
 
 ## B. Estrutura de preço
 
-### Pernada
-Movimento direcional com amplitude ≥ `FILTRO_ZIG = 50` pontos, medido pelo
-`zigzag()` entre pivôs. A **pernada** é a amplitude `|pivô − pivô anterior|`.
+**Pernada** — movimento direcional com amplitude ≥ `FILTRO_ZIG = 50` pontos,
+medido pelo `zigzag()` entre pivôs; a pernada é `|pivô − pivô anterior|`.
 
-⚠️ **`zigzag()` tem um defeito conhecido e preservado.** Como `tend` começa em
-0 e satisfaz `>= 0` **e** `<= 0`, o ramo de baixa roda na mesma barra e
-`ext` acompanha o preço na alta — a distância nunca chega ao limiar. Numa serra
-perfeita de 100 pts o resultado é **zero pernadas**. Nos dados reais: **245**
-pernadas contra **339** de um zigzag de direção explícita (**−28 %**)
-`[MEDIDO]`. Mas **p60/p30/mediana idênticos (100/70/90)** — e o A9 só usa os
-percentis, então a decisão não muda. Corrigir invalida o histórico medido.
+⚠️ **`zigzag()` tem defeito conhecido e preservado.** Como `tend` nasce em 0 e
+satisfaz `>= 0` **e** `<= 0`, o ramo de baixa roda na mesma barra e `ext` segue a
+alta — a distância nunca chega ao limiar. Serra perfeita de 100 pts dá **zero
+pernadas**. Nos dados: **245** vs **339** de um zigzag de direção explícita
+(**−28 %**) `[MEDIDO]`, mas **p60/p30/mediana idênticos (100/70/90)** — o A9 só
+usa percentis, a decisão não muda. Corrigir invalida o histórico medido.
 
-### Zona
-Região de preço onde o **tempo** foi acima do normal (densidade de tempo).
+**Zona** — região onde o **tempo** foi acima do normal (densidade de tempo):
 
 ```
-1. arredonda cada mid para o tick:  p = floor(mid/5 + 0.5) * 5
-2. conta quantas vezes cada p apareceu:  n[p]
+1. arredonda cada mid:  p = floor(mid/5 + 0.5) * 5   (half-up, não round())
+2. conta n[p] = vezes que p apareceu
 3. média = média(n[p]) sobre TODOS os preços visitados
 4. "forte" = n[p] > média * 1.5
-5. agrupa preços fortes CONTÍGUOS (gap ≤ 2 ticks) em [min, max]
+5. agrupa fortes CONTÍGUOS (gap ≤ 2 ticks) em [min, max]
 6. descarta zona com largura < 2 ticks (10 pts)
 ```
 
-Duas consequências que parecem bug e são o original: distribuição **uniforme
-não produz zona nenhuma** (ninguém passa de 1,5× a média), e não existe limite
-superior de largura (quem impede a zona esticada é a contiguidade).
-
+Duas consequências que parecem bug e são o original: distribuição **uniforme não
+produz zona nenhuma**; não há limite superior de largura (a contiguidade trava).
 **Janela:** `JAN_MEMORIA = 6.000` snapshots ≈ 10 min a 10 Hz.
 
-### Bordas / "beirada"
-`CAMPO = 2 * TICK = 10` pontos. O mid está "no nível" quando
+**Bordas / "beirada"** — `CAMPO = 2 * TICK = 10` pts; "no nível" quando
 `|mid − borda| ≤ 10`.
 
-### Alvo e stop
-Percentis das pernadas **do dia** (`mids_dia`, até 200 mil pontos):
+**Alvo e stop** — percentis das pernadas **do dia** (`JAN_DIA = 120.000`, teto
+`JAN_DIA_MAX = 200.000`), interpolação linear igual ao JS: `alvo = p60`
+(`ALVO_PCT=60`, ~100 pts) e `stop = p30` (`STOP_PCT=30`, ~70 pts). Exigem
+`PERNADAS_MIN = 8`; abaixo, alvo/stop `None` e **sem entrada**. O(1) via
+`a9_incremental`.
 
-```
-alvo = p60(pernadas)     ± no WIN, tipicamente 100 pts
-stop = p30(pernadas)     ± tipicamente 70 pts
-```
+**OBI** — painel, 5 melhores níveis de cada lado:
+`OBI = (Σvol bids₅ − Σvol asks₅) / (Σvol bids₅ + Σvol asks₅) ∈ [−1,+1]`.
+`OBI > 0` = mais liquidez na compra. **Descritor**, não sinal (A9 não usa).
 
-Exigem `PERNADAS_MIN = 8` pernadas; abaixo disso alvo/stop são `None` e
-**nenhuma entrada acontece**. Percentil com interpolação linear (idêntico ao JS).
+**PFD** — "Peso do Fluxo na Direção". **Não implementado aqui**; se aparecer em
+código é pesquisa do `win-estrategia` e precisa do documento de origem.
 
-### OBI (Order Book Imbalance)
-Números do painel do app, 5 melhores níveis de cada lado:
+**Absorção `[HIPÓTESE]`** — volume agressivo entra e o preço **não anda**
+(agressão alta + `|Δmid|` pequeno). **Exaustão `[HIPÓTESE]`** — agressão
+**decaindo** ao fim de perna. Nenhuma é usada pelo A9; fixe o limiar antes.
 
-```
-somaB = Σ volume(bids, 5 melhores)
-somaA = Σ volume(asks, 5 melhores)
-OBI   = (somaB − somaA) / (somaB + somaA)      ∈ [−1, +1]
-```
-`OBI > 0` = mais liquidez na compra. É **descritor**, não sinal de entrada
-(o A9 não usa OBI).
+**Alfa** — retorno **acima do custo**: `pnl = bruto − CUSTO`. `CUSTO` = soma das
+parcelas, hoje **10,06 pts**/round trip (um trade "no alvo" com p60 = 100 rende
+`100 − 10,06 = 89,94` pts). Sem custo, o resultado é fantasia.
 
-### PFD (reserva)
-`PFD = Peso do Fluxo na Direção`. **Não implementado neste repositório** — se
-aparecer em código, é pesquisa do `win-estrategia`. Não invente a fórmula aqui:
-ela pertence ao repo de pesquisa e precisa do documento de origem.
+| parcela | valor | status |
+|---|---:|---|
+| `SPREAD_PTS` | 5,00 | `[MEDIDO]`, p50 em 93,6 % |
+| `EMOL_PTS` | 2,56 | tabela B3, não conferido |
+| `CORRETAGEM_PTS` | 2,50 | R$0,50/R$0,20 por ponto (RLP BTG), nota OUT/2026 |
+| `SLIPPAGE_PTS` | 0,00 | **não medido**; meio tick/lado somaria 5,0 |
+| **`CUSTO`** | **10,06** | soma |
 
-### Absorção `[HIPÓTESE]`
-Situação em que volume agressivo entra e o preço **não anda** (a liquidez
-absorve). Numericamente: agressão alta na janela + `|Δmid|` pequeno.
-**Não é medida nem usada pelo A9.** Se for medir, defina o limiar antes de olhar
-o resultado.
+Antes de 02/12/2026, `CUSTO = 7.5` tratava emolumentos + corretagem como um item —
+P&L superestimado em ≥ 2,56 pts/op.
 
-### Exaustão `[HIPÓTESE]`
-Agressão **decaindo** ao fim de uma perna (o movimento perde combustível).
-Mesma regra: não é usada pelo A9 e precisa de limiar declarado antes.
-
-### Alfa
-Retorno **acima do custo**. No A9: `pnl = bruto − CUSTO`, `CUSTO = 7.5` pts por
-round trip (spread + corretagem). Um trade "no alvo" com p60 = 100 pts rende
-`100 − 7.5 = 92.5` pts. Sem subtrair custo, todo resultado é fantasia.
-
-### σ (sigma)
-Desvio-padrão dos mids da janela do dia. **Descritor de volatilidade**, não
-sinal. Aparece no estado do WS para o painel.
-
----
+**σ (sigma)** — desvio-padrão dos mids do dia. Descritor, não sinal.
 
 ## C. Regras operacionais
 
-### Modo paper
-Simulação. **Nenhuma ordem sai.** A posição e o P&L são calculados do mesmo
-jeito, e o motivo é legível: um trade em `paper` nunca pode ser contado junto
-com um `real` numa análise de performance.
+**Modo paper** — simulação; **nenhuma ordem sai**. `paper` nunca conta junto com `real`.
 
-### Modo real
-Envia ordem de verdade. Exige **dois cadeados independentes**:
+**Modo real** — dois cadeados independentes: autorização (`aplicacao/tratar_comando.py`,
+`real` sem `confirmacao == "CONFIRMO"`) e capacidade (`adaptadores/mt5.py`,
+`MT5_ALLOW_TRADING != 1`).
 
-| cadeado | onde | o que impede |
-|---|---|---|
-| autorização | `aplicacao/tratar_comando.py` | `modo:"real"` sem `confirmacao == "CONFIRMO"` |
-| capacidade | `adaptadores/mt5.py` | `MT5_ALLOW_TRADING != 1` |
+**Uma posição por vez** (A9) — com `posicao is not None`, só a gestão alvo/stop.
 
-### Uma posição por vez
-REGRA DO A9. Enquanto `posicao is not None`, nenhuma entrada nova é avaliada —
-só a gestão (alvo/stop) da posição aberta.
+**Critério de entrada**:
 
-### Critério de entrada
 ```
-1. pernadas do dia >= 8            (senão: nada)
-2. comp + vend >= AGRESSAO_MIN (50)
-3. mid a ≤ 10 pts de uma borda de zona
-4. borda de CIMA  + comp >= 1.5 × vend  → dir = +1
-   borda de BAIXO + vend >= 1.5 × comp  → dir = −1
+1. pernadas do dia >= 8                         (PERNADAS_MIN)
+2. comp + vend >= 50                            (AGRESSAO_MIN, contagem)
+3. mid a <= CAMPO (10 pts) de uma borda de zona
+4. borda de CIMA  + comp >= 1.5 × vend → dir = +1
+   borda de BAIXO + vend >= 1.5 × comp → dir = −1
 ```
-⚠️ Em zona **estreita** (largura ≤ 20 pts) o mid fica "na borda" dos dois lados
-ao mesmo tempo; a ordem do `if` decide (compra tem precedência). É o
-comportamento do JS original, fixado por teste.
 
-### Saída
+⚠️ Em zona **estreita** (≤ 20 pts) o mid está "na borda" dos dois lados e a ordem
+do `if` decide (**compra tem precedência**) — comportamento do JS, fixado por teste.
+
+**Saída**:
+
 ```
 av = (mid − entrada) × direção
-av >= alvo   → bruto = +alvo,  motivo = "alvo"
-av <= −stop  → bruto = −stop,  motivo = "stop"
-pnl = bruto − 7.5
+av >= alvo  → bruto = +alvo,  motivo = "alvo"
+av <= −stop → bruto = −stop,  motivo = "stop"
+pnl = bruto − CUSTO (10,06)
 ```
-
----
 
 ## D. Infraestrutura
 
-### TimescaleDB / hypertable
-Postgres com tabelas particionadas por tempo. `tick` e `book` são hypertables
-(chunk de 1 dia). **Criar índice em hypertable existente pode falhar e abortar
-a transação** — por isso o DDL do `banco.py` roda cada comando em seu próprio
-`SAVEPOINT`.
+**TimescaleDB / hypertable** — `tick, book, book_delta_v2, book_seg,
+instrumentacao` são hypertables (chunk de 1 dia). Criar índice em hypertable pode
+abortar a transação — por isso o DDL de `banco.py` usa `SAVEPOINT` por comando.
 
-### volume `vol_down` `[LIMITAÇÃO DE DADO]`
-Delta do book onde o volume **caiu** num preço. Isso acontece por **execução**
-ou por **cancelamento** — e o book **não distingue**. Separar exige reconciliar
-com a fita. Toda análise que trate `vol_down` como "consumo" está errada.
+**volume `vol_down` `[LIMITAÇÃO]`** — volume **caiu** num preço: **execução** ou
+**cancelamento**, e o book **não distingue**. Tratar `vol_down` como "consumo"
+está errado.
 
-### Arquivo morto
-O banco não está no caminho de decisão. Serve para backtest, auditoria e
-replay. Se ele cair, a sessão continua; o gravador acumula com teto e descarta
-o **mais antigo** (a fila de **decisão** nunca descarta).
+**Arquivo morto** — o banco não está no caminho de decisão (backtest, auditoria,
+replay). Se cair, a sessão continua: o gravador tem teto e descarta o **mais
+antigo** (a fila de **decisão** nunca descarta).
 
-### Ponte
-Servidor RPyC que expõe o `MetaTrader5` do container. O core fala
+**Ponte** — servidor RPyC que expõe o `MetaTrader5` do host (Wine). O core fala
 `rpyc.classic`, **não** `mt5linux` (que gerencia container e faz `docker pull`).

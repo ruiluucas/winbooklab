@@ -1,7 +1,8 @@
 # infra/ — configuração e montagem
 
 **O que é.** `config.py` (`Config.do_ambiente()`, lido **uma vez** e passado
-adiante) e `wiring.py` (`montar()` — o *composition root*).
+adiante, via pydantic-settings), `wiring.py` (`montar()` — o *composition root*),
+`diario_intencoes.py`, `revisao_intencoes.py` e `watchdog.py`.
 
 **PODE importar:** qualquer coisa. É a camada mais externa.
 **NÃO PODE ser importado por:** `dominio/`, `portas/`, `aplicacao/`,

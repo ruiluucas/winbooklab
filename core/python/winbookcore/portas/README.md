@@ -15,3 +15,7 @@ aqui destruiria exatamente essa propriedade.
 
 **Como saber se acertou.** Se o dublê em `core/tests/dubles.py` passa em
 `isinstance(x, Porta)` e o adaptador real também, o contrato está honesto.
+
+**Ponto de atenção (D2).** `PublicadorDeEstado` declara `iniciar()`/`parar()`
+síncronos, mas `PublicadorWS` expõe `iniciar_async()`/`parar_async()`. É contrato
+que mente — ou a porta vira async, ou o adaptador satisfaz o nome.

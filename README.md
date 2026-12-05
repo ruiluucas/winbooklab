@@ -1,116 +1,62 @@
 # WIN Book Lab — laboratório de microestrutura do WIN (mini-índice B3)
 
-Este repositório junta num só lugar o que antes estava espalhado em três
-(`win-book-lab`, `mt5-bridge`, `win-estrategia`) — e, mais importante, **corrige
-a direção do fluxo de dados**.
+Coleta o livro de ofertas tick a tick do MetaTrader 5, mantém o estado do book em memória, roda a estratégia A9 **no mesmo processo** e publica por WebSocket. O banco é **arquivo morto**: grava a sessão para auditoria e pesquisa, e nunca fica entre o dado e a decisão.
 
-O erro da arquitetura antiga:
+**É projeto de pesquisa, não produto.** Nenhum edge foi demonstrado — o A9 reprovou no portão estatístico nos 3 dias disponíveis (`docs/HISTORICO-DE-RESULTADOS.md`).
 
 ```
-MT5 -> Postgres -> app/estratégia
+[container mt5] :3000 VNC · :8001 RPyC
+       │ RPyC (book 5+5, tick)
+       ▼
+[container core] coletor + SessaoA9 + WebSocket :8765
+       │                                    │
+       └─ Gravador (lote 1 s) ─▶ [container db] TimescaleDB   (arquivo morto)
+                                            ▲
+[host] Electron app ── ws://127.0.0.1:8765 ─┘  (o app nunca fala com o banco)
 ```
-
-Salvar no banco era a **primeira** etapa. O app lia o que o coletor tinha
-acabado de gravar. Isso colocava um banco relacional no caminho crítico do
-sinal: cada decisão pagava o custo de um `INSERT`/`COMMIT` e de um `SELECT`
-depois.
-
-A arquitetura deste repositório:
-
-```
-[container mt5]  :3000 (VNC no browser)  :8001 (RPyC)
-       |
-       v
-[container core] coletor + estrategia + WebSocket
-       |          :8765 (host)   db:5432 (interno)
-       v
-[container db]   TimescaleDB  — arquivo morto
-       |
-       v
-[host] Electron app  <-- ws://127.0.0.1:8765
-```
-
-O banco é **arquivo morto**: guarda a sessão para backtest e auditoria, e nunca
-fica entre o dado e a decisão. Detalhes, latências por salto e justificativa em
-[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
-
-> **Estado (18/11/2026): núcleo funcionando.** Coletor, estratégia A9, WebSocket
-> e gravador em operação; `core/` reorganizado em camadas explícitas
-> (`dominio/ → portas/ → aplicacao/ → adaptadores/ → infra/`).
-> **Nenhum edge foi demonstrado** — o A9 não tem resultado validado em diante.
->
-> Se você é uma IA ou um dev chegando agora: leia ** [`AGENTS.md`](AGENTS.md) **
-> primeiro. Ele diz onde fica o quê, como testar e o que nunca quebrar.
-
----
-
-## Estrutura
-
-| pasta | papel |
-|---|---|
-| `core/` | serviço do compose: coletor RPyC, estado do book em memória, estratégia A9, gravador em lote, WebSocket. Internamente em camadas: `dominio/ → portas/ → aplicacao/ → adaptadores/ → infra/` |
-| `app/` | Electron: renderer + WebSocket, sem acesso ao banco. Roda no **host** |
-| `bridge/` | legado: ponte RPyC do MT5 no Wine do host. Substituído pelo container `mt5` |
-| `scripts/` | `start.sh` / `stop.sh` — ciclo de vida via `docker compose` |
-| `docs/` | `ARQUITETURA` (fluxo, latência) · `AUDITORIA` · `GLOSSARIO` · `DECISOES` (ADRs) |
-| `AGENTS.md` | mapa do repo para IA/dev: onde fica o quê, como testar, invariantes |
-
-## Requisitos
-
-- Docker Engine ≥ 24 com o plugin `compose` (v2)
-- Node.js ≥ 22 para o app Electron
-- ~6 GB de disco para as imagens (`mt5` ≈ 4 GB, `timescaledb` ≈ 500 MB)
-- Conta na corretora para logar o MT5 uma vez pelo VNC
 
 ## Como rodar
 
+Requisitos: Docker ≥ 24 com `compose` v2, Node ≥ 22 (app), ~6 GB de disco e conta na corretora para logar o MT5 uma vez pelo VNC.
+
 ```bash
 cp .env.example .env && chmod 600 .env && $EDITOR .env   # senhas do VNC e do banco
-
-./scripts/start.sh          # docker compose up -d + espera healthcheck + abre o app
-./scripts/start.sh --status # estado dos serviços
-./scripts/start.sh --no-app # sobe o stack, sem Electron
-./scripts/stop.sh           # docker compose down (volumes preservados)
+./scripts/start.sh            # compose up -d + healthcheck + abre o Electron
+./scripts/start.sh --status   # estado dos serviços
+./scripts/start.sh --no-app   # sobe o stack sem app
+./scripts/stop.sh             # down, volumes preservados
 ```
 
-Depois da primeira subida, abra `http://127.0.0.1:3000` para fazer login no MT5
-(uma única vez, credenciais da corretora) e habilite o *AutoTrading*. A sessão
-fica no volume `mt5_config`.
+Primeira subida: abra `http://127.0.0.1:3000`, logue no MT5 e habilite o *AutoTrading*; a sessão fica no volume `mt5_config`.
 
-Validação sem subir nada:
-
-```bash
-docker compose config --quiet && echo ok
-```
-
-## Portas
-
-| serviço | porta padrão no host | variável |
+| serviço | porta no host | variável |
 |---|---|---|
 | `mt5` VNC (navegador) | 3000 | `VNC_PORT` |
 | `mt5` RPyC | 8001 | — |
 | `core` WebSocket | 8765 | `WBL_WS_PORT` |
-| `db` TimescaleDB | 5434 | `WBL_DB_PORT` |
+| `db` TimescaleDB | 5435 | `WBL_DB_PORT` |
 
-**Confira antes de subir:** nesta máquina, em 18/11/2026, as portas 5434
-(`mercado-db`) e 8765 (`whatsapp-bridge`) estavam ocupadas. O `start.sh` detecta
-o conflito em 1 s e mostra qual processo está usando a porta.
+O `start.sh` detecta porta ocupada e mostra o processo. Se o `db` estiver fora, o sinal continua e o gravador acumula/descarta.
+
+## Sem Docker: só os testes
 
 ```bash
-ss -lnt | awk '{print $4}' | grep -E ':(3000|8001|8765|5434)$'
+cd core && python -m pytest tests -q            # 102 arquivos; ponte real pula sem MT5
+cd research && ../.venv/bin/python -m pytest testes -q
+cd app && bun test tests/ && bun run test:ts    # renderer legado (JS) e nucleo (TS)
 ```
 
-O `core` **não depende** do banco para funcionar: se o `db` estiver fora, o
-sinal segue e o gravador acumula/descarta conforme a política de buffer.
+## Onde ler o quê
+| documento | para quê |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | **quem vai mexer no código**: camadas, invariantes, mapa de arquivos |
+| [`core/README.md`](core/README.md) | o serviço: variáveis de ambiente, contrato do WS, banco |
+| [`research/README.md`](research/README.md) | o harness que **reprova** estratégias e o que cada módulo garante |
+| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | fluxo, latência por salto, por que o banco é arquivo morto |
+| [`docs/DECISOES.md`](docs/DECISOES.md) | ADRs com o porquê |
+| [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) | pernada, zona, absorção, OBI, PFD |
+| [`docs/RESEARCH.md`](docs/RESEARCH.md) | protocolo de pesquisa e critérios do portão |
+| [`docs/BOOKMAP.md`](docs/BOOKMAP.md) | como ler o bookmap; o que ele **não** permite concluir |
+| [`docs/legado/`](docs/legado/) | resultados medidos de pesquisa encerrada — não descreve o código atual |
 
-## Documentação
-
-- [`AGENTS.md`](AGENTS.md) — **comece aqui**: mapa, como rodar/testar, invariantes
-- [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) — fluxo, latências por salto, MT5 em container, por que o banco é arquivo morto
-- [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) — pernada, zona, absorção, OBI, PFD… com número
-- [`docs/DECISOES.md`](docs/DECISOES.md) — ADRs curtos com o porquê
-- metodologia, hipóteses e medições vivem em `win-estrategia/docs/` (repo de pesquisa, separado)
-
-## Licença
-
-MIT.
+Licença: MIT.
