@@ -35,6 +35,7 @@ ESTES TESTES MEDEM O EFEITO, NÃO A GRAFIA
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1]
@@ -122,24 +123,96 @@ def test_n3_dedup_remove_duplicata_preservando_ordem():
 
 
 def test_n3_dedup_no_tick_usa_time_msc_e_recv():
-    from winbookcore.banco import _sem_repetidos
+    """Dois negócios no MESMO time_msc com t_recv_ns diferente SOBREVIVEM.
 
-    # tick: 1=symbol 2=time_msc 8=t_recv_ns
-    def tick(t_msc, t_recv):
-        r = [None] * 14
-        r[1] = "WINZ26"
-        r[2] = t_msc
-        r[8] = t_recv
-        return tuple(r)
+    COMO ESTE TESTE FURA (reescrito 05/12/2026)
+        Antes ele montava a tupla à mão (`r[8] = t_recv`), presumindo a posição
+        que o próprio defeito era. Depois virou regex no fonte — que também não
+        é comportamento, só espelho do texto.
 
-    linhas = [tick(1000, 111), tick(1000, 222), tick(1000, 111)]
-    saida = _sem_repetidos(linhas, (1, 2, 8))
+        Agora: `Gravador` REAL, `_copia` substituído para capturar o que
+        chegaria ao COPY, e `_grava` de verdade fazendo a dedup. Não há
+        posição digitada em lugar nenhum — as linhas nascem de
+        `_tick_como_gravador` + `empurra_tick`, o caminho de produção.
 
-    assert len(saida) == 2, (
-        "dois negócios com o MESMO time_msc e t_recv diferente foram "
-        "colapsados — `t_recv_ns` existe justamente para distingui-los")
-    assert len(_sem_repetidos([tick(1000, 111), tick(1000, 111)],
-                              (1, 2, 8))) == 1
+    O QUE O DEFEITO CAUSAVA
+        A chave era `(1, 2, 8)` e o índice 8 é `versao`, o hash do código do
+        coletor — IGUAL em toda linha da mesma execução. Logo
+        (symbol, time_msc, versao) colapsava todo negócio do mesmo
+        milissegundo num só. Com 3 ticks empurrados, 1 chegava ao COPY.
+    """
+    from winbookcore.adaptadores.postgres import _tick_como_gravador
+    from winbookcore.banco import Gravador
+    from winbookcore.dominio.mercado import Tick
+
+    def tick(t_recv, last=102.0):
+        # `_tick_como_gravador` traduz `symbol` -> `sym`; é o adaptador de
+        # produção, não um objeto falso.
+        return _tick_como_gravador(Tick(
+            ts=datetime(2026, 12, 4, 9, 30), symbol="WINZ26",
+            time_msc=1000, bid=100.0, ask=105.0, last=last,
+            volume=1.0, lado=1, t_recv_ns=t_recv))
+
+    g = Gravador("WINZ26", dsn_url="postgresql://x/x")
+
+    # Conexão falsa COMPLETA: `_grava` usa cursor(), commit(), rollback().
+    # Um `object()` qualquer quebra no `conn.cursor()` antes de a dedup rodar.
+    class _CursorFalso:
+        def close(self): pass
+        def execute(self, *a, **k): pass
+
+    class _ConnFalsa:
+        def cursor(self): return _CursorFalso()
+        def commit(self): pass
+        def rollback(self): pass
+
+    g.conn = _ConnFalsa()
+
+    capturado: dict[str, list] = {}
+
+    def _copia_falsa(cur, tabela, linhas):
+        capturado.setdefault(tabela, []).extend(linhas)
+
+    g._copia = _copia_falsa  # type: ignore[method-assign]
+
+    # Três negócios no MESMO milissegundo, t_recv_ns distintos.
+    g.empurra_tick(tick(111))
+    g.empurra_tick(tick(222))
+    g.empurra_tick(tick(999, last=103.0))   # terceiro distinto, mesmo time_msc
+
+    arq = list(g.arquivo)
+    g.arquivo.clear()
+
+    g._grava(arq, [])
+
+    ticks_copiados = capturado.get("tick", [])
+    assert len(ticks_copiados) == 3, (
+        f"chegaram {len(ticks_copiados)} ticks ao COPY, esperados 3. "
+        f"Tres negocios distintos no mesmo time_msc (t_recv_ns 111, 222, 999) "
+        f"foram colapsados — e a chave que fazia isso usava `versao` "
+        f"(identica em todas as linhas) no lugar de `t_recv_ns`. "
+        f"copiado={[(r[2], r[9]) for r in ticks_copiados]}")
+
+    # Os tres t_recv_ns distintos sobreviveram — nenhum virou outro.
+    recebidos = sorted(r[9] for r in ticks_copiados)
+    assert recebidos == [111, 222, 999], (
+        f"t_recv_ns que chegaram: {recebidos}, esperados [111, 222, 999]")
+
+    # Duplicata EXATA (mesmo time_msc E mesmo t_recv_ns) continua sumindo:
+    # isso protege contra o re-poll da reconexao, que e o objetivo da dedup.
+    g2 = Gravador("WINZ26", dsn_url="postgresql://x/x")
+    g2.conn = _ConnFalsa()
+    cap2: dict[str, list] = {}
+    g2._copia = lambda cur, tab, linhas: cap2.setdefault(tab, []).extend(linhas)  # type: ignore[method-assign]
+    g2.empurra_tick(tick(111))
+    g2.empurra_tick(tick(111))   # mesma coisa: re-poll
+    arq2 = list(g2.arquivo)
+    g2.arquivo.clear()
+    g2._grava(arq2, [])
+    assert len(cap2.get("tick", [])) == 1, (
+        f"a duplicata exata nao foi removida: {len(cap2.get('tick', []))} "
+        f"linhas chegaram ao COPY. Sem isso o UNIQUE do banco derruba o COPY "
+        f"inteiro e perde o lote.")
 
 
 def test_n3_a_gravacao_usa_a_dedup():
