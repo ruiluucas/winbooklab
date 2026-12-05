@@ -14,10 +14,38 @@
 
 export interface Candle {
   time: number
+  /**
+   * OHLC do candle — hoje SEMPRE mid (média bid/ask), nunca preço negociado.
+   *
+   * POR QUE ESTES QUATRO CONTINUAM SENDO O MID (05/12/2026)
+   *   Todo consumidor (`useChart.partes.ts`, lightweight-charts) lê estes
+   *   campos. Renomeá-los quebraria o desenho; trocar o conteúdo por `last`
+   *   desenharia um preço que o gráfico nunca mostrou. Então o nome é legado e
+   *   o significado passou a ser explícito nos campos `mid*` abaixo.
+   *
+   *   A distância entre mid e negócio é medida, não hipotética: em 04/12 às
+   *   10:30 o low do mid ficou 147,5 pts abaixo do menor negócio do balde.
+   *   Apresentar um como o outro é erro de registro, não de arredondamento.
+   */
   open: number
   high: number
   low: number
   close: number
+  /**
+   * O MESMO OHLC, com o nome dizendo o que é.
+   *
+   * NÃO é um segundo cálculo: é a mesma agregação, copiada no ponto de
+   * criação. Duas implementações do mesmo preço divergem com o tempo; uma
+   * cópia feita no mesmo instante não pode divergir.
+   *
+   * Existem para que o passo seguinte (`last` como série principal) tenha
+   * para onde apontar — e para que uma regressão de nome seja impossível:
+   * um teste exige `midOpen === open` em todo candle, sempre.
+   */
+  midOpen: number
+  midHigh: number
+  midLow: number
+  midClose: number
   /**
    * Contratos negociados no balde, somados da agressão do contrato.
    *
@@ -74,7 +102,12 @@ export class AgregadorCandles {
     const u = this.ultimo
 
     if (!u || time > u.time) {
+      // Os `mid*` nascem copiados do MESMO preco, no mesmo instante. Nao ha
+      // segunda conta: se `push` algum dia aceitar `last`, o mid continua vindo
+      // daqui, e e a copia no ponto de criacao que impede as duas series de
+      // divergirem por esquecimento.
       const c: Candle = { time, open: preco, high: preco, low: preco, close: preco,
+                          midOpen: preco, midHigh: preco, midLow: preco, midClose: preco,
                           volume: volumeAgressao, nTicks: volumeAgressao === null ? 0 : 1 }
       this.lista.push(c)
       if (this.lista.length > this.max) this.lista.splice(0, this.lista.length - this.max)
@@ -84,6 +117,11 @@ export class AgregadorCandles {
       if (preco > u.high) u.high = preco
       if (preco < u.low) u.low = preco
       u.close = preco
+      // Os mid* acompanham a MESMA atribuicao, na mesma linha — nao ha caminho
+      // em que `high` mude e `midHigh` nao.
+      if (preco > u.midHigh) u.midHigh = preco
+      if (preco < u.midLow) u.midLow = preco
+      u.midClose = preco
       // Acumula volume. `null` + numero vira numero (o dado chegou); numero +
       // `null` mantem o numero (nao apaga o que ja se sabe).
       if (volumeAgressao !== null) {

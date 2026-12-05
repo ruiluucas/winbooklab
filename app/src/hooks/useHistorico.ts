@@ -24,13 +24,32 @@ export interface Sessao {
   linhas: number;
 }
 
-/** Converte [t, o, h, l, c] do core para o formato do gráfico. */
+/**
+ * Converte [t, o, h, l, c] do core para o formato do gráfico.
+ *
+ * DE ONDE VEM ESTE OHLC — e por que não é o mesmo caminho do ao vivo
+ *   O core monta estes candles no SQL (`historico.py`): agrupa o `book` por
+ *   segundo, tira `max(preco) WHERE lado=2` como bid e `min(preco) WHERE
+ *   lado=1` como ask, e faz `(bid+ask)/2`. Ou seja: mid derivado do LIVRO.
+ *
+ *   O candle ao vivo (`store/analise.ts`) usa `e.mid`, que o core calcula no
+ *   snapshot do momento. Os dois são mid — mas um vem da agregação dos 10
+ *   níveis do book e o outro do mid do frame. NÃO são provadamente idênticos,
+ *   e este código não afirma que sejam: se divergirem, a emenda entre passado
+ *   e ao vivo aparece como degrau no gráfico.
+ *
+ *   Por isso os `mid*` são preenchidos aqui como CÓPIA do que veio — sem
+ *   recalcular nada. Se algum dia o core mandar `last` junto, o índice novo
+ *   entra em `open/high/low/close` e estes `mid*` continuam guardando o mid
+ *   do SQL, que é o que este array realmente traz.
+ */
 const paraCandles = (bruto: number[][]): Candle[] =>
   // O histórico do core traz [t, o, h, l, c] — SEM volume. `null` declara
   // "não sei", e o gráfico mostra buraco em vez de barra inventada. Se um
   // dia o core mandar [t,o,h,l,c,v], o índice 5 entra aqui.
   bruto.map(([time, open, high, low, close, v]) => ({
     time, open, high, low, close,
+    midOpen: open, midHigh: high, midLow: low, midClose: close,
     volume: typeof v === 'number' ? v : null,
     nTicks: 0,
   }));
