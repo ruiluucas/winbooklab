@@ -92,6 +92,16 @@ services:
       dockerfile: Dockerfile
     container_name: wbl-core
     restart: unless-stopped
+    # ENCERRAMENTO (05/12/2026, auditoria de lifecycle)
+    #   `Gravador.parar()` (chamado no fim de `Core.encerrar()`) usa 5 s de
+    #   join. Se a thread estiver presa num COPY, o `parar()` desiste e
+    #   MANTEM a referencia + a conexao, para o drain terminar sozinho.
+    #   Com o default do Docker (10 s) sobrava pouco para esse drain.
+    #   15 s = 3x o prazo do parar(): cabem nova tentativa e o drain final.
+    #   Ate aqui era implicito; explicito faz baixar esse valor ser um erro
+    #   visivel, nao um "funciona em teste".
+    stop_grace_period: 15s
+    stop_signal: SIGTERM
     working_dir: /app
     command: ["python", "main.py"]
     depends_on:

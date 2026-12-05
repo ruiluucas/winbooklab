@@ -639,9 +639,11 @@ class Gravador:
 
     def parar(self, prazo=5.0):
         self.parar_ev.set()
+        viva = False
         if self._thread is not None:
             self._thread.join(timeout=prazo)
-            if self._thread.is_alive():
+            viva = self._thread.is_alive()
+            if viva:
                 # DESISTIU DE ESPERAR (05/12/2026, auditoria de lifecycle)
                 #   A referencia NAO pode ser apagada aqui. `daemon=False`
                 #   significa que esta thread segura o processo: perdido o
@@ -654,6 +656,16 @@ class Gravador:
                           "(referencia mantida para novo join)", prazo)
             else:
                 self._thread = None
+        if viva:
+            # NAO DERRUBA A CONEXAO POR BAIXO DA THREAD (05/12/2026)
+            #   `_derruba()` fecha o socket. Com a thread ainda dentro de um
+            #   `COPY`, isso a faz terminar no meio do lote por erro de
+            #   conexao — o sintoma errado para o problema errado, e um lote
+            #   parcial e pior que um lote atrasado. Quem fecha e o proximo
+            #   `parar()` que conseguir encerrar, ou o processo ao sair.
+            log.error("conexao mantida aberta: a thread ainda pode estar "
+                      "gravando (fechar agora trocaria atraso por erro)")
+            return
         self._derruba()
 
     def stats(self):
