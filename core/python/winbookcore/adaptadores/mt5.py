@@ -557,48 +557,20 @@ class FonteMT5:
             return None
         return [d for d in r if isinstance(d, dict)]
 
-    def ler_tick(self) -> Tick | None:
-        """Lê um tick e mede o RTT da chamada à ponte (ver `ler_book`).
-
-        ⚠ LEGADO (05/12/2026) — NÃO USAR EM PRODUÇÃO.
-            `symbol_info_tick` lê o ÚLTIMO tick conhecido, sem buffer: entre
-            duas chamadas, tudo que veio no meio some. É o defeito nº2 da
-            classe de polling (ver `adaptadores/legado/polling.py`).
-
-            Quem usa: só `ThreadTick._run_polling()` — que só roda quando a
-            fonte NÃO implementa `ler_ticks_janela`, isto é, em dublês de
-            teste antigos. `FonteMT5` em produção sempre implementa.
-
-            Mantido porque três testes exercitam o caminho e porque apagar
-            perderia a referência do que o modelo de polling fazia.
-
-        AGRESSÃO VEM DAS FLAGS (21/11/2026)
-            `lado_das_flags()` usa `TICK_FLAG_BUY`/`TICK_FLAG_SELL` quando o
-            servidor os marca, e só cai na inferência por preço quando não
-            marca. `flags_tick` grava o valor CRU para auditoria.
-        """
-        t0 = time.perf_counter_ns()
-        try:
-            t = self._c.tick()
-        except Exception as e:  # noqa: BLE001
-            raise ErroDeFonte(str(e)) from e
-        t1 = time.perf_counter_ns()
-        if t is None:
-            return None
-        # DICT (ponte restrita) ou objeto do MT5 (ponte antiga). Ler com
-        # `t.bid` num dict estoura AttributeError e derruba a thread do tick;
-        # o caminho antigo continua aceito para não quebrar teste/mock.
-        obter = t.get if isinstance(t, dict) else (lambda k, d=None: getattr(t, k, d))
-        bid, ask, last = (float(obter("bid", 0.0)), float(obter("ask", 0.0)),
-                          float(obter("last", 0.0)))
-        flags = int(obter("flags", 0) or 0)
-        return Tick(ts=datetime.now(BRT), symbol=self.simbolo,
-                    time_msc=int(obter("time_msc", 0)), bid=bid, ask=ask,
-                    last=last,
-                    volume=float(obter("volume_real", 0.0)),
-                    lado=lado_das_flags(flags, last, bid, ask),
-                    t_recv_ns=t1, t_ponte_ns=t1, t_commit_ns=t1,
-                    rtt_ponte_ns=t1 - t0, flags_tick=flags)
+    # `ler_tick()` REMOVIDO em 05/12/2026.
+    #
+    #   Era o polling de `symbol_info_tick`: lê o último tick conhecido, sem
+    #   buffer, então tudo que veio entre duas chamadas some. Substituído pelo
+    #   caminho de janela (`ler_ticks_janela` + `CursorFita`) em 23/11/2026.
+    #
+    #   Por que apagar de vez: três testes o exercitavam, mas o que eles
+    #   provavam (`lado_das_flags` com flag de servidor, cross neutro,
+    #   inferência por preço) é regra de DOMÍNIO, não I/O. Foram reescritos
+    #   contra `lado_das_flags()` direto — a cobertura continua, sem manter
+    #   código morto vivo para justificar teste.
+    #
+    #   O registro do que o modelo de polling fazia está em
+    #   `adaptadores/legado/polling.py` e no ADR-0013.
 
 
 class ExecutorMT5:

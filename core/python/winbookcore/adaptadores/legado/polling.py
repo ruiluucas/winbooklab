@@ -58,7 +58,16 @@ def laco_de_polling(thread) -> None:
     while not thread.parar_ev.is_set():
         t0 = time.time_ns()
         try:
-            t = thread.fonte.ler_tick()
+            # `ler_tick()` foi REMOVIDO da porta e do `FonteMT5` em
+            # 05/12/2026. Este caminho só existe para dublê antigo: se nem o
+            # dublê tiver o método, é falha de CONSTRUÇÃO do teste, não de
+            # mercado — tem de estourar, não virar "sem dado".
+            ler = getattr(thread.fonte, "ler_tick", None)
+            if ler is None:
+                raise ErroDeFonte(
+                    f"{type(thread.fonte).__name__} nao tem ler_tick nem "
+                    f"ler_ticks_janela: implemente a JANELA (modelo atual)")
+            t = ler()
             thread._sucesso()
             if t is None:
                 thread.parar_ev.wait(thread.INTERVALO_TICK_S)

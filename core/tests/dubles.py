@@ -56,8 +56,11 @@ class FonteFalsa:
     def ler_book(self):
         return self._books.pop(0) if self._books else None
 
-    def ler_tick(self):
-        return self._ticks.pop(0) if self._ticks else None
+    # `ler_tick()` removido em 05/12/2026 junto com a porta: o modelo de
+    # polling (lê 1 tick, sem buffer) perde negócio por desenho. Dublê que
+    # precisa de fita implementa `ler_ticks_janela`.
+    def ler_ticks_janela(self, desde_s, ultimo_msc=0, *, count=None):
+        return [self._ticks.pop(0)] if self._ticks else []
 
     def reconectar(self, parar=None):
         self.reconexoes += 1

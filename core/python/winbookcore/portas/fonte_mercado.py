@@ -26,9 +26,15 @@ class FonteDeMercado(Protocol):
         """Snapshot normalizado, ou None quando o book ainda não tem os 2 lados."""
         ...
 
-    def ler_tick(self) -> Tick | None:
-        """Último negócio, ou None quando não há tick novo."""
-        ...
+    # `ler_tick()` REMOVIDO DA PORTA em 05/12/2026.
+    #
+    #   A porta declarava um método que só o caminho de polling usava, e esse
+    #   caminho perde negócio por desenho (lê o último tick, sem buffer; o que
+    #   veio entre duas chamadas some). Manter na porta é convidar uma
+    #   implementação nova a ser escrita contra o modelo errado.
+    #
+    #   O que a porta exige agora é `ler_ticks_janela`, que devolve a JANELA e
+    #   deixa a deduplicação para o `CursorFita`.
 
 
 class ErroDeFonte(RuntimeError):

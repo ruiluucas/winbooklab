@@ -45,10 +45,6 @@ class FonteFalsa:
         self.leituras += 1
         return None
 
-    def ler_tick(self):
-        self.leituras += 1
-        return None
-
     def ler_ticks_janela(self, desde_s, ultimo_msc=0):
         self.leituras += 1
         return []

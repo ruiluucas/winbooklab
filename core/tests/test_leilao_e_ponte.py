@@ -142,33 +142,37 @@ def test_ler_book_aceita_um_lado_so():
     assert snap is not None and snap.bid == 170_000.0
 
 
-def test_ler_tick_preenche_flags_tick():
-    """`flags_tick` grava o valor CRU do servidor, para auditoria."""
-    from types import SimpleNamespace
-    cli = _ClienteFake(tick=SimpleNamespace(bid=170_000.0, ask=170_005.0,
-                                            last=170_005.0, time_msc=99,
-                                            volume_real=5.0,
-                                            flags=56))
-    t = FonteMT5(simbolo="WINZ26", cliente=cli).ler_tick()
-    assert t.flags_tick == 56
-    assert t.lado == 1, "TICK_FLAG_BUY -> compra"
+def test_lado_das_flags_marca_do_servidor_prevalece():
+    """`TICK_FLAG_BUY` (32) do servidor vira compra, sem inferir por preço.
+
+    REESCRITO 05/12/2026 — era `test_ler_tick_preenche_flags_tick`, e passava
+    por `FonteMT5.ler_tick()`, que é LEGADO (polling de `symbol_info_tick`).
+    O que o teste provava é regra de DOMÍNIO; fazê-lo passar por I/O morto só
+    mantinha o legado vivo. Agora ataca `lado_das_flags()` direto.
+    """
+    from winbookcore.dominio.lado import TICK_FLAG_BUY, lado_das_flags
+
+    # last NO BID, mas a flag diz compra: a marca do servidor vence a
+    # inferência por preço, que diria "venda".
+    lado = lado_das_flags(TICK_FLAG_BUY, last=170_000.0,
+                          bid=170_000.0, ask=170_005.0)
+    assert lado == 1, "TICK_FLAG_BUY -> compra, mesmo com last no bid"
 
 
-def test_ler_tick_cross_vira_neutro():
-    from types import SimpleNamespace
-    cli = _ClienteFake(tick=SimpleNamespace(bid=170_000.0, ask=170_005.0,
-                                            last=170_005.0, time_msc=99,
-                                            volume_real=5.0,
-                                            flags=120))
-    t = FonteMT5(simbolo="WINZ26", cliente=cli).ler_tick()
-    assert t.flags_tick == 120
-    assert t.lado == 0, "cross/leilão não tem agressor"
+def test_lado_das_flags_cross_vira_neutro():
+    """Cross/leilão (BUY|SELL juntos) não tem agressor."""
+    from winbookcore.dominio.lado import TICK_FLAG_BUY, TICK_FLAG_SELL, lado_das_flags
+
+    lado = lado_das_flags(TICK_FLAG_BUY | TICK_FLAG_SELL, last=170_005.0,
+                          bid=170_000.0, ask=170_005.0)
+    assert lado == 0, "cross/leilão não tem agressor"
 
 
-def test_ler_tick_sem_flag_cai_na_inferencia():
-    from types import SimpleNamespace
-    cli = _ClienteFake(tick=SimpleNamespace(bid=170_000.0, ask=170_005.0,
-                                            last=170_005.0, time_msc=99,
-                                            volume_real=5.0, flags=0))
-    t = FonteMT5(simbolo="WINZ26", cliente=cli).ler_tick()
-    assert t.lado == 1, "last >= ask -> compra (dado antigo, sem flags)"
+def test_lado_das_flags_sem_marca_cai_na_inferencia():
+    """Sem flag, `last >= ask` é compra (dado antigo, sem agressor marcado)."""
+    from winbookcore.dominio.lado import lado_das_flags
+
+    assert lado_das_flags(0, last=170_005.0, bid=170_000.0,
+                          ask=170_005.0) == 1
+    assert lado_das_flags(0, last=170_000.0, bid=170_000.0,
+                          ask=170_005.0) == -1

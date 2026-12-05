@@ -634,15 +634,19 @@ class ThreadTick(_Leitor):
         log.info("[tick] recuperados %s/%s pedacos (%ss) em %.1fs",
                  recuperados, n_pedacos, total, time.monotonic() - inicio)
 
-    # -------------------------------------------------- caminho legado
+    # -------------------------------------------------- legado
     def _run_polling(self):
         """LEGADO — polling de `symbol_info_tick`. Ver `legado/polling.py`.
 
-        O corpo foi movido para `adaptadores/legado/polling.py` (05/12/2026):
-        ele competia por atenção com o caminho de janela, que é o único usado
-        em produção. O método fica aqui só como ponte de chamada, para os
-        testes antigos que exercitam `run()` com fonte sem `ler_ticks_janela`
-        continuarem funcionando.
+        Só roda quando a fonte NÃO implementa `ler_ticks_janela` — isto é, em
+        dublê de teste construído para o modelo antigo. `FonteMT5` de produção
+        sempre implementa, então este laço nunca executa em produção.
+
+        O corpo mora em `adaptadores/legado/polling.py` (05/12/2026). Aqui fica
+        só a ponte, para não quebrar dublê que exercita `run()`.
+
+        NÃO escrever lógica nova aqui. Se um dublê não tem `ler_ticks_janela`,
+        o dublê é que está desatualizado.
         """
         from .legado.polling import laco_de_polling
 
