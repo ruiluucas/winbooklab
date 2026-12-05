@@ -113,6 +113,28 @@ cd app && bun run smoke                          # Electron real + mock WS
 
 ## 5. Ao mudar código: o caminho curto
 
+**Antes de criar, procure.** A regra que evita 90% da dívida deste repositório:
+
+> Nenhuma implementação nova introduz **segunda fonte de verdade** para algo que
+> já tem dono. Se você está prestes a escrever uma função/classe/script que
+> "faz quase o mesmo", a resposta é usar a existente — ou apagar a antiga no
+> mesmo commit.
+
+| área | onde procurar antes | já aconteceu |
+|---|---|---|
+| função/script | `grep -rn 'def nome'`, e veja se é `python -m` (entry point) | `preflight_coleta.py` duplicado, byte-idêntico, 249 linhas |
+| classe | responsabilidades e instâncias existentes | dois `ThreadTick`; um consertado, o outro não |
+| configuração | `infra/config.py` é a única leitura de env | `DATABASE_URL` documentada e nunca lida |
+| contrato | `app/src/nucleo/contrato.ts` (TS) é o dono | doc listava 3 chaves; real são ~28 |
+| teste | `grep '^def test_'` — não re-teste o mesmo comportamento | 0 duplicados hoje; mantenha |
+| documento | `docs/`; se repetir, apague o outro no mesmo commit | `GUIA-RAPIDO.md` era o 3º mapa igual |
+
+**Duplicação acidental × intencional.** Elimine a acidental (duas implementações
+independentes do mesmo comportamento). Preserve a intencional quando ciclos de
+vida, desempenho ou responsabilidades forem de fato separados — `postgres.py`
+delega para `banco.py` de propósito: um fala a língua do domínio, o outro é o
+`COPY FROM STDIN`. **DRY aplicado cegamente no caminho de captura custa tick.**
+
 1. **Regra** (`dominio/a9.py`, `dominio/parametros.py`): rode `test_paridade_js.py` — divergir = deixou de ser a estratégia medida.
 2. **Contrato do WS**: `aplicacao/publicar_estado.py` **e** `app/src/nucleo/contrato.ts` **e**
    `app/renderer/nucleo/contrato.js` — os três lados são testados.
