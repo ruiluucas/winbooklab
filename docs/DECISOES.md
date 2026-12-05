@@ -5,6 +5,14 @@ não o *como* (o como está no código). Data do registro, não da primeira idei
 
 Status possíveis: `aceita` · `substituída por NNNN`.
 
+**Índice** (o que responde o quê):
+0001 camadas · 0002 banco fora do caminho da decisão · 0003 domínio puro do A9 ·
+0004 dois cadeados para ordem real · 0005 estratégia no mesmo processo ·
+0006 RPyC clássico · 0007 `compat/` (removido — ver 0013) ·
+0008 erro de ordem é dado · 0009 DDL de `trade` · 0010 um controle de operação ·
+**0011 paginar rajada** · **0012 fuso do MT5** · **0013 legado: apagar** ·
+**0014 constante medida carrega sua origem**
+
 ---
 
 ## ADR-0001 — Camadas explícitas (Clean Architecture) no `core`
@@ -256,53 +264,46 @@ errada. Foi o furo da primeira versão do teste.
 
 ---
 
-## ADR-0013 — Legado fica executável, não apagado, e fora do caminho quente
+## ADR-0013 — Legado: apagar, não arquivar em execução
 
-**Contexto.** O caminho de polling de `symbol_info_tick` foi substituído em
-23/11/2026 pelo de janela (`CursorFita`), mas continuava no meio do
-`coletor.py`, competindo por atenção com o caminho real.
+**Contexto.** O polling de `symbol_info_tick` foi substituído em 23/11/2026 pelo
+caminho de janela (`CursorFita`). Uma primeira tentativa manteve o polling como
+arquivo executável "para lembrança" — e cobrou caro por três vias: `ler_tick`
+seguia na PORTA, então uma implementação nova podia ser escrita contra o modelo
+errado; três testes de domínio passavam por I/O morto só para manter o caminho
+vivo; e dois modelos concorrentes dividiam o mesmo `coletor.py`.
 
-**Decisão.** Mover para `adaptadores/legado/polling.py`, com cabeçalho de
-STATUS e os dois defeitos medidos documentados (rajada: dois negócios no mesmo
-ms, o segundo descartado; salto: entre dois polls, o que não foi lido some).
-O `ler_tick()` de `FonteMT5` ganha a mesma marcação inline. Não apagar: é o
-registro do que o modelo de polling fazia e por que o de janela tem o desenho
-que tem.
+Os dois defeitos do modelo de polling, medidos: **rajada** (dois negócios no
+mesmo ms, o segundo descartado como "o mesmo `time_msc`") e **salto** (entre
+dois polls, o que não foi lido some — o último sobrevive).
 
-**Consequência.** `ThreadTick` só cai no legado quando a fonte não implementa
-`ler_ticks_janela` (dublês de teste). Nada de lógica nova no legado.
+**Decisão (05/12/2026).** Apagar, e tornar a ausência explícita:
 
-**SUPERADO em 05/12/2026 — ver ADR-0015.** O legado foi apagado.
-
----
-
-## ADR-0015 — Nada de código legado: apagar, não arquivar em execução
-
-**Contexto.** O ADR-0013 manteve o polling como arquivo executável "para
-lembrança". Na prática cobrou três custos: (1) `ler_tick` seguia na porta e no
-`FonteMT5`, então uma implementação nova podia ser escrita contra o modelo
-errado; (2) três testes de domínio passavam por I/O morto só para manter o
-caminho vivo; (3) quem lia o coletor tropeçava em dois modelos concorrentes.
-
-**Decisão.** Apagar de vez, e tornar a ausência explícita:
 - `FonteMT5.ler_tick()` e `ler_tick()` da porta `FonteMercado`: **removidos**.
 - `adaptadores/legado/`: **removido**.
-- `winbookcore/compat/` e o shim `winbookcore/coletor.py`: **removidos**. Os
-  dois testes de pipeline que reexportavam passam a importar
+- `winbookcore/compat/` e o shim `winbookcore/coletor.py`: **removidos**. Os dois
+  testes de pipeline que reexportavam passam a importar
   `winbookcore.adaptadores.coletor` e `winbookcore.dominio.mercado`.
-- `ThreadTick.__init__` **falha alto** se a fonte não implementa
-  `ler_ticks_janela` — fonte desatualizada é erro de construção, não
-  degradação silenciosa para um modelo que perde dado.
+- `ThreadTick.__init__` **falha alto** quando a fonte não implementa
+  `ler_ticks_janela` — fonte desatualizada é erro de construção, não degradação
+  silenciosa para um modelo que perde dado.
 - `research/`: 113 scripts soltos apagados (nenhum import real); ficaram os 9
-  módulos que `research/testes/` importa de verdade, mais os `.md` e PNGs em
-  `docs/legado/`.
+  módulos que `research/testes/` importa de verdade.
 
-**Consequência.** Saldo negativo de linhas. O "registro para lembrança" fica
-onde não é lido por acidente: este arquivo. E o teste de presença do modelo
-atual (`ler_ticks_janela`) substitui a documentação do modelo antigo.
+**Consequência.** Saldo negativo de linhas. O registro do que o polling fazia
+fica aqui, onde não é lido por acidente no meio do código. O teste de presença
+do modelo atual (`ler_ticks_janela`) substitui a documentação do antigo.
 
-**O que NÃO se apaga:** resultado de pesquisa. 43 `.md` + 47 PNGs foram
-movidos para `docs/legado/`, não apagados.
+**O que NÃO se apaga:** resultado de pesquisa. 43 `.md` + 47 PNGs foram movidos
+para `docs/legado/`.
+
+**Armadilha aprendida da pior forma:** "não importado" ≠ "não usado". `research/`
+inteiro parecia morto, e 19 testes liam `research/wbl_research/relatorio.py`
+como fonte. E `research/testes/` sumia de `pytest.ini::testpaths`: três testes
+sairam da contagem (898 → 895) com a suíte ainda verde. Verde com menos teste é
+a mesma cor.
+
+---
 
 ---
 
