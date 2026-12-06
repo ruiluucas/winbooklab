@@ -341,6 +341,56 @@ class Gravador:
                     log.warning("buffer cheio: descartadas %d linhas (total %d)",
                                 excesso, self.descartados)
 
+    def _devolve_arquivo(self, arq):
+        """Devolve ao buffer o lote que `_corta()` sacou, NA POSIÇÃO ORIGINAL.
+
+        O DEFEITO QUE ISSO CORRIGE (05/12/2026)
+            O rollback chamava `_empurra_arquivo(arq)`, que o faz `extend` no
+            FIM. Mas essas linhas saíram do INÍCIO — devolvê-las ao fim põe os
+            mais ANTIGOS atrás dos mais NOVOS:
+
+                [1..10] saca 1-4 -> [5..10] rollback -> [5..10, 1..4]
+
+            Duas consequências, ambas silenciosas:
+              1. A fila deixa de ser FIFO. Quem assumir ordem temporal (a
+                 fronteira de cobertura, um leitor futuro) avança sobre
+                 registros ainda pendentes.
+              2. Com o buffer perto do teto, o descarte por `popleft` come os
+                 registros mais NOVOS que ficaram na frente — o contrário da
+                 política documentada, que é descartar o mais ancião.
+
+        POR QUE `extendleft(reversed(...))`
+            `deque.extendleft` é LIFO: cada item vai para a esquerda. Reverter
+            antes faz o último da lista virar o primeiro da fila, restaurando
+            a ordem exata que o lote tinha antes de `_corta()`.
+
+        MESMO LOCK DOS PRODUTORES
+            `self.lock` é o lock que `_empurra_arquivo` e `_corta` usam. Um
+            produtor que chegue durante a devolução espera, e os dois lotes
+            não se intercalam. Sem isso, um `extend` concorrente poderia cair
+            entre as duas metades do `extendleft`.
+
+        TETO
+            A devolução pode estourar o teto (o buffer cresceu enquanto o
+            banco estava fora). O descarte é feito aqui com a MESMA regra do
+            `_empurra_arquivo` — `popleft` do mais antigo — que só está certa
+            porque a ordem foi restaurada antes.
+        """
+        if not arq:
+            return
+        with self.lock:
+            self.arquivo.extendleft(reversed(arq))
+            excesso = len(self.arquivo) - self.teto
+            if excesso > 0:
+                for _ in range(excesso):
+                    self.arquivo.popleft()
+                self.descartados += excesso
+                agora = time.time()
+                if agora - self._avisou_cheio > 30:
+                    self._avisou_cheio = agora
+                    log.warning("buffer cheio na devolucao: descartadas %d "
+                                "linhas (total %d)", excesso, self.descartados)
+
     def tamanho(self):
         with self.lock:
             return len(self.arquivo), len(self.decisao)
@@ -411,7 +461,7 @@ class Gravador:
                     with self.lock:
                         self.decisao.extendleft(reversed(decs))
                 if arq:
-                    self._empurra_arquivo(arq)
+                    self._devolve_arquivo(arq)
                 return 0
         conn = self.conn
         if conn is None:
@@ -531,7 +581,7 @@ class Gravador:
                 with self.lock:
                     self.decisao.extendleft(reversed(decs))
             if arq:
-                self._empurra_arquivo(arq)
+                self._devolve_arquivo(arq)
             return 0
         finally:
             cur.close()
