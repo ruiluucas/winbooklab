@@ -70,7 +70,7 @@ ORCAMENTO_RECUPERACAO_S = 5
 #: Segundos por pedaço de recuperação.
 #:
 #: CALCULADO do pior caso MEDIDO, não escolhido: o pico foi 2.318 ticks/s
-#: (research/DIAGNOSTICO_FITA_20261203.md). Com LOTE_RECUPERACAO=10.000,
+#: (docs/legado/DIAGNOSTICO_FITA_20261203.md). Com LOTE_RECUPERACAO=10.000,
 #: um pedaço de 10 s pediria até 23.180 linhas — TRUNCARIA sem avisar, e o
 #: próprio defeito que a recuperação existe para consertar voltaria.
 #:

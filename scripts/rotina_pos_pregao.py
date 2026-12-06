@@ -69,7 +69,7 @@ def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
 
     JANELA DE PROPÓSITO (`h_ini`/`h_fim`)
         A coleta desenhada é 1–2 h/dia por 21–28 dias (menos horas, mais dias:
-        `n_eff` manda no desenho amostral — ver `ETAPA12_TETO.md`). Auditar o
+        `n_eff` manda no desenho amostral — ver `docs/legado/ETAPA12_TETO.md`).
         dia inteiro quando só se capturou a manhã faz o critério de cobertura
         reprovar dia bom: o book tem 24 h de histórico e o tick só 2 h, então
         `cobertura = min/max` cairia para ~8% e todo dia seria DESCARTADO.

@@ -29,12 +29,13 @@
 
 WIN (mini-índice B3) intraday, tape reading. Coletor Python → TimescaleDB (porta **5435**) →
 app Electron/React; MT5 via Wine + ponte RPyC (**18812**). Book de 5 níveis/lado, agressor
-**inferido** (`flags_tick = 0`). Container `wbl-core` porta **8765**; testes core 150+
-pytest; app vitest 112/112. Limites da fonte: 5 níveis (BTG retail), polling não evento,
-sem cancelamento vs execução, ts local — ver `docs/DOUTRINA-HERDADA.md`.
+**inferido** (`flags_tick = 0`). Container `wbl-core` porta **8765**; testes core 107
+arquivos `test_*.py` (1050 casos passando com DSN); app 38 arquivos `.test.ts`.
+Limites da fonte: 5 níveis (BTG retail), polling não evento,
+sem cancelamento vs execução, ts local — ver `docs/DOUTRINA.md`.
 
-**O que existe hoje (`research/`):** harness que reusa o A9 do core (`wbl_research/`), 80+
-testes, `SessaoA9` (não `MotorA9`), `RastreadorMicroestrutura`, `remedida_exaustao.py`,
+**O que existe hoje (`research/`):** harness que reusa o A9 do core (`wbl_research/`), 17
+arquivos de teste, `SessaoA9` (não `MotorA9`), `RastreadorMicroestrutura`, `remedida_exaustao.py`,
 `rastreador_na_serie.py`, `controle_pareado_microestrutura.py`. Código morto saiu da árvore
 (DECISOES ADR-0013); **resultado de pesquisa é a exceção** e ficou em `docs/legado/`.
 

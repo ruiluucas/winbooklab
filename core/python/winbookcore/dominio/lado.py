@@ -39,7 +39,7 @@ def lado_das_flags(flags: int, last: float, bid: float, ask: float) -> int:
         `lado_inferido()` compara o preço do negócio com o book do mesmo
         instante. Quando o negócio é varredura de vários níveis, o `bid`/`ask`
         capturado pode ser de outro instante e a comparação erra — o
-        bid-ask bounce documentado em `ETAPA5_AUDITORIA_DELTA.md`.
+        bid-ask bounce documentado em `docs/legado/ETAPA5_AUDITORIA_DELTA.md`.
 
         O MT5 (e portanto a B3) MARCA o agressor no próprio negócio. Usar a
         marca é medir; inferir é adivinhar.
