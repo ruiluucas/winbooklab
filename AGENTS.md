@@ -95,6 +95,20 @@ problema claro, solução verificável e teste que morde. Pesquisa de alpha dá
 "não" ao fim de uma semana. Quando a trilha A estiver fechada, o trabalho é B —
 e B é onde o resultado pode ser vazio.
 
+### Antes de abrir um experimento novo
+
+Leia **`docs/HIPOTESES.md`**. É o registro de estado de cada hipótese em sete
+níveis (não investigada → em investigação → refutada → promissora → não robusta
+→ validada fora da amostra → candidata operacional). **Só o último autoriza
+falar em estratégia.**
+
+Lá está o que já foi refutado e com que desenho. Repetir um experimento refutado
+com a mesma configuração não é rigor, é desperdício — e pior, é a forma mais
+fácil de "descobrir" algo que já se sabe ser ruído.
+
+**Não congele a trilha B em silêncio.** Pausar novos experimentos é correto
+enquanto a captura não é confiável; apagar o que já se aprendeu, não.
+
 Este arquivo responde: *onde fica o quê, quais regras não se negociam, como rodar e testar*. Precisa dele **antes de editar código**; para só subir a stack, o `README.md` basta.
 
 ## 1. O desenho em uma tela
