@@ -64,7 +64,11 @@ componente, teria concluído que "otimizar não adianta".
 
 ---
 
-## Estado do veredito (18/11/2026)
+## Estado do veredito
+
+> Último veredito do portão: **18/11/2026**. Nada aprovado desde então — ver
+> `docs/HIPOTESES.md` para o estado de cada hipótese e `docs/RESEARCH.md` para a
+> ressalva sobre o `t` abaixo ser otimista (contagem por trade, não por sessão).
 
 ```
 REPROVADO

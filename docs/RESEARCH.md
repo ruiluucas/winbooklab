@@ -46,19 +46,30 @@ computacional, é a natureza da busca. O que segura é o **pré-registro**:
 |---|---|---|
 | latência observação → ordem | 50 ms | replay a 10 Hz de book + decisão |
 | fração do fluxo disponível | 25 % | você não é o primeiro da fila |
-| custo por lado | 0,15 pts | emolumentos B3 + corretagem (piso) |
-| slippage | 0,5 pts | sempre contra você |
+| custo por lado | **2,53 pts** | derivado de `EMOL + CORRETAGEM` — **não** é constante livre |
+| slippage | **2,5 pts** | sempre contra você |
+| **round trip** | **10,06 pts** | `(2,53 + 2,50) × 2`, medido 01/12/2026 |
 | volume do ponto | R$ 0,20 | contrato do WIN |
 | margem | R$ 12.000 | ordem de grandeza |
+
+**Corrigido em 05/12/2026.** Esta tabela dizia `custo por lado 0,15` e
+`slippage 0,5` — **1,3 pts de round trip**, contra os **10,06** reais. O erro era
+**a favor da estratégia**: custo menor faz resultado ruim parecer bom. O
+`simulador.PerfilDeExecucao` nunca teve esses valores (deriva de `EMOL` e
+`CORRETAGEM`); só este documento ficou velho. Histórico completo no
+`HISTORICO §B`.
 
 `PerfilDeExecucao(estresse=0.8)` **levanta exceção**: afrouxar a premissa é
 overfitting de execução. Só se ajusta para pior.
 
 ---
 
-## Estado atual (18/11/2026)
+## Estado atual
 
-**REPROVADO.** 3 sessões, 59 trades, −0,2714 R/operação.
+> **Último veredito do portão: 18/11/2026 — REPROVADO.** Não houve estratégia
+> aprovada desde então (`HIPOTESES.md` tem o estado de cada hipótese).
+
+3 sessões, 59 trades, −0,2714 R/operação.
 
 ```
 [amostra_sessoes]  3 sessões; mínimo 20
@@ -67,6 +78,13 @@ overfitting de execução. Só se ajusta para pior.
 [significancia]    t = -1.56 < 2.00
 [montecarlo_amostra] 11 blocos; mínimo 30
 ```
+
+**RESSALVA ESTATÍSTICA (05/12/2026): esse `t` é otimista.** `portao._t_estatistica`
+recebe `ev.n_trades` (59) e trata cada operação como observação independente. Não
+são: `n_sessoes` está na mesma `Evidencia` e não entra no cálculo. Com rho(60 s)
+≈ 0,989 e 4 clusters de dia, o `t` agrupado por sessão cai para a ordem de
+**−0,41**, não −1,56. O veredito **não muda** (reprova por amostra de qualquer
+forma), mas a estatística está inflada a favor — corrigir isso é P1 no roadmap.
 
 Ruína, drawdown e folga de margem **passam com folga** (P=0 %, DD 0,57 %,
 8,3x). O problema não é risco — é ausência de evidência.
