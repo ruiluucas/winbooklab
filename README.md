@@ -2,7 +2,7 @@
 
 Coleta o livro de ofertas tick a tick do MetaTrader 5, mantém o estado do book em memória, roda a estratégia A9 **no mesmo processo** e publica por WebSocket. O banco é **arquivo morto**: grava a sessão para auditoria e pesquisa, e nunca fica entre o dado e a decisão.
 
-**É projeto de pesquisa, não produto.** Nenhum edge foi demonstrado — o A9 reprovou no portão estatístico nos 3 dias disponíveis (`docs/HISTORICO-DE-RESULTADOS.md`).
+**É projeto de pesquisa, não produto.** Nenhum edge foi demonstrado — o A9 reprovou no portão estatístico nos 3 dias disponíveis (`docs/estrategia/HISTORICO-DE-RESULTADOS.md`).
 
 ```
 [container mt5] :3000 VNC · :8001 RPyC
@@ -51,12 +51,12 @@ cd app && bun test tests/ && bun run test:ts    # renderer legado (JS) e nucleo 
 |---|---|
 | [`AGENTS.md`](AGENTS.md) | **quem vai mexer no código**: camadas, invariantes, mapa de arquivos |
 | [`core/README.md`](core/README.md) | o serviço: variáveis de ambiente, contrato do WS, banco |
-| [`research/README.md`](research/README.md) | o harness que **reprova** estratégias e o que cada módulo garante |
-| [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | fluxo, latência por salto, por que o banco é arquivo morto |
+| [`docs/estrategia/README.md`](docs/estrategia/README.md) | o harness que **reprova** estratégias e o que cada módulo garante |
+| [`docs/arquitetura/ARQUITETURA.md`](docs/arquitetura/ARQUITETURA.md) | fluxo, latência por salto, por que o banco é arquivo morto |
 | [`docs/DECISOES.md`](docs/DECISOES.md) | ADRs com o porquê |
-| [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) | pernada, zona, absorção, OBI, PFD |
-| [`docs/RESEARCH.md`](docs/RESEARCH.md) | protocolo de pesquisa e critérios do portão |
-| [`docs/BOOKMAP.md`](docs/BOOKMAP.md) | como ler o bookmap; o que ele **não** permite concluir |
+| [`docs/arquitetura/GLOSSARIO.md`](docs/arquitetura/GLOSSARIO.md) | pernada, zona, absorção, OBI, PFD |
+| [`docs/estrategia/RESEARCH.md`](docs/estrategia/RESEARCH.md) | protocolo de pesquisa e critérios do portão |
+| [`docs/arquitetura/BOOKMAP.md`](docs/arquitetura/BOOKMAP.md) | como ler o bookmap; o que ele **não** permite concluir |
 | [`docs/legado/`](docs/legado/) | resultados medidos de pesquisa encerrada — não descreve o código atual |
 
 Licença: MIT.

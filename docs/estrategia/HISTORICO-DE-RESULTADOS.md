@@ -1,6 +1,6 @@
 # HISTÓRICO DE RESULTADOS — tudo que foi medido, com data e condição
 
-> Documento VIVO e **único** registro de medição. Absorve `PLACAR`, `CONTROLE_PAREADO`, `A9_NAO_REPRODUZ`, `ESTADO_CONSOLIDADO`, `ESTADO_REAL_20261120` e `RESUMO_PARA_ANALISTA` (05/12/2026). Estado: `research/ESTADO.md` · doutrina: `METODO-E-BECOS.md` · protocolo: `RESEARCH.md`.
+> Documento VIVO e **único** registro de medição. Absorve `PLACAR`, `CONTROLE_PAREADO`, `A9_NAO_REPRODUZ`, `ESTADO_CONSOLIDADO`, `ESTADO_REAL_20261120` e `RESUMO_PARA_ANALISTA` (05/12/2026). Estado: `docs/estrategia/ESTADO.md` · doutrina: `METODO-E-BECOS.md` · protocolo: `RESEARCH.md`.
 > **Regra de ouro:** nenhum número é apagado; refutada fica refutada; divergência entre fontes fica com **as duas datas** (§E); dado perdido é marcado (§D).
 > Marcadores: `[MEDIDO]` `[MEDIDO-n=X]` `[INFERIDO]` `[HIPOTESE]` `[REFUTADO]` `[LITERATURA]`.
 

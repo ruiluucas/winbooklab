@@ -4,6 +4,36 @@ Repositório: laboratório de microestrutura do **WIN** (mini-índice B3). Trans
 book e fita do MT5 em sinal **no instante em que o dado chega** e arquiva depois,
 fora do caminho crítico.
 
+## A documentação tem DOIS lados — não misture
+
+| lado | pasta | governa | envelhece quando |
+|---|---|---|---|
+| **Arquitetura** | `docs/arquitetura/` | como o sistema é construído e opera | o sistema muda |
+| **Estratégia** | `docs/estrategia/` | o que foi testado, medido e o que sobrou | a tese muda |
+
+Comece pelo índice de cada lado: `docs/arquitetura/README.md` e
+`docs/estrategia/README.md`. Cada um lista os documentos e diz o papel de cada.
+
+**O teste que decide onde um fato mora:** *"se a estratégia mudar, esta frase
+deixa de ser verdade?"* Se sim, é de **estratégia** — mesmo que pareça técnica.
+
+```
+custo de 10,06 pts        -> estrategia (premissa de execução; era 7,5)
+zigzag com/sem defeito    -> estrategia (define QUAL estratégia foi medida)
+LOTE_SEG = 0,1 s          -> arquitetura (durabilidade do dado, não alpha)
+camadas hexagonais        -> arquitetura
+```
+
+Isto não é organização estética. Um valor de estratégia esquecido dentro de um
+documento de arquitetura **envelhece sem ninguém re-medir**: foi assim que um
+custo desatualizado sobreviveu em `AGENTS.md` e `core/README.md` enquanto o
+código já cobrava os 10,06 pts do domínio, e que o `GLOSSARIO` mandou preservar
+um zigzag já corrigido.
+
+Fora das duas pastas, e de arquitetura: este arquivo, `README.md`,
+`core/README.md`, os `README.md` de camada, e `docs/DECISOES.md` (ADRs — cada
+um diz se é de arquitetura ou de estratégia).
+
 ## 0. Por que este projeto existe
 
 **Gerar alpha a partir da microestrutura** — operar em horizontes de segundos a
@@ -26,7 +56,7 @@ falhou.
 
 ### O que a medição diz hoje (05/12/2026)
 
-Isto não é opinião de quem mantém o código; está em `docs/HISTORICO-DE-RESULTADOS.md`:
+Isto não é opinião de quem mantém o código; está em `docs/estrategia/HISTORICO-DE-RESULTADOS.md`:
 
 - **Custo round trip medido: 10,06 pts** (01/12/2026).
 - **Melhor gatilho sobrevivente (exaustão v2): +2,65 pts.** Lacuna: **−7,41**.
@@ -97,7 +127,7 @@ e B é onde o resultado pode ser vazio.
 
 ### Antes de abrir um experimento novo
 
-Leia **`docs/HIPOTESES.md`**. É o registro de estado de cada hipótese em sete
+Leia **`docs/estrategia/HIPOTESES.md`**. É o registro de estado de cada hipótese em sete
 níveis (não investigada → em investigação → refutada → promissora → não robusta
 → validada fora da amostra → candidata operacional). **Só o último autoriza
 falar em estratégia.**

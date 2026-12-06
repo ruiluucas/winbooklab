@@ -2,7 +2,7 @@
 
 > Consolidado de `03-METODO.md`/`06-BECOS-SEM-SAIDA.md` (win-estrategia, 01/12/2026)
 > e do `CONTROLE_PAREADO.md` (absorvido em 05/12/2026). O protocolo do harness é
-> `docs/RESEARCH.md`; aqui é a **doutrina de medição**. Cada regra custou uma sessão.
+> `docs/estrategia/RESEARCH.md`; aqui é a **doutrina de medição**. Cada regra custou uma sessão.
 > Marcadores: `[MEDIDO]`, `[MEDIDO-n=X]`, `[INFERIDO]`, `[HIPOTESE]`, `[REFUTADO]`, `[LITERATURA]`.
 
 ---

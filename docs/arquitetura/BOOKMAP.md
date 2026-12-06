@@ -92,7 +92,7 @@ São **casos escolhidos**, não amostra. O #43 foi selecionado por ser o pior do
 ## 5. Como a leitura vira pesquisa
 
 Qualquer coisa que apareça no bookmap precisa passar pelo desenho estatístico de
-`docs/RESEARCH.md`: instante de observação **declarado antes**, controle pareado,
+`docs/estrategia/RESEARCH.md`: instante de observação **declarado antes**, controle pareado,
 bootstrap por dia e comparação contra custo (spread de 5 pts + slippage, ≈ 7,6 a
 22,6 pts por round trip no cenário realista).
 

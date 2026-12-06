@@ -64,20 +64,44 @@ DOCS_VIVOS = [
     "AGENTS.md",
     "README.md",
     "core/README.md",
-    "docs/ARQUITETURA.md",
-    "docs/GLOSSARIO.md",
-    "docs/DOUTRINA.md",
-    "docs/METODO-E-BECOS.md",
-    "research/ESTADO.md",
+    "docs/arquitetura/ARQUITETURA.md",
+    "docs/arquitetura/GLOSSARIO.md",
+    "docs/arquitetura/README.md",
+    "docs/estrategia/DOUTRINA.md",
+    "docs/estrategia/METODO-E-BECOS.md",
+    "docs/estrategia/ESTADO.md",
+    "docs/estrategia/README.md",
 ]
 
 # Histórico legítimo: registra a medição feita com o número da época.
 DOCS_HISTORICO = [
-    "docs/HISTORICO-DE-RESULTADOS.md",
-    "research/ETAPAS.md",
-    "docs/AUDITORIAS.md",
-    "docs/AUDITORIA-DADOS-04DEZ.md",
+    "docs/estrategia/HISTORICO-DE-RESULTADOS.md",
+    "docs/estrategia/ETAPAS.md",
+    "docs/arquitetura/AUDITORIAS.md",
+    "docs/arquitetura/AUDITORIA-DADOS-04DEZ.md",
 ]
+
+
+def _todos_docs_vivos_existem() -> list[str]:
+    """Nenhum caminho desta lista pode estar errado.
+
+    DEFEITO QUE ISTO PEGA (06/12/2026)
+        Quando a documentação foi separada em `arquitetura/` e `estrategia/`,
+        estes caminhos continuaram apontando para `docs/X.md`. O `pytest.skip`
+        que os testes usavam transformou 9 arquivos ausentes em 9 SKIPPED —
+        cobertura desapareceu SEM NENHUM VERMELHO.
+
+        É a mesma armadilha de "não importado ≠ não usado": caminho errado em
+        lista de teste parece verde. Lista de alvo nunca deve pular em silêncio.
+    """
+    return [d for d in DOCS_VIVOS + DOCS_HISTORICO
+            if not (RAIZ / d).exists()]
+
+
+def test_todos_os_alvos_do_teste_existem():
+    faltando = _todos_docs_vivos_existem()
+    assert not faltando, (
+        f"caminho errado na lista de alvos — o teste estaria pulando: {faltando}")
 
 
 def _linhas_com_custo_antigo(texto: str):
@@ -133,7 +157,7 @@ def _linhas_com_custo_antigo(texto: str):
 def test_doc_vivo_nao_afirma_o_custo_antigo(doc: str):
     p = RAIZ / doc
     if not p.exists():
-        pytest.skip(f"{doc} não existe neste checkout")
+        pytest.fail(f"{doc} não existe — caminho errado na lista de alvos")
     achados = _linhas_com_custo_antigo(p.read_text(encoding="utf-8"))
     assert not achados, (
         f"{doc} afirma 7,5 como custo vigente; o custo do domínio é "
@@ -149,7 +173,7 @@ def test_doc_historico_pode_citar_o_numero_da_epoca(doc: str):
     """
     p = RAIZ / doc
     if not p.exists():
-        pytest.skip(f"{doc} não existe neste checkout")
+        pytest.fail(f"{doc} não existe — caminho errado na lista de alvos")
     texto = p.read_text(encoding="utf-8")
     # não exigimos presença de 7,5 (o doc pode não citar), só não corromper
     assert "10,06" not in texto or "7,5" in texto or "hist" in texto.lower(), (

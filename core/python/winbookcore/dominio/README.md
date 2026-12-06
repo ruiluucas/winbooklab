@@ -21,5 +21,5 @@ falha se alguém furar isso.
 **corrigido** (`tend = 1`, 340 pernadas em 18/11) e `test_referencia_a9.py` trava
 isso. Os defeitos que continuam preservados de propósito — `zonas_de()` sem teto
 de largura e a ordem do `if/else` em zona estreita — estão em
-`docs/GLOSSARIO.md` §B. Números medidos antes da correção vivem em
+`docs/arquitetura/GLOSSARIO.md` §B. Números medidos antes da correção vivem em
 `docs/legado/`.

@@ -5,7 +5,7 @@ Máquina de **rejeitar** estratégias com honestidade estatística.
 O objetivo aqui não é achar uma curva bonita. É responder, com os dados que
 existem, se há evidência de alpha líquido — e dizer "não há evidência" quando
 for o caso. Os oito princípios que governam o código estão em
-`docs/RESEARCH.md`.
+`docs/estrategia/RESEARCH.md`.
 
 ```bash
 cd research
@@ -68,7 +68,7 @@ componente, teria concluído que "otimizar não adianta".
 ## Estado do veredito
 
 > Último veredito do portão: **18/11/2026**. Nada aprovado desde então — ver
-> `docs/HIPOTESES.md` para o estado de cada hipótese e `docs/RESEARCH.md` para a
+> `docs/estrategia/HIPOTESES.md` para o estado de cada hipótese e `docs/estrategia/RESEARCH.md` para a
 > ressalva sobre o `t` abaixo ser otimista (contagem por trade, não por sessão).
 
 ```
