@@ -33,13 +33,67 @@ Isto não é opinião de quem mantém o código; está em `docs/HISTORICO-DE-RES
 - **Refutados:** os 4 mecanismos M1–M4, as **7 etapas** 7–13, absorção, sweep e
   meta-labeling. Sobreviveu **um** gatilho — e ele não paga o custo.
 
-**O projeto ainda não tem alpha.** A infra está pronta; a pesquisa não achou edge
-que vença o custo. Enquanto for assim, o trabalho honesto é **infra + pesquisa
-rigorosa**, e "estratégia lucrativa" não entra em relatório sem passar por
-rentabilidade líquida, Monte Carlo, dispersão de parâmetros e fora-da-amostra.
+**"7 etapas refutadas" ≠ 7 hipóteses independentes.** São 7 **mecanismos
+distintos** (stop, filtro de book, agressão vs mediana, padrões H3/H4, vizinhos
+em 22 features, teto de previsibilidade, volume profile), mas vários rodaram
+sobre o **mesmo dado e o mesmo desenho** — refutar um não isola a família
+inteira. Antes de descartar uma família, olhe `HISTÓRICO §C` e pergunte se a
+configuração era justa, não só se o número era negativo.
+
+**E "passou no teste" ≠ robusto.** M1 (fade de agressão) passou no Holm com
+p=0,004 e **mesmo assim não é edge**: com 4 dias-cluster o IC95 encosta em zero
+(`[−6,72; −0,07]`), e sem 19/11 vira `[−5,33; +0,01]` — cruza zero.
+
+**O projeto ainda não tem alpha.** Infraestrutura **implementada e parcialmente
+validada**: a integração real com o MT5 e as garantias de integridade temporal
+seguem **pendentes** (ver §5.1.0). A pesquisa não achou edge que vença o custo.
+
+Enquanto for assim, o trabalho honesto é **infra + pesquisa rigorosa**, e
+"estratégia lucrativa" não entra em relatório sem passar por rentabilidade
+líquida, Monte Carlo, dispersão de parâmetros e fora-da-amostra.
+
+Por que "parcialmente": a ponte com o terminal real não foi exercitada, a origem
+do `time_msc` é desconhecida, e a recuperação de fita só rodou contra dublê. O
+que está provado é o comportamento do **código**, não o do **sistema**.
 
 **Não é HFT.** O alvo é segundos a poucos minutos, com a latência real do MT5.
 Microssegundo não está no escopo e persegui-lo desvia do que importa.
+
+### As duas trilhas
+
+| trilha | o que é | estado |
+|---|---|---|
+| **A — confiabilidade do dado** | captura real, integridade de tick/book, persistência, reconciliação origem↔banco | **em andamento**; é pré-requisito da B |
+| **B — descoberta de alpha** | hipóteses de microestrutura, experimentos reproduzíveis, custo realista | **parada** até A fechar; 1 gatilho sobrevivente, nenhum que pague |
+
+### Controle de múltiplos testes — regra da trilha B
+
+Um agente testando muitas combinações **sempre** acha algo que parece bom. Monte
+Carlo e dispersão de parâmetros ajudam, mas não eliminam o viés de seleção.
+
+Obrigatório em experimento da trilha B, antes de chamar algo de achado:
+
+1. **Definição congelada antes de olhar retorno** (o que foi feito em `HISTORICO §C.1`).
+2. **Contagem de testes feitos**, não só o resultado do melhor.
+3. **Correção para múltiplas comparações** (Holm, como em M1–M4) — e saber que
+   passar nela **não** basta (ver M1 acima).
+4. **Controle pareado** no mesmo dia e horário.
+5. **Fora da amostra por dia**, nunca por fração do relógio — o vazamento de
+   split por fração já custou uma rodada inteira (V1, erro de método nº 2).
+
+Regra herdada, que vale citar porque foi aprendida na dor: **nenhum número entra
+em conclusão sem controle pareado por horário + drift aleatório + recorte por dia.**
+
+### A regra de cada sessão
+
+> **Toda sessão de engenharia tem de aproximar o WinBookLab da pesquisa de
+> alpha — não apenas aumentar a quantidade de código e de testes.**
+
+Sessão que só adiciona teste e refactor **não é progresso**; é manutenção. Isso
+está escrito aqui porque a manutenção é mais confortável que a pesquisa: dá
+problema claro, solução verificável e teste que morde. Pesquisa de alpha dá
+"não" ao fim de uma semana. Quando a trilha A estiver fechada, o trabalho é B —
+e B é onde o resultado pode ser vazio.
 
 Este arquivo responde: *onde fica o quê, quais regras não se negociam, como rodar e testar*. Precisa dele **antes de editar código**; para só subir a stack, o `README.md` basta.
 
@@ -215,6 +269,14 @@ mesmo tempo, relógio de origem do MT5, em segundos e contíguo** — `time_msc`
 sintético (auditoria de 04/12). Portanto: `max(ts)` como fronteira de cobertura
 é uma garantia FALSA. A garantia real hoje é só o furo visível; a recuperação no
 boot semeia pelo cursor, que é limitado por essa mesma base temporal.
+
+**`+101 ms` regular: pista, NÃO diagnóstico.** O padrão (`...014, ...115, ...216`)
+é regular demais para ser jitter de rede, mas isso **não** prova que a origem é
+aritmética. Candidatos ainda abertos: construção sintética do `time_msc`,
+arredondamento, cadência de polling, transformação na ponte, ou combinação.
+Localizar exige comparar os valores brutos em cada fronteira — origem do MT5,
+recebido pelo Python, entregue ao core, gravado no banco — **sem transformar o
+dado antes de registrá-lo**. Não confundir a pista com a causa.
 
 ### 5.1.1 Onde a captura parou sobrevive ao processo
 
