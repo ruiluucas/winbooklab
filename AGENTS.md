@@ -160,6 +160,25 @@ estrago era outro: `iniciar()` criava uma segunda thread de watchdog).
 | conexão WS | `cliente_ws` (picows) | `with` / `close()` | `app/src/nucleo/__tests__` |
 | cobertura de fita | `dominio/CursorDeRecuperacao` | `cobertura` (tabela) | `test_recuperacao_no_boot.py` |
 
+### 5.1.0 O que está ABERTO (não é resolvido, é registrado)
+
+**Contador de descarte por teto é único.** `Gravador.descartados` soma os dois
+caminhos: o descarte no `_empurra_arquivo` (coleta mais rápida que o banco) e o
+descarte no `_devolve_arquivo` (banco fora por muito tempo, lote devolvido
+estourando o teto). São diagnósticos diferentes — "escrita lenta" e
+"indisponibilidade longa" — e hoje se parecem. Vai para o painel como um número
+só. Separar é barato (dois contadores); **não foi feito** porque nenhuma medição
+mostrou o caso ainda.
+
+**Fronteira de cobertura não está provada.** `ts` do tick é `datetime.now(BRT)`,
+relógio LOCAL de recebimento (`adaptadores/mt5.py`), enquanto `cursor.agora_s`
+vem de `_relogio_servidor()` (`time.time() + _offset_srv_s`). O offset é medido
+(`coletor.py`), não presumido zero. **Não há hoje campo do tick que seja, ao
+mesmo tempo, relógio de origem do MT5, em segundos e contíguo** — `time_msc` é
+sintético (auditoria de 04/12). Portanto: `max(ts)` como fronteira de cobertura
+é uma garantia FALSA. A garantia real hoje é só o furo visível; a recuperação no
+boot semeia pelo cursor, que é limitado por essa mesma base temporal.
+
 ### 5.1.1 Onde a captura parou sobrevive ao processo
 
 `ultimo_coberto_s` vive no módulo do coletor — sobrevive a `fechar()/reabrir()`
