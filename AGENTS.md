@@ -292,6 +292,37 @@ Localizar exige comparar os valores brutos em cada fronteira — origem do MT5,
 recebido pelo Python, entregue ao core, gravado no banco — **sem transformar o
 dado antes de registrá-lo**. Não confundir a pista com a causa.
 
+### 5.1.0-b Risco diário: o que está verificado e o que não
+
+Investigado em 06/12/2026 (os 4 testes vermelhos eram dependência de relógio,
+não defeito do guardião). Estas três coisas **foram conferidas no código**:
+
+**1. `negocios()` indisponível é fail-closed — em todos os caminhos.**
+`FonteMT5.negocios()` devolve `None` quando: a chamada levanta, a ponte devolve
+`dict` (`{"erro": ...}`), ou devolve algo que não é lista. O guardião testa
+`if deals is not None` e, no ramo `None`, monta retrato com
+`fonte=FONTE_INDISPONIVEL` e `resultado_dia_pts=None` — que **bloqueia** entrada.
+Nenhum desses caminhos devolve `[]`.
+
+**2. "Dia" é dia CIVIL LOCAL, e o fuso do servidor nunca é passado.**
+`janela_do_dia(agora, fuso_servidor=None)` usa `datetime.fromtimestamp()` sem
+tz, ou seja, o fuso do processo (`TZ`, hoje `-03`). `guardiao_risco` **nunca**
+chama `soma_realizado` com `fuso_servidor` — logo `dia_confiavel` é **sempre
+`False`** e o motivo sai em `motivo_janela`. Isso é honesto (o número não finge
+certeza) mas significa que **a janela pode estar errada se o servidor usar
+outro fuso**. Aberto.
+
+**3. Ordem: risco antes da entrada — mas só por posição no código, sem teste
+de comportamento.** `wiring` chama `talvez_avaliar()` (303) antes de
+`decidir.executar()` (318), e `decidir_entrada._bloqueio_por_risco` consulta
+`permitido`. **Não existe** teste que observe "com o limite atingido, NENHUMA
+ordem chega ao executor" — os testes do K4 verificam o `retrato`, não o envio.
+Refatorar a ordem do `wiring` não seria pego. Aberto.
+
+**O que NÃO está validado, e nenhum teste de dublê resolve:** o kill switch
+contra o MT5 real — negócio fechado de verdade, `history_deals_get` com o fuso
+do servidor, conta reconciliada. Isso exige sessão real.
+
 ### 5.1.1 Onde a captura parou sobrevive ao processo
 
 `ultimo_coberto_s` vive no módulo do coletor — sobrevive a `fechar()/reabrir()`
