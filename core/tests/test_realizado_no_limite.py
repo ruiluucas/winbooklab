@@ -7,6 +7,20 @@ POR QUE (02/12/2026 — lacuna declarada)
     O erro simétrico também existe: se o realizado não estiver disponível,
     devolver só o aberto é PIOR que bloquear, porque o limite vê um número
     menor que o real.
+
+DEFEITO DE TESTE CORRIGIDO (06/12/2026 — 00:21 local)
+    Os deals eram ancorados em `time.time() - offset_s` ("fechou 1 h antes de
+    agora"). `soma_realizado` filtra por `janela_do_dia`, que começa na
+    MEIA-NOITE LOCAL. Rodando às 00:21, "1 h antes" é 23:21 de ONTEM e o deal
+    é descartado: 3 testes vermelhos sem nenhum bug no guardião.
+
+    Era um teste que passava 23 h por dia e falhava na primeira hora após a
+    meia-noite. O guardião estava certo; a prova é que oscilava com o relógio.
+
+    Agora a âncora é **meia-noite local + 2 h**: dentro do dia em qualquer
+    horário de execução, e ainda assim dependente de `time.time()` só para a
+    ponta superior da janela. Se o processo rodar ANTES das 02:00, o deal fica
+    no futuro e cai fora — por isso `_instante_no_dia()` também recua.
 """
 from __future__ import annotations
 
@@ -24,6 +38,25 @@ from winbookcore.aplicacao.guardiao_risco import (  # noqa: E402
 from winbookcore.dominio.risco import LimitesRisco  # noqa: E402
 
 SIMB = "WINZ26"
+
+
+def _instante_no_dia(segundos_atras: float) -> int:
+    """Um epoch que está SEMPRE dentro de [meia-noite local, agora].
+
+    Pega o segundo em que ainda estamos DENTRO do dia e recua
+    `segundos_atras`. Se `agora` está a menos de `segundos_atras` da
+    meia-noite, o quanto possível: fica no início do dia.
+
+    A conta que evita o defeito: nunca devolve um instante anterior à
+    meia-noite local, que é onde `janela_do_dia` corta.
+    """
+    agora = int(time.time())
+    inicio = int(time.mktime(time.localtime(agora)[:3] + (0, 0, 0, 0, 0, -1)))
+    # Janela disponível hoje: [inicio, agora]. Nunca passar do começo.
+    recuo = min(float(segundos_atras), float(agora - inicio))
+    recuo = max(recuo, 0.0)          # se agora == inicio, usa o próprio inicio
+    return int(agora - recuo)
+
 
 
 class Conta:
@@ -57,9 +90,15 @@ def _aberta(profit=0.0, trabalho=1):
 
 
 def _deal(profit=-100.0, entry=1, offset_s=3600):
+    """Deal fechado `offset_s` antes de agora, MAS sempre dentro do dia.
+
+    Era `int(time.time()) - offset_s`: perto da meia-noite o instante cai no
+    dia ANTERIOR e `soma_realizado` descarta — vermelho sem bug no guardião.
+    `_instante_no_dia` limita o recuo ao que já passou desde a meia-noite.
+    """
     return {"ticket": 1, "symbol": SIMB, "magic": MAGIC_WINBOOKLAB,
             "entry": entry, "profit": profit, "volume": 1.0,
-            "time": int(time.time()) - offset_s}
+            "time": _instante_no_dia(offset_s)}
 
 
 def _guarda(conta, **lim):

@@ -33,6 +33,25 @@ MAGIC = GuardiaoDeRisco(  # pega o mesmo magic que o guardião usa por padrão
 ).magic
 
 
+def _instante_no_dia(segundos_atras: float) -> int:
+    """Epoch DENTRO de [meia-noite local, agora] — nunca no dia anterior.
+
+    DEFEITO DE TESTE CORRIGIDO (06/12/2026 — 00:21 local)
+        Os deals usavam `agora - 3000` ("fechou 50 min atrás"). Às 00:21 isso
+        é 23:31 de ONTEM, e `soma_realizado` filtra por `janela_do_dia`, que
+        começa na meia-noite local. Os deals eram descartados e o teste
+        acusava "3 perdas seguidas NÃO bloquearam" sem nenhum defeito no
+        guardião — passava 23 h por dia e falhava na primeira hora após a
+        meia-noite.
+
+    O guardião está certo; era a prova que oscilava com o relógio.
+    """
+    agora = int(time.time())
+    inicio = int(time.mktime(time.localtime(agora)[:3] + (0, 0, 0, 0, 0, -1)))
+    recuo = min(float(segundos_atras), float(agora - inicio))
+    return int(agora - max(recuo, 0.0))
+
+
 class Corretora:
     """Adaptador mínimo: sem posições abertas, com um histórico de deals."""
 
@@ -66,11 +85,10 @@ def _guarda(deals, **limites):
 
 def test_k4_tres_perdas_reais_bloqueiam_a_entrada():
     """O caso do achado: 3 perdas seguidas e o limite manda parar."""
-    agora = time.time()
     deals = [
-        _deal(-100.0, agora - 3000),
-        _deal(-50.0, agora - 2000),
-        _deal(-80.0, agora - 1000),
+        _deal(-100.0, _instante_no_dia(3000)),
+        _deal(-50.0, _instante_no_dia(2000)),
+        _deal(-80.0, _instante_no_dia(1000)),
     ]
 
     d = _guarda(deals).avaliar(idade_dado_s=0.1)
@@ -85,12 +103,11 @@ def test_k4_tres_perdas_reais_bloqueiam_a_entrada():
 
 def test_k4_ganho_no_meio_libera_a_entrada():
     """Duas perdas, um ganho, uma perda: sequência = 1, entrada permitida."""
-    agora = time.time()
     deals = [
-        _deal(-100.0, agora - 4000),
-        _deal(-50.0, agora - 3000),
-        _deal(+30.0, agora - 2000),
-        _deal(-80.0, agora - 1000),
+        _deal(-100.0, _instante_no_dia(4000)),
+        _deal(-50.0, _instante_no_dia(3000)),
+        _deal(+30.0, _instante_no_dia(2000)),
+        _deal(-80.0, _instante_no_dia(1000)),
     ]
 
     d = _guarda(deals).avaliar(idade_dado_s=0.1)
@@ -100,10 +117,9 @@ def test_k4_ganho_no_meio_libera_a_entrada():
 
 def test_k4_duas_perdas_nao_bloqueiam():
     """O limite é 3: com 2 a entrada segue."""
-    agora = time.time()
     deals = [
-        _deal(-100.0, agora - 2000),
-        _deal(-50.0, agora - 1000),
+        _deal(-100.0, _instante_no_dia(2000)),
+        _deal(-50.0, _instante_no_dia(1000)),
     ]
 
     d = _guarda(deals).avaliar(idade_dado_s=0.1)
@@ -113,11 +129,10 @@ def test_k4_duas_perdas_nao_bloqueiam():
 
 def test_k4_deals_de_outro_symbol_nao_bloqueiam():
     """Sequência de outro ativo não pausa o nosso."""
-    agora = time.time()
     deals = [
-        _deal(-100.0, agora - 3000, symbol="WDOZ26"),
-        _deal(-50.0, agora - 2000, symbol="WDOZ26"),
-        _deal(-80.0, agora - 1000, symbol="WDOZ26"),
+        _deal(-100.0, _instante_no_dia(3000), symbol="WDOZ26"),
+        _deal(-50.0, _instante_no_dia(2000), symbol="WDOZ26"),
+        _deal(-80.0, _instante_no_dia(1000), symbol="WDOZ26"),
     ]
 
     d = _guarda(deals).avaliar(idade_dado_s=0.1)
