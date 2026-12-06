@@ -4,6 +4,43 @@ Repositório: laboratório de microestrutura do **WIN** (mini-índice B3). Trans
 book e fita do MT5 em sinal **no instante em que o dado chega** e arquiva depois,
 fora do caminho crítico.
 
+## 0. Por que este projeto existe
+
+**Gerar alpha a partir da microestrutura** — operar em horizontes de segundos a
+poucos minutos, explorando agressão, liquidez e dinâmica do book.
+
+A engenharia é **meio**, não fim. A regra que decide prioridade:
+
+> Nenhuma estratégia é confiável se a integridade dos dados que a sustentam não
+> estiver demonstrada. E nenhuma estratégia é alpha só porque deu lucro histórico.
+
+**As duas frentes são distintas e não se substituem:**
+
+| frente | pergunta |
+|---|---|
+| Confiabilidade da infra | o dado que o MT5 entregou chegou íntegro ao banco? |
+| Qualidade da pesquisa | o experimento mostra alpha, ou ruído e overfitting? |
+
+Atravessando as duas: **observabilidade** — saber, em tempo real, quando algo
+falhou.
+
+### O que a medição diz hoje (05/12/2026)
+
+Isto não é opinião de quem mantém o código; está em `docs/HISTORICO-DE-RESULTADOS.md`:
+
+- **Custo round trip medido: 10,06 pts** (01/12/2026).
+- **Melhor gatilho sobrevivente (exaustão v2): +2,65 pts.** Lacuna: **−7,41**.
+- **Refutados:** os 4 mecanismos M1–M4, as **7 etapas** 7–13, absorção, sweep e
+  meta-labeling. Sobreviveu **um** gatilho — e ele não paga o custo.
+
+**O projeto ainda não tem alpha.** A infra está pronta; a pesquisa não achou edge
+que vença o custo. Enquanto for assim, o trabalho honesto é **infra + pesquisa
+rigorosa**, e "estratégia lucrativa" não entra em relatório sem passar por
+rentabilidade líquida, Monte Carlo, dispersão de parâmetros e fora-da-amostra.
+
+**Não é HFT.** O alvo é segundos a poucos minutos, com a latência real do MT5.
+Microssegundo não está no escopo e persegui-lo desvia do que importa.
+
 Este arquivo responde: *onde fica o quê, quais regras não se negociam, como rodar e testar*. Precisa dele **antes de editar código**; para só subir a stack, o `README.md` basta.
 
 ## 1. O desenho em uma tela
