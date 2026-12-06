@@ -138,7 +138,7 @@ core/
     dominio/                  ▲ NÃO importa NADA de fora (nem numpy)  (ver core/README.md)
       a9.py                   zigzag, zonas_de, pct, decisao_entrada, arredonda_tick ← a REGRA
       a9_incremental.py       zigzag/zonas/desvio O(1), provados equivalentes
-      parametros.py           alvo p60, stop p30, custo 7.5 — número num só lugar
+      parametros.py           alvo p60, stop p30, custo 10.06 — número num só lugar
       mercado.py              Snapshot, Tick, AgregadoSegundo (entidades)
       lado.py                 Lado(IntEnum): BID=2, ASK=1 + lado_inferido()
     portas/                   ▲ Protocol: FonteDeMercado, Repositorio*, ExecutorDeOrdem…
@@ -181,7 +181,7 @@ Várias são verificadas por teste. Vermelho? **Não "conserte o teste"** — le
 | 1 | **lado 2 = BID, lado 1 = ASK** (convenção MT5). Inverter troca compra por venda em silêncio. | `dominio/lado.py`, `test_arquitetura.py`, `nucleo/contrato.ts` |
 | 2 | **`vol_down` NÃO distingue execução de cancelamento** — limitação do dado, não bug. | `core/sql/01-schema.sql`, GLOSSARIO |
 | 3 | **paper e real nunca se misturam.** `paper` não gera ordem em caminho nenhum; `real` exige `CONFIRMO` **e** `MT5_ALLOW_TRADING=1`. | `aplicacao/decidir_entrada.py`, `test_cadeados_de_dinheiro.py` |
-| 4 | **alvo = p60, stop = p30 das pernadas, custo 7.5, campo 10, filtro 50, fator 1.5.** | `dominio/parametros.py`, `test_referencia_a9.py` |
+| 4 | **alvo = p60, stop = p30 das pernadas, custo 10,06 = spread 5,00 + emol 2,56 + corretagem 2,50 + slippage 0,00, campo 10, filtro 50, fator 1.5.** O `7,5` que aparece em `HISTORICO-DE-RESULTADOS`/`ETAPAS` é o número VIGENTE À ÉPOCA daquelas medições — registro histórico, não o custo de hoje. | `dominio/parametros.py`, `test_referencia_a9.py` |
 | 5 | **uma posição por vez.** | `aplicacao/sessao.py` |
 | 6 | **zigzag causal; defeito do JS CORRIGIDO** (`tend = 1` explícito). O defeito dava 245 pernadas, corrigido dá **340** (18/11); p60/p30/mediana IDÊNTICOS (100/70/90) — o A9 só usa percentis, então a correção não o invalidou. | `dominio/a9.py::zigzag`, `test_referencia_a9.py` |
 | 7 | **`arredonda_tick` é half-up, não banker's.** 97,1 % dos mids do WIN terminam em .5. | `dominio/a9.py::arredonda_tick` |

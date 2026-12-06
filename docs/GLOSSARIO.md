@@ -41,12 +41,18 @@ spread, descartado). `tick.lado_inferido` **é essa inferência**, não dado do 
 **Pernada** — movimento direcional com amplitude ≥ `FILTRO_ZIG = 50` pontos,
 medido pelo `zigzag()` entre pivôs; a pernada é `|pivô − pivô anterior|`.
 
-⚠️ **`zigzag()` tem defeito conhecido e preservado.** Como `tend` nasce em 0 e
-satisfaz `>= 0` **e** `<= 0`, o ramo de baixa roda na mesma barra e `ext` segue a
-alta — a distância nunca chega ao limiar. Serra perfeita de 100 pts dá **zero
-pernadas**. Nos dados: **245** vs **339** de um zigzag de direção explícita
-(**−28 %**) `[MEDIDO]`, mas **p60/p30/mediana idênticos (100/70/90)** — o A9 só
-usa percentis, a decisão não muda. Corrigir invalida o histórico medido.
+**`zigzag()` — defeito CORRIGIDO em 02/12/2026.** O porte original tinha
+`tend = 0`, que satisfaz `>= 0` **e** `<= 0`: o ramo de baixa rodava na mesma
+barra da alta, `ext` seguia a alta e a distância nunca abria. Serra perfeita de
+100 pts dava **zero pernadas**. Medido: **246** pernadas com o defeito contra
+**340** corrigidas em 18/11 (**−28 %**) `[MEDIDO]`; p60/p30/mediana idênticos
+(100/70/90), então a decisão do A9 não mudava.
+
+O código hoje usa `tend = ±1` (`dominio/a9.py`) e `test_referencia_a9.py`
+**falha se o defeito voltar**. O histórico de resultados medido com o zigzag
+antigo continua válido como registro do que foi medido na época — reescrevê-lo
+seria apagar a medição. O que NÃO vale é reintroduzir o defeito "para preservar
+paridade": a paridade que importava (p60/p30) nunca dependeu dele.
 
 **Zona** — região onde o **tempo** foi acima do normal (densidade de tempo):
 
