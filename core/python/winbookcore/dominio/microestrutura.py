@@ -356,11 +356,6 @@ def distancia_zonas(preco: float, zonas: list[float]) -> float:
     return min(abs(preco - z) for z in zonas)
 
 
-def _zonas_ativas(poc, vah, val, poc_d1, vah_d1, val_d1, hvn) -> list[float]:
-    z = [p for p in (poc, vah, val, poc_d1, vah_d1, val_d1) if p]
-    return z + list(hvn or ())
-
-
 @dataclass
 class LeituraFluxo:
     """O que o detector precisa saber de uma janela curta."""

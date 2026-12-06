@@ -163,10 +163,6 @@ class CursorDeReplay:
                 return
             yield ev
 
-    def nao_consumidos(self) -> int:
-        """Quantos eventos faltam. Metadado, não dado: não revela conteúdo."""
-        return len(self._eventos) - self._i
-
 
 def intercalar(book, ticks, sessao_id: str) -> CursorDeReplay:
     """Une book e fita em UM cursor ordenado por timestamp.
