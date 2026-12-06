@@ -101,11 +101,6 @@ def gera_book(ticks: pd.DataFrame, seed: int = SEED) -> pd.DataFrame:
     return pd.DataFrame(linhas, columns=["ts", "lado", "nivel", "preco", "volume"])
 
 
-def serie_preco(ticks: pd.DataFrame) -> pd.Series:
-    """Série de mid indexada por ts — o formato que os scripts da v2 esperam."""
-    return ticks.set_index("ts")["mid"].astype(float)
-
-
 if __name__ == "__main__":
     import hashlib
 

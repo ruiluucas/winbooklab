@@ -121,7 +121,7 @@ Este arquivo responde: *onde fica o quê, quais regras não se negociam, como ro
       │                                   │            │
       │                                   │            └─ DecidirEntrada ─(real)─▶ ordem
       │                                   └─ PublicadorWS ─▶ :8765
-      └─ Gravador (lote 1 s) ─▶ [container db] TimescaleDB — ARQUIVO MORTO
+      └─ Gravador (lote 0,1 s) ─▶ [container db] TimescaleDB — ARQUIVO MORTO
                                          ▲
 [host] Electron app ── ws://127.0.0.1:8765 ──┘ (o app NUNCA fala com o banco)
 ```
@@ -155,7 +155,7 @@ core/
                               diario_intencoes, revisao_intencoes, watchdog
     banco.py · servidor_ws.py · mt5_cliente.py · politica_ws.py · cliente_ws.py
                               ← CÓDIGO ORIGINAL na raiz do pacote (ver §7)
-  tests/ · sql/01-schema.sql  102 test_*.py (ver §4) · schema TimescaleDB
+  tests/ · sql/01-schema.sql  108 test_*.py (ver §4) · schema TimescaleDB
 app/
   src/nucleo/                 TS puro e testado (vitest): contrato, operacao, estado, reconexao
   src/componentes/            UI React atual (build Vite → dist/)
@@ -200,7 +200,7 @@ Testes do core (sem Docker, MT5, Windows ou banco): `cd core && python -m pytest
 | arquivo | o que prova |
 |---|---|
 | `test_estrategia.py` · `test_referencia_a9.py` | zigzag/zonas/percentis/decisão; 18/11 travado (340/100/70) |
-| `test_paridade_js.py` | paridade com `estrategia.js` (repo `win-book-lab`, precisa de `node`) |
+| `test_paridade_js.py` | paridade com `estrategia.js` — **SKIPPED neste checkout** (`node` e `estrategia.js` ausentes). **A paridade NÃO está provada localmente**; verde aqui não significa nada. O JS vive em `docs/legado/referencia/` para quem for restaurar. |
 | `test_aplicacao.py` · `test_arquitetura.py` | caso de uso (dublês) · dependência entre camadas (AST) |
 | `test_pipeline.py` · `test_boot.py` | coletor→WS→banco (ponte falsa) · `main.py` real com banco fora, ligar/parar |
 | `test_gravador.py` · `test_integracao.py` | DDL ⇄ schema · ponte RPyC real + Postgres real (MT5) |

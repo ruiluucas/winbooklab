@@ -58,8 +58,19 @@ mais antigo — exceto a fila de decisão, que **nunca** descarta.
 
 **Decisão.** `pct`, `zigzag`, `arredonda_tick`, `zonas_de`, `decisao_entrada`
 são **funções livres** (sem `self`), sem I/O, e o port é literal — inclusive
-dos **defeitos** (`tend` preso em 0 em `zigzag`; `arredonda_tick` half-up).
-Paridade com o JS é um teste que executa o Node (`test_paridade_js.py`).
+dos **defeitos preservados** (`arredonda_tick` half-up; `zonas_de` sem teto de
+largura; a ordem do `if/else` em zona estreita).
+
+> **ATUALIZAÇÃO (02/12/2026).** O `tend = 0` do `zigzag` **não** é mais um dos
+> defeitos preservados: foi **corrigido** para `tend = ±1`. Com `0` satisfazendo
+> `>= 0` **e** `<= 0`, o ramo de baixa rodava na mesma barra da alta e rebaixava
+> `ext` — 246 pernadas contra 340 corrigidas. p60/p30/mediana são idênticos
+> (100/70/90), então o A9 **não** foi invalidado. `test_referencia_a9.py` falha
+> se o defeito voltar. Ver invariante 6 em `AGENTS.md`.
+
+Paridade com o JS é um teste que executa o Node (`test_paridade_js.py`) —
+**SKIPPED neste checkout**: `node` e `estrategia.js` estão ausentes, então a
+paridade **não está provada aqui**.
 
 **Consequência.** O código carrega três comportamentos que parecem bug, cada um
 documentado no docstring e fixado por teste. Quem "consertar" um deles deixa a

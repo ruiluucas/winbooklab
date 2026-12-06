@@ -44,7 +44,7 @@ diario_intencoes, revisao_intencoes.
                      ├─> DecidirEntrada ─(real)→ ExecutorMT5
                      ├─> LigarPonta / TratarComando
                      ├─> PublicadorWS (montar_estado) :8765
-                     └─> GravadorPostgres (lote 0,2 s)
+                     └─> GravadorPostgres (lote 0,1 s)
 ```
 
 `main.py` só orquestra; a montagem é `infra/wiring.py`. **Duas threads, duas
@@ -75,7 +75,7 @@ risco, idade_dado`. Chave ausente é `None`, **nunca omitida**.
 | polling do book (~8 snap/s) | ~118 ms/snapshot | `[MEDIDO]` |
 | estado + delta + A9 incremental | < 1 ms | `[MEDIDO]` |
 | core -> Electron (WS localhost) | 1–3 ms | `[ESTIMADO]` |
-| gravação Postgres | off-path, lote 0,2 s | — |
+| gravação Postgres | off-path, lote 0,1 s | — |
 
 O gargalo é a ponte. Meta: **p99 estável**, não média baixa. O A9 era O(dia) por
 mid (~156 ms em 150 mil mids); `a9_incremental` o torna O(1), bit-idêntico.

@@ -74,7 +74,7 @@ Cliente mínimo para ver o estado: `websockets.connect("ws://127.0.0.1:8766")`, 
 
 ```bash
 cd core
-python -m pytest tests -q     # 102 arquivos test_*.py; os da ponte real pulam sem MT5
+python -m pytest tests -q     # 108 arquivos test_*.py; os da ponte real pulam sem MT5
 ```
 
 Mapa dos testes e onde botar teste novo: `AGENTS.md` §4. Com banco, exporte `DSN=...`.
@@ -134,7 +134,7 @@ No boot o core liga sozinho em `WBL_BOOT_MODO` (`paper`; `real` só com `MT5_ALL
 
 ## Banco
 
-Lote a cada 1 s ou 500 linhas, `COPY FROM STDIN` e um `commit` por lote (psycopg 3; `executemany` mediu 8,4x mais lento — ver `requirements.txt`). Se o banco cair, o sinal continua; o buffer tem teto de 200 mil linhas e o excedente é descartado com log.
+Lote a cada 0,1 s ou 500 linhas, `COPY FROM STDIN` e um `commit` por lote (psycopg 3; `executemany` mediu 8,4x mais lento — ver `requirements.txt`). Se o banco cair, o sinal continua; o buffer tem teto de 200 mil linhas e o excedente é descartado com log.
 
 Duas políticas, de propósito:
 

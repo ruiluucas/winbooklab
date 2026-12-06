@@ -131,11 +131,6 @@ class EspacoDeBusca:
             "max_combinacoes": self.max_combinacoes,
         })
 
-    def amostrar(self, rng) -> dict:
-        return {p.nome: p.amostra(rng) for p in self.parametros}
-
-
-# ---------------------------------------------------------------- plano
 @dataclass
 class PlanoDeExperimento:
     """O que foi prometido, antes de ver resultado.

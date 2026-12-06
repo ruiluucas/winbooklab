@@ -206,10 +206,6 @@ class CapturaDeTrade:
         self._anota(ts_ms, mid)
         self._i += 1
 
-    def observa_tick(self, lado: int, volume: float) -> None:
-        """Um negócio da fita DENTRO da posição. Alimenta só o resumo leve."""
-        self._fita.soma(lado, volume)
-
     def _anota(self, ts_ms: int, mid: float) -> None:
         self._mid = float(mid)
         d = (self._mid - self._mid_entrada) * self._dir

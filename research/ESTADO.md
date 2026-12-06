@@ -7,7 +7,9 @@
 ## Situação em cinco linhas
 
 1. **Nenhum mecanismo testado tem edge líquido.** M1 é significativo e **negativo**, M2 perde
-   do placebo, M3/M4 inconclusivos. Exaustão: `[PASS]` (alpha +2,65 não vence custo 10,06).
+   do placebo, **M3 e M4 refutados** (`docs/HIPOTESES.md`, que é a fonte do estado de
+   hipótese: M3 +0,58 IC cruza zero e inverte entre dias; M4 inverte com o horizonte).
+   Exaustão: `[PASS]` (alpha +2,65 não vence custo 10,06).
 2. **Único achado a sobreviver a dado novo:** a A9 na ficha original (nível `B`, +1.595 e
    +914, acerto 53–54 %, robusta a custo até 12 pts) — mas **como roda** ela compra no topo
    do range de 60 s e perde dinheiro. O problema é execução, não o sinal.
@@ -35,8 +37,10 @@ Limites da fonte: 5 níveis (BTG retail), polling não evento,
 sem cancelamento vs execução, ts local — ver `docs/DOUTRINA.md`.
 
 **O que existe hoje (`research/`):** harness que reusa o A9 do core (`wbl_research/`), 17
-arquivos de teste, `SessaoA9` (não `MotorA9`), `RastreadorMicroestrutura`, `remedida_exaustao.py`,
-`rastreador_na_serie.py`, `controle_pareado_microestrutura.py`. Código morto saiu da árvore
+arquivos de teste, `SessaoA9` (não `MotorA9`), `RastreadorMicroestrutura`, e os scripts operacionais em `scripts/`:
+`controle_pareado_microestrutura.py`, `calibrar_microestrutura.py`. (Os antigos
+`remedida_exaustao.py` e `rastreador_na_serie.py` **não existem mais** — saíram
+com a limpeza de legado.) Código morto saiu da árvore
 (DECISOES ADR-0013); **resultado de pesquisa é a exceção** e ficou em `docs/legado/`.
 
 ## Dados
@@ -76,6 +80,6 @@ não tratar o Holm de 4 clusters como robustez · não usar 19/11 em nada.
 ## Artefatos
 
 HISTÓRICO §A–E (números) · `METODO-E-BECOS.md` (doutrina + pareado) · `RESEARCH.md` (portão
-do harness: 20 sessões, 100 trades, deflação) · `DOUTRINA-HERDADA.md` (limites da fonte) ·
+do harness: 20 sessões, 100 trades, deflação) · `docs/DOUTRINA.md` (limites da fonte; absorveu o antigo `DOUTRINA-HERDADA.md`) ·
 `DECISOES.md` (ADRs) · `docs/legado/ETAPA*.md` (relatórios de etapa) · `docs/legado/base/`
 (dados medidos de 20/11). Rodar gráficos com `env -u PYTHONPATH` e o venv do quant-lab.

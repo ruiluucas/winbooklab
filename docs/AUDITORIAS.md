@@ -18,7 +18,7 @@ coluna "data" é a data da medição, não a de hoje. Item sem medição fica se
 |---|---|---|
 | A1 | **O relatório nunca foi republicado com o custo real.** O E1 corrigiu a *origem* do custo (`custo_por_contrato` vem do domínio, 7c27377), **não** o valor: `custo_por_contrato = 2 × custo_lado_pts × estresse` continua sem slippage (`simulador.py:201`) e o `runner.py` não põe SPREAD_PTS em parte alguma. O artefato que sustenta o veredito da A9 usou **1,3 pts**; o custo real é **10,06** (`parametros.py:49` = S 5,00 + E 2,56 + C 2,50 + X 0,00). | déficit **3,76 a 8,76 pts/trade** conforme o caminho do fill. `expectancia_r = −0,2714 R/op` (n=59) com 1,3 pts — **reprovação não cai** com 10,06, mas "não paga 7,5" é inferência, não medição |
 | A2 | **Expectativa bruta em pontos não publicada.** Sem `risco_pts` médio não se converte `em_r` para pontos. A afirmativa "negativo antes do custo" (rodada 1) **não se sustenta** — a rodada 2 recusou explicitamente. | ausente |
-| A3 | **`perfil.custo_lado_pts` ainda é 0,15 no default** (custo aplicado 1,3). Enquanto o relatório não rodar com o custo de domínio, todo artefato novo repete o vício. | 0,15 / 0,5 → 1,3 pts |
+| A3 | **RESOLVIDA em `244e390`** (E2, 06/12). O default hoje deriva do domínio: `PerfilDeExecucao()` → `custo_lado_pts=2,53`, `slippage_pts=0,0` (verificado ao vivo), ou seja 10,06 de round trip. O `0,15 / 0,5` sobrevive só em `research/testes/test_execucao.py:125` como caso explícito. Resta o **A1** (republicar o relatório antigo). | 0,15 / 0,5 → resolvido |
 | A4 | **Corretagem de 2,50 tem origem frágil** — vem de nota de out/2026 e precisa reapurar (`HISTORICO-DE-RESULTADOS.md §2`). O 10,06 depende dela. | 10,06 pts |
 | A5 | **Divergência A9 referência × core aberta** — `HISTORICO-DE-RESULTADOS.md §1`: **−1.693,5 pts** em 16/11 (referência +1.595, n=91 vs core −98,5, n=13). Nunca fechada; `MotorA9` foi apagado, a comparação é histórica. Registro canônico é o HISTORICO, não este arquivo. | −1.693,5 pts |
 
@@ -132,7 +132,7 @@ Datas no formato dd/mm/aaaa. "Condição" é o que tem de ser verdade para o nú
 - **Domínio sem import externo**; **a decisão nunca lê o banco** (`test_boot` sobe com DSN morto).
 - **Estratégia e coletor no mesmo processo** — separar põe um salto de rede no caminho crítico.
 - **Backpressure que descarta em vez de bloquear** — falta contar o descarte, não mudar a política.
-- **Zigzag mantém o defeito do JS** (`tend` preso em 0) — corrigir muda o A9 medido. É decisão, não dívida.
+- **Zigzag: o defeito do JS JÁ FOI CORRIGIDO** (`tend = ±1`, 02/12/2026) — **não reintroduza**. `test_referencia_a9.py` falha se voltar a 0; p60/p30/mediana são idênticos (100/70/90), então a correção não invalidou o A9. Esta linha dizia "manter o defeito" e ficou para trás do código.
 - **Gate de 20 sessões / 100 ops / 30 blocos** (`portao.py:97-106,169`) — reprova de verdade.
 - **`ResultadoZeragem.seguro` só `True` com consulta bem-sucedida e vazia.**
 - **Duas conexões `ClienteMT5`** (book + tick) — RPyC serializa por conexão; uma vira gargalo.

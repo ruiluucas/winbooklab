@@ -13,8 +13,9 @@ WBL_RESEARCH_DSN="postgresql://postgres:senha@127.0.0.1:5435/mercado" \
   ../.venv/bin/python -m wbl_research.relatorio
 ```
 
-O relatório imprime os números e o veredito, e grava um JSON auditável em
-`experimentos/` (hash do plano, hash dos dados, impressão do ambiente).
+O relatório imprime os números e o veredito, e grava um JSON auditável
+(hash do plano, hash dos dados, impressão do ambiente) no diretório que
+`--saida` indicar (padrão a definir — o antigo `experimentos/` não existe no disco).
 
 Testes: `cd research && ../.venv/bin/python -m pytest testes -q`
 
@@ -25,7 +26,7 @@ Testes: `cd research && ../.venv/bin/python -m pytest testes -q`
 | módulo | garantia | teste que prova |
 |---|---|---|
 | `experimento.py` | plano sem critérios de ruína/DD/margem **não instancia**; journal sem método de apagar | `test_experimento.py` |
-| `dados/replay.py` | cursor **sem nenhum** caminho para o futuro; tick vence empate contra book | `test_replay.py` |
+| `wbl_research/mercado/replay.py` | cursor **sem nenhum** caminho para o futuro; tick vence empate contra book | `test_replay.py` |
 | `execucao/simulador.py` | sem fluxo negociado **não executa**; endurecer o perfil nunca melhora o resultado | `test_execucao.py` |
 | `avaliacao/montecarlo.py` | bootstrap por blocos; modo "isolado" levanta exceção; agrupamento de perdas sobrevive | `test_montecarlo.py` |
 | `avaliacao/portao.py` | 12 dos 14 testes provam **reprovação** | `test_portao.py` |

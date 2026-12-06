@@ -55,10 +55,6 @@ JANELA_Z_S = 15 * 60
 FATOR_MAD = 1.4826
 
 
-def _null_para_nan(col: str) -> pl.Expr:
-    return pl.when(pl.col(col).is_null()).then(float("nan")).otherwise(pl.col(col))
-
-
 def monta_sensores(ticks: pl.DataFrame, book_pivot: pl.DataFrame) -> pl.DataFrame:
     """Sensores por segundo, sobre a grade do book.
 

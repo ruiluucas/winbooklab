@@ -10,7 +10,7 @@ Coleta o livro de ofertas tick a tick do MetaTrader 5, mantém o estado do book 
        ▼
 [container core] coletor + SessaoA9 + WebSocket :8765
        │                                    │
-       └─ Gravador (lote 1 s) ─▶ [container db] TimescaleDB   (arquivo morto)
+       └─ Gravador (lote 0,1 s) ─▶ [container db] TimescaleDB   (arquivo morto)
                                             ▲
 [host] Electron app ── ws://127.0.0.1:8765 ─┘  (o app nunca fala com o banco)
 ```
@@ -41,7 +41,7 @@ O `start.sh` detecta porta ocupada e mostra o processo. Se o `db` estiver fora, 
 ## Sem Docker: só os testes
 
 ```bash
-cd core && python -m pytest tests -q            # 102 arquivos; ponte real pula sem MT5
+cd core && python -m pytest tests -q            # 108 arquivos; ponte real pula sem MT5
 cd research && ../.venv/bin/python -m pytest testes -q
 cd app && bun test tests/ && bun run test:ts    # renderer legado (JS) e nucleo (TS)
 ```

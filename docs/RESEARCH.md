@@ -46,17 +46,27 @@ computacional, é a natureza da busca. O que segura é o **pré-registro**:
 |---|---|---|
 | latência observação → ordem | 50 ms | replay a 10 Hz de book + decisão |
 | fração do fluxo disponível | 25 % | você não é o primeiro da fila |
-| custo por lado | **2,53 pts** | derivado de `EMOL + CORRETAGEM` — **não** é constante livre |
-| slippage | **2,5 pts** | sempre contra você |
-| **round trip** | **10,06 pts** | `(2,53 + 2,50) × 2`, medido 01/12/2026 |
+| custo transacional por lado | **2,53 pts** | `(EMOL + CORRETAGEM) / 2` — **não** é constante livre |
+| spread | **5,00 pts** | já embutido no preço de cruzamento: compra no ASK, vende no BID |
+| slippage adicional | **0,00 pts** | `SLIPPAGE_PTS` não medido; cenário pessimista explícito = 2,5/lado |
+| **round trip** | **10,06 pts** | spread 5,00 + taxas 2 × 2,53 |
 | volume do ponto | R$ 0,20 | contrato do WIN |
 | margem | R$ 12.000 | ordem de grandeza |
 
-**Corrigido em 05/12/2026.** Esta tabela dizia `custo por lado 0,15` e
-`slippage 0,5` — **1,3 pts de round trip**, contra os **10,06** reais. O erro era
-**a favor da estratégia**: custo menor faz resultado ruim parecer bom. O
-`simulador.PerfilDeExecucao` nunca teve esses valores (deriva de `EMOL` e
-`CORRETAGEM`); só este documento ficou velho. Histórico completo no
+**Decomposição corrigida em 06/12/2026 (achado E2).** Até então esta tabela
+trazia `slippage 2,5 pts` e fechava com `(2,53 + 2,50) × 2 = 10,06` — total
+certo, composição **errada**: o `slippage_pts` default é **0,0**, e o spread
+de 5,00 não aparecia como parcela. A conta fechava por coincidência numérica.
+
+O E2 mostrou que o `slippage_pts = 2,5` de então duplicava o spread: o
+`executa_mercado` já cruza ASK/BID, e somar o spread de novo no slippage
+cobrava os 5 pts duas vezes — round trip medido **15,06** contra os 10,06
+declarados. O valor 2,5 sobrevive só como cenário de **estresse explícito**
+(`PerfilDeExecucao(slippage_pts=2.5)`), nunca como default.
+
+**Corrigido em 05/12/2026.** Antes disso a tabela dizia `custo por lado 0,15`
+e `slippage 0,5` — **1,3 pts de round trip**. O erro era **a favor da
+estratégia**: custo menor faz resultado ruim parecer bom. Histórico no
 `HISTORICO §B`.
 
 `PerfilDeExecucao(estresse=0.8)` **levanta exceção**: afrouxar a premissa é
