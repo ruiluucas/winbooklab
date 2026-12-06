@@ -51,11 +51,31 @@ def _custo_dominio() -> float:
     return float(CUSTO)
 
 
+def _custo_round_trip_executado(p) -> float:
+    """Custo do round trip MEDIDO pelo executador — não a soma dos campos.
+
+    E2 (05/12/2026): somar `custo_lado_pts + slippage_pts` dava 10,06 e o
+    executador cobrava 15,06, porque o spread está no preço de cruzamento
+    (ASK/BID) E aparecia no `slippage_pts`. Testar a soma dos campos não vê
+    isso: é preciso EXECUTAR contra um book e medir o que sai.
+    """
+    from wbl_research.execucao.simulador import (LivroParaExecucao,
+                                                 executa_mercado, custo_por_contrato)
+    ladder = [(2, 171_000.0 - 5 * i, 10_000) for i in range(5)] + \
+             [(1, 171_005.0 + 5 * i, 10_000) for i in range(5)]
+    livro = LivroParaExecucao(ladder, 171_000.0, 171_005.0)
+    fluxo = 1e12            # a fila não é o tema: liquidez de sobra
+    compra = executa_mercado(p, livro, 1, 1, fluxo)
+    venda = executa_mercado(p, livro, -1, 1, fluxo)
+    cruzamento = compra.preco_medio - venda.preco_medio
+    return cruzamento + custo_por_contrato(p)
+
+
 def test_e1_o_default_nao_e_13_por_cento_do_real():
     """Ida-e-volta do default tem de estar perto do custo do domínio."""
     p = _perfil_cls()()
     real = _custo_dominio()
-    ida_e_volta = (p.custo_lado_pts + p.slippage_pts) * 2
+    ida_e_volta = _custo_round_trip_executado(p)
 
     assert ida_e_volta >= real * 0.8, (
         f"o default cobra {ida_e_volta:.2f} pts por round-trip e o core paga "
@@ -67,7 +87,7 @@ def test_e1_default_bate_com_o_parametro_do_dominio():
     """Fonte única: o simulador não deve inventar custo próprio."""
     p = _perfil_cls()()
     real = _custo_dominio()
-    ida_e_volta = (p.custo_lado_pts + p.slippage_pts) * 2
+    ida_e_volta = _custo_round_trip_executado(p)
 
     assert abs(ida_e_volta - real) < 0.5, (
         f"simulador {ida_e_volta:.2f} x domínio {real:.2f}. O valor tem de "

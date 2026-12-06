@@ -59,15 +59,33 @@ class PerfilDeExecucao:
         do custo real — e o erro é A FAVOR da estratégia, porque custo menor
         sempre parece melhor. "Não paga 7,5" nunca foi medido contra 7,5.
 
-        Agora os defaults DERIVAM do domínio, repartidos pelo que cada campo
-        significa:
+    SPREAD NÃO ENTRA EM `slippage_pts` (05/12/2026 — achado E2, CRÍTICO)
+        Na primeira correção o campo virou `(SPREAD + SLIPPAGE) / 2`, chamado
+        de "spread por lado, cruzar". A identidade
+        `(custo_lado_pts + slippage_pts) * 2 == CUSTO` passou a valer — e o
+        teste E1 ficou verde — mas o EXECUTADOR já cruza o spread:
 
-            custo_lado_pts = (EMOL + CORRETAGEM) / 2   custo transacional/lado
-            slippage_pts   = (SPREAD + SLIPPAGE) / 2   spread/lado, cruzar
+            executa_mercado(): compra no ASK, venda no BID,
+                               depois + direcao * slippage_pts
 
-        Assim `(custo_lado_pts + slippage_pts) * 2 == CUSTO` por construção, e
-        mudar o parâmetro num lugar só propaga. O teste `test_e1_custo_real`
-        fixa essa igualdade.
+        Somar o spread de novo no slippage cobrava os 5 pts duas vezes. Round
+        trip medido: **15,06** em vez de 10,06. O E1 não pega porque só confere
+        a aritmética dos campos, não como eles são consumidos.
+
+        Agora cada campo é o que o nome diz:
+
+            custo_lado_pts = (EMOL + CORRETAGEM) / 2    taxas, por lado
+            slippage_pts   = SLIPPAGE / 2               ADICIONAL ao book
+
+        O spread NÃO aparece aqui: ele está no preço de cruzamento do book. Com
+        `SLIPPAGE_PTS = 0.00` no domínio (não medido ainda), o default fica
+        `slippage_pts = 0.0` e o round trip volta a custar 10,06. Quando o
+        slippage real for calibrado contra execução, ele entra no domínio — e
+        `PerfilDeExecucao` o propaga sem alterar esta conta.
+
+        O cenário pessimista continua existindo, EXPLÍCITO:
+        `PerfilDeExecucao(slippage_pts=2.5)` custa 15,06, e é isso que
+        `mais_pessimista()` produz. Estresse é nomeado, não default.
     """
 
     latencia_ms: int = 50            # observação -> ordem no livro
@@ -78,10 +96,11 @@ class PerfilDeExecucao:
     # corretagem. Derivado de `dominio/parametros.py`; NÃO hardcode aqui.
     custo_lado_pts: float = field(
         default_factory=lambda: (EMOL_PTS + CORRETAGEM_PTS) / 2)
-    # Spread + slippage por lado, em pontos, aplicado contra você. Cruzar o
-    # spread é o custo de execução que o preço de tela não mostra.
+    # Slippage ADICIONAL por lado, em pontos, aplicado contra você DEPOIS do
+    # preço do book. NÃO inclui o spread: cruzar ASK/BID já é o preço médio
+    # de `executa_mercado`. Incluir o spread aqui o cobra duas vezes (E2).
     slippage_pts: float = field(
-        default_factory=lambda: (SPREAD_PTS + SLIPPAGE_PTS) / 2)
+        default_factory=lambda: SLIPPAGE_PTS / 2)
     # Multiplicador do custo de execução (estresse de margem/execução).
     estresse: float = 1.0
 
