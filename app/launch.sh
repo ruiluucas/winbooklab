@@ -56,12 +56,27 @@ fora() {
   exit 1
 }
 
+# NOTIFICAÇÕES INFORMATIVAS: REMOVIDAS (07/12/2026 — pedido do dono)
+#   "não entendo o porquê de aparecer notificações quando o app abre… acho
+#    inútil"
+#
+#   Eram dois `notify-send -u low` no caminho normal de abertura:
+#
+#       "Instalando Electron (primeira vez)…"   (primeira vez, raro)
+#       "Reconstruindo o renderer…"             (TODA vez que src/ mudou)
+#
+#   O segundo dispara em qualquer edição de .ts/.tsx/.css — ou seja, o app
+#   notificava sempre que alguém mexia no código. O operador abre o app para
+#   operar, não para saber que houve build.
+#
+#   O que NÃO mudou: `fora()` acima continua notificando. Falha de abertura é
+#   o caso em que a notificação tem função — se a janela não abre, o
+#   `notify-send` é a única coisa que o operador vê. Diante de erro também vai
+#   tudo para logs/app-launch.log.
+
 # ---- Electron instalado? (oculto no lançador: instalar leva minutos) --------
 ELECTRON="./node_modules/electron/dist/electron"
 if [ ! -x "$ELECTRON" ]; then
-  if command -v notify-send >/dev/null 2>&1; then
-    notify-send -u low "WIN Book Lab" "Instalando Electron (primeira vez)…" 2>/dev/null || true
-  fi
   echo "instalando electron (primeira vez)..." >>"$ERROS"
   bun install --no-audit --no-fund >>"$ERROS" 2>&1
   # o postinstall as vezes nao extrai; garante o binario
@@ -165,9 +180,6 @@ precisa_build() {
 }
 
 if precisa_build; then
-  if command -v notify-send >/dev/null 2>&1; then
-    notify-send -u low "WIN Book Lab" "Reconstruindo o renderer…" 2>/dev/null || true
-  fi
   echo "=== build do renderer ($(date -Is)) ===" >>"$ERROS"
   if ! npx vite build >>"$ERROS" 2>&1; then
     # Build quebrado NÃO abre a UI velha escondido: avisa e sai.
