@@ -6,6 +6,19 @@
 
 ## Resposta curta
 
+> **NOTA DE 07/12/2026 — OS DADOS DE 04/12 FORAM APAGADOS.**
+> Este documento passa a ser **registro histórico de uma medição**, não mais
+> um instrumento de reprodução. A pedido do dono, os 228.634 ticks, 2.326.330
+> linhas de book e 23.371 segundos de `book_seg` de 04/12 foram removidos
+> porque os números passaram a ser considerados imprecisos. A divergência
+> abaixo **foi resolvida antes da remoção** (ver §5, fechado às 08:50 de
+> 07/12: causa A confirmada, D1 do MT5 concorda com o banco nos extremos,
+> nada de escala). Nenhuma conclusão abaixo depende de reconsultar o banco —
+> os números medidos estão aqui.
+>
+> O que **não** se pode mais: rodar as consultas desta auditoria de novo. Se
+> surgir necessidade, a série tem de ser recapturada do zero.
+
 **Não está provado que bate, e não está provado que não bate.** O que está provado:
 
 1. O banco é **fiel ao que recebeu** — reproduzível bit a bit a partir dos ticks brutos.
