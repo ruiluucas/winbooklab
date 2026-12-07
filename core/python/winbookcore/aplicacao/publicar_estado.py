@@ -30,7 +30,7 @@ def _ladder_para_contrato(snap: Snapshot | None) -> list[list]:
     return [[int(lado), preco, vol] for lado, preco, vol in snap.por_lado()]
 
 
-def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, int],
+def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, int],  # noqa: PLR0913
                   stats_coleta: dict, stats_arquivo: dict,
                   ciclo_ms: float = 0.0, ciclos: int = 0,
                   # RISCO (02/12/2026). Opcional para não quebrar chamadores

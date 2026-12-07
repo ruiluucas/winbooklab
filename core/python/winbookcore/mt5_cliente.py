@@ -644,7 +644,7 @@ class ClienteMT5:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
         return saida
 
-    def _copy_ticks_duas_pontes(self, from_epoch_s: int, count: int,
+    def _copy_ticks_duas_pontes(self, from_epoch_s: int, count: int,  # noqa: PLR0912
                                 flags: int, timeout: float | None = None) -> list:
         """Negócios como tuplas, convertidos DENTRO do Wine.
 

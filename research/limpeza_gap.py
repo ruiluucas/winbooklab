@@ -191,7 +191,7 @@ def mede_dia(cur, dia: str, verbose=True):
             "descartados": descartados}
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0915
     ap = argparse.ArgumentParser()
     ap.add_argument("--dias", default="2026-11-23,2026-11-24,2026-11-25,2026-11-26")
     a = ap.parse_args()

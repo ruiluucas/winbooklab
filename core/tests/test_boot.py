@@ -238,7 +238,7 @@ def _estado_ate(ws_send, condicao, limite=20.0):
 
 @pytest.mark.skipif(not _livre(PORTA_PONTE2), reason=f"porta {PORTA_PONTE2} ocupada")
 @pytest.mark.skipif(not _livre(PORTA_WS2), reason=f"porta {PORTA_WS2} ocupada")
-def test_ligar_e_parar_abrem_e_fecham_a_ponta(tmp_path):
+def test_ligar_e_parar_abrem_e_fecham_a_ponta(tmp_path):  # noqa: PLR0915
     # A ponte está VIVA desde o boot, mas recusando `initialize` (terminal
     # subindo): a primeira tentativa — a do laço — falha.
     flag = str(tmp_path / "mt5-subindo")

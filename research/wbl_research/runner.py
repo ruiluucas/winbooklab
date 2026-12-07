@@ -113,7 +113,7 @@ class RunnerDeExecucao:
 
         return res
 
-    def _roda_sessao(self, estrategia, cursor: CursorDeReplay, sid: str,
+    def _roda_sessao(self, estrategia, cursor: CursorDeReplay, sid: str,  # noqa: PLR0912
                      res: ResultadoDaExecucao) -> None:
         posicao: Posicao | None = None
         ordem = 0

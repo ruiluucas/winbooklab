@@ -88,7 +88,7 @@ def limiar_deflacionado(t_cru: float, tentativas: int) -> float:
     return max(t_cru, math.sqrt(2.0 * math.log(tentativas)))
 
 
-def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:
+def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa: PLR0912
     """Aplica todos os critérios. Qualquer veto reprova."""
     vetos: list[Veto] = []
     obs: list[str] = []

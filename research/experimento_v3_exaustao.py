@@ -255,7 +255,7 @@ def carrega_ticks_com_quote(cur, dia: str) -> pd.DataFrame:
     df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert(M.BRT)
     return df
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0912, PLR0915
     ap = argparse.ArgumentParser()
     ap.add_argument("--dias", default="2026-11-23,2026-11-24,2026-11-25,2026-11-26")
     ap.add_argument("--hora-ini", default="09:00")

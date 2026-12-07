@@ -460,7 +460,7 @@ class ThreadTick(_Leitor):
         return self._run_janela()
 
     # ---------------------------------------------------- caminho novo
-    def _run_janela(self):
+    def _run_janela(self):  # noqa: PLR0912, PLR0915
         # DECLARA A LACUNA AO PARAR (03/12/2026 — medido em queda real)
         #   O `main.py` fecha a ponta quando book e tick param juntos:
         #       "ponta sem dado: book e tick parados, fechando"

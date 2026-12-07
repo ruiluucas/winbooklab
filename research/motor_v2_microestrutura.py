@@ -547,7 +547,7 @@ def controle(precos: pd.DataFrame, indice_ts, direcao, poc, vwap, rng, n):
     return vals
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0912, PLR0915
     # `global` tem de vir ANTES de qualquer uso: os `default=` abaixo leem as
     # constantes de módulo, e declarar global depois disso é SyntaxError.
     global ALVO_PTS, STOP_TECNICO, HORIZONTE_S

@@ -699,7 +699,7 @@ class Gravador:
             pendente = len(self.arquivo)
         return arq, decs, pendente
 
-    def _grava(self, arq, decs):
+    def _grava(self, arq, decs):  # noqa: PLR0912
         if not arq and not decs:
             return 0
         if self.conn is None:

@@ -348,7 +348,7 @@ def test_coletor_sozinho_nao_paga_pelo_gate():
         "esperando alguém, não isolando")
 
 
-def test_conexao_real_encerra_apos_ocupado():
+def test_conexao_real_encerra_apos_ocupado():  # noqa: PLR0915
     """BOCA DE VERDADE: servidor RPyC real respondendo 'ocupado' e FECHANDO.
 
     Sobe um `ThreadedServer` em porta efêmera com a conexão patcheada. Segura
