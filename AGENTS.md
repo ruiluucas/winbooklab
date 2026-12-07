@@ -396,6 +396,51 @@ aconteceu e passou despercebido**.
 4. **Ordem/dinheiro**: leia `docs/DECISOES.md`; os dois cadeados (§3 item 3) seguem de pé.
 5. **Dependência nova**: pine em `core/requirements.txt` com o porquê — nunca `import` solto.
 
+## 5.3 Tamanho e simplicidade — a regra do Karpathy (07/12/2026)
+
+Fonte: a skill *andrej-karpathy coding guidelines*, pedida pelo dono junto das
+regras de Python modular. O ponto dela é que **abstração é dívida, não crédito**:
+cada camada a mais custa leitura futura e esconde o que o código faz.
+
+### Os limites são MECÂNICOS, não pedidos
+
+Configurados em `pyproject.toml` (`[tool.ruff.lint.pylint]`) e cobrados pelo
+Ruff. Não depende de bom senso do agente — `ruff check` RECUSA:
+
+| Regra | Limite | O que pega |
+|---|---|---|
+| `PLR0915` | 60 statements | função que faz coisa demais |
+| `PLR0913` | 10 argumentos | função que sabe demais |
+| `PLR0912` | 12 branches | função com caminhos demais |
+
+Alvo de leitura (não travado por linter, porque conta linhas, não lógica):
+**200–300 linhas por módulo, 40–50 por função**. O comentário conta menos que o
+código: `coletor.py` tem 1.193 linhas e só 489 de código — os outros 700 são
+documentação de decisão, que é ativo, não peso.
+
+### Alteração cirúrgica
+
+- **Edite o que a tarefa pede.** Não reformate o arquivo de passagem, não
+  renomeie vizinhos, não "aproveite para limpar". O `git diff` da revisão é a
+  única coisa que alguém vai ler.
+- **Nenhuma abstração sem uma segunda ocorrência.** Se existe uma vez, escreva
+  direto. A classe base para um único filho é custo sem retorno.
+- **Não crie camada para separar o que já está separado.** `adaptadores/` que
+  só repassa para `banco.py` é dívida registrada (D1, §7) — não a repita.
+- **Prefira apagar a adicionar.** O melhor diff deste projeto no dia 07/12 foi
+  um `notify-send` removido e 200 linhas de teste que não provavam nada.
+
+### Antes de encerrar a tarefa
+
+1. `ruff check core/python research core/tests` → tem que passar.
+2. `pytest -q` sem pipe → tem que passar.
+3. Se você adicionou um `# noqa: PLR...`, **justifique no comentário** por que
+   aquela função não pode ser quebrada agora. `rg 'noqa: PLR'` lista a dívida.
+
+**Dívida atual: 14 violações em 11 arquivos.** Pior caso:
+`coletor.py::_run_janela` (63 statements, 19 branches, 249 linhas). Não cresce:
+qualquer função nova acima do limite é recusada.
+
 ## 6. Armadilhas já pagas (leia antes de "melhorar")
 
 - **`mt5linux.MetaTrader5` cria container** (procura na porta, se não achar faz pull e sobe outro). O transporte é `rpyc.classic` direto — não troque sem ler `mt5_cliente.py`.
