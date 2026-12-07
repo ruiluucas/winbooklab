@@ -179,6 +179,26 @@ DDL_COMANDOS = [
          ultimo_s bigint NOT NULL,
          atualizado_em timestamptz NOT NULL DEFAULT now(),
          versao text)""",
+    # SEMÂNTICA DE `ultimo_s` — LER ANTES DE CONSULTAR (07/12/2026)
+    #
+    #   `ultimo_s` é SEGUNDO DE PAREDE DO SERVIDOR MT5, que roda em **UTC**.
+    #   Não é epoch local. Comparar com `extract(epoch from now())` dá uma
+    #   diferença de 3 h (offset BRT/UTC) e faz parecer que a captura está
+    #   atrasada quando não está — eu mesmo cai nisso em 07/12 e diagnostiquei
+    #   "MT5 com 3 h de atraso" quando o dado estava em tempo real.
+    #
+    #   Leitura correta:
+    #     to_timestamp(ultimo_s) AT TIME ZONE 'UTC'   -- hora de parede do MT5
+    #
+    #   `atualizado_em` é a hora REAL de gravação (timestamptz, do Postgres) e
+    #   serve para saber se o coletor está vivo. Se `atualizado_em` está no
+    #   presente e `ultimo_s` está 3 h atrás, o sistema está SAUDÁVEL: é só a
+    #   semântica da coluna.
+    #
+    #   Por que não converter na escrita: `planejar(agora_s)` consome o MESMO
+    #   relógio do servidor (`_relogio_servidor`), então UTC-vs-UTC fecha sem
+    #   conversão. Converter aqui exigiria converter lá também, e a chance de
+    #   divergir em dois pontos é maior que o ganho de leitura.
     # Saude da instrumentacao: 1 linha por minuto. Separada do dado de mercado
     # de proposito — nao contamina `tick` nem `book` e pode ser consultada
     # sem varrer hypertable.
@@ -238,6 +258,44 @@ DDL_COMANDOS = [
 ]
 
 DDL = ";\n".join(DDL_COMANDOS) + ";"
+
+
+def _ja_aplicado(cur, cmd: str) -> bool:
+    """A coluna que o comando quer adicionar já existe? (07/12/2026)
+
+    POR QUE ISSO EXISTE
+        `ADD COLUMN IF NOT EXISTS` pede `ACCESS EXCLUSIVE` ANTES de olhar se a
+        coluna existe. Com `tick` em hypertable comprimida, esse lock entra numa
+        fila e trava leitores em cascata — medido: 6 minutos sem gravar UM tick
+        e o `psql` travando junto. Ver o comentário no laço de DDL em
+        `_garante_schema`.
+
+    CONSERVADOR DE PROPÓSITO
+        Só devolve `True` para o padrão exato que sei reconhecer —
+        `ALTER TABLE <t> ADD COLUMN IF NOT EXISTS <col> ...`. Qualquer outro
+        comando (CREATE TABLE, CREATE INDEX, hypertable, tipo) devolve `False`
+        e roda normalmente. Na dúvida, RODA: pular algo necessário corromperia
+        o schema, e um lock a mais é menos ruim que uma coluna faltando.
+    """
+    import re
+
+    m = re.match(
+        r'\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?([\w."]+)\s+'
+        r'ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w"]+)',
+        cmd, re.I)
+    if not m:
+        return False
+    tabela = m.group(1).strip('"').split(".")[-1].strip('"')
+    coluna = m.group(2).strip('"')
+    try:
+        cur.execute(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_schema = current_schema() "
+            "AND table_name = %s AND column_name = %s",
+            (tabela, coluna))
+        return cur.fetchone() is not None
+    except Exception:  # noqa: BLE001 — metadado falhou: roda o DDL
+        return False
 
 
 def dsn() -> str:
@@ -409,6 +467,31 @@ class Gravador:
         try:
             for i, cmd in enumerate(DDL_COMANDOS):
                 try:
+                    # PULA O DDL SE ELE NÃO TEM NADA A FAZER (07/12/2026 — medido)
+                    #
+                    #   `ADD COLUMN IF NOT EXISTS` NÃO é barato: o Postgres
+                    #   resolve o `IF NOT EXISTS` DEPOIS de pedir
+                    #   `ACCESS EXCLUSIVE` na tabela. Com `tick` em hypertable
+                    #   comprimida (228 mil linhas, 4 chunks), o lock espera
+                    #   leitores e a fila entra em cascata.
+                    #
+                    #   MEDIDO hoje, pregão aberto, ao religar o core:
+                    #     pid 5826  ALTER TABLE tick ADD COLUMN IF NOT EXISTS
+                    #               versao text          -> 5min24 esperando lock
+                    #     pid 5925  SELECT count(*) FROM tick -> bloqueado
+                    #     pid 5989/6205 leituras de book_seg  -> bloqueadas
+                    #     resultado: o core não gravou UM tick e o psql travou
+                    #                por 6 minutos. Tive que matar os backends.
+                    #
+                    #   A coluna já existe (o schema está estável desde 05/12).
+                    #   Então o custo é 16 locks exclusivos por boot para não
+                    #   mudar absolutamente nada.
+                    #
+                    #   Correção: consultar o catálogo primeiro. `information_
+                    #   schema` só faz SELECT em metadado — não pede lock de
+                    #   tabela. Se a coluna já está lá, o comando nem é enviado.
+                    if _ja_aplicado(cur, cmd):
+                        continue
                     cur.execute("SAVEPOINT ddl")
                     cur.execute(cmd)
                     cur.execute("RELEASE SAVEPOINT ddl")
