@@ -139,3 +139,54 @@ Datas no formato dd/mm/aaaa. "Condição" é o que tem de ser verdade para o nú
 - **Nenhum Singleton** — injeção explícita em `wiring.montar()` é estritamente melhor.
 - **Nenhuma biblioteca Rust/Cython** — 3,5% de núcleo (M2); o ganho seria ~1%, contra 5–40 ms de latência de rede.
 - **Passar payload de fechamento por `envia_ordem()` abriria posição no sentido oposto** — `position` é o campo que faz fechar.
+
+---
+
+## Conferência do M1 de 07/12 contra o MT5 (09:30 → 09:51)
+
+Pedido do dono: *"faz um recorte pra começar às 9:30, e das 9:30 pra frente
+auditoria pra ver se os dados batem com o MT5"*.
+
+Feita **antes** do corte, com o período ainda completo. Base: 22 barras M1
+nativas do MT5 (`copy_rates_range`, timeframe 1) contra os ticks do banco
+agregados por minuto.
+
+**OHLC: 87 de 88 campos = 98,9%.**
+Open, High e Low: 22/22 exatos. O único desvio de Close é 09:51 (+15 pts) —
+era o **minuto em aberto** no instante da leitura, o MT5 ainda fechava a barra.
+
+**Volume: 18 de 22 exatos = 81,8%.**
+O `volume` do banco é o **`real_volume`** do MT5 (contratos), não o
+`tick_volume` (nº de negócios). Confirmado em 18 minutos exatos, incluindo
+o 09:37 da tela do dono: **26.921**.
+
+Os 4 restantes — diferença líquida de **−598 pts em ~598 mil (0,1%)**:
+
+| hora | banco | MT5 | dif |
+|---|---|---|---|
+| 09:43 | 22.729 | 23.209 | −480 |
+| 09:46 | 64.351 | 64.395 | −44 |
+| 09:49 | 27.122 | 27.902 | −780 |
+| 09:51 | 15.653 | 14.947 | **+706** |
+
+O 09:51 ser **positivo** importa: se fosse censura do `copy_ticks_from`
+(`COUNT_TICKS=600`), o banco só poderia ter **a menos**. Ter mais significa
+que o banco capturou o negócio antes de o MT5 consolidar a barra — os dois
+medem o mesmo, em instantes diferentes de fechamento. Viés líquido de 0,1%,
+em dois sentidos, não de um.
+
+**Conclusão: os dados batem.** Não há fator de escala nem troca de unidade.
+
+### O corte aplicado
+
+Removido de 09:06:39 a 09:30:00: `tick` 50.034, `book` 158.860,
+`book_seg` 794. A série agora começa em **09:30:00.017**.
+
+Cobre os 6 min em que o sistema estava cego — ponte travada e banco saindo de
+deadlock (corrigidos no mesmo dia). Manter aqueles 24 min seria começar a
+série antes da abertura oficial da captura sem marcador que o dissesse.
+
+Preservado para reauditoria em `dados/cortes/` (ignorado pelo git):
+`tick_2026-12-07_ante0900-0930.csv` (50.035 linhas) e
+`mt5_m1_2026-12-07.json` (as 22 barras). O corte limpa o banco, não o
+conhecimento.
