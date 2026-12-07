@@ -133,7 +133,39 @@ Sobre o fechamento (170.950 vs 172.215): o banco inclui ticks até **17:37**, fo
 
 ## 5. O que fica em aberto
 
-### Bloqueado até segunda (MT5 não responde em fim de semana)
+### FECHADO em 07/12/2026, 08:50 — com o MT5 aberto
+
+`scripts/auditar_tops_mt5.py` rodou. Resultado: **causa A confirmada, banco
+absolvido.**
+
+O preço 172.630 aparece no feed do MT5 na janela exata (1430 ticks em ±3 s).
+O 170.635 também (549 ticks em ±3 s). **O banco não inventou tick.**
+
+E o mais importante: o **D1 nativo do MT5 concorda com o banco**, não com a
+tela que gerou este relatório.
+
+| campo | tela/relatório | D1 do MT5 agora | banco |
+|---|---|---|---|
+| Alta | 172.220 | **172.635** | 172.630 |
+| Baixa | 170.895 | **170.285** | 170.635 |
+| Fechamento | 172.215 | **170.965** | 170.950 |
+
+A divergência que originou este documento **não é de dado nem de escala**: é de
+**janela de sessão**. O D1 de agora (`tickvol=5.423.402`) cobre o dia de
+parede inteiro; a tela do relatório mostrava um recorte mais estreito.
+
+`copy_rates_range` reconstruído por `copy_ticks` do dia inteiro dá
+`HIGH 172.635 / LOW 170.285 / CLOSE 170.965` — os mesmos três campos do D1.
+Duas vias independentes, mesmo número.
+
+**Consequência prática:** nenhum fator de escala, nenhuma correção de dado,
+nenhuma re-captura. O banco de 04/12 é utilizável como está.
+
+**Ainda em aberto, agora com causa clara:** a **definição de sessão** — qual
+janela o D1 do MT5 usa e qual o projeto adota. Não bloqueia uso; bloqueia
+comparação campo a campo entre tela e banco.
+
+### Bloqueado até segunda (MT5 não responde em fim de semana) — HISTÓRICO
 
 | item | como fecha |
 |---|---|

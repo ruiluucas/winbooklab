@@ -160,8 +160,36 @@ class CursorDeRecuperacao:
         self.ultimo_persistido_s: int = 0
 
     # ------------------------------------------------------------ marcas
-    def marcar_coberto(self, agora_s: int) -> None:
-        """Chamado a cada lote aceito. Nunca anda para trás."""
+    def marcar_coberto(self, agora_s: int, *, tem_dado: bool = True) -> None:
+        """Marca até onde a coleta REALMENTE cobriu. Nunca anda para trás.
+
+        `tem_dado=False` — CORREÇÃO DE 07/12/2026, medida no pregão do dia
+            O coletor chamava isto a cada volta do laço, inclusive com lote
+            VAZIO, passando o relógio do servidor. Resultado medido às 09:03 de
+            07/12, com o MT5 entregando 0 barras M1 e 0 níveis de book:
+
+                cobertura.ultimo_s = 1796634159 (07/12 06:02:39)
+                último tick real  = 04/12 14:37
+
+            O sistema se declarou coberto por TRÊS DIAS de pregão que nunca
+            existiram. `planejar()` lê `ultimo_coberto_s` como "até aqui eu
+            tenho" — então a recuperação jamais pediria aquele intervalo, e o
+            furo não vira lacuna declarada: **some da contabilidade**.
+
+            É a falta silenciosa, o pior tipo. Buraco declarado é utilizável —
+            você sabe que não tem. Buraco marcado como coberto contamina toda
+            medição posterior.
+
+            O próprio `coletor.py` avisava disso no comentário "ORDEM IMPORTA"
+            (03/12): "`marcar_coberto(agora)` avança a cobertura para o
+            presente e o buraco some da conta". A regra estava escrita; a
+            implementação a violava para lote vazio.
+
+        A regra agora: cobertura anda até o timestamp do DADO recebido, nunca
+        até o relógio. Lote vazio não move nada.
+        """
+        if not tem_dado:
+            return
         if agora_s > self.ultimo_coberto_s:
             self.ultimo_coberto_s = int(agora_s)
 

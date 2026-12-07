@@ -557,7 +557,18 @@ class ThreadTick(_Leitor):
                     if getattr(self, "recuperacao_pendente", False):
                         self.recuperacao_pendente = False
                         self._declara_buraco()
-                    self.recuperacao.marcar_coberto(self.cursor.agora_s)
+                    # `tem_dado=(lote or [])` — CORREÇÃO DE 07/12/2026
+                    #   Antes esta linha era `marcar_coberto(self.cursor.agora_s)`
+                    #   sem condição, então lote VAZIO também avançava a
+                    #   cobertura até o relógio. Medido às 09:03 de 07/12 com o
+                    #   MT5 entregando 0 barras M1 e 0 níveis de book:
+                    #   `cobertura.ultimo_s` = 07/12 06:02 enquanto o último
+                    #   tick real era 04/12 14:37 — três dias de pregão
+                    #   "cobertos" que nunca existiram, e que `planejar()` nunca
+                    #   mais pediria. Ver o docstring de
+                    #   `CursorDeRecuperacao.marcar_coberto`.
+                    self.recuperacao.marcar_coberto(
+                        self.cursor.agora_s, tem_dado=bool(lote or []))
                     # GRAVA A COBERTURA, UMA VEZ POR SEGUNDO (05/12/2026)
                     #   É o que faz o cursor sobreviver ao processo. Só grava
                     #   quando o SEGUNDO muda (`a_persistir` devolve None no
