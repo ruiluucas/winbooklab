@@ -259,6 +259,104 @@ DDL_COMANDOS = [
 
 DDL = ";\n".join(DDL_COMANDOS) + ";"
 
+# ÍNDICES NATURAIS — FALTAVAM NO RUNTIME (07/12/2026 — medido)
+#
+#   `core/sql/01-schema.sql` declara `tick_natural_uidx` e `book_natural_uidx`,
+#   mas esse arquivo só roda no `initdb` — e este volume já existia antes dele.
+#   `DDL_COMANDOS` (o que roda a cada boot) tinha **zero** comandos `UNIQUE`.
+#
+#   MEDIDO em 07/12: `pg_indexes` com UNIQUE em tick/book/book_seg = 0 linhas,
+#   e `tick` com 10.093 grupos duplicados por (symbol, time_msc).
+#
+#   A chave leva `t_recv_ns` de propósito: sem ela a UNIQUE descartaria negócio
+#   legítimo (o MT5 carimba time_msc em milissegundos e há rajadas). Medido
+#   hoje: (symbol, time_msc) -> 10.093 colisões; (+ t_recv_ns) -> 0.
+#
+#   Ficam SEPARADOS de `DDL_COMANDOS` porque a ordem importa: o índice só pode
+#   ser criado DEPOIS da tabela existir, e uma falha aqui (dado velho
+#   duplicado) não pode abortar a criação das tabelas.
+#
+#   Se a criação falhar por duplicata ANTIGA, o log grita (ver o bloco de
+#   classificação de falhas em `_garante_schema`) — antes era `INFO` e
+#   ninguém viu por meses.
+def _classe_falha(msg: str) -> str:
+    """Natureza da falha de DDL: 'ruido', 'aviso' ou 'erro' (07/12/2026).
+
+    POR QUE ISSO EXISTE
+        Tudo caía num `log.info("... ignorado ...")` com o comentário "tabela/
+        index que já existe em hypertable é ruído". Não é. Medido no boot de
+        07/12:
+
+            DDL: 5 comando(s) ignorado(s): [21] deadlock detected; ...
+
+        Deadlock NÃO é "já existe": é a transação perdendo a corrida por lock e
+        o comando NÃO sendo aplicado. Em INFO, ninguém viu, e o schema ficou
+        sem as colunas que o código pressupõe (comandos 21-23 eram ADD COLUMN
+        em `book_seg`).
+
+        O efeito colateral é pior que a falha: ERROR vira ruído, e as pessoas
+        aprendem a ignorar o nível que mais importa.
+
+    AS TRÊS CLASSES
+        'erro'  -> deadlock/erro de concorrência: o DDL NÃO foi aplicado.
+        'ruido' -> already exists / duplicate: idempotência de verdade.
+        'aviso' -> qualquer outra: falhou por motivo que não sei explicar.
+    """
+    m = msg.lower()
+    if "deadlock" in m:
+        return "erro"
+    if "already exists" in m or "duplicate" in m:
+        return "ruido"
+    return "aviso"
+
+
+DDL_INDICES_UNICOS = [
+    # `ts` ENTRA NA CHAVE POR EXIGÊNCIA DO TIMESCALEDB (07/12/2026 — medido)
+    #   `tick` é hypertable particionada por `ts`. Criar UNIQUE sem a coluna de
+    #   partição falha com:
+    #     "cannot create a unique index without the column ts
+    #      (used in partitioning)"
+    #   Foi exatamente o erro do primeiro build desta correção — e o log ERROR
+    #   novo foi quem o mostrou (antes seria um INFO mudo).
+    #
+    #   `ts` não enfraquece a chave: medido em 07/12, (symbol, time_msc,
+    #   t_recv_ns) tem 0 colisões e (symbol, time_msc, t_recv_ns, ts) também
+    #   tem 0 — `ts` é derivado de `t_recv_ns`, então não abre porta nova.
+    #   E continua barrando a duplicata real, que compartilha os três primeiros.
+    "CREATE UNIQUE INDEX IF NOT EXISTS tick_natural_uidx "
+    "ON tick (symbol, time_msc, t_recv_ns, ts)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS book_natural_uidx "
+    "ON book (symbol, ts, lado, nivel, preco)",
+]
+
+
+def _cria_indices_unicos(cur) -> list[tuple[int, str]]:
+    """Cria os índices naturais depois das tabelas. Devolve as falhas.
+
+    `IF NOT EXISTS` continua sendo usado, mas o custo real dele é o lock —
+    e por isso o índice é criado uma vez e nas outras o comando é PULADO por
+    `_indice_existe` antes de ser enviado (mesma razão do `_ja_aplicado`).
+    """
+    falhas: list[tuple[int, str]] = []
+    for i, cmd in enumerate(DDL_INDICES_UNICOS):
+        nome = cmd.split("IF NOT EXISTS")[1].split("ON")[0].strip()
+        try:
+            cur.execute(
+                "SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() "
+                "AND indexname = %s", (nome,))
+            if cur.fetchone() is not None:
+                continue
+            cur.execute("SAVEPOINT idx")
+            cur.execute(cmd)
+            cur.execute("RELEASE SAVEPOINT idx")
+        except Exception as e:  # noqa: BLE001
+            falhas.append((i, str(e).splitlines()[0][:120]))
+            try:
+                cur.execute("ROLLBACK TO SAVEPOINT idx")
+            except Exception:  # noqa: BLE001
+                pass
+    return falhas
+
 
 def _ja_aplicado(cur, cmd: str) -> bool:
     """A coluna que o comando quer adicionar já existe? (07/12/2026)
@@ -505,10 +603,52 @@ class Gravador:
             self.conn.commit()
         finally:
             cur.close()
+        # ÍNDICES NATURAIS, DEPOIS DO COMMIT DAS TABELAS (07/12/2026)
+        #   Separado de propósito: se a criação do índice falhar por duplicata
+        #   antiga, as TABELAS já estão commitadas e o core sobe. Perder a
+        #   proteção é ruim; não subir é pior.
+        falhas_idx = _cria_indices_unicos(self.conn.cursor())
+        self.conn.commit()
+        if falhas_idx:
+            log.error("índices naturais NÃO criados (dado duplicado antigo?) — "
+                      "a duplicata continua possível: %s",
+                      "; ".join(f"[{i}] {m}" for i, m in falhas_idx))
         if falhas:
-            # tabela/index que ja existe em hypertable e ruido: so avisa
-            log.info("DDL: %d comando(s) ignorado(s): %s", len(falhas),
-                     "; ".join(f"[{i}] {m}" for i, m in falhas[:3]))
+            # NEM TODA FALHA DE DDL É RUÍDO (07/12/2026 — medido)
+            #
+            #   Até hoje tudo caía num `log.info("... ignorado ...")` com o
+            #   comentário "tabela/index que já existe em hypertable é ruído".
+            #   Não é. Medido no boot de hoje:
+            #
+            #     DDL: 5 comando(s) ignorado(s): [21] deadlock detected;
+            #                                     [22] deadlock detected; ...
+            #
+            #   comandos 21-23 = ADD COLUMN em `book_seg`. Deadlock NÃO é "já
+            #   existe": é a transação perdendo a corrida por lock e o comando
+            #   NÃO sendo aplicado. Logado como INFO, ninguém viu — e o schema
+            #   ficou sem as colunas que o código pressupõe.
+            #
+            #   Pior: foi esse laço que travou o banco por 6 min hoje (ver o
+            #   comentário em `_garante_schema`). Um deadlock repetido a cada
+            #   boot é sintoma de concorrência, não de idempotência.
+            #
+            #   Regra: `already exists` / `duplicate` = INFO (é idempotência de
+            #   verdade). Todo o resto = WARNING. Deadlock específico = ERROR,
+            #   porque significa que o DDL NÃO foi aplicado.
+            por_classe: dict[str, list[str]] = {"erro": [], "aviso": [], "ruido": []}
+            for i, m in falhas:
+                por_classe[_classe_falha(m)].append(f"[{i}] {m}")
+
+            if por_classe["erro"]:
+                log.error("DDL NÃO APLICADO — deadlock (concorrência): %s",
+                          "; ".join(por_classe["erro"][:5]))
+            if por_classe["aviso"]:
+                log.warning("DDL falhou (não é idempotência): %s",
+                            "; ".join(por_classe["aviso"][:5]))
+            if por_classe["ruido"]:
+                log.info("DDL: %d comando(s) já existiam: %s",
+                         len(por_classe["ruido"]),
+                         "; ".join(por_classe["ruido"][:3]))
         log.info("banco conectado: %s", _sem_senha(self.dsn))
         return self.conn
 
