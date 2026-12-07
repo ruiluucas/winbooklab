@@ -32,6 +32,14 @@ _ARQUIVOS = (
     "python/winbookcore/adaptadores/mt5.py",
     "python/winbookcore/aplicacao/coletar_snapshot.py",
     "python/winbookcore/banco.py",
+    # ENTRAM NO HASH POR MEDIÇÃO (07/12/2026)
+    #   Estes dois decidem QUAIS negócios viram linha: o cursor pelo que
+    #   aceita, o cliente pelo teto do que pede. Ficaram de fora até hoje, e
+    #   o resultado foi um dia inteiro com a mesma `versao` c89... para o
+    #   código de antes e de depois da correção do cursor — procedência
+    #   mentiu exatamente sobre o defeito que ela serve para rastrear.
+    "python/winbookcore/dominio/cursor_fita.py",
+    "python/winbookcore/mt5_cliente.py",
 )
 
 _RAIZ = Path(__file__).resolve().parents[2]

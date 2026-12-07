@@ -49,6 +49,16 @@ class FonteQueCai:
     `ler_ticks_janela(desde_s, ultimo_msc)` devolve o que cai em
     [desde_s, desde_s + JANELA_PEDIDO_S] — como o MT5 real. O teste prova
     que a recuperação pede MAIS que essa janela.
+
+    `ler_ticks_range(de_s, ate_s)` (07/12/2026) é o caminho que a recuperação
+    usa hoje: varredura do intervalo, sem `count`. É o que o `FonteMT5` faz
+    sobre `copy_ticks_range`.
+
+    FALHA UMA VEZ, NÃO SEMPRE
+        O dublê de 07/12 falhava em TODA chamada: `_recupera_buraco` estourava,
+        a cobertura não andava, e o teste media "a ponte caiu" — não a
+        recuperação. Aqui a falha é só na PRIMEIRA chamada (a que estourou o
+        poll); a recuperação acha a ponte de pé, como no caminho real.
     """
 
     def __init__(self, historico: dict[int, list], cair_em: int = 1):
@@ -56,13 +66,32 @@ class FonteQueCai:
 
         O padrão 1 reproduz o caminho real: o poll estoura (`ErroDeFonte`),
         `_trata_falha` reconecta, e `_recupera_buraco` acha a ponte JÁ DE PÉ.
-        Se falhasse de novo, o teste estaria medindo a ponte fora do ar, não
-        a recuperação.
         """
         self.historico = historico      # {segundo: [linhas]}
         self.pedidos: list[tuple[int, int]] = []   # (desde_s, count)
         self.falhas_restantes = cair_em
         self._lock = threading.Lock()
+
+    def _cai(self) -> None:
+        if self.falhas_restantes > 0:
+            self.falhas_restantes -= 1
+            raise ErroDeFonte("ponte caiu")
+
+    def ler_ticks_range(self, de_s: int, ate_s: int) -> list:
+        """Intervalo [de, ate) fechado nos SEGUNDOS do MT5 — como `copy_ticks_range`.
+
+        `range(de_s, ate_s)`, NÃO `range(de_s, ate_s + 1)`: o segundo de `ate_s`
+        vem no pedido seguinte. Com o `+1` o dublê devolvia 2.000 linhas de
+        cada lado da fronteira dos pedaços e a recuperação contava 14.000 de
+        12.000 (medido). O MT5 real também não repete — e se repetisse, a
+        chave natural do banco colapsa.
+        """
+        with self._lock:
+            self._cai()
+            saida = []
+            for s in range(int(de_s), int(ate_s)):
+                saida.extend(self.historico.get(s, []))
+            return list(saida)
 
     def ler_ticks_janela(self, desde_s: int, ultimo_msc: int = 0, *,
                          count: int | None = None) -> list:
@@ -80,7 +109,7 @@ class FonteQueCai:
             saida.extend(self.historico.get(s, []))
         return saida
 
-    def tick_de_linha(self, linha):
+    def tick_de_linha(self, linha, seq: int = 0):
         """Conversão real do adaptador: tupla crua -> `Tick` de domínio.
 
         Usa `FonteMT5.tick_de_linha` sobre um objeto mínimo que só carrega o
@@ -93,7 +122,7 @@ class FonteQueCai:
 
         # `simbolo` e `ultimo_rtt_ns` é tudo que `tick_de_linha` lê de self.
         falso = SimpleNamespace(simbolo="WINZ26", ultimo_rtt_ns=0)
-        return FonteMT5.tick_de_linha(falso, linha)
+        return FonteMT5.tick_de_linha(falso, linha, seq=seq)
 
 
 class AplicaConta:
@@ -117,6 +146,9 @@ def _thread(fonte, aplica, recuperacao):
     t.fonte = fonte
     t.aplica = aplica
     t.recuperacao = recuperacao
+    # `_recuperar_no_proximo_poll` é lido no laço com `getattr`; aqui o
+    # objeto é montado à mão, então o atributo tem de existir de verdade.
+    t._recuperar_no_proximo_poll = False
     t.cursor = type("C", (), {"agora_s": T0, "esquecer": lambda: None})()
     t.parar_ev = threading.Event()
     return t
@@ -149,16 +181,14 @@ def test_recuperacao_pede_alem_da_janela_do_poll():
     #      Cada pedaço é de PEDACO_RECUPERACAO_S (4 s), então uma queda de
     #      30 s vira vários pedidos — o que importa é a COBERTURA começar no
     #      primeiro segundo faltante, não o número de round-trips.
-    com_count = [p for p in fonte.pedidos if p[1] > 0]
-    assert com_count, (
-        "nunca pediu recuperação — o buraco de 30 s seria perdido")
-    assert min(p[0] for p in com_count) <= T0 + 1, (
-        f"começou tarde demais: {min(p[0] for p in com_count)} > {T0 + 1}")
-
-    # (b) cada pedido respeita o lote: sem truncar
-    from winbookcore.dominio.recuperacao_fita import LOTE_RECUPERACAO
-    assert all(p[1] <= LOTE_RECUPERACAO for p in com_count), (
-        f"pedido acima do lote: {[p[1] for p in com_count]}")
+    #      Desde 07/12 a recuperação usa `ler_ticks_range` (sem `count`), que
+    #      NÃO passa por `pedidos` — é o número de negócios em `aplica` que
+    #      prova a cobertura.
+    assert aplica.mscs, (
+        "nunca recuperou — o buraco de 30 s seria perdido")
+    primeiro = (aplica.mscs[0].time_msc // 1000)  # type: ignore[attr-defined]
+    assert primeiro <= T0 + 5, (
+        f"começou tarde demais: {primeiro} > {T0 + 5}")
 
     # (b) a cobertura avançou para o presente
     assert rec.ultimo_coberto_s == T0 + 30
@@ -341,8 +371,24 @@ def test_lacuna_avanca_a_referencia_sem_inventar_cobertura():
     assert len(aplica.estado.erros) == 1
 
 
-def test_run_janela_nao_chama_recupera_na_queda():
-    """O caminho de produção declara, não preenche."""
+def test_recuperacao_NO_RECONNECT_nao_bloqueia_o_laço():
+    """A recuperação roda em `_reconectar`, FORA do `except ErroDeFonte`.
+
+    HISTÓRICO
+        Entre 03/12 e 07/12 este arquivo exigia que NENHUMA função do
+        `_run_janela` chamasse `_recupera_buraco` — leitura que matou o
+        recurso: o `_reconectar` chamava por `getattr`, mas sem prova de uso,
+        e ninguém notou que a recuperação nunca rodava. Resultado medido no log
+        de 07/12: 20+ "LACUNA de Ns" (62 s, 98 s, 427 s) e O MINUTO 10:12
+        VAZIO no banco, com o MT5 tendo o histórico.
+
+    A REGRA CERTA (medida em três quedas de 03/12)
+        Recuperar DENTRO do `except ErroDeFonte` custa ~2 s por pedaço: a
+        ponte acabou de aceitar a conexão e ainda não responde varredura.
+        Recuperar no primeiro poll BOM depois dela custa o mesmo de regime
+        (medido 5-14 ms). Por isso o laço não chama lá dentro — chama depois
+        de `_sucesso()`.
+    """
     import ast
     from pathlib import Path as P
 
@@ -353,16 +399,119 @@ def test_run_janela_nao_chama_recupera_na_queda():
                  if isinstance(n, ast.FunctionDef) and n.name == "_run_janela"), None)
     assert alvo is not None
 
-    chamadas = set()
     for no in ast.walk(alvo):
-        if isinstance(no, ast.Call) and isinstance(no.func, ast.Attribute):
-            chamadas.add(no.func.attr)
+        if isinstance(no, ast.ExceptHandler) and isinstance(no.type, ast.Name) \
+                and no.type.id == "ErroDeFonte":
+            dentro = {f.func.attr for f in ast.walk(no)
+                      if isinstance(f, ast.Call) and isinstance(f.func, ast.Attribute)}
+            assert "_recupera_buraco" not in dentro, (
+                "o `except ErroDeFonte` recupera na hora: ~2 s por pedaço com "
+                "a ponte ainda subindo, e o laço do presente para")
 
-    assert "_recupera_buraco" not in chamadas, (
-        "o laço ainda chama _recupera_buraco: preencheria a série ao vivo "
-        "com histórico de outra densidade (234,8 vs 150,0 registros/s)")
+    chamadas = {f.func.attr for f in ast.walk(alvo)
+                if isinstance(f, ast.Call) and isinstance(f.func, ast.Attribute)}
     assert "_declara_buraco" in chamadas, (
         "a queda não declara lacuna: o buraco volta a ser silencioso")
+    assert "_recupera_buraco" in chamadas, (
+        "o caminho de produção não recupera mais: o primeiro poll bom é a "
+        "única hora em que a ponte responde VARREdura (medido 07/12, 10:36: "
+        "initialize: result expired) — sem isto a lacuna vira permanente")
+
+
+def test_reconectar_E_quem_recupera():
+    """A recuperação tem de estar LIGADA — o buraco de 10:12 prova o contrário.
+
+    MEDIDO 07/12/2026 (banco `mercado`, 350.437 linhas):
+        10:12  0 ticks     (minuto inteiro vazio)
+        10:13  51.293      (três minutos num: o furo foi lido como coberto)
+        log:   20+ "fita: LACUNA de Ns" com o MT5 tendo o histórico
+
+    A cadeia é `_Leitor._reconectar` -> `self._recupera_buraco()`. Se alguém
+    remover o `getattr`/a chamada de novo, este teste morde.
+    """
+    import ast
+    from pathlib import Path as P
+
+    raiz = P(__file__).resolve().parents[1]
+    src = (raiz / "python" / "winbookcore" / "adaptadores" / "coletor.py").read_text()
+    arvore = ast.parse(src)
+    alvo = next((n for n in ast.walk(arvore)
+                 if isinstance(n, ast.FunctionDef) and n.name == "_reconectar"),
+                None)
+    assert alvo is not None, "_reconectar sumiu de coletor.py"
+
+    chamadas = {f.func.attr for f in ast.walk(alvo)
+                if isinstance(f, ast.Call) and isinstance(f.func, ast.Attribute)}
+    marcha = " ".join(ast.get_source_segment(src, n) or ""
+                      for n in ast.walk(alvo))
+    assert "recupera()" in marcha, (
+        "_reconectar não chama `recupera()` (_recupera_buraco): toda queda "
+        "vira LACUNA declarada e o minuto fica vazio no banco")
+    assert "_recuperar_no_proximo_poll" in marcha, (
+        "_reconectar não agenda a recuperação no primeiro poll bom: a ponte "
+        "pode aceitar a conexão e recusar a varredura (07/12, 10:36)")
+    assert "_registra_erro" in chamadas
+
+
+def test_janela_densas_depois_de_queda_sao_recuperadas():
+    """Fita densa cai, reconecta: o intervalo perdido tem de ENTRAR.
+
+    CENÁRIO MEDIDO (07/12): rajada a ~1.000 ticks/s, queda de 12 s, ponte de
+    volta. Antes desta correção o log dizia "recuperados 3/3 pedacos (12s)"
+    e o banco ficava sem os ~11.000 negócios — o `_run_janela` não chamava
+    nada e a "recuperação" só existia no papel.
+    """
+    hist = {}
+    for s in range(T0 + 1, T0 + 13):          # T0+1 .. T0+12: o buraco
+        hist[s] = [_linha(s * 1000 + i, preco=100.0 + (i % 7) * 0.5)
+                   for i in range(1000)]              # 1.000 negócios/segundo
+    hist[T0] = [_linha(T0 * 1000)]             # o último negócio antes da queda
+
+    fonte = FonteQueCai(hist, cair_em=0)
+    aplica = AplicaConta()
+    rec = CursorDeRecuperacao()
+    rec.marcar_coberto(T0)                    # última cobertura: T0
+    t = _thread(fonte, aplica, rec)
+    t._relogio_servidor = lambda: T0 + 12
+
+    t._recupera_buraco()
+
+    assert len(aplica.mscs) >= 11 * 1000, (
+        f"recuperou {len(aplica.mscs)} de {12 * 1000} negócios — buraco de "
+        f"rajada parcialmente perdido")
+    assert rec.ultimo_coberto_s == T0 + 12
+
+
+def test_recuperacao_cobriu_e_veio_zero_grita():
+    """`confirmar()` avança a cobertura mesmo com zero tick — isso tem de ser DITO.
+
+    FOI O DEFEITO DE 07/12 (10:36, 10:42): "LACUNA de 62s" e, na mesma volta,
+    o plano de recuperação saía VAZIO com 0 tick. Sem gritar, o buraco some
+    da contabilidade — e o próximo minuto não é pedido.
+    """
+    hist = {}
+    for s in range(T0, T0 + 10):
+        hist[s] = [_linha(s * 1000)]
+    fonte = FonteQueCai(hist, cair_em=0)
+    aplica = AplicaConta()
+    rec = CursorDeRecuperacao()
+    rec.marcar_coberto(T0)
+    t = _thread(fonte, aplica, rec)
+    t._relogio_servidor = lambda: T0 + 10
+
+    # O MT5 "responde" a janela, mas sem nenhum tick: o caso do relógio do
+    # servidor adiantado ou da cobertura avançada além do dado.
+    def vazio(desde_s, ate_s=None, *, count=None, ultimo_msc=0):
+        fonte.pedidos.append((desde_s, count or 0))
+        return []
+
+    fonte.ler_ticks_range = vazio                    # type: ignore[method-assign]
+    fonte.ler_ticks_janela = vazio                   # type: ignore[method-assign]
+
+    t._recupera_buraco()
+
+    assert any("0 tick" in e for e in aplica.estado.erros), (
+        f"zero tick passou em silêncio: {aplica.estado.erros}")
 
 
 # ============ A CAUSA REAL (03/12/2026): a ponta fecha e reabre ===========

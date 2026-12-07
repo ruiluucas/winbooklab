@@ -195,6 +195,12 @@ class _Leitor(threading.Thread):
         self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
         #: Leituras vazias seguidas. Ver SILENCIO_MAX_LOTES.
         self._silencioso_junto = 0
+        #: A recuperação roda AQUI e também no primeiro poll que responder
+        #: depois dela (07/12/2026). Dois gatilhos, nenhum buraco: a ponte pode
+        #: estar "aceitando" a conexão sem responder a varredura, e aí o
+        #: primeiro poll bom é a única hora em que o histórico é pedido de
+        #: verdade. Ver `ThreadTick._run_janela`.
+        self._recuperar_no_proximo_poll = False
 
     def _reconectar(self):
         log.warning("[%s] %d falhas seguidas, reconectando (espera %.0fs)",
@@ -232,6 +238,7 @@ class _Leitor(threading.Thread):
                             self.name, type(e).__name__, str(e)[:120])
                 self._registra_erro(
                     f"{self.name}: recuperacao de lacuna falhou: {str(e)[:120]}")
+        self._recuperar_no_proximo_poll = bool(callable(recupera))
 
     def _trata_falha(self, rotulo: str, e: Exception) -> bool:
         """Conta a falha e decide se continua. False = encerra a thread.
@@ -557,6 +564,21 @@ class ThreadTick(_Leitor):
                     if getattr(self, "recuperacao_pendente", False):
                         self.recuperacao_pendente = False
                         self._declara_buraco()
+                    # RECUPERAR NO PRIMEIRO POLL BOM (07/12/2026)
+                    #   `_reconectar` já tentou; se a ponte estava aceitando a
+                    #   conexão sem responder a varredura (medido às 10:36:
+                    #   "reconexao 1 falhou: initialize: result expired"), a
+                    #   única hora em que o histórico é pedido de verdade é
+                    #   aqui — depois de o poll responder. Sem este segundo
+                    #   gatilho, a recuperação morria em silêncio e a lacuna
+                    #   era declarada para sempre.
+                    if getattr(self, "_recuperar_no_proximo_poll", False):
+                        self._recuperar_no_proximo_poll = False
+                        try:
+                            self._recupera_buraco()
+                        except Exception as e:  # noqa: BLE001
+                            log.warning("[tick] recuperacao pos-poll falhou: %s",
+                                        str(e)[:120])
                     # `tem_dado=(lote or [])` — CORREÇÃO DE 07/12/2026
                     #   Antes esta linha era `marcar_coberto(self.cursor.agora_s)`
                     #   sem condição, então lote VAZIO também avançava a
@@ -585,12 +607,38 @@ class ThreadTick(_Leitor):
                         except Exception as e:  # noqa: BLE001
                             log.warning("[cobertura] gravar falhou: %s",
                                         str(e)[:120])
-                    novos = self.cursor.novos(lote or [])
-                    for linha in novos:
+                    novos = self.cursor.novos(lote or [], agora_ns=t0)
+                    # ORDEM DE EMISSÃO NO `seq` (07/12/2026)
+                    #   Dois negócios idênticos no mesmo ms precisam de DUAS
+                    #   linhas no banco. O `t_recv_ns` sozinho não garante (a
+                    #   conversão pode cair no mesmo ns); a posição no lote é
+                    #   identidade do negócio. Ver `FonteMT5.tick_de_linha`.
+                    for seq, linha in enumerate(novos, start=1):
                         self.aplica.aplicar_tick(
-                            self.fonte.tick_de_linha(linha))
-                    if not novos:
-                        self.parar_ev.wait(INTERVALO_TICK_S)
+                            self.fonte.tick_de_linha(linha, seq=seq))
+                    # MARCA COBERTURA ATÉ O DADO (07/12/2026)
+                    #   O lote típico NÃO alcança `agora_s`: numa rajada o MT5
+                    #   entrega os negócios mais antigos do segundo e os
+                    #   recentes ficam para o poll seguinte. Marcar a cobertura
+                    #   no relógio dava um plano VAZIO quando a ponte voltava
+                    #   logo depois do último tick:
+                    #
+                    #     MEDIDO 07/12, minuto 10:36 — 62 ticks perdidos entre
+                    #     10:35:40 e 10:36:42. A cobertura havia avançado até
+                    #     ~10:36:42 (lotes não vazios), o MT5 só tinha tick até
+                    #     10:35:40, e `planejar()` viu "buraco zero". O log
+                    #     declarou LACUNA de 62 s e não pediu NADA.
+                    #
+                    #   `max(ultimo_msc // 1000, agora_s)` cobre dos dois lados:
+                    #   o dado (piso) e o relógio (quando o poll veio vazio = o
+                    #   MT5 já não tinha nada antes disso, então está coberto).
+                    #   Lote vazio continua não movendo (a correção de 07/12
+                    #   acima): só o `agora_s` não é evidência de cobertura.
+                    if novos:
+                        self.cursor.atualizar_cobertura()
+                    self.recuperacao.marcar_coberto(
+                        self.cursor.coberto_ate_s(),
+                        tem_dado=bool(lote or []))
                     # sem negócio: espera o período todo antes do próximo poll
                 except ErroDeFonte as e:
                     if not self._trata_falha("tick", e):
@@ -673,19 +721,44 @@ class ThreadTick(_Leitor):
         self.recuperacao.confirmar(agora)
 
     def _recupera_buraco(self) -> None:
-        """Preenche o intervalo perdido durante a queda da ponte.
+        """Preenche o intervalo perdido — e REATIVA ESTE CAMINHO (07/12/2026).
 
         MEDIDO ANTES DE IMPLEMENTAR (03/12/2026)
             O MT5 tem o histórico e é barato: 10 s em 40 ms, 60 s em 151 ms,
             180 s em 503 ms. Não recuperar era escolha, não limitação.
 
-        POR QUE AQUI E NÃO NO `desde()`
-            `desde()` é chamado 20×/s e responde pelo presente. Recuperação
-            é evento de FALHA, não de regime: roda uma vez por queda.
+        O QUE MUDOU DESDE 03/12 — E POR QUE ESTAVA MORTO (07/12/2026)
+            Em 03/12 o `_run_janela` passou a chamar `_declara_buraco()` nas
+            quedas e o `test_run_janela_nao_chama_recupera_na_queda` fixou
+            como invariante "o laço não chama `_recupera_buraco`". O único
+            outro chamador era `_Leitor._reconectar` (`getattr` pela
+            existência), então a função ficou tecnicamente viva e
+            operacionalmente morta.
+
+            CUSTO MEDIDO NO LOG DE 07/12 (container `wbl-core`): 20+ linhas
+            "fita: LACUNA de Ns" — 64 s às 10:11, 62 s às 10:14, 62 s às
+            10:36 e 10:42, 98 s às 10:48, 427 s às 10:55 — com o MT5 tendo
+            o histórico o tempo todo. O banco ficou com O MINUTO 10:12 VAZIO
+            e o 10:13 com 51.293 ticks (três minutos num: o plano de
+            recuperação e o cursor trataram o furo como coberto).
+
+            A premissa do "degrau de 1,57×" era `150,0/s ao vivo` batendo
+            no TETO do poll. Hoje o poll pagina (`PAGINA_COUNT`, 05/12) e a
+            taxa medida de 07/12 é 60-120/s por minuto limpo: o histórico e o
+            ao vivo são a MESMA régua. O argumento caducou, o código não.
+
+        POR QUE AGORA É SEGURO
+            - janelas de `PEDAGO_RECUPERACAO_S` (4 s) + `ORCAMENTO_RECUPERACAO_S`
+              (5 s de parede) limitam o dano ao presente;
+            - `ler_ticks_range`/`copy_ticks_range` em pedaços de 60 s: o custo
+              por chamada cabe no de 1 s (a varredura de 30 min que travou a
+              ponte às 10:13 foi a lição);
+            - quem chama é `_Leitor._reconectar`, DEPOIS de a ponte ter
+              respondido um poll (o "ADIAR" de 03/12 continua valendo).
 
         FALHA DE RECUPERAÇÃO NÃO DERRUBA A COLETA
             Se o pedido estourar, a coleta segue do presente e a lacuna fica
-            registrada no estado (`lacunas`). Perder o passado é ruim; perder
+            registrada no estado (`erros`). Perder o passado é ruim; perder
             o presente junto, pior.
         """
         try:
@@ -720,6 +793,9 @@ class ThreadTick(_Leitor):
         #   queda — o presente vale mais que o passado.
         inicio = time.monotonic()
         recuperados = 0
+        #: Quantos ticks o histórico entregou. Zero com `recuperados > 0` é
+        #: sinal de plano errado (foi o de 07/12: LACUNA de 62 s, 0 tick).
+        ticks_recuperados = 0
         for intervalo in plano.intervalos:
             if self.parar_ev.is_set():
                 return
@@ -729,24 +805,49 @@ class ThreadTick(_Leitor):
                     "[tick] orcamento de %ss estourou apos %s/%s pedacos "
                     "(%.1fs); %ss ficam para a proxima reconexao",
                     ORCAMENTO_RECUPERACAO_S, recuperados, n_pedacos, gasto,
-                    total - self.recuperacao.segundos_recuperados)
+                    total - (intervalo.de_s - plano.intervalos[0].de_s))
                 return
             try:
-                lote = self.fonte.ler_ticks_janela(
-                    intervalo.de_s, 0, count=LOTE_RECUPERACAO)
+                # RANGE, NÃO `count` (07/12/2026)
+                #   `copy_ticks_from` TRUNCA em `count`: medido 1.000 num
+                #   minuto que tem 2.659. Com `count=10.000` o corte só não
+                #   aparecia porque rajadas abaixo disso cabiam — uma rajada
+                #   de verdade não cabe. `copy_ticks_range` não tem teto.
+                leitor = getattr(self.fonte, "ler_ticks_range", None)
+                lote: list = []
+                if callable(leitor):
+                    lote = list(leitor(intervalo.de_s, intervalo.ate_s) or [])  # type: ignore[arg-type]
+                else:
+                    lote = list(self.fonte.ler_ticks_janela(
+                        intervalo.de_s, 0, count=LOTE_RECUPERACAO) or [])
             except Exception as e:  # noqa: BLE001
                 log.warning("[tick] recuperacao [%s,%s] falhou apos %.1fs: %s",
                             intervalo.de_s, intervalo.ate_s,
                             time.monotonic() - inicio, str(e)[:100])
                 # Não avança: na próxima queda tenta de novo este trecho.
                 return
-            for linha in (lote or []):
-                self.aplica.aplicar_tick(self.fonte.tick_de_linha(linha))
+            lote = lote or []
+            for seq, linha in enumerate(lote, start=1):
+                self.aplica.aplicar_tick(
+                    self.fonte.tick_de_linha(linha, seq=seq))
+            ticks_recuperados += len(lote)
             self.recuperacao.confirmar(intervalo.ate_s)
             recuperados += 1
 
-        log.info("[tick] recuperados %s/%s pedacos (%ss) em %.1fs",
-                 recuperados, n_pedacos, total, time.monotonic() - inicio)
+        if ticks_recuperados == 0:
+            # PLANO VAZIO É DEFEITO, NÃO SUCESSO (07/12/2026)
+            #   "recuperados 15/15 pedacos" com 0 tick foi a assinatura do
+            #   buraco de 62 s que nunca foi preenchido. Dizer isso alto é o
+            #   único jeito de não repetir.
+            msg = ("[tick] recuperacao cobriu %ss mas o MT5 devolveu 0 tick "
+                   "— verifique cobertura.prior (`shared.cobertura`) e o "
+                   "relogio do servidor" % total)
+            log.error(msg)
+            self.aplica.estado.erros.append(msg)
+
+        log.info("[tick] recuperados %s/%s pedacos (%ss, %s ticks) em %.1fs",
+                 recuperados, n_pedacos, total, ticks_recuperados,
+                 time.monotonic() - inicio)
 
 
 class Coletor:

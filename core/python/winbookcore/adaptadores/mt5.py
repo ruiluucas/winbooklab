@@ -103,6 +103,28 @@ PAGINAS_MAX = 10
 #: o custo alto existe apenas onde ha negocio que hoje se perde.
 PAGINA_COUNT = 5_000
 
+#: Quantos ticks NOVOS numa página já fazem a paginação PARAR (07/12/2026).
+#:
+#: O PROBLEMA
+#:     Parar só quando a página vem "curta" nunca acontece no poll normal:
+#:     `copy_ticks_from(segundo)` devolve o segundo INTEIRO, sempre com os
+#:     mesmos milhares de linhas. O laço faz as `PAGINAS_MAX` páginas em todo
+#:     poll saturado, pagando 15.000 linhas por poll a 20 Hz.
+#:
+#: MEDIDO, 07/12 — O PREÇO DE CADA PÁGINA
+#:     `insert into tick select * from tick where false` → 12.937 linhas/s
+#:     no banco de PRODUÇÃO. Uma página de 5.000 cobre ~0,39 s de coleta. Em
+#:     dois minutos fora do pregão (10:13 e 10:29) entraram 61.400 ticks
+#:     enquanto nenhum era produzido: 30.250/s, ~2,3× a capacidade real.
+#:     O minuto 10:13 ficou com 51.293 linhas contra 4.300 típicos.
+#:
+#: A REGRA
+#:     Uma batida de `TICKS_BATIDA` novidade comprova que o lote daquele
+#:     segundo está represado além do teto. Paginar até esvaziar é contra o
+#:     presente; a próxima leitura (50 ms depois) pega o resto. Saturação de
+#:     verdade continua DECLARADA em `lotes_saturados`.
+TICKS_BATIDA = 2_000
+
 
 def segundo_do(time_msc: int) -> int:
     """Segundo epoch de um `time_msc` (o parametro que `copy_ticks_from` usa)."""
@@ -267,6 +289,7 @@ class FonteMT5:
         deduplicar por atributo em vez de por identidade do negócio.
         """
         t0 = time.perf_counter_ns()
+        saturou = False
         try:
             # `self._c` é o CLIENTE da ponte: assinatura
             # `copy_ticks_from(from_epoch_s, count, flags)` — o símbolo é do
@@ -307,6 +330,7 @@ class FonteMT5:
             if _aceita_timeout(self._c):
                 kwargs["timeout"] = 8 if count else 5
             linhas = self._c.copy_ticks_from(desde_s, **kwargs)
+            n_bruto = len(linhas or [])      # antes da paginação (07/12/2026)
 
             # ─── PAGINACAO (05/12/2026) ────────────────────────────────
             #   Ate aqui, lote cheio so ERA CONTADO (`lotes_saturados`). O
@@ -328,7 +352,7 @@ class FonteMT5:
                 if sobrou:
                     # Ainda cheio depois de PAGINAS_MAX: a perda continua
                     # possivel, mas agora e DECLARADA no log em vez de sumir.
-                    self.lotes_saturados += 1
+                    saturou = True
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
         finally:
@@ -344,13 +368,18 @@ class FonteMT5:
         #   15,3% de perda, sem erro nenhum.
         #
         #   O contador fica no adaptador (é a fonte que sabe o teto), e o
-        #   coletor lê para publicar. Detecção sem paginação ainda não
-        #   recupera o excedente — mas torna a perda OBSERVÁVEL, que é o
-        #   pré-requisito para decidir se vale paginar.
-        n = len(linhas) if linhas else 0
-        if n >= SATURACAO_LOTE:
+        #   coletor lê para publicar.
+        #
+        # UM CONTADOR, UM EVENTO (07/12/2026)
+        #   Havia DUAS contagens: a de `sobrou` (acima) e esta, sobre o total
+        #   `n` — e o total PÓS-paginação é sempre >= 600 quando houve
+        #   saturação. Todo lote cheio contava 2 (medido em
+        #   `test_saturacao_fita`). Agora só `sobrou` conta: o lote "cheio,
+        #   mas esvaziado pela paginação" NÃO é perda — dizer que é inflaria o
+        #   alarme e esconderia a saturação real (o que passou de PAGINAS_MAX).
+        if saturou:
             self.lotes_saturados += 1
-        self.ultimo_lote = n
+        self.ultimo_lote = len(linhas) if linhas else 0
 
         if not linhas:
             return []
@@ -419,16 +448,23 @@ class FonteMT5:
             pedido["count"] = PAGINA_COUNT
             linhas = self._c.copy_ticks_from(segundo, **pedido)
             paginas += 1
+            if linhas is None:
+                # `None` = a ponte NÃO respondeu o intervalo (04/12: "result
+                # expired"). NÃO é "esvaziou": o troço abaixo devolveria
+                # `sobrou=False` e o excedente sumia em silêncio.
+                return total, paginas, True
             if not linhas:
                 return total, paginas, False
 
-            novas = []
-            for x in linhas:
+            novas, gatilho = [], None
+            for idx, x in enumerate(linhas):
                 assinatura = (int(x[5]), float(x[3]), float(x[7]), int(x[6]))
                 if assinatura in vistos:
                     continue
                 vistos.add(assinatura)
                 novas.append(x)
+                if len(novas) == TICKS_BATIDA and gatilho is None:
+                    gatilho = int(x[5])
 
             novo_ultimo = max(int(x[5]) for x in linhas)
             progresso = novo_ultimo > ultimo_msc
@@ -436,9 +472,17 @@ class FonteMT5:
             if progresso:
                 ultimo_msc = novo_ultimo
 
-            if len(linhas) < PAGINA_COUNT:
-                # lote curto: esvaziou.
-                return total, paginas, False
+            if gatilho is not None:
+                # BATIDA: `TICKS_BATIDA` novidades provam lote represado além
+                # do teto. O próximo poll (50 ms) pega o resto; insistir até
+                # esvaziar custava PAGINAS_MAX × PAGINA_COUNT por poll — ver
+                # o comentário de `TICKS_BATIDA` (10:13 com 51.293 linhas).
+                #
+                # EXCEÇÃO: recuperação PEDIDA com `count` (03/12: um buraco
+                # de 60 s tem que sair INTEIRO de uma vez — não há "próximo
+                # poll" para ele). Só o poll normal para na batida.
+                if not kwargs.get("count"):
+                    return total, paginas, False
 
             if not progresso:
                 # A fonte devolveu o mesmo conjunto cheio. Dentro do MESMO
@@ -456,7 +500,41 @@ class FonteMT5:
 
         return total, paginas, True
 
-    def tick_de_linha(self, linha) -> Tick:
+    def ler_ticks_range(self, de_s: int, ate_s: int) -> list:
+        """Negócios em [de_s, ate_s) SEM teto de `count` (07/12/2026).
+
+        POR QUE A RECUPERAÇÃO USA ESTE CAMINHO
+            `copy_ticks_from` recebe `count` e TRUNCA nele. Na auditoria do
+            minuto de 07/12 ficou medido:
+
+                copy_ticks_from(09:43) -> 1.000 registros (TETO)
+                banco em 09:43         -> 2.659 registros
+
+            A recuperação pedia 4 s com `count=10.000`: numa rajada de
+            450 ticks/s dá 1.800 e cabe, mas uma rajada real passa de 10.000
+            num segundo — e o excedente sumia sem erro. `copy_ticks_range`
+            varre o intervalo e não tem teto de contagem.
+
+            Custou caro quando ninguém limitava: a varredura de 30 min
+            TRAVOU a ponte e o coletor perdeu 16 min de pregão (10:13-10:29).
+            O cliente agora pica em `JANELA_RANGE_S` e o custo por chamada
+            fica no de 1 s — ver `ClienteMT5.copy_ticks_range`.
+
+        Ponte/teste sem `copy_ticks_range` devolve `[]`: sem invenção e sem
+        exceção — quem chama vê lista vazia e declara a lacuna.
+        """
+        f = getattr(self._c, "copy_ticks_range", None)
+        if not callable(f):
+            return []
+        try:
+            linhas = f(int(de_s), int(ate_s), flags=COPY_TICKS_TRADE)
+        except Exception as e:  # noqa: BLE001
+            raise ErroDeFonte(str(e)) from e
+        if not linhas:
+            return []
+        return [_normaliza_linha(x) for x in linhas]
+
+    def tick_de_linha(self, linha, seq: int = 0) -> Tick:
         """Tupla da ponte -> `Tick` de domínio.
 
         Chamado SÓ para os negócios que o cursor aceitou. Mede a latência no
@@ -481,13 +559,22 @@ class FonteMT5:
         """
         (t_time, bid, ask, last, vol, msc, flags, vol_real) = linha
         agora_ns = time.perf_counter_ns()
+        # `seq` NA CHAVE DE RECEPÇÃO (07/12/2026 — medido)
+        #   Dois negócios IDÊNTICOS no mesmo ms (mesmo preço, mesmo lote) são
+        #   legítimos e o cursor os aceita. Só que `t_recv_ns` era
+        #   `perf_counter_ns()` da conversão: em rajada as duas conversões
+        #   cabem no MESMO ns, e a UNIQUE `(symbol,time_msc,t_recv_ns,ts)` do
+        #   banco colapsava uma na outra — -2 a -173 linhas por minuto limpo,
+        #   exatamente o que a auditoria de 07/12 viu. Somar a ORDEM DE EMISSÃO
+        #   torna a chave identidade do NEGÓCIO, não do relógio do host.
+        recv = agora_ns + (int(seq) if seq else 0)
         return Tick(ts=datetime.now(BRT),
                     symbol=self.simbolo, time_msc=msc,
                     bid=bid, ask=ask, last=last,
                     volume=vol_real or vol,
                     lado=lado_das_flags(flags, last, bid, ask),
-                    t_recv_ns=agora_ns, t_ponte_ns=agora_ns,
-                    t_commit_ns=agora_ns, rtt_ponte_ns=self.ultimo_rtt_ns,
+                    t_recv_ns=recv, t_ponte_ns=agora_ns,
+                    t_commit_ns=recv, rtt_ponte_ns=self.ultimo_rtt_ns,
                     flags_tick=flags)
 
     def agora_servidor(self) -> int:

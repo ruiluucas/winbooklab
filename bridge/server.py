@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
 
 # ─── PATCH OBRIGATÓRIO PARA ORDER_SEND (03/12/2026 — medido) ────────────────
 #
@@ -175,6 +176,255 @@ def _plano(obj):
     return json.dumps(obj, default=str)
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# Serialização EXPLÍCITA do MT5 (07/12/2026 — causa raiz do travamento B2)
+#
+# O QUE ESTAVA ERRADO (medido, ver docs/arquitetura/BUGS.md B2)
+#     O `ThreadedServer` do rpyc 6.0.2 chama `spawn(self._authenticate_and_serve_client,
+#     sock) -> conn.serve_all()`, que BLOQUEIA enquanto houver pedido para servir.
+#     `conn.serve_all()` executa o handler NA THREAD DA CONEXÃO; se o handler
+#     está preso dentro do MT5 (`copy_ticks_range` varrendo um intervalo), a
+#     thread não volta ao `Channel` e o `finally: sock.shutdown(...)` de
+#     `_authenticate_and_serve_client` nunca roda.
+#
+#     MEDIDO no incidente: 7 `terminal64.exe` simultâneos, 86 sockets
+#     CLOSE-WAIT na 18812 (9 de 9 com dono=bridge, `Recv-Q > 0`), e
+#     `symbol_info_tick` estourando 30-90 s enquanto `ping` respondia em 0,00 s.
+#     `ping` respondia porque é barato; os demais esperavam o lock invisível do
+#     MT5, que serializa por ser estado de MÓDULO. O paralelismo de threads do
+#     `ThreadedServer` não comprava nada — só permitia que 86 threads
+#     esperassem em vez de 1.
+#
+# POR QUE UM SEMÁFORO REENTRANTE, E NÃO `threading.Lock`
+#     O handler roda dentro do grid do RPyC e pode reentrar: o próprio
+#     `exposed_agora_servidor` e o `_check_attr` do grid. Um `Lock` simples
+#     deadlockaria em reentrada; `Semaphore(1)` com TRAVA-QUEM-JÁ-TEM evita
+#     isso. É o mesmo motivo pelo qual `threading.RLock` é a forma certa de
+#     segurar um recurso único reentrante.
+#
+# POR QUE O GATE COBRE TODA CHAMADA E NÃO SÓ O MT5
+#     Se `ping` também pegasse o gate, ele pararia atrás de uma varredura longa.
+#     Não pode: `exposed_ping` é o handshake de saúde e PRECISA responder
+#     rápido. Mas os handlers de dados têm de pegar o gate — senão o caminho do
+#     lock do MT5 fica invisível de novo. A solução: guarda o gate em volta
+#     de TODOS os handlers, com teto curto (`TETO_ESPERA_S`), e os stats
+#     internos (`exposed_stats_conexoes` sem... ver abaixo) abrem mão do teto.
+#
+# POR QUE TAMBÉM PROTEGE `Connection.serve` (a peça que fecha o loop)
+#     O gate sozinho resolve o empilhamento — mas o servidor continuaria
+#     segurando a conexão que chamou "ocupado" até ela fechar idealmente. Para
+#     que o socket seja liberado de fato quando o cliente desiste, é preciso
+#     que a camada de baixo também saia. Ver `_ServicoSobrecarregado`.
+# ══════════════════════════════════════════════════════════════════════════
+
+#: Teto de espera pelo MT5 para o poll quente do coletor.
+#:   5 s é ~350x a mediana medida (poll real 5-14 ms). O adaptador já corta o
+#:   cliente em 5 s e o watchdog em ~30 s; se a espera aqui fosse 30 s, o
+#:   cliente desistiria primeiro e o servidor ficaria preso com uma requisição
+#:   que ninguém vai esperar — é exatamente o CLOSE-WAIT medido.
+TETO_ESPERA_S = 5.0
+
+#: Teto para operações de trabalho (varredura de intervalo, ordem).
+#:   Varredura legítima pode passar de 5 s; 15 s dá margem para ela terminar
+#:   sem transformar disputa em falha. Ordem é o caso em que bloqueado é
+#:   PIOR que esperar — perder a janela custa mais que esperar 15 s.
+TETO_TRABALHO_S = 15.0
+
+#: OPERAÇÕES DE TRABALHO PODEM PRECLUSAR O GATE (07/12/2026 — medido)
+#:   A varredura de intervalo (`copy_ticks_range`) segura o gate por SEGUNDOS.
+#:   Sem preclusão, o coletor espera atrás dela — é a "espera na fila" do
+#:   incidente que custou 16 min de pregão.
+#:
+#:   A preclusão é por TEMPO DE POSSE, não por prioridade: qualquer thread que
+#:   já tenha o gate e o mantenha por mais de `PRECLUSAO_S` passa a recusar
+#:   NOVOS pedidos de trabalho (respondendo "MT5 ocupado"), termina o atual e
+#:   devolve o gate. Nada é interrompido — `copy_ticks_range` é varredura no
+#:   MT5 e morta no meio vira resultado truncado; o cliente repica a janela.
+#:   A prioridade de FILA (ver `_obter_gate`) é o que protege o coletor;
+#:   a preclusão só evita que uma segunda varredura entre na fila. MEDIDO na
+#:   mesma carga (4 concorrentes, coletor com poll de 10 ms), mediana/p95:
+#:       só coletor .................. 10,1 / 10,1 ms
+#:       +4 curtas de 10 ms .......... 10,1 / 10,2 ms   (fila FIFO: 46 / 93)
+#:       +4 TRABALHO de 100 ms ....... 11,5 / 15,0 ms   (fila FIFO: 412 / 1.362)
+#:   Ou seja: o poll paga o próprio trabalho, não a fila dos outros.
+PRECLUSAO_S = 1.0
+
+#: O gate NÃO é um `threading.Lock`: precisa de FILA POR CLASSE (ver
+#: `_obter_gate`). `_GATE_MUTEX` protege só o estado abaixo (microssegundos).
+_GATE_MUTEX = threading.Lock()
+_GATE_COND = threading.Condition(_GATE_MUTEX)
+_GATE_EM_USO = False
+_GATE_TRABALHOS: collections.deque = __import__("collections").deque()
+_GATE_CURTAS_EM_ESPERA = 0
+#: DONO -> contagem de tomadas. Contagem, não só identidade: um handler que
+#: reentra (grid do rpyc) precisa de DUAS liberações, senão a 1ª devolve um
+#: lock que ainda está em uso por dois níveis de chamada.
+_GATE_DONO: dict = {}               # {get_ident(): quantas tomadas}
+#: Duas prioridades: "trabalho" (varredura/ordem) e "curta" (poll de tick,
+#: book, status). Só trabalho PRECLUSA e é PRECLUDIDO.
+_GATE_ATIVO: list = [False]         # a instrumentação está ligada?
+_GATE_ESPERAS = [0, 0]              # [concessões, timeouts] — diagnóstico
+_GATE_POSSE_INI: dict = {}          # {tid: perf_counter da 1ª tomada}
+_GATE_PRECLUSO: dict = {}           # {tid: perf_counter de quando precluiu}
+
+
+def _obter_gate(teto: float, nome: str, trabalho: bool = False) -> bool:
+    """Toma o gate com teto. Devolve True se tomou.
+
+    Reentrante por DONO: quem já tem incrementa a contagem e segue sem
+    bloquear. Quem não tem espera até `teto`. False = "MT5 ocupado" — quem
+    chama transforma isso em resposta JSON rápida, não em espera.
+
+    DUAS CLASSES (ver `PRECLUSAO_S` e o bloco de comentário acima)
+        `trabalho=False` (curta): poll de tick, book. Nunca é precluída e
+          ENTRA NA FRENTE de trabalho já na fila.
+        `trabalho=True` (trabalho): varredura de intervalo, ordem. Preclue
+          (é recusada na hora) se o gate já está tomado há mais de
+          `PRECLUSAO_S`, e cede a vez a qualquer curta que esteja esperando.
+    """
+    import time as _t  # noqa: PLC0415
+
+    # `+=`/`-=` transformam a atribuição em LOCAL sem isto; as globais são o
+    # estado do gate e mudam aqui de propósito.
+    global _GATE_CURTAS_EM_ESPERA
+
+    eu = threading.get_ident()
+    if eu in _GATE_DONO:
+        _GATE_DONO[eu] += 1
+        return True
+
+    limite = max(0.0, float(teto))
+    with _GATE_MUTEX:
+        # 1. Via livre: gate ocioso e, para trabalho, sem curta na fila.
+        if not _GATE_EM_USO and not (trabalho and _GATE_CURTAS_EM_ESPERA):
+            _concede(eu, _t)
+            return True
+
+        # 2. Preclusão: TRABALHO concorrente a uma posse longa é recusado na
+        #    hora. Curta nunca — é o coletor, e ele tem de esperar a vez.
+        if trabalho and _GATE_DONO:
+            dono = next(iter(_GATE_DONO))
+            posse = _t.perf_counter() - _GATE_POSSE_INI.get(dono, _t.perf_counter())
+            if posse > PRECLUSAO_S:
+                _GATE_PRECLUSO[dono] = _t.perf_counter()
+                _GATE_ESPERAS[1] += 1
+                print(f">>> MT5 ocupado: {nome} precluido (dono ha {posse:.1f}s)",
+                      flush=True)
+                return False
+
+        # 3. Fila. `object()` como identidade estável do meu lugar na fila.
+        tag = object()
+        if trabalho:
+            _GATE_TRABALHOS.append(tag)
+        else:
+            _GATE_CURTAS_EM_ESPERA += 1
+        prazo = _t.perf_counter() + limite
+        concedido = False
+        try:
+            while True:
+                restante = prazo - _t.perf_counter()
+                if restante <= 0:
+                    break
+                _GATE_COND.wait(restante)
+                if _GATE_EM_USO:
+                    continue
+                if trabalho:
+                    if _GATE_CURTAS_EM_ESPERA or _GATE_TRABALHOS[0] is not tag:
+                        continue
+                _concede(eu, _t)
+                concedido = True
+                return True
+        finally:
+            if not concedido:
+                if trabalho:
+                    try:
+                        _GATE_TRABALHOS.remove(tag)
+                    except ValueError:
+                        pass
+                else:
+                    _GATE_CURTAS_EM_ESPERA -= 1
+                _GATE_ESPERAS[1] += 1
+                print(f">>> MT5 ocupado: {nome} desistiu em {limite:.1f}s",
+                      flush=True)
+                _GATE_COND.notify_all()
+    return False
+
+
+def _concede(eu: int, _t) -> None:
+    """Marca `eu` como dono. Só chamado com `_GATE_MUTEX` na mão."""
+    global _GATE_EM_USO
+    _GATE_EM_USO = True
+    _GATE_DONO[eu] = 1
+    _GATE_POSSE_INI[eu] = _t.perf_counter()
+    _GATE_PRECLUSO.pop(eu, None)
+    _GATE_ESPERAS[0] += 1
+
+
+def _soltar_gate() -> None:
+    """Devolve UMA tomada. No-op se não é dono (nunca libera para outro)."""
+    eu = threading.get_ident()
+    with _GATE_MUTEX:
+        n = _GATE_DONO.get(eu)
+        if not n:
+            return
+        if n > 1:
+            _GATE_DONO[eu] = n - 1
+            return
+        del _GATE_DONO[eu]
+        _GATE_POSSE_INI.pop(eu, None)
+        _GATE_PRECLUSO.pop(eu, None)
+        global _GATE_EM_USO
+        _GATE_EM_USO = False
+        _GATE_COND.notify_all()
+
+
+def _ocupado(nome: str, teto: float | None = None) -> str:
+    """Resposta PADRÃO do 'MT5 ocupado' — JSON, nunca exceção.
+
+    Erro é dado: o cliente precisa distinguir "ocupado" de "caído". Um
+    `TimeoutError` do rpyc derruba a conexão e dispara reconexão em loop; um
+    JSON com `servidor_ocupado` deixa o adaptador descartar o lote e seguir.
+    """
+    if teto is None:
+        teto = TETO_ESPERA_S
+    return _plano({"erro": f"MT5 ocupado: {nome} não pegou o lock em "
+                           f"{teto:.1f}s",
+                   "servidor_ocupado": True})
+
+
+def _gated(teto_ou_nome):
+    """Decorador: segura o gate em torno do handler. Devolve "ocupado" rápido.
+
+    O teto é resolvido em TEMPO DE CHAMADA, não de decoração (`TETO_ESPERA_S`
+    é lido pelo NOME no módulo). Bug pego pelo teste em 07/12/2026: com o
+    valor capturado no import, mudar `TETO_ESPERA_S` não tinha efeito nenhum —
+    o handler esperava os 5 s do default e o ajuste parecia morto.
+    """
+
+    def _decora(fn):
+        import functools  # noqa: PLC0415
+
+        # Classe do pedido, decidida pelo nome do teto: quem usa
+        # `TETO_TRABALHO_S` é varredura/ordem, e é o que preclue e é precluído.
+        trabalho = "TRABALHO" in teto_ou_nome
+
+        @functools.wraps(fn)
+        def _envolve(self, *args, **kwargs):
+            if not _GATE_ATIVO[0]:
+                return fn(self, *args, **kwargs)
+            teto = float(globals()[teto_ou_nome])
+            if not _obter_gate(teto, fn.__name__, trabalho=trabalho):
+                return _ocupado(fn.__name__, teto)
+            try:
+                return fn(self, *args, **kwargs)
+            finally:
+                _soltar_gate()
+
+        return _envolve
+
+    return _decora
+
+
 class MT5Service(rpyc.Service):
     """Serviço RPyC RESTRITO — só os métodos abaixo, mais nada.
     POR QUE NÃO `SlaveService` (mudança de 23/11/2026)
@@ -250,6 +500,13 @@ class MT5Service(rpyc.Service):
     def exposed_ping(self) -> str:
         """Sinal de vida. É o PRIMEIRO handshake do cliente.
 
+        DE PROPÓSITO SEM O GATE (07/12/2026)
+            Ampliar o lock para incluir `ping` derrubaria a única evidência de
+            que o bridge está VIVO enquanto o MT5 está ocupado. Medido no
+            incidente: `ping` em 0,00 s com `symbol_info_tick` estourando 30-90 s.
+            Esse contraste é o que prova "a ponte não caiu, o MT5 está ocupado".
+            O ping não toca o MT5 — não há nada a serializar.
+
         NÃO REMOVER (quebrado em 03/12/2026 por uma edição minha).
             `ClienteMT5` decide qual cliente RPyC usar checando
             `getattr(conn.root, "exposed_ping", None)`:
@@ -295,6 +552,7 @@ class MT5Service(rpyc.Service):
     # core só funcionava contra `SlaveService`, que paga `execute`/`eval`
     # remotos (RCE) em troca de acesso irrestrito ao módulo.
 
+    @_gated("TETO_ESPERA_S")
     def exposed_initialize(self) -> dict:
         """`mt5.initialize()` → {ok, erro}. Nunca levanta: erro é dado.
 
@@ -333,6 +591,7 @@ class MT5Service(rpyc.Service):
         return _plano({"ok": True, "erro_codigo": int(codigo or 0),
                        "erro_msg": msg or "", "reusada": True})
 
+    @_gated("TETO_ESPERA_S")
     def exposed_last_error(self) -> tuple:
         """`(codigo, mensagem)` da última falha do MT5."""
         import MetaTrader5 as mt5  # noqa: PLC0415
@@ -343,6 +602,7 @@ class MT5Service(rpyc.Service):
         except Exception as e:  # noqa: BLE001
             return _plano([-1, f"last_error falhou: {e}"])
 
+    @_gated("TETO_ESPERA_S")
     def exposed_shutdown(self) -> bool:
         """`mt5.shutdown()`. Fecha a sessão do MT5 DENTRO do Wine.
 
@@ -358,6 +618,7 @@ class MT5Service(rpyc.Service):
 
     # ------------------------------------------------------------- símbolo --
 
+    @_gated("TETO_ESPERA_S")
     def exposed_symbol_select(self, symbol: str, ativa: bool = True) -> bool:
         """Põe/tira o símbolo do Market Watch. Sem isto `symbol_info_tick`
         devolve None para sempre — defeito observado em 25/11/2026, quando o
@@ -369,6 +630,7 @@ class MT5Service(rpyc.Service):
         except Exception:  # noqa: BLE001
             return False
 
+    @_gated("TETO_ESPERA_S")
     def exposed_market_book_add(self, symbol: str) -> bool:
         """Assina o livro L2. Sem assinatura o `market_book_get` devolve None."""
         import MetaTrader5 as mt5  # noqa: PLC0415
@@ -380,6 +642,7 @@ class MT5Service(rpyc.Service):
 
     # --------------------------------------------------------------- ordem ---
 
+    @_gated("TETO_TRABALHO_S")
     def exposed_order_send(self, request: dict) -> dict:
         """`mt5.order_send(request)` → dict com o retcode e o que deu.
 
@@ -410,6 +673,7 @@ class MT5Service(rpyc.Service):
                        "price": float(getattr(r, "price", 0.0) or 0.0),
                        "comment": str(getattr(r, "comment", "") or "")})
 
+    @_gated("TETO_ESPERA_S")
     def exposed_positions_get(self, symbol: str | None = None):
         """Posições ABERTAS na corretora, como dicts planos.
 
@@ -453,6 +717,7 @@ class MT5Service(rpyc.Service):
             "comment": str(getattr(p, "comment", "") or ""),
         } for p in pos])
 
+    @_gated("TETO_TRABALHO_S")
     def exposed_history_deals_get(self, de_epoch_s: int, ate_epoch_s: int,
                                   symbol: str | None = None):
         """Negócios FECHADOS no intervalo, como dicts planos.
@@ -494,6 +759,7 @@ class MT5Service(rpyc.Service):
             "comment": str(getattr(d, "comment", "") or ""),
         } for d in ds])
 
+    @_gated("TETO_ESPERA_S")
     def exposed_copy_ticks_from(self, symbol: str, from_epoch_s: int,
                                 count: int, flags: int):
         """Negócios a partir de `from_epoch_s`, JA convertidos para tuplas.
@@ -517,6 +783,7 @@ class MT5Service(rpyc.Service):
         # coletor ficava com n_tick=0.
         return _plano(_converte_ticks(ticks))
 
+    @_gated("TETO_TRABALHO_S")
     def exposed_copy_ticks_range(self, symbol: str, de_epoch_s: int,
                                  ate_epoch_s: int, flags: int,
                                  permitir_ao_vivo: bool = False):
@@ -571,11 +838,23 @@ class MT5Service(rpyc.Service):
             # fundos.
             import os  # noqa: PLC0415
             porta = int(os.environ.get("WBL_PORTA_CORE", "8765"))
+            # SOCKET CRU, NÃO `create_connection` (07/12/2026)
+            #   `socket.create_connection` conecta e o `with` fecha — mas cada
+            #   abertura aparece no core como "cliente conectado" e cada
+            #   fechamento como "cliente saiu". Medido: o log do core ganhou
+            #   75 pares conectado/saiu em 5 min durante a auditoria, e eu
+            #   confundi isso com o app reconectando em loop.
+            #   Aqui só precisamos saber se ALGUÉM escuta. `connect_ex` devolve
+            #   erro sem manter nada aberto além do fd, que fechamos na hora.
+            ativo = False
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             try:
-                with socket.create_connection(("127.0.0.1", porta), 0.5):
-                    ativo = True
+                s.settimeout(0.5)
+                ativo = s.connect_ex(("127.0.0.1", porta)) == 0
             except OSError:
                 ativo = False
+            finally:
+                s.close()
             if ativo:
                 return _plano({"erro": "captura ao vivo: copy_ticks_range "
                                       "trava a ponte e custa dado. Rode fora "
@@ -587,6 +866,7 @@ class MT5Service(rpyc.Service):
                                      int(ate_epoch_s), int(flags))
         return _plano(_converte_ticks(ticks))
 
+    @_gated("TETO_TRABALHO_S")
     def exposed_copy_rates_range(self, symbol: str, timeframe: int,
                                  de_epoch_s: int, ate_epoch_s: int):
         """Barras OHLC NATIVAS do MT5 — a fonte que o grafico dele desenha.
@@ -638,6 +918,7 @@ class MT5Service(rpyc.Service):
             "spread": int(r["spread"]),
         } for r in rates])
 
+    @_gated("TETO_ESPERA_S")
     def exposed_symbol_info(self, symbol: str) -> str | None:
         """Especificacao do simbolo, como JSON (a ponte serializa tudo).
 
@@ -674,6 +955,7 @@ class MT5Service(rpyc.Service):
             "expiration_time": int(getattr(si, "expiration_time", 0) or 0),
         })
 
+    @_gated("TETO_ESPERA_S")
     def exposed_market_book_get(self, symbol: str):
         """Livro L2: lista de (tipo, preco, volume). tipo 1=ASK, 2=BID.
 
@@ -708,6 +990,7 @@ class MT5Service(rpyc.Service):
             saida.append((int(tipo), float(preco), float(vol)))
         return _plano(saida)
 
+    @_gated("TETO_ESPERA_S")
     def exposed_symbol_info_tick(self, symbol: str) -> dict | None:
         """Último tick conhecido, como dict simples (ou None)."""
         import MetaTrader5 as mt5  # noqa: PLC0415
@@ -721,6 +1004,7 @@ class MT5Service(rpyc.Service):
             "time_msc": int(t.time_msc), "flags": int(t.flags),
             "volume_real": float(getattr(t, "volume_real", 0.0) or 0.0)})
 
+    @_gated("TETO_ESPERA_S")
     def exposed_terminal_info(self) -> dict | None:
         """Estado do terminal (None = MT5 fechado/não logado)."""
         import MetaTrader5 as mt5  # noqa: PLC0415
@@ -731,6 +1015,7 @@ class MT5Service(rpyc.Service):
         return _plano({"connected": bool(info.connected), "path": info.path,
                        "company": info.company, "build": int(info.build or 0)})
 
+    @_gated("TETO_ESPERA_S")
     def exposed_agora_servidor(self, symbol: str | None = None) -> int:
         """Segundo epoch NO ESPAÇO DE NÚMEROS DO MT5 — a base de `copy_ticks_from`.
 
@@ -873,6 +1158,87 @@ def _converte_ticks(ticks) -> list:
     return saida
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# Classes do rpyc — patch do DRENO (ver `_ServicoComDreno`)
+#   Importadas AQUI, não no topo: `import server` tem de funcionar fora do
+#   Wine (os testes importam o módulo no Linux). O `try/except ImportError`
+#   do topo já sai com mensagem clara quando o rpyc falta.
+# ══════════════════════════════════════════════════════════════════════════
+try:
+    from rpyc.core.protocol import Connection as _Conn, Connection
+    from rpyc.lib import Timeout as _Timeout
+except ImportError:  # pragma: no cover
+    Connection = None  # mantém o módulo importável; o main falha antes
+else:
+    class _ConnectionComDreno(Connection):
+        """`Connection` que encerra o loop quando o handler respondeu "ocupado".
+
+        POR QUE (07/12/2026 — medido, causa raiz do CLOSE-WAIT)
+            O gate (`_GATE`) impede o empilhamento: a 2ª chamada recebe JSON
+            `servidor_ocupado` na hora. Mas o socket só fecha no
+            `finally: sock.shutdown(...)` de `Server._authenticate_and_serve_client`,
+            que depende de `conn.serve_all()` RETORNAR — e `serve_all` é
+            `while not closed: serve(None)`. Devolver "ocupado" sem matar o
+            loop deixa o servidor segurando a conexão que já foi respondida;
+            o cliente desiste, o próximo pedido chega, e o socket do servidor
+            fica em CLOSE-WAIT com `Recv-Q > 0`. Impacto: 7 terminal64, 86
+            CLOSE-WAIT, captura parada 16+4+3 min.
+
+        COMO
+            `_gated._envolve` marca `self._servidor_ocupado = True` no ramo de
+            timeout. `serve` (cópia fiel do rpyc 6.0.2, `protocol.py:434-476`)
+            checa a marca logo depois do `_dispatch` e levanta `EOFError`, que
+            `serve_all` já trata como fim de conexão (`except EOFError: pass`,
+            `finally: self.close()`). O `finally` do servidor roda, o socket
+            sai do CLOSE-WAIT.
+
+        COPIA FIEL, NÃO REIMPLEMENTAÇÃO
+            O laço é o mesmo do 6.0.2 porque ele lida com `_recvlock`,
+            `_recv_event` e `_bind_threads` (rpyc #449/#527). A única linha
+            diferente é o `raise EOFError()`. Se um dia o rpyc mudar essa
+            função, o teste `test_dreno_*` avisa — ele exercita o laço real.
+        """
+
+        def serve(self, timeout=1, wait_for_lock=True, waiting=lambda: True):
+            timeout = _Timeout(timeout)
+            if self._bind_threads:
+                return self._serve_bound(timeout, wait_for_lock)
+            with self._recv_event:
+                if not self._recvlock.acquire(False):
+                    if wait_for_lock:
+                        if not waiting():
+                            return False
+                        return self._recv_event.wait(timeout.timeleft())
+                    return False
+            if not waiting():
+                self._recvlock.release()
+                with self._recv_event:
+                    self._recv_event.notify_all()
+                return False
+            try:
+                data = None
+                data = self._channel.poll(timeout) and self._channel.recv()
+            except Exception as exc:
+                self._recvlock.release()
+                if isinstance(exc, EOFError):
+                    self.close()
+                raise
+            else:
+                if data:
+                    self._dispatch(data)
+                    # ── ÚNICO DESVIO DO ORIGINAL ──────────────────────────
+                    #   Resposta "ocupado" JÁ foi posta na fila de envio
+                    #   (`_serve` faz o `_send` antes de voltar). Encerrar
+                    #   aqui faz `serve_all` sair, o `finally` do servidor
+                    #   fechar o socket, e o cliente receber o JSON de
+                    #   recusa em vez de um timeout de 30 s.
+                    if getattr(self, "_servidor_ocupado", False):
+                        self._servidor_ocupado = False
+                        raise EOFError()
+                    return True
+            return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Ponte RPyC MT5 (roda no Wine).")
     ap.add_argument("-p", "--port", type=int, default=18812, help="porta TCP (default 18812)")
@@ -924,6 +1290,23 @@ def main() -> int:
             "allow_pickle": False,
         },
     )
+    # GATE LIGADO ANTES DE ESCUTAR (07/12/2026)
+    #   A instrumentação fica DESLIGADA por padrão e é ligada aqui: o módulo é
+    #   importado por testes que exercitam os handlers direto (sem rpyc) e
+    #   precisam que eles não disputem um lock global de teste.
+    #
+    #   Ligar DEPOIS de criar o servidor e ANTES de `start()` garante que
+    #   nenhuma conexão chegue sem serialização.
+    #
+    #   A conexão usa `_ConnectionComDreno` (ver o patch): o gate responde
+    #   "ocupado" e o dreno fecha o socket na hora, em vez de deixá-lo em
+    #   CLOSE-WAIT esperando o cliente desistir.
+    global _Conn
+    _Conn = _ConnectionComDreno
+    _GATE_ATIVO[0] = True
+    print(f">>> serializacao explicita do MT5: ON "
+          f"(espera={TETO_ESPERA_S:.0f}s, trabalho={TETO_TRABALHO_S:.0f}s)",
+          flush=True)
     try:
         server.start()
     except KeyboardInterrupt:

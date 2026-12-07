@@ -161,10 +161,20 @@ function rodar(script, args = [], timeoutMs = 180000, cwd = undefined, envExtra 
  *   servidor e nunca sai. Chamar `rodar()` nele esperava 180 s de timeout e
  *   devolvia ok=false — com a ponte NO AR. O retorno mentia sobre o resultado,
  *   que é o pior tipo de bug: o serviço funciona e a tela diz que falhou.
+ *
+ * POR QUE `mt5_unico bash <script>` E NÃO `spawn(script)` (07/12/2026)
+ *   `start_server.sh` hoje só sobe com o lock do terminal/ponte na mão
+ *   (ver o cabeçalho dele). Chamá-la direto daqui seria um caminho de subida
+ *   FORA do ponto único — o mesmo tipo de buraco que deixou 7 terminais em
+ *   07/12. `python -m winbookcore.mt5_unico bash <script>` pega o lock,
+ *   informa à script que o fd foi herdado e executa. O app continua sendo
+ *   cliente puro: não reimplementa lock nenhum.
  */
 function rodarServidor(script, args, porta, timeoutMs = 90000, cwd = undefined, envExtra = undefined) {
   return new Promise((resolve) => {
-    const filho = spawn(script, args, { env: { ...ambiente(), ...(envExtra || {}) }, cwd, detached: true, stdio: 'ignore' });
+    const filho = spawn('python3',
+      ['-m', 'winbookcore.mt5_unico', 'bash', script, ...args],
+      { env: { ...ambiente(), ...(envExtra || {}) }, cwd: path.join(RAIZ, 'core/python'), detached: true, stdio: 'ignore' });
     filho.unref();
     let saida = '';
     const limite = Date.now() + timeoutMs;
@@ -393,6 +403,8 @@ async function estado() {
  * pode ser chamado várias vezes pela tela.
  */
 let _vigiaMt5 = null;
+//: Promessa da `subirTudo()` em andamento (ver a trava lá). `null` = livre.
+let _subindoTudo = null;
 
 async function iniciarVigiaMt5() {
   // Já vivo? Não empilha. `exitCode === null` = ainda rodando.
@@ -456,14 +468,28 @@ async function subir(nome) {
 /** Sobe TODAS na ordem, pulando as que já estão no ar. Para no primeiro erro. */
 async function subirTudo() {
   const passos = [];
-  for (const nome of ['mt5', 'ponte', 'core']) {
-    // `andaime` fica de fora (opcional, ver PECAS.andaime); a célula dele no
-    // painel sobe sozinho quando alguém precisar.
-    const r = await subir(nome);
-    passos.push({ peca: nome, ...r });
-    if (!r.ok) break;
+  // TRAVA EM PROCESSO (07/12/2026)
+  //   Dois cliques em "subir tudo" (ou boot + clique) abriam duas cadeias
+  //   concorrentes: cada uma checava "MT5 está no ar?" antes da outra lançar
+  //   e as duas lançavam. O lock de arquivo do `mt5_unico` já impede o efeito
+  //   (dois terminais); esta trava impede o WORK duplicado e devolve ao
+  //   segundo chamador o resultado do primeiro em vez de fingir que subiu.
+  if (_subindoTudo) return _subindoTudo;
+  _subindoTudo = (async () => {
+    for (const nome of ['mt5', 'ponte', 'core']) {
+      // `andaime` fica de fora (opcional, ver PECAS.andaime); a célula dele no
+      // painel sobe sozinho quando alguém precisar.
+      const r = await subir(nome);
+      passos.push({ peca: nome, ...r });
+      if (!r.ok) break;
+    }
+    return { ok: passos.every((x) => x.ok), passos, estado: await estado() };
+  })();
+  try {
+    return await _subindoTudo;
+  } finally {
+    _subindoTudo = null;
   }
-  return { ok: passos.every((x) => x.ok), passos, estado: await estado() };
 }
 
 /**

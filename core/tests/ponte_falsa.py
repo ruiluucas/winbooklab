@@ -141,10 +141,18 @@ class Mt5Falso:
             limita e a janela é de 1 s sintético: cada chamada gera negócios
             novos com `time_msc` crescente, para exercitar o cursor.
 
-        RAJADA NO MESMO MS
-            A cada 5 chamadas, emite 3 negócios no MESMO `time_msc` — é o
-            cenário que o `CursorFita` tem de capturar 100%. Sem isso, o teste
-            de integração nunca veria o defeito que o cursor corrige.
+        RAJADA NO MESMO MS — 32, NÃO 3 (corrigido 07/12/2026)
+            Antes: 3 negócios no mesmo `time_msc` a cada 5 chamadas, isto é,
+            UM ms empatado a cada ~100 ms de fita. O `MARGEM_FECHAMENTO_MS`
+            (120 ms) do cursor classifica empatados dentro da janela como
+            negócio NOVO — o dublê nunca exercitava a fronteira e, com o
+            mesmo ms em dois polls seguidos, `novos()` podia descartar o lote
+            INTEIRO e a thread ficava girando para sempre (`n_tick` 0 em
+            `test_coletor_pollea_a_cerca_de_100ms`, medido).
+
+            32 cabem no teto de `COUNT_TICKS` (600): o dublê não inflava o
+            lote a ponto de acionar a pagina e devolver o MESMO lote
+            saturado em todos os polls.
         """
         if str(flags) == "2" and not self._book_add:
             # COPY_TICKS_TRADE funciona sem market_book_add; o MT5 também.
@@ -156,7 +164,7 @@ class Mt5Falso:
         self._ms_cursor = max(getattr(self, "_ms_cursor", 0), base_ms)
 
         linhas = []
-        quantos = 3 if self._n_chamadas_ticks % 5 == 0 else 1
+        quantos = 32 if self._n_chamadas_ticks % 5 == 0 else 1
         for i in range(quantos):
             self._ms_cursor += (0 if quantos > 1 else 50)
             msc = self._ms_cursor
@@ -168,6 +176,16 @@ class Mt5Falso:
                            float(last), 1.0, int(msc), int(fl),
                            float(self._rng.inteiro(20) + 1)))
         return linhas[:int(count)]
+
+    def copy_ticks_range(self, de_epoch_s, ate_epoch_s, flags=2):
+        """Intervalo fechado — o caminho da RECUPERAÇÃO (07/12/2026).
+
+        Devolve vazio: este dublê gera fita no PRESENTE e não guarda
+        histórico. Teste que precisa de histórico usa `FonteQueCai`
+        (`test_coletor_recupera_buraco.py`). Um `[]` aqui é o caso honesto
+        de "a ponte não tem aquele trecho": quem chama declara a lacuna.
+        """
+        return []
 
     def order_send(self, req):
         return {"retcode": 10009, "order": 1, "request": req}
@@ -207,6 +225,24 @@ class _Servico(rpyc.utils.classic.SlaveService):
 
     def on_disconnect(self, conn):
         pass
+
+    def exposed_agora_servidor(self, simbolo: str = "") -> int:
+        """Relógio UTC do servidor, como `bridge/server.py` expõe.
+
+        Recebe `simbolo` porque `ClienteMT5._chama("agora_servidor",
+        self.simbolo)` passa o símbolo em TODA chamada — uniformidade do
+        adaptador. O parâmetro é ignorado aqui: o relógio do servidor não
+        depende do símbolo.
+
+        POR QUE ESTE MÉTODO FALTAVA (07/12/2026)
+            Sem ele, `c.agora_servidor()` levantava `ErroPonte("sem conexao")`
+            e o coletor caía no relógio local. E `n_tick` ficava 0 no teste
+            de pipeline, que parecia defeito do coletor — era a ponte falsa
+            incompleta. Um fake que não imita a interface inteira testa a si
+            mesmo, não o sistema.
+        """
+        import time as _t
+        return int(_t.time())
 
 
 class PonteFalsa:

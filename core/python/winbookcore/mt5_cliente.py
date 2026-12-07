@@ -535,6 +535,78 @@ class ClienteMT5:
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
 
+    #: Pedaço de tempo por chamada de `copy_ticks_range`, em segundos.
+    #:
+    #: MEDIDO 07/12/2026 (o dia em que a recuperação passou a usá-la):
+    #:   `copy_ticks_range` VARRE o intervalo e o `ThreadedServer` serializa
+    #:   por conexão. Pedir 30 min de fita travou a ponte e o coletor ficou
+    #:   esperando atrás da consulta — 454 conexões em 1 min, 16 min de pregão
+    #:   perdidos (10:13-10:29). Um pedaço de 60 s com até ~10.000 ticks cabe
+    #:   no orçamento de parede; mais que isso, a recuperação (que roda NO
+    #:   pregão) vira carga para a própria coleta que ela existe para salvar.
+    JANELA_RANGE_S = 60
+
+    #: Teto de pedaços por chamada de `copy_ticks_range`.
+    #: 60 s × 30 = 30 min. Acima disso devolve o que tem; quem chamou vê que
+    #: a cobertura ficou curta e pede o resto no próximo ciclo.
+    PEDACOS_RANGE_MAX = 30
+
+    #: Teto por pedaço. Uma rajada pode ter milhares por segundo; 10.000 é o
+    #: mesmo `LOTE_RECUPERACAO` do domínio.
+    TICKS_RANGE_MAX = 10_000
+
+    def copy_ticks_range(self, de_epoch_s: int, ate_epoch_s: int,
+                         flags: int = COPY_TICKS_TRADE,
+                         timeout: float | None = None) -> list:
+        """Negócios no intervalo [de, ate), em SEGUNDOS — sem teto de `count`.
+
+        POR QUE NÃO PAGINAR `copy_ticks_from` (07/12/2026 — medido)
+            O cursor dele é `from_epoch_s`, com resolução de SEGUNDO. Um
+            segundo tem centenas de ticks, então paginar rebobina: a
+            tentativa devolveu 9.932 registros num minuto que tem ~8.870.
+            Duplica em vez de completar.
+
+        PEDAÇOS DE `JANELA_RANGE_S`
+            A ponte expõe `exposed_copy_ticks_range` (varredura real no MT5),
+            que é cara. Picar a janela limita o custo por round-trip e deixa
+            a recuperação intercalar com os polls. Se um pedaço encher
+            `TICKS_RANGE_MAX`, avança para o segundo seguinte do último
+            `time_msc` recebido — nada é perdido e nada é duplicado.
+
+        Comprimento zero se a ponte não expõe a função: quem chama trata como
+        "sem dado" e declara a lacuna, que é o comportamento honesto.
+        """
+        if self._conn is None:
+            return []
+        exposto = getattr(self._conn.root, "exposed_copy_ticks_range", None)
+        if exposto is None:
+            return []
+        de = int(de_epoch_s)
+        ate = int(ate_epoch_s)
+        t0 = time.perf_counter_ns()
+        saida: list = []
+        try:
+            for _ in range(self.PEDACOS_RANGE_MAX):
+                if de >= ate:
+                    break
+                fim = min(de + self.JANELA_RANGE_S, ate)
+                bruto = exposto(self.simbolo, de, fim, int(flags), True)
+                linhas = self._desembrulha(bruto) or []
+                if not linhas:
+                    de = fim
+                    continue
+                linhas = sorted(linhas, key=lambda x: int(x[5]))
+                saida.extend(linhas)
+                # SEGUE DO ÚLTIMO MS, cheio ou não (07/12/2026)
+                #   O mesmo segundo que já foi varrido até ali não precisa
+                #   ser varrido de novo. Contar só o caso "saturou" é
+                #   perda: o teto do servidor corta o segmento e a varredura
+                #   nunca enche — 60 s a 450 ticks/s = 27.000 linhas.
+                de = max(de + 1, int(linhas[-1][5]) // 1000 + 1)
+        finally:
+            self.ultimo_rtt_ns = time.perf_counter_ns() - t0
+        return saida
+
     def _copy_ticks_duas_pontes(self, from_epoch_s: int, count: int,
                                 flags: int, timeout: float | None = None) -> list:
         """Negócios como tuplas, convertidos DENTRO do Wine.

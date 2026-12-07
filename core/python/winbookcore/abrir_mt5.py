@@ -143,11 +143,23 @@ def _traz_janela(env: dict) -> None:
         pass    # sem xdotool não é erro; a janela só não vem para frente
 
 
-def abrir_mt5(espera_s: float = 90.0) -> int:
-    """Sobe o terminal e espera ele ficar ESTÁVEL. Devolve o exit code."""
+def _lancar_terminal() -> int | None:
+    """SÓ o lançamento. Chamado por `mt5_unico.garantir_terminal`, sob lock.
+
+    POR QUE SEPARAR DO `abrir_mt5` (07/12/2026)
+        `abrir_mt5()` fazia check-then-act (`terminal_rodando()` -> Popen)
+        sem nenhum lock. Medi 8 chamadas concorrentes virarem 7 terminais: as
+        8 viram "não está rodando" e as 8 lançaram. Agora a checagem e a
+        decisão ficam em `mt5_unico.garantir_terminal`, dentro do flock; aqui
+        sobra apenas o efeito, que só executa quando o gate já decidiu (e já
+        está com o lock). Esta função não deve ser chamada de nenhum outro
+        lugar.
+
+    Devolve o PID do `terminal64.exe` que nasceu (~1 s) ou None.
+    """
     if not os.access(TERMINAL, os.X_OK):
         print(f"terminal64.exe não encontrado em {TERMINAL}", file=sys.stderr)
-        return 2
+        return None
 
     env = dict(os.environ)
     env["WINEPREFIX"] = PREFIXO
@@ -161,17 +173,10 @@ def abrir_mt5(espera_s: float = 90.0) -> int:
     if xauth:
         env.setdefault("XAUTHORITY", xauth)
 
-    # JÁ ABERTO: traz para a frente. NÃO mata o wineserver — era isso que
-    # derrubava a sessão autenticada a cada clique em "abrir".
-    if terminal_rodando():
-        pid = _pid_terminal()
-        print(f"MT5 já está rodando (pid {pid}); trazendo a janela", flush=True)
-        _traz_janela(env)
-        return 0
-
     # UM wineserver velho deixa o prefixo num estado em que winex11.drv não
     # inicializa: todo programa morre com `nodrv_CreateWindow` e exit 69.
-    # Só aqui, com o terminal comprovadamente fora do ar.
+    # Só aqui, com o terminal comprovadamente fora do ar (quem chama já
+    # verificou isso DENTRO do lock).
     subprocess.run(["wineserver", "-k"], env=env,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
@@ -184,19 +189,54 @@ def abrir_mt5(espera_s: float = 90.0) -> int:
         stdin=subprocess.DEVNULL, start_new_session=True,
         cwd=os.path.dirname(TERMINAL))
 
-    # Espera ESTÁVEL, não "existe": o processo nasce em ~1 s e só ganha
-    # janela com 15+ threads depois de autenticar. Declarar sucesso no
-    # primeiro sinal foi o que fez o app dizer "MT5 subiu" com ele já morto.
-    fim = time.time() + espera_s
-    while time.time() < fim:
-        if terminal_rodando():
-            print("MT5 subiu e está estável", flush=True)
-            _traz_janela(env)
-            return 0
-        time.sleep(1.0)
-    print(f"MT5 não ficou estável em {espera_s:.0f}s "
-          f"(veja logs/ do terminal no prefixo)", file=sys.stderr)
-    return 1
+    # Registra o PID do `main` recém-nascido para o registro do gate. Não é
+    # decisão (essa já foi tomada); é só o pid "oficial" para a próxima poda.
+    for _ in range(50):
+        if _pid_terminal() is not None:
+            return _pid_terminal()
+        time.sleep(0.2)
+    return None
+
+
+def abrir_mt5(espera_s: float = 90.0) -> int:
+    """Sobe o terminal (via `mt5_unico`) e espera ele ficar ESTÁVEL.
+
+    `espera_s` também serve de prazo do lock: quem chega segundo ESPERA a
+    subida do primeiro terminar e então vê o terminal pronto, em vez de lançar
+    um segundo. Antes de 07/12/2026 o check não tinha lock e três caminhos
+    diferentes lançavam em paralelo — 7 `terminal64.exe` em pé.
+    """
+    if not os.access(TERMINAL, os.X_OK):
+        print(f"terminal64.exe não encontrado em {TERMINAL}", file=sys.stderr)
+        return 2
+
+    from . import mt5_unico
+
+    try:
+        pid, _lancou = mt5_unico.garantir_terminal(
+            espera_s=espera_s, prazo_lock_s=max(espera_s, 120.0))
+    except TimeoutError as e:
+        print(f"MT5: {e}", file=sys.stderr)
+        return 1
+
+    if pid is None:
+        print(f"MT5 não ficou estável em {espera_s:.0f}s "
+              f"(veja logs/ do terminal no prefixo)", file=sys.stderr)
+        return 1
+    # JÁ ABERTO: traz para a frente. NÃO mata o wineserver — era isso que
+    # derrubava a sessão autenticada a cada clique em "abrir".
+    print(f"MT5 estável (pid {pid})", flush=True)
+    _traz_janela(_env_wine())
+    return 0
+
+
+def _env_wine() -> dict:
+    env = dict(os.environ)
+    env["WINEPREFIX"] = PREFIXO
+    xauth = _xauth_da_sessao()
+    if xauth:
+        env.setdefault("XAUTHORITY", xauth)
+    return env
 
 
 def _xauth_da_sessao() -> str | None:
@@ -210,21 +250,41 @@ def _xauth_da_sessao() -> str | None:
     return max(cands, key=os.path.getmtime) if cands else None
 
 
-def abrir_ponte(espera_s: float = 30.0) -> int:
-    """Sobe a ponte RPyC do host (`start_server.sh`, do MT5 aberto)."""
-    if _porta_aberta("127.0.0.1", PORTA_PONTE):
-        print(f"ponte já ativa em 127.0.0.1:{PORTA_PONTE}", flush=True)
-        return 0
-    print(f"subindo ponte: {PONTE} {PORTA_PONTE}", flush=True)
-    subprocess.Popen(["bash", PONTE, str(PORTA_PONTE)],
+def _lancar_ponte(porta: int = PORTA_PONTE) -> None:
+    """SÓ o lançamento da ponte. Chamado por `mt5_unico.ponte_viva`, sob lock.
+
+    O fd do lock é HERDADO por este Popen (close_fds=False): a script filha
+    detecta o fd herdado e não tenta pegar o flock de novo. Sem isso, o pai
+    seguraria o lock enquanto espera, e a filha esperaria o lock do pai —
+    travamento clássico.
+    """
+    print(f"subindo ponte: {PONTE} {porta}", flush=True)
+    subprocess.Popen([PONTE, str(porta)],
                      stdin=subprocess.DEVNULL, start_new_session=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    fim = time.time() + espera_s
-    while time.time() < fim:
-        if _porta_aberta("127.0.0.1", PORTA_PONTE):
-            print(f"ponte ativa em 127.0.0.1:{PORTA_PONTE}", flush=True)
-            return 0
-        time.sleep(0.5)
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     close_fds=False)
+
+
+def abrir_ponte(espera_s: float = 30.0) -> int:
+    """Sobe a ponte RPyC do host, uma só, via `mt5_unico.ponte_viva`.
+
+    POR QUE NÃO SÓ `_porta_aberta` (07/12/2026)
+        Era o mesmo check-then-act do terminal: porta fechada -> Popen. O
+        Wine leva 5-15 s para abrir 18812, então N chamadas concorrentes
+        abriam N pontes e cada uma puxava o seu wine/terminal. Agora a
+        checagem e o lançamento vivem dentro do mesmo flock do terminal.
+    """
+    from . import mt5_unico
+
+    try:
+        viva, _lancou = mt5_unico.ponte_viva(
+            PORTA_PONTE, espera_s=espera_s, prazo_lock_s=max(espera_s, 120.0))
+    except TimeoutError as e:
+        print(f"ponte: {e}", file=sys.stderr)
+        return 1
+    if viva:
+        print(f"ponte ativa em 127.0.0.1:{PORTA_PONTE}", flush=True)
+        return 0
     print(f"ponte não subiu em {espera_s:.0f}s (MT5 aberto?)", file=sys.stderr)
     return 1
 
@@ -376,6 +436,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"terminal: {'rodando' if terminal_rodando() else 'fechado'}")
         print(f"ponte :18812: {'ativa' if _porta_aberta('127.0.0.1', PORTA_PONTE) else 'parada'}")
         print(f"gateway do host: {HOST_GATEWAY}")
+        # Uma linha extra com a contagem do gate (07/12/2026). O app lê a
+        # PRIMEIRA linha, então "terminal: rodando" continuou intacto; o
+        # operador ganha o número que diz se a ordem "um só MT5" está sendo
+        # cumprida agora.
+        from . import mt5_unico
+        nos = mt5_unico.terminais()
+        print(f"terminais (deve ser 0 ou 1): {len(nos)} oficial {mt5_unico.escolher_oficial(nos)}")
         return 0
     if cmd in ("vigiar", "watch"):
         # Ver `vigiar_terminal`: encerra o Wine quando o terminal morre sem

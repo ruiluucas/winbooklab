@@ -45,14 +45,66 @@ PORTA="${1:-18812}"
 BIND="${WBL_PONTE_BIND:-127.0.0.1}"
 mkdir -p "$RAIZ/logs"
 
+# PYTHON DESTA MÁQUINA (antes do --status: até o relatório usa o gate agora)
+#   `.venv-audit` é o venv do repo; `python3` é o fallback. O `|| true` do
+#   original escondia o caso "venv quebrado" e o gate nunca rodava.
+PYTHON_GUARDA="$RAIZ/.venv-audit/bin/python"
+[ -x "$PYTHON_GUARDA" ] || PYTHON_GUARDA="python3"
+GATE=(-m winbookcore.mt5_unico)          # exige PYTHONPATH=core/python
+export PYTHONPATH="$RAIZ/core/python${PYTHONPATH:+:$PYTHONPATH}"
+
 if [ "$PORTA" = "--status" ]; then
-  if ss -ltn 2>/dev/null | grep -q ":18812 "; then echo "ponte: ativa (:18812)"; else echo "ponte: parada"; fi
+  if ss -ltn 2>/dev/null | rg -q ':18812 '; then echo "ponte: ativa (:18812)"; else echo "ponte: parada"; fi
   exit 0
 fi
 
-if ss -ltn 2>/dev/null | grep -q ":${PORTA} "; then
-  echo "ponte ja ativa em ${BIND}:${PORTA}"
-  exit 0
+# DOIS DONOS DO LOCK SÃO, NO FIM, UM SÓ DONO (07/12/2026)
+#   Reescrito no dia do incidente. O que estava aqui era:
+#
+#       ss -ltn | rg ":${PORTA} " && exit 0      # check-then-act SEM lock
+#       exec 9>...ponte.lock ; flock -w 120 9     # e um flock só desta script
+#       ...só então Popen da ponte
+#
+#   Duas falhas provadas:
+#     1. a checagem ficava FORA do lock — as 8 chamadas de 07/12 passaram
+#        pela checagem antes de qualquer uma abrir a porta (Wine: 5-15 s) e
+#        as 8 subiram. Foi assim que ficaram 7 `terminal64.exe`;
+#     2. o lock era LOCAL a esta script. `start.sh` chama `abrir_mt5 subir`
+#        (que não pegava lock nenhum) e o app chama esta script direto — o
+#        lock não via nem o pai nem o irmão.
+#
+#   Agora a porta NÃO é checada aqui. Quem checa e decide é
+#   `winbookcore.mt5_unico.ponte_viva`, DENTRO do lock único
+#   (`mt5_unico.regiao_exclusiva`). Esta script só executa o lançamento
+#   depois de o gate já ter decidido, e todo mundo que quer uma ponte passa
+#   pelo mesmo gate. Manter um `flock` aqui também seria um SEGUNDO lock
+#   sobre o mesmo arquivo: dois donos, uma espera que ninguém solta.
+#
+# FD HERDADO = JÁ TEMOS O LOCK, NÃO PEGAR DE NOVO
+#   `abrir_mt5._lancar_ponte` e `stack.js` lançam esta script com o fd 9
+#   aberto, apontando para o arquivo de lock. `flock` é por open file
+#   description: herdar o fd herda a posse, mas abrir de novo (`exec 9>...`)
+#   cria OUTRO dono e o `flock` da filha espera o pai para sempre — o pai
+#   espera a filha e a filha espera o pai. É esse deadlock que o `timeout
+#   124` de `teste_corrida_ponte.sh` registrou. Por isso a script PERGUNTA
+#   ao gate se já existe fd herdado e nunca abre o arquivo por conta própria.
+# LOCK NA MÃO é a única forma de esta script existir (07/12/2026).
+#   Chamá-la direto — “aa, é só o script que abre a ponte” — passaria por
+#   FORA do único ponto de decisão e recriaria a corrida com outro nome.
+#   Falhar com a receita é melhor que subir uma ponte a mais.
+#   A ORDEM IMPORTA: a recusa vem ANTES de qualquer `if [ -f ... ]`. Na
+#   versão anterior o teste do python.exe do Wine vinha antes e chamar esta
+#   script direto num host sem prefixo morria com "python do Wine ausente" —
+#   o operador ia depurar Wine em vez da porta de entrada.
+LOCK_SEGURADO=0
+if "$PYTHON_GUARDA" "${GATE[@]}" lock-segurado >/dev/null 2>&1; then
+  LOCK_SEGURADO=1
+fi
+if [ "$LOCK_SEGURADO" = 0 ]; then
+  echo "ERRO: start_server.sh agora so nasce pelo gate; rode:" >&2
+  echo "      PYTHONPATH=$RAIZ/core/python python -m winbookcore.mt5_unico" >&2
+  echo "      ou scripts/start.sh" >&2
+  exit 2
 fi
 
 [ -f "$SERVIDOR" ] || { echo "ERRO: $SERVIDOR nao existe" >&2; exit 1; }
@@ -73,17 +125,13 @@ XAUTH="$(ls -t /run/user/$(id -u)/xauth_* 2>/dev/null | head -1)"
 # -m em vez de exec(open(...)): o server.py tem guarda __main__ e usa argparse;
 # exec() com sys.argv mexido funcionava mas escondia traceback com nome de
 # arquivo "<string>", o que custava tempo ao depurar.
-setsid nohup wine "$WINPY/python.exe" "$SERVER_WIN" -p "$PORTA" --host "$BIND" \
-  >>"$LOG" 2>&1 </dev/null &
-
-for _ in $(seq 1 40); do
-  if ss -ltn 2>/dev/null | grep -q ":${PORTA} "; then
-    echo "ponte ativa em ${BIND}:${PORTA} (log: $LOG)"
-    exit 0
-  fi
-  sleep 0.5
-done
-
-echo "ERRO: ponte nao abriu :${PORTA} em 20s — veja $LOG" >&2
-tail -5 "$LOG" >&2
-exit 1
+#
+# `exec` (07/12/2026): antes era `setsid nohup wine ... &` seguido de um loop
+# que esperava a porta e a script mudava de dono a cada chamada. Agora o
+# processo desta script É a ponte: `exec` não recria processo (não herda fd
+# de novo, não perde o lock herdado) e `wine` passa a segurar o mesmo fd. A
+# ponte fica viva enquanto o Wine estiver, e o pai que espera vê a porta
+# abrir — a ordem “lock -> espera -> decide” é exatamente a que o incidente
+# provou faltar.
+exec setsid wine "$WINPY/python.exe" "$SERVER_WIN" -p "$PORTA" --host "$BIND" \
+  >>"$LOG" 2>&1 </dev/null
