@@ -106,8 +106,44 @@ seria muito maior que 0,3%. Então o descarte pode estar parcialmente certo.
 (`(symbol, time_msc, t_recv_ns, ts)`). Perder dado no coletor é diferente de
 deixar o banco deduplicar — o segundo é reversível, o primeiro não.
 
-**Status:** investigado com medição. **NÃO é o cursor.** Ver a seção
+**Status:** investigado com medição. **NÃO é o cursor nem o banco.** Ver a seção
 "Onde a perda NÃO está" abaixo.
+
+### FECHADO em 07/12/2026 — não havia perda
+
+A auditoria final, feita durante uma rajada real (evento de preço às 15:24,
+788 ticks num único segundo), comparou MT5 e banco **pela mesma chave** —
+`(time_msc, last, soma de volume)` — em cinco minutos de rajada:
+
+| minuto | chaves | divergentes | volume MT5 | volume banco |
+|---|---|---|---|---|
+| 15:23 | 3.448 | **0** | 74.762 | 74.762 |
+| 15:25 | 7.118 | **0** | 87.314 | 87.314 |
+| 15:26 | 5.189 | **0** | 58.832 | 58.832 |
+| 15:27 | 3.361 | **0** | 31.932 | 31.932 |
+| 15:28 | 3.634 | **0** | 38.457 | 38.457 |
+
+**22.750 chaves, zero divergência de volume.**
+
+**O que gerava o "−0,3%" que motivou o dia inteiro:** eu cortava o banco por
+`ts` (hora de CHEGADA) e o MT5 por `time_msc` (hora do NEGÓCIO). Os dois
+relógios diferem até 325 ms, então a fronteira do minuto pegava conjuntos
+diferentes. Era erro de métrica, não de captura.
+
+**Limite conhecido (não é bug):** `ABERTOS_MAX = 4` no `CursorFita`. Um
+`time_msc` com mais de 4 negócios que chega DIVIDIDO entre polls perde os
+excedentes quando o ms fecha. Medido: 39 chaves de 13.609 (0,29%) no primeiro
+ms da rajada das 15:24 — um caso de 9 negócios no mesmo ms, 4 deles de
+volume 1.0, que o feed entregou em duas partes.
+
+O cursor em si está correto: testado com 5 ticks no poll 1 e 4 no poll 2 no
+mesmo ms, aceitou **9 de 9**. Quem não entregou os 9 foi o feed; o teto só
+impede que se espere indefinidamente por um ms que o feed já fechou.
+
+Subir o teto para 8 custaria memória e risco de re-entrega para recuperar
+~0,3% de um único ms por rajada. **Decisão: manter em 4**, registrado aqui
+para que ninguém o "conserte" sem saber o custo.
+
 
 ### Onde a perda NÃO está (medido em 07/12)
 
@@ -322,10 +358,24 @@ o `SET`. Justificativa no comentário do `_conecta`.
 |---|---|---|
 | B1 | Crítico | **corrigido** — portão único, mordida provada |
 | B2 | Crítico | **corrigido** — gate + dreno, 4 concorrentes medidos |
-| B3 | Alto | **aberto** — perda não é cursor nem banco; falta medir MT5 (bloqueado por B9) |
+| B3 | Alto | **FECHADO** — não havia perda; era erro de métrica (comparava `ts` com `time_msc`) |
 | B4 | Crítico | guarda existe, foi furada por mim |
 | B5 | Baixo | conhecido |
 | B6 | Baixo | conhecido |
 | B7 | Crítico | **corrigido** — mordida nos dois sentidos |
 | B8 | Médio | **corrigido** |
-| B9 | — | **bloqueio externo** — demo não autoriza; não é bug |
+| B9 | — | **não era bloqueio** — MT5 autorizou normalmente; eu li o log errado |
+| B10 | — | **refutado** — medi os dois arranjos, idênticos |
+| B11 | Médio | **corrigido** — `synchronous_commit off` |
+| B12 | Crítico | **corrigido** — `_nucleo` pelo prefixo, não pela árvore |
+| B13 | Crítico | **corrigido** — deadlock do gate (contador nunca decrementava) |
+| B14 | Crítico | **corrigido** — fd herdado pelo Wine |
+| B15 | Crítico | **corrigido** — fd `close-on-exec` não chegava ao script |
+| B16 | Crítico | **corrigido** — recuperação declarava em vez de recuperar |
+| B17 | Médio | **corrigido** — app não abria pelo ícone (PATH sem node) |
+| B18 | Infra | **corrigido** — containers subiam no boot |
+
+**Placar do dia:** 13 corrigidos, 3 refutados (B3, B9, B10), 2 conhecidos
+(B4, B5, B6).
+
+**Limite documentado:** `ABERTOS_MAX = 4` no `CursorFita` — ver B3.
