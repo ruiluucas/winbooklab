@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { BarraOperacao } from './BarraOperacao';
+import { ModalFechar } from './ModalFechar';
 import { BotaoJanela, Pilula, selPilulas } from './Titlebar.partes';
 import { useMercado } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
@@ -15,7 +16,11 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
   const estado = useConexao((s) => s.estado);
   const url = useConexao((s) => s.url);
   const [maximizada, setMaximizada] = useState(false);
+  // Card de fechamento (07/12/2026 — pedido do dono): o "X" deixou de fechar
+  // direto e passou a perguntar o que desligar junto.
+  const [perguntaFechar, setPerguntaFechar] = useState(false);
   const dados = useMercado('status', selPilulas);
+  const pedeFechar = () => setPerguntaFechar(true);
 
   useEffect(() => {
     let vivo = true;
@@ -82,8 +87,15 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
           titulo={maximizada ? 'Restaurar' : 'Maximizar'}
           aoClicar={janela.max}
         />
-        <BotaoJanela icone="fechar" titulo="Fechar" fechar aoClicar={janela.close} />
+        <BotaoJanela icone="fechar" titulo="Fechar" fechar aoClicar={pedeFechar} />
       </div>
+
+      <ModalFechar
+        aberto={perguntaFechar}
+        aoCancelar={() => setPerguntaFechar(false)}
+        aoFecharTudo={() => janela.fecharCom?.('tudo')}
+        aoFecharSoApp={() => janela.fecharCom?.('app')}
+      />
     </header>
   );
 }

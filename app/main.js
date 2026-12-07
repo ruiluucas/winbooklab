@@ -162,7 +162,19 @@ function createWindow() {
 // ---------- janela ----------
 ipcMain.on('win-min', () => win && win.minimize());
 ipcMain.on('win-max', () => { if (!win) return; win.isMaximized() ? win.unmaximize() : win.maximize(); });
-ipcMain.on('win-close', () => win && win.close());
+// FECHAR COM ESCOLHA (07/12/2026)
+//   O card da titlebar pergunta se o operador quer desligar TUDO (containers +
+//   MT5 + ponte) ou só a stack do app. A escolha chega aqui ANTES do
+//   `win.close()`, e o `before-quit` abaixo a lê.
+//
+//   'tudo' é o que o dono pediu hoje; o default (sem escolha) continua sendo o
+//   comportamento de 04/12 — preservar o MT5 — porque um fechamento por outro
+//   caminho (kill, logout, Cmd+Q) não deve matar a sessão da corretora.
+let fecharComo = null;
+ipcMain.on('win-close', (_e, modo) => {
+  if (modo === 'tudo' || modo === 'app') fecharComo = modo;
+  if (win) win.close();
+});
 ipcMain.handle('win-is-max', () => (win ? win.isMaximized() : false));
 
 // ---------- stack (MT5, ponte, core, banco) ----------
@@ -312,23 +324,28 @@ app.on('before-quit', (evento) => {
 
   st.estado().then((e) => {
     const temAlgo = Object.values(e || {}).some((p) => p && p.noAr);
-    if (!temAlgo) {
+    // "FECHAR TUDO" do card (07/12/2026)
+    //   Mesmo sem nada no ar a ordem precisa rodar: o MT5 e a ponte NÃO
+    //   aparecem como `noAr` no estado do compose quando o app acabou de
+    //   abrir, mas podem estar de pé de uma sessão anterior — e o operador
+    //   clicou em "Fechar tudo" justamente para não deixá-los.
+    const tudo = fecharComo === 'tudo';
+    if (!temAlgo && !tudo) {
       clearTimeout(trava);
       return;                     // nada para limpar: deixa o quit normal
     }
     evento.preventDefault();
-    // FECHA A STACK, PRESERVA O MT5 (04/12/2026)
-    //   Pedido do dono: fechar o app desliga core, andaime e banco, mas o
-    //   MT5 pode sobreviver — ele é o terminal de operação e o operador o
-    //   fecha quando quiser.
+    // FECHA A STACK (04/12/2026, revisto em 07/12)
+    //   `fecharApp` para o core, o andaime e o banco e PRESERVA mt5 e ponte.
+    //   `tudo` (card "Fechar tudo") põe mt5 e ponte na ordem e roda o
+    //   `matarWine()`, encerrando o terminal junto.
     //
-    //   `fecharApp` tira mt5 e ponte da ordem e PULA `matarWine()`, que é o
-    //   `wineserver -k` que matava o terminal. O MT5 nasce com
-    //   `start_new_session=True`, então não está na árvore do app: ele
-    //   sobrevive por construção, não por sorte.
+    //   O default continua sendo preservar o MT5: um fechamento que não veio
+    //   do card (kill, logout) não deve matar a sessão da corretora — em
+    //   07/12 sete reinícios custaram tempo de captura.
     //
-    //   O banco ENTRA aqui (antes era `comBanco:false`).
-    st.derrubar({ fecharApp: true })
+    //   O banco ENTRA em ambos os casos (antes era `comBanco:false`).
+    st.derrubar(tudo ? { tudo: true } : { fecharApp: true })
       .catch(() => { /* fecha de qualquer forma */ })
       .finally(() => { clearTimeout(trava); libera(); });
   }).catch(() => { clearTimeout(trava); /* estado falhou: não bloqueia */ });

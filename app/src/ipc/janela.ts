@@ -8,6 +8,8 @@ export interface PonteJanela {
   min: () => void;
   max: () => void;
   close: () => void;
+  /** Fecha levando a escolha do card: 'tudo' encerra também MT5 e ponte. */
+  fecharCom?: (modo: 'tudo' | 'app') => void;
   isMax: () => Promise<boolean>;
   onState: (cb: (maximizada: boolean) => void) => () => void;
 }
@@ -27,6 +29,7 @@ export const janela: PonteJanela = {
   min: () => window.win?.min(),
   max: () => window.win?.max(),
   close: () => window.win?.close(),
+  fecharCom: (modo) => window.win?.fecharCom?.(modo),
   isMax: async () => (window.win ? window.win.isMax() : false),
   onState: (cb) => (window.win ? window.win.onState(cb) : () => {}),
 };

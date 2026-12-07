@@ -495,6 +495,12 @@ async function subirTudo() {
 /**
  * Derruba a stack na ordem inversa.
  *
+ * `tudo` (07/12/2026 — pedido do dono: "ao clicar em Fechar, fechar todos os
+ *        containers e metatrader junto")
+ *   Quando `true`, MT5 e PONTE ENTRAM na ordem (ao contrário de `fecharApp`)
+ *   e o `matarWine()` roda dentro do passo `mt5`. É a única opção que deixa a
+ *   máquina sem nenhum processo do projeto.
+ *
  * `fecharApp` (04/12/2026 — pedido do dono: "ao apertar no exit do app,
  * desligar tudo menos o MT5, que pode sobreviver sem o app")
  *   Quando `true`:
@@ -514,8 +520,23 @@ async function derrubar(opcoes = {}) {
   const passos = [];
   let ordem;
 
-  if (opcoes.fecharApp) {
-    // Ordem do dono: core, andaime, db. MT5 e ponte ficam.
+  if (opcoes.tudo) {
+    // ORDEM DO DONO (07/12/2026): "ao clicar em Fechar, fechar todos os
+    // containers e metatrader junto".
+    //
+    // Diferença de `fecharApp`: aquele PRESERVA mt5 e ponte (o terminal
+    // sobrevive ao app desde 04/12). Aqui o operador confirmou no card que
+    // quer desligar TUDO — então mt5 e ponte entram na ordem e o
+    // `matarWine()` roda por dentro do passo `mt5`.
+    //
+    // Ordem inversa da subida (o que depende dos outros cai primeiro):
+    // core -> andaime -> db -> ponte -> mt5. A PONTE cai antes do MT5 porque
+    // é ela que segura a conexão RPyC; matar o terminal antes deixaria
+    // sockets em CLOSE-WAIT do lado Wine, que foi medido em 07/12 (77 presos
+    // sobreviventes ao kill da ponte).
+    ordem = ['core', 'andaime', 'db', 'ponte', 'mt5'];
+  } else if (opcoes.fecharApp) {
+    // Ordem padrão de fechar o app: core, andaime, db. MT5 e ponte ficam.
     ordem = ['core', 'andaime', 'db'];
   } else if (opcoes.comBanco) {
     ordem = ['core', 'db', 'andaime', 'ponte', 'mt5'];

@@ -30,7 +30,7 @@ export interface StackApiPublica {
   estado(): Promise<EstadoStack>;
   subir(peca: NomePeca): Promise<Resposta>;
   subirTudo(): Promise<Resposta>;
-  derrubar(opcoes?: { comBanco?: boolean }): Promise<Resposta>;
+  derrubar(opcoes?: { comBanco?: boolean; tudo?: boolean; fecharApp?: boolean }): Promise<Resposta>;
   abrirApp(): Promise<Resposta>;
   arranque(): Promise<Resposta>;
 }

@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('win', {
   min: () => ipcRenderer.send('win-min'),
   max: () => ipcRenderer.send('win-max'),
   close: () => ipcRenderer.send('win-close'),
+  // Fechar com ESCOLHA (07/12/2026). O `close` acima é o fechamento padrão
+  // (preserva MT5); este leva a decisão do card: 'tudo' encerra também o
+  // MetaTrader e a ponte.
+  fecharCom: (modo) => ipcRenderer.send('win-close', modo),
   isMax: () => ipcRenderer.invoke('win-is-max'),
   onState: (cb) => {
     const h = (_e, v) => cb(v);
