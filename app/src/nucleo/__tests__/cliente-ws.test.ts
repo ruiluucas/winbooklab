@@ -3,6 +3,24 @@
 //
 // Servidor WebSocket de verdade (node tem WebSocket global): prova que a fachada
 // nao mudou em relacao ao nucleo JS original.
+//
+// AMBIENTE `node` NESTE ARQUIVO (07/12/2026 — medido)
+//   O vitest.config.mts roda o projeto inteiro em `jsdom`. O jsdom substitui o
+//   global `Event` por uma classe própria, e o `WebSocket` do undici (o nativo
+//   do Node) faz `super.dispatchEvent(new Event(...))` checando a instância
+//   contra a classe do Node. Resultado:
+//
+//       TypeError: The "event" argument must be an instance of Event.
+//       Received an instance of Event
+//       ERR_INVALID_ARG_TYPE  em WebSocket.dispatchEvent
+//
+//   O erro não estava no teste nem no ClienteWS — estava em misturar dois
+//   runtimes num arquivo que só usa `node:http`, `node:crypto` e `node:net`.
+//   Em ambiente `node` o `Event` é o mesmo dos dois lados.
+//
+//   A alternativa (passar o `Event` do Node de volta ao global antes de rodar)
+//   foi descartada: remexer globais do jsdom afeta os outros testes do worker.
+// @vitest-environment node
 import { afterAll, describe, expect, test } from 'vitest'
 import { ClienteWS } from '../reconexao'
 import { servidorFalso, type ServidorFalso } from './servidor-falso'
