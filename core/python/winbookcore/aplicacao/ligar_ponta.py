@@ -32,6 +32,7 @@ FALHA NA PONTA
 """
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Protocol, runtime_checkable
 
@@ -357,13 +358,38 @@ class LigarPonta:
 
         Falha de banco não impede ligar: `ler_mids_do_dia` devolve [] e o dia
         cresce só com a fita, como sempre foi quando o banco estava fora.
+
+        POR QUE NÃO GRAVA EM `ponte_erro` (07/12/2026 — medido)
+            Antes, o `except` aqui escrevia `sessao.ponte_erro =
+            "historico: ..."`. Só que `_aquece()` roda DEPOIS de
+            `s.ponte = "ligando"` e o `_abrir` limpa `ponte_erro` ANTES de
+            chamar `prepara()` — então este era o único ponto que sujava o
+            campo no caminho de sucesso, e nada depois o limpava.
+
+            Medido com banco fora e ponta sã:
+
+                ack: True
+                ponte: ligada
+                ponte_erro: 'historico: conexao ao banco caiu'
+
+            O app lê os dois campos e mostra **"falhou: mt5"** — com a captura
+            rodando e os ticks entrando. Falso positivo permanente no painel,
+            porque `ponte` fica "ligada" e ninguém reabre para limpar.
+
+            O histórico é apenas o aquecimento do dia (mids anteriores). Perder
+            isso degrada a regra nas primeiras janelas, mas NÃO é falha da
+            ponta — o nome do campo é `ponte_erro` e o valor mentia sobre ele.
+            Vai para o log, onde é diagnóstico, não para o painel, onde é
+            alarme.
         """
         if self.provedor is None or self.sessao.ja_tem_dia():
             return
         try:
             mids = self.provedor()
         except Exception as e:  # noqa: BLE001
-            self.sessao.ponte_erro = f"historico: {_tipo(e)}"
+            # Degradação registrada, não disfarçada de falha da ponte.
+            logging.getLogger(__name__).warning(
+                "aquecimento sem historico: %s", _tipo(e))
             return
         if mids:
             self.sessao.aquecer(mids)
