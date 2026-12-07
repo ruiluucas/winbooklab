@@ -52,6 +52,28 @@ CHECAGEM_LEITURA_S = float(os.getenv("WBL_CHECAGEM_LEITURA_S", "2.0"))
 # tentativas em `CHECAGEM_LEITURA_S` (o MESMO intervalo do vigia, para um
 # teste não depender de adivinhar dois números).
 TENTATIVAS_SEM_ESPERA = 10
+
+# BACKOFF DE REABERTURA (07/12/2026 — medido: 187 reaberturas em 40 min)
+#
+#   Com o MT5 vivo mas MUDO (`ponte ok`, book e tick parados) o laço fechava e
+#   reabria a ponta a cada 10 s, para sempre. Medido: p50 = 10 s entre
+#   fechamentos, 187 vezes em 2.443 s (4,61/min; 6/min no regime estável).
+#
+#   Cada ciclo abre DUAS conexões RPyC. O histórico desse mesmo módulo
+#   (`coletor.py:147-158`) registra que reconexão em rajada levou o
+#   `mt5server.exe` a 2.300 ms por chamada e a coleta a ZERO (+107 fds/s,
+#   1.374 conexões ESTAB). Insistir contra um feed mudo pode transformar
+#   "MT5 mudo" em "MT5 recusa".
+#
+#   O backoff interno (`_trata_falha`) NÃO pega isto: ele só dispara quando a
+#   fonte LEVANTA erro. Aqui a ponte responde `ok` — é o mesmo erro do P1,
+#   noutra camada: confundir "respondeu" com "entregou".
+#
+#   Os três números abaixo existem para isso. Antes, `TENTATIVAS_SEM_ESPERA`
+#   era documentado e não lido por ninguém, e `_tentativas_rapidas` era
+#   inicializado e nunca incrementado.
+REABERTURAS_ATE_DESISTIR = 8      # 8 degraus: 10,20,40,80,160,320,320,320 s
+ESPERA_SEM_DADO_TETO_S = 320.0    # ~5,3 min entre tentativas no pior caso
 # p99,9 do intervalo entre ticks observado NO PREGÃO (10h-17h), medido em
 # 20/11 sobre os 4 dias gravados: 0,481 s (p99 = 0,219 s; p99,99 = 2,50 s).
 # Constante escrita aqui, e não consultada do banco a cada boot: o coletor não
@@ -92,6 +114,72 @@ def configura_log(nivel: str):
         force=True)
 
 
+class CicloSemDado:
+    """Backoff do ciclo fechar/reabrir quando o feed para (07/12/2026).
+
+    Separado do `Core` para poder ser testado sem asyncio, sem ponte e sem
+    banco: a política é aritmética pura, e é ela que estava errada.
+
+    O PROBLEMA QUE RESOLVE
+        Com o MT5 vivo mas MUDO (`ponte ok`, book e tick parados), o laço
+        fechava e reabria a ponta a cada 10 s, INDEFINIDAMENTE. Medido:
+        187 fechamentos em 2.443 s. Cada ciclo abre duas conexões RPyC contra
+        o `mt5server.exe` — o mesmo padrão de carga que `coletor.py:147-158`
+        registra ter levado o servidor a 2.300 ms/chamada e a coleta a zero.
+
+        O backoff interno (`_trata_falha`) não pega: ele reage a EXCEÇÃO.
+        Aqui a ponte responde `ok`; o silêncio é do dado.
+
+    AS TRÊS REGRAS
+        1. A espera cresce a cada falha: 10, 20, 40, … até o teto.
+        2. Depois de `REABERTURAS_ATE_DESISTIR`, PARA de reabrir — mas só até
+           chegar dado novo. Desistir de vez seria pior: o furo viraria
+           permanente em vez de atrasado.
+        3. Qualquer leitura COM dado zera. Sem isso a correção vira latch e um
+           silêncio de manhã deixaria o sistema em espera máxima à tarde.
+    """
+
+    def __init__(self, inicial_s: float | None = None,
+                 teto_s: float | None = None,
+                 ate_desistir: int | None = None):
+        self._inicial = (ESPERA_SEM_DADO_S if inicial_s is None else inicial_s)
+        self._teto = (ESPERA_SEM_DADO_TETO_S if teto_s is None else teto_s)
+        self._ate = (REABERTURAS_ATE_DESISTIR if ate_desistir is None
+                     else ate_desistir)
+        self._falhas = 0
+
+    # ---- leitura de estado (o laço consulta estas) --------------------
+    def espera_inicial_s(self) -> float:
+        return self._inicial
+
+    def espera_teto_s(self) -> float:
+        return self._teto
+
+    def espera_atual_s(self) -> float:
+        """Quanto esperar AGORA. Cresce a cada falha, satura no teto."""
+        if self._falhas <= 0:
+            return self._inicial
+        return min(self._inicial * (2 ** (self._falhas - 1)), self._teto)
+
+    def deve_reabrir(self) -> bool:
+        """Ainda vale a pena fechar e reabrir a ponta?"""
+        return self._falhas < self._ate
+
+    def falhas(self) -> int:
+        """Quantos ciclos sem dado seguidos (para o log)."""
+        return self._falhas
+
+    # ---- transições ---------------------------------------------------
+    def registra_falha(self) -> float:
+        """Um ciclo sem dado. Devolve quanto esperar até o próximo."""
+        self._falhas += 1
+        return self.espera_atual_s()
+
+    def registra_sucesso(self) -> None:
+        """Chegou dado. Volta ao primeiro degrau — não é latch."""
+        self._falhas = 0
+
+
 class Core:
     """Orquestra o ciclo. A lógica está nas camadas; aqui é só o ritmo."""
 
@@ -107,6 +195,8 @@ class Core:
         self._ponta_tentada = None
         self._proxima_checagem = 0.0
         self._tentativas_rapidas = 0
+        #: Backoff do ciclo fechar/reabrir quando o feed fica mudo (07/12/2026).
+        self.ciclo_sem_dado = CicloSemDado()
 
     @property
     def estado(self):
@@ -304,13 +394,43 @@ class Core:
                     # os DOIS pararam (ou o terminal caiu): fechar é honesto —
                     # melhor o painel dizer "sem dado há X" do que mostrar
                     # preço velho como se estivesse lendo.
-                    log.warning("ponta sem dado: book e tick parados, fechando")
+                    espera = self.ciclo_sem_dado.registra_falha()
+                    if not self.ciclo_sem_dado.deve_reabrir():
+                        # BACKOFF ESGOTADO (07/12/2026 — 187 reaberturas em 40 min)
+                        #   Insistir em reabrir um feed MUDO abre duas conexões
+                        #   RPyC a cada ciclo contra o mt5server.exe — o mesmo
+                        #   padrão de carga que já o derrubou (coletor.py:147).
+                        #   Passado o teto, para de fechar/reabrir e só relê o
+                        #   feed existente; o dado que voltar reseta o ciclo.
+                        log.error(
+                            "feed mudo há %d tentativas: PARO de reabrir a ponta. "
+                            "Leio o feed existente; dado novo reseta. "
+                            "Próxima tentativa em %.0f s.",
+                            REABERTURAS_ATE_DESISTIR, espera)
+                        self._proxima_checagem = time.time() + espera
+                        await asyncio.sleep(min(espera, 1.0))
+                        continue
+                    log.warning(
+                        "ponta sem dado: book e tick parados, fechando "
+                        "(tentativa %d/%d, próxima em %.0f s)",
+                        self.ciclo_sem_dado.falhas(),
+                        REABERTURAS_ATE_DESISTIR, espera)
                     await asyncio.to_thread(app.ponta.fechar, False)
                     # recuperação AUTOMÁTICA: canal separado do operador
                     app.ponta.pedir_reabrir_vigia()
-                    self._proxima_checagem = time.time() + ESPERA_SEM_DADO_S
-                    await asyncio.sleep(ESPERA_SEM_DADO_S * 0.1)
+                    self._proxima_checagem = time.time() + espera
+                    await asyncio.sleep(min(espera * 0.1, 1.0))
                     continue
+                # CHEGOU DADO: zera o backoff (07/12/2026)
+                #   Sem isto a correção viraria latch: um silêncio de manhã
+                #   deixaria o sistema em espera máxima pelo resto do pregão,
+                #   trocando um defeito (reabrir demais) por outro (reagir de
+                #   menos). O reset é o que torna a escalada segura.
+                if self.ciclo_sem_dado.falhas():
+                    log.info("feed voltou após %d tentativa(s) sem dado: "
+                             "backoff zerado",
+                             self.ciclo_sem_dado.falhas())
+                    self.ciclo_sem_dado.registra_sucesso()
                 if muda["qualquer"]:
                     # UM fluxo parou, o outro continua. NÃO fechar: fechar
                     # mataria o que está bom. Marca o degradado e tenta
