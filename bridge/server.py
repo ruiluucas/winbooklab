@@ -517,6 +517,76 @@ class MT5Service(rpyc.Service):
         # coletor ficava com n_tick=0.
         return _plano(_converte_ticks(ticks))
 
+    def exposed_copy_ticks_range(self, symbol: str, de_epoch_s: int,
+                                 ate_epoch_s: int, flags: int,
+                                 permitir_ao_vivo: bool = False):
+        """Negocios numa JANELA, sem teto de contagem (07/12/2026).
+
+        POR QUE ESTA FUNCAO EXISTE
+            `copy_ticks_from` recebe `count` e TRUNCA nele. Na auditoria do M1
+            de 07/12 ficou medido:
+
+                copy_ticks_from(09:43) -> 1000 registros (TETO)
+                banco em 09:43         -> 2659 registros
+
+            O banco tinha 2,6x mais que a consulta conseguia ler. Todo minuto
+            de RAJADA ficava inauditavel — justamente quando o dado importa.
+            E o pior: ler os 1000 truncados como se fossem o total produziu um
+            "vies de -7.753 pts" que era artefato da leitura, nao do sistema.
+
+        POR QUE NAO PAGINAR O `copy_ticks_from`
+            O cursor e `from_epoch_s`, com resolucao de SEGUNDO — e um segundo
+            tem centenas de ticks. Paginar rebobina: a tentativa devolveu
+            9.932 registros num minuto que tem ~8.700. Duplica em vez de
+            completar.
+
+        GUARDA CONTRA MIM MESMO — `permitir_ao_vivo` (07/12/2026)
+            Esta funcao DERRUBOU A CAPTURA no dia em que nasceu. Medido: rodar
+            uma varredura de 30 min durante o pregao travou a ponte, o coletor
+            entrou em reconexao em loop (454 conexoes em 1 min, 62 presas) e
+            **16 minutos de pregao foram perdidos (10:13-10:29)**.
+
+            Causa: `copy_ticks_range` VARRE o intervalo e e ordens de grandeza
+            mais lento que `copy_ticks_from`; o `ThreadedServer` serializa por
+            conexao, entao o coletor ficou esperando atras da auditoria.
+
+            Guarda: recusa se houver cliente conectado na porta do core (8765),
+            que e o sinal de captura ao vivo. Rodar em horario morto nao muda
+            nada; rodar no pregao custa dado. `permitir_ao_vivo=True` existe
+            para quem SOUBER o que esta fazendo — e o nome e o aviso.
+
+        `flags`: COPY_TICKS_INFO(1), COPY_TICKS_TRADE(2), COPY_TICKS_ALL(-1).
+        Devolve JSON plano, nunca ndarray — ver `_converte_ticks`.
+        """
+        import socket  # noqa: PLC0415
+
+        if not permitir_ao_vivo:
+            # Cliente conectado ao WebSocket do core = captura rodando.
+            # Porta configurável só para o teste poder usar uma livre (a 8765
+            # está ocupada pelo core real enquanto o pregão roda).
+            #
+            # O GUARDA VEM ANTES DO IMPORT DO MT5: ele precisa poder recusar
+            # sem tocar o Wine. Se o import viesse primeiro, a guarda nunca
+            # rodaria fora do Windows e o defeito voltaria pela porta dos
+            # fundos.
+            import os  # noqa: PLC0415
+            porta = int(os.environ.get("WBL_PORTA_CORE", "8765"))
+            try:
+                with socket.create_connection(("127.0.0.1", porta), 0.5):
+                    ativo = True
+            except OSError:
+                ativo = False
+            if ativo:
+                return _plano({"erro": "captura ao vivo: copy_ticks_range "
+                                      "trava a ponte e custa dado. Rode fora "
+                                      "do pregao ou passe permitir_ao_vivo=1."})
+
+        import MetaTrader5 as mt5  # noqa: PLC0415 — so existe dentro do Wine
+
+        ticks = mt5.copy_ticks_range(symbol, int(de_epoch_s),
+                                     int(ate_epoch_s), int(flags))
+        return _plano(_converte_ticks(ticks))
+
     def exposed_copy_rates_range(self, symbol: str, timeframe: int,
                                  de_epoch_s: int, ate_epoch_s: int):
         """Barras OHLC NATIVAS do MT5 — a fonte que o grafico dele desenha.
