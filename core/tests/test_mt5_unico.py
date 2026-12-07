@@ -59,11 +59,16 @@ def _stat(raiz: Path, pid: int, comm: str, ppid: int, inicio: int) -> None:
 
 
 def _proc(raiz: Path, pid: int, comm: str, cmdline: bytes, *,
-          threads: int = 1, ppid: int = 1, inicio: int | None = None) -> None:
+          threads: int = 1, ppid: int = 1, inicio: int | None = None,
+          environ: bytes | None = None) -> None:
     d = raiz / str(pid)
     d.mkdir(parents=True, exist_ok=True)
     (d / "comm").write_text(comm + "\n")
     (d / "cmdline").write_bytes(cmdline)
+    # `environ` é como o `wineserver` carrega o WINEPREFIX — não tem o
+    # caminho na cmdline (07/12/2026).
+    if environ is not None:
+        (d / "environ").write_bytes(environ)
     if not (d / "stat").exists():
         _stat(raiz, pid, comm, ppid, pid if inicio is None else inicio)
     t = d / "task"
@@ -73,12 +78,36 @@ def _proc(raiz: Path, pid: int, comm: str, cmdline: bytes, *,
 
 
 def _terminal(raiz: Path, posix: int, *, portable: bool = True,
-              threads: int = 9, inicio: int | None = None) -> None:
-    """Um terminal MT5 completo: núcleo `wine` + `main` terminal64.exe."""
-    cmd = (b"\x00wine\x00/home/u/.local/share/mt5/wineprefix/drive_c/Program Files/"
+              threads: int = 9, inicio: int | None = None,
+              prefixo: str = "/home/u/.local/share/mt5/wineprefix") -> None:
+    """Um terminal MT5 completo: `wineserver` + `main` terminal64.exe.
+
+    MUDANÇA DE ESTRUTURA (07/12/2026) — a árvore antiga não refletia o host.
+        Antes o `wineserver` era o PAI do `main`. Medi o MT5 real em execução
+        neste host (Wine 11):
+
+            pid=154602 comm='main'      ppid=757
+            pid=757    comm='systemd'   ppid=1
+            pid=154604 comm='wineserver'
+
+        O `main` é filho do **systemd** e o `wineserver` é **irmão**, não
+        ancestral. O `_nucleo` antigo subia por PPIDs procurando "wine" e
+        devolvia `None` para um MT5 vivo — o portão achava que não havia
+        terminal e se recusava a subir a ponte.
+
+        O agrupamento agora é por PREFIXO do wine (lido da cmdline do
+        `terminal64.exe` e do `environ` do `wineserver`). A árvore de teste
+        acompanha: ambos ganham o mesmo prefixo, sem relação de parentesco.
+    """
+    pre = prefixo.encode()
+    cmd = (b"\x00wine\x00" + pre + b"/drive_c/Program Files/"
            b"MetaTrader 5/terminal64.exe" + (b"\x00--portable" if portable else b""))
-    _proc(raiz, posix, "wine", b"\x00wine\x00", inicio=inicio)
-    _proc(raiz, posix + 1, "main", cmd, threads=threads, ppid=posix, inicio=inicio)
+    # O `wineserver` recebe o prefixo por `environ`, como no Wine real.
+    _proc(raiz, posix, "wineserver", b"\x00wineserver\x00", inicio=inicio,
+          environ=b"WINEPREFIX=" + pre + b"\x00")
+    # O `main` recebe o prefixo pela cmdline — e o pai é o systemd (ppid=1),
+    # não o wineserver. É essa a forma que quebrou o `_nucleo` antigo.
+    _proc(raiz, posix + 1, "main", cmd, threads=threads, ppid=1, inicio=inicio)
 
 
 @pytest.fixture
@@ -104,7 +133,11 @@ class TestNucleoEoficial:
         a unidade: um terminal MT5 = um núcleo.
         """
         _terminal(arvore, 900001)
-        _proc(arvore, 900003, "main", b"\x00wine\x00...\\terminal64.exe", ppid=900001)
+        # Relançamento do próprio MT5: cmdline curta, sem o caminho do prefixo.
+        # O vínculo com o núcleo vem do `environ` — é assim que o Wine faz.
+        _proc(arvore, 900003, "main", b"\x00wine\x00...\\terminal64.exe",
+              ppid=900001,
+              environ=b"WINEPREFIX=/home/u/.local/share/mt5/wineprefix\x00")
         assert mt5_unico.terminais() == {900001: [900002, 900003]}
         assert len(mt5_unico.terminais_abertos()) == 1
 
@@ -115,9 +148,17 @@ class TestNucleoEoficial:
         `--portable`, autenticação abortada) e o app lançou outro, que é o que
         serve de fato e o que o app está esperando. `pids[0]` (mais antigo)
         manteria o lixo e mataria o bom.
+
+        DOIS PREFIXOS, DOIS NÚCLEOS (07/12/2026)
+            O núcleo é identificado pelo WINEPREFIX. Dois terminais com o
+            MESMO prefixo são o mesmo núcleo — e a poda não mataria um deles,
+            porque não são dois, são um relançando. Para simular DOIS
+            terminais de fato, cada um precisa do seu prefixo.
         """
-        _terminal(arvore, 100, portable=False, inicio=100)   # velho, SEM sessão
-        _terminal(arvore, 200, portable=True, inicio=200)    # o bom
+        _terminal(arvore, 100, portable=False, inicio=100,
+                  prefixo="/home/u/.local/share/mt5/wineprefix-velho")
+        _terminal(arvore, 200, portable=True, inicio=200,
+                  prefixo="/home/u/.local/share/mt5/wineprefix")
         # registro = PID do `main` do bom (201), como `_lancar_terminal`
         # grava; aceitar o núcleo (200) também tem que casar.
         (tmp_path / "terminal.pid").write_text("201\n")
@@ -139,12 +180,19 @@ class TestNucleoEoficial:
         `os.listdir("/proc")` é ordem de hash do diretório, não cronológica —
         `pids[0] = o mais antigo` do `lock_ponte.py` era falso por construção.
         Aqui o PID maior começou antes e tem que ganhar.
+
+        IDENTIDADE DO NÚCLEO (07/12/2026): o `escolher_oficial` devolve o PID
+        do NÚCLEO, que agora é o `wineserver` (301 e 401) — não mais o pai
+        `wine`, cujo PID não existe nesta árvore. O starttime é ajustado no
+        núcleo, que é o que o `_inicio()` lê.
         """
         _terminal(arvore, 300, portable=False)
         _terminal(arvore, 400, portable=False)
-        _stat(arvore, 400, "wine", 1, 111)     # começou antes
-        _stat(arvore, 300, "wine", 1, 999)     # começou depois
-        assert mt5_unico.escolher_oficial() == 401
+        # O `_inicio()` lê o starttime do NÚCLEO (o `wineserver`). Ajustar
+        # aqui é o que define a ordem — o `main` não entra no desempate.
+        _stat(arvore, 301, "wineserver", 1, 111)     # começou antes
+        _stat(arvore, 401, "wineserver", 1, 999)     # começou depois
+        assert mt5_unico.escolher_oficial() == 301
 
     def test_terminal_estavel_exige_mais_de_5_threads(self, arvore):
         """Bootstrap (1-2 threads) não conta: é a mesma regra do `abrir_mt5`."""
@@ -242,8 +290,12 @@ class TestCorrida:
         # 802, o teste ainda exercita a comparação núcleo/publicado que
         # matava o oficial (bug encontrado aqui: `pids[0]==804` vs `802`).
         (tmp_path / "terminal.pid").write_text("805\n")
+        # PREFIXO ÚNICO POR TERMINAL (07/12/2026): o núcleo é o prefixo. Sete
+        # terminais com o mesmo prefixo são UM núcleo — a poda não teria o que
+        # matar, e o teste provaria o contrário do que diz provar.
         for k in range(7):
-            _terminal(arvore, 800 + 2 * k)
+            _terminal(arvore, 800 + 2 * k,
+                      prefixo=f"/home/u/.local/share/mt5/prefixo-{k}")
         mortos: list[int] = []
 
         def kill_fake(pid, sig):
@@ -274,9 +326,13 @@ class TestCorrida:
         # de 1005 atualiza o `stat` do núcleo; sem ele, o gate não vê o
         # registrado como existente. Aqui o registro aponta para o próprio
         # fake: 1005 (main) cujo núcleo é 1006.
-        for posix in (1000, 1002):
-            _terminal(arvore, posix)
-        _terminal(arvore, 1005)          # núcleo 1005, main 1006
+        # PREFIXO ÚNICO POR TERMINAL (07/12/2026): o núcleo é o prefixo — sem
+        # isso os três viram UM núcleo e não há duplicado a podar.
+        for k, posix in enumerate((1000, 1002)):
+            _terminal(arvore, posix,
+                      prefixo=f"/home/u/.local/share/mt5/prefixo-dup-{k}")
+        _terminal(arvore, 1005,
+                  prefixo="/home/u/.local/share/mt5/prefixo-oficial")
         (tmp_path / "terminal.pid").write_text("1006\n")
 
         import shutil

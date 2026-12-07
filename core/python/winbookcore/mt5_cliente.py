@@ -537,14 +537,26 @@ class ClienteMT5:
 
     #: Pedaço de tempo por chamada de `copy_ticks_range`, em segundos.
     #:
+    #: 15 S, NÃO 60 (07/12/2026 — medido ao vivo)
+    #:   Com 60 s, a recuperação de uma lacuna de 39 s virava UM pedaço que não
+    #:   cabia no `sync_request_timeout` de 20 s do cliente:
+    #:
+    #:       14:38:29 WARNING recuperacao [1796654250,1796654254] falhou
+    #:                apos 20.0s: result expired
+    #:
+    #:   O gate da ponte estava disposto a esperar 40 s; quem desistia era o
+    #:   SOCKET do cliente, com 20. O pedaço não pode passar do menor dos dois.
+    #:
+    #:   15 s dá folga de 5 s sobre a varredura medida (1 s de intervalo custa
+    #:   ~0,2 s no MT5) e mantém a chamada bem abaixo dos 20 s do socket. Uma
+    #:   lacuna de 60 s vira 4 pedaços rápidos em vez de 1 que expira.
+    JANELA_RANGE_S = 15
     #: MEDIDO 07/12/2026 (o dia em que a recuperação passou a usá-la):
     #:   `copy_ticks_range` VARRE o intervalo e o `ThreadedServer` serializa
     #:   por conexão. Pedir 30 min de fita travou a ponte e o coletor ficou
     #:   esperando atrás da consulta — 454 conexões em 1 min, 16 min de pregão
-    #:   perdidos (10:13-10:29). Um pedaço de 60 s com até ~10.000 ticks cabe
-    #:   no orçamento de parede; mais que isso, a recuperação (que roda NO
+    #:   perdidos (10:13-10:29). Mais que isso, a recuperação (que roda NO
     #:   pregão) vira carga para a própria coleta que ela existe para salvar.
-    JANELA_RANGE_S = 60
 
     #: Teto de pedaços por chamada de `copy_ticks_range`.
     #: 60 s × 30 = 30 min. Acima disso devolve o que tem; quem chamou vê que
@@ -590,8 +602,33 @@ class ClienteMT5:
                 if de >= ate:
                     break
                 fim = min(de + self.JANELA_RANGE_S, ate)
+                # `permitir_ao_vivo=True` — SIM, E É CERTO (07/12/2026)
+                #   Tentei pôr `False` e isso quebraria a recuperação: a
+                #   guarda recusa quando há cliente conectado no core, e
+                #   DURANTE O PREGÃO sempre há. A recuperação roda no pregão
+                #   justamente porque é lá que a lacuna acontece.
+                #
+                #   A guarda foi feita para VARREDURA MANUAL (auditoria), não
+                #   para o caminho de recuperação — que é single-thread, roda
+                #   logo após um poll bem-sucedido e é limitado a janelas de
+                #   `JANELA_RANGE_S`.
                 bruto = exposto(self.simbolo, de, fim, int(flags), True)
                 linhas = self._desembrulha(bruto) or []
+                # "MT5 OCUPADO" NÃO É LISTA (07/12/2026 — medido)
+                #   O gate da ponte devolve
+                #       {"erro": "MT5 ocupado: ... não pegou o lock em 15.0s",
+                #        "servidor_ocupado": True}
+                #   quando outra chamada segura o MT5. Sem este teste, o dict
+                #   seguia como se fosse lista de linhas e estourava mais
+                #   adiante com "string index out of range" — sintoma que
+                #   parecia bug de parsing e é só resposta legítima do gate.
+                #
+                #   `ErroDeFonte` (e não lista vazia): o buraco continua vivo
+                #   para a próxima volta. Devolver `[]` faria o chamador
+                #   acreditar que o MT5 não tinha tick ali e declarar lacuna.
+                if isinstance(linhas, dict):
+                    motivo = str(linhas.get("erro") or linhas)[:160]
+                    raise ErroPonte(f"MT5 ocupado: {motivo}")
                 if not linhas:
                     de = fim
                     continue

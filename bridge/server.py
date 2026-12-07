@@ -228,7 +228,20 @@ TETO_ESPERA_S = 5.0
 #:   Varredura legítima pode passar de 5 s; 15 s dá margem para ela terminar
 #:   sem transformar disputa em falha. Ordem é o caso em que bloqueado é
 #:   PIOR que esperar — perder a janela custa mais que esperar 15 s.
-TETO_TRABALHO_S = 15.0
+#:
+#: 40 s PARA RECUPERAÇÃO DE FITA (07/12/2026 — medido ao vivo)
+#:   Com 15 s, a recuperação de uma lacuna de 14 s (4 pedaços de 60 s) era
+#:   RECUSADA com "MT5 ocupado" enquanto o coletor segurava o gate no poll
+#:   seguinte. Medido: `recuperacao [...] falhou apos 15.0s: string index out
+#:   of range` (o index-error vinha do dict de erro sendo lido como lista,
+#:   corrigido à parte) e a lacuna ficava para sempre.
+#:
+#:   40 s cobre 4 pedaços com folga. O risco de um teto alto é segurar o gate
+#:   — e para isso já existe a PRECLUSAO, que recusa trabalho NOVO depois de
+#:   1 s de posse. O teto e a preclusão trabalham em sentidos opostos e é
+#:   essa combinação que dá o comportamento certo: quem já está rodando pode
+#:   terminar, quem chega depois espera.
+TETO_TRABALHO_S = 40.0
 
 #: OPERAÇÕES DE TRABALHO PODEM PRECLUSAR O GATE (07/12/2026 — medido)
 #:   A varredura de intervalo (`copy_ticks_range`) segura o gate por SEGUNDOS.
@@ -325,28 +338,52 @@ def _obter_gate(teto: float, nome: str, trabalho: bool = False) -> bool:
                 restante = prazo - _t.perf_counter()
                 if restante <= 0:
                     break
-                _GATE_COND.wait(restante)
-                if _GATE_EM_USO:
-                    continue
-                if trabalho:
-                    if _GATE_CURTAS_EM_ESPERA or _GATE_TRABALHOS[0] is not tag:
-                        continue
-                _concede(eu, _t)
-                concedido = True
-                return True
+                # CONDIÇÃO ANTES DE ESPERAR (07/12/2026 — deadlock medido)
+                #   A versão anterior chamava `_GATE_COND.wait(restante)` e só
+                #   então testava. Se o gate ficasse livre ANTES do wait (a
+                #   thread que o soltou notificou enquanto esta ainda não
+                #   estava dormindo), a notificação se perdia e o próximo
+                #   `wait` só voltava no timeout inteiro.
+                #
+                #   Medido ao vivo: `exposed_copy_ticks_range desistiu em 40.0s`
+                #   em 100% das tentativas, enquanto `exposed_ping` (sem gate)
+                #   e `symbol_info_tick` respondiam em 0,00 s. O gate não
+                #   estava preso — a fila de trabalho é que nunca acordava.
+                #
+                #   Agora a condição é avaliada A CADA VOLTA, dormindo ou não,
+                #   e o `wait` tem teto curto: mesmo com notificação perdida,
+                #   a próxima volta em 50 ms reavalia.
+                if not _GATE_EM_USO:
+                    if trabalho:
+                        if not _GATE_CURTAS_EM_ESPERA and _GATE_TRABALHOS \
+                                and _GATE_TRABALHOS[0] is tag:
+                            _concede(eu, _t)
+                            concedido = True
+                            return True
+                    else:
+                        _concede(eu, _t)
+                        concedido = True
+                        return True
+                _GATE_COND.wait(min(restante, 0.05))
         finally:
+            # CONTADOR DA FILA DECREMENTADO EM TODOS OS CAMINHOS QUE ENTRARAM
+            # (07/12/2026). Antes, `_GATE_CURTAS_EM_ESPERA -= 1` só rodava no
+            # ramo `not concedido`. Quando a curta ENTRAVA, o contador ficava
+            # positivo para sempre — e trabalho nunca mais passava, porque o
+            # passo 1 exige `not _GATE_CURTAS_EM_ESPERA`. Um único poll de tick
+            # deixava a recuperação morta até reiniciar a ponte.
+            if trabalho:
+                try:
+                    _GATE_TRABALHOS.remove(tag)
+                except ValueError:
+                    pass
+            else:
+                _GATE_CURTAS_EM_ESPERA = max(0, _GATE_CURTAS_EM_ESPERA - 1)
             if not concedido:
-                if trabalho:
-                    try:
-                        _GATE_TRABALHOS.remove(tag)
-                    except ValueError:
-                        pass
-                else:
-                    _GATE_CURTAS_EM_ESPERA -= 1
                 _GATE_ESPERAS[1] += 1
                 print(f">>> MT5 ocupado: {nome} desistiu em {limite:.1f}s",
                       flush=True)
-                _GATE_COND.notify_all()
+            _GATE_COND.notify_all()
     return False
 
 

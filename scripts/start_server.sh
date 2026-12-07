@@ -133,5 +133,29 @@ XAUTH="$(ls -t /run/user/$(id -u)/xauth_* 2>/dev/null | head -1)"
 # ponte fica viva enquanto o Wine estiver, e o pai que espera vê a porta
 # abrir — a ordem “lock -> espera -> decide” é exatamente a que o incidente
 # provou faltar.
+# FECHA O FD DO LOCK ANTES DO `wine` (07/12/2026 — deadlock MEDIDO)
+#
+#   O `exec` mantinha o fd 3 do flock aberto no processo do Wine. O Wine
+#   REPLICA esse fd para os processos de sistema dele (`services.exe`,
+#   `winedevice.exe`, `plugplay.exe`, `svchost.exe`), que são PERMANENTES.
+#
+#   Resultado medido: o flock ficava ocupado para sempre por processos que
+#   nada têm a ver com a ponte, e toda subida seguinte travava:
+#
+#       $ ls /proc/*/fd | grep ponte.lock
+#       205569 -> services.exe
+#       205572 -> winedevice.exe
+#       205581 -> plugplay.exe
+#       ...
+#       LOCK OCUPADO: BlockingIOError
+#
+#   A ponte não subia mais, nem depois de matar os `python.exe`. Só um
+#   reboot — ou matar o wineserver inteiro — soltava.
+#
+#   O lock é do SCRIPT, não do Wine: o que precisa ser exclusivo é a decisão
+#   "quem sobe a ponte", e ela já foi tomada antes do exec. A partir daqui o
+#   Wine não é mais dono de nada deste lock.
+exec 9>&- 2>/dev/null || true
+
 exec setsid wine "$WINPY/python.exe" "$SERVER_WIN" -p "$PORTA" --host "$BIND" \
   >>"$LOG" 2>&1 </dev/null

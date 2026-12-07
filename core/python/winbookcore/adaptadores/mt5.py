@@ -530,6 +530,21 @@ class FonteMT5:
             linhas = f(int(de_s), int(ate_s), flags=COPY_TICKS_TRADE)
         except Exception as e:  # noqa: BLE001
             raise ErroDeFonte(str(e)) from e
+        # "MT5 OCUPADO" É RESPOSTA VÁLIDA DA PONTE (07/12/2026 — medido)
+        #   O gate da ponte devolve `{"erro": "MT5 ocupado: ... não pegou o
+        #   lock em 15.0s", "servidor_ocupado": True}` quando outra chamada
+        #   segura o MT5. Sem este teste, o `_normaliza_linha` recebia o dict,
+        #   iterava as CHAVES e estourava:
+        #
+        #       recuperacao [...] falhou apos 15.0s: string index out of range
+        #
+        #   O erro era do consumidor, não do gate: o gate estava fazendo o
+        #   trabalho dele (não empilhar). Transformar em lista vazia esconderia
+        #   a lacuna; levantar `ErroDeFonte` mantém o buraco vivo para a
+        #   próxima tentativa, que é o comportamento certo.
+        if isinstance(linhas, dict):
+            motivo = str(linhas.get("erro") or linhas)[:160]
+            raise ErroDeFonte(f"MT5 ocupado na recuperacao: {motivo}")
         if not linhas:
             return []
         return [_normaliza_linha(x) for x in linhas]

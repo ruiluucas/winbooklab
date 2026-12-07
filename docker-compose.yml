@@ -49,7 +49,19 @@ services:
     profiles: ["mt5"]
     image: gmag11/metatrader5_vnc:latest
     container_name: wbl-mt5
-    restart: unless-stopped
+    # SEM RESTART AUTOMÁTICO (07/12/2026 — pedido do dono)
+    #   "não quero containers ligando ao ligar o notebook. devem ser
+    #    abertos apenas quando eu apertar pra ligar"
+    #
+    #   `unless-stopped` NÃO significa "não reinicia": o daemon do Docker é
+    #   `enabled` e sobe no boot; com ele, todo container com
+    #   `unless-stopped` volta sozinho. Medido: ao ligar a máquina,
+    #   `wbl-core` e `wbl-db` subiam sem ninguém pedir.
+    #
+    #   `no` é o único valor que não religa em boot nem após crash — só
+    #   sobe com `docker compose up`. Quem quiser o stack é o `start.sh`
+    #   ou o app, e são eles que sobem.
+    restart: "no"
     ports:
       - "${VNC_PORT:-3000}:3000"
       - "8001:8001"
@@ -91,7 +103,19 @@ services:
       context: ./core
       dockerfile: Dockerfile
     container_name: wbl-core
-    restart: unless-stopped
+    # SEM RESTART AUTOMÁTICO (07/12/2026 — pedido do dono)
+    #   "não quero containers ligando ao ligar o notebook. devem ser
+    #    abertos apenas quando eu apertar pra ligar"
+    #
+    #   `unless-stopped` NÃO significa "não reinicia": o daemon do Docker é
+    #   `enabled` e sobe no boot; com ele, todo container com
+    #   `unless-stopped` volta sozinho. Medido: ao ligar a máquina,
+    #   `wbl-core` e `wbl-db` subiam sem ninguém pedir.
+    #
+    #   `no` é o único valor que não religa em boot nem após crash — só
+    #   sobe com `docker compose up`. Quem quiser o stack é o `start.sh`
+    #   ou o app, e são eles que sobem.
+    restart: "no"
     # ENCERRAMENTO (05/12/2026, auditoria de lifecycle)
     #   `Gravador.parar()` (chamado no fim de `Core.encerrar()`) usa 5 s de
     #   join. Se a thread estiver presa num COPY, o `parar()` desiste e
@@ -235,7 +259,19 @@ services:
   db:
     image: timescale/timescaledb:latest-pg16
     container_name: wbl-db
-    restart: unless-stopped
+    # SEM RESTART AUTOMÁTICO (07/12/2026 — pedido do dono)
+    #   "não quero containers ligando ao ligar o notebook. devem ser
+    #    abertos apenas quando eu apertar pra ligar"
+    #
+    #   `unless-stopped` NÃO significa "não reinicia": o daemon do Docker é
+    #   `enabled` e sobe no boot; com ele, todo container com
+    #   `unless-stopped` volta sozinho. Medido: ao ligar a máquina,
+    #   `wbl-core` e `wbl-db` subiam sem ninguém pedir.
+    #
+    #   `no` é o único valor que não religa em boot nem após crash — só
+    #   sobe com `docker compose up`. Quem quiser o stack é o `start.sh`
+    #   ou o app, e são eles que sobem.
+    restart: "no"
     ports:
       # SÓ LOOPBACK. Sem o `127.0.0.1:` o Docker publica em 0.0.0.0 e o banco
       # fica alcançável de qualquer aparelho da LAN (testado: conectava pelo

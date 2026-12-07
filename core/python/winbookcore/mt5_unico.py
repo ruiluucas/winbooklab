@@ -131,6 +131,15 @@ class regiao_exclusiva:
             os.makedirs(os.path.dirname(lock_path()) or ".", exist_ok=True)
             if _FD is None:
                 _FD = os.open(lock_path(), os.O_CREAT | os.O_RDWR, 0o600)
+                # INHERITABLE NA ABERTURA (07/12/2026 — medido)
+                #   Sem isto, o fd nasce `close-on-exec` (padrão do Python 3)
+                #   e NÃO chega ao `start_server.sh` lançado por `_lancar_ponte`
+                #   (`close_fds=False` não basta: o kernel fecha na execução).
+                #   Resultado medido: a script recusava com "so nasce pelo
+                #   gate" mesmo sendo lançada PELO gate, e a ponte não subia.
+                #
+                #       fds do shell filho: 0    <- o lock nunca chegou lá
+                os.set_inheritable(_FD, True)
             fcntl.flock(_FD, fcntl.LOCK_EX)
         except BaseException:
             _RLOCK.release()
@@ -191,28 +200,108 @@ def fd_herdado_segura_o_lock(_raiz: str | None = None) -> str | None:
 
 # ------------------------------------------------------- quem é o terminal
 def _nucleo(pid: int, raiz: str | None = None) -> int | None:
-    """`nucleo` = pai mais próximo cujo `comm` começa com `wine` (id lógico).
+    """`nucleo` = o `wineserver` desta sessão wine (id lógico do núcleo).
 
     UM terminal MT5 é UM núcleo wine. O `terminal64.exe` é o processo `main`
     dentro dele; o `terminal.exe` (motor de símbolos) é outro processo do
     MESMO núcleo. Contar `terminal64.exe` contava um; contar qualquer
     `terminal*.exe` contava dois. É por isso que a regra tem que ser núcleo.
+
+    CORRIGIDO 07/12/2026 — SUBIR PELA ÁRVORE NÃO FUNCIONA NESTE HOST
+        A versão anterior subia pelos PPIDs procurando um `comm` que
+        começasse com "wine". Medi a árvore real do MT5 em execução:
+
+            pid=154602 comm='main'      ppid=757
+            pid=757    comm='systemd'   ppid=1
+
+        O pai do `main` é o **systemd**, não o `wineserver` — o Wine 11 sobe
+        o processo por `systemd --user`, e o `wineserver` (pid 154604) é
+        IRMÃO, não ancestral. Resultado medido: `_nucleo` devolvia `None`
+        para um MT5 vivo, `terminais()` devolvia `{}`, e o portão achava que
+        não havia terminal nenhum. O `start_server.sh` então se recusava a
+        subir a ponte ("só nasce pelo gate") e a captura ficava parada com o
+        MT5 rodando na tela.
+
+        Agora o núcleo é identificado pelo `wineserver` cujo diretório de
+        trabalho / prefixo é o mesmo do processo. É o que de fato agrupa: um
+        prefixo wine = um `wineserver` = um terminal.
     """
     raiz = proc_raiz() if raiz is None else raiz
-    vistos = 0
-    while pid > 1 and vistos < 16:
+
+    # 1) Qual prefixo wine este processo usa? É o que o Wine põe no ambiente
+    #    e/ou no caminho do executável.
+    prefixo = _prefixo_de(pid, raiz)
+    if not prefixo:
+        return None
+
+    # 2) O `wineserver` vivo deste prefixo é o núcleo.
+    candidatos: list[int] = []
+    try:
+        entradas = os.listdir(raiz)
+    except OSError:
+        return None
+    for entrada in entradas:
+        if not entrada.isdigit():
+            continue
+        outro = int(entrada)
         try:
-            with open(f"{raiz}/{pid}/comm") as fh:
-                if fh.read().strip().startswith("wine"):
-                    return pid
-            with open(f"{raiz}/{pid}/stat") as fh:
-                # campo 4 é ppid; `comm` pode ter espaço, então partir depois
-                # do ')' da linha é o jeito robusto.
-                stat = fh.read()
-            pid = int(stat.rsplit(")", 1)[1].split()[1])
-        except (OSError, IndexError, ValueError):
-            return None
-        vistos += 1
+            with open(f"{raiz}/{outro}/comm") as fh:
+                if "wineserver" not in fh.read().strip():
+                    continue
+        except OSError:
+            continue
+        if _prefixo_de(outro, raiz) == prefixo:
+            candidatos.append(outro)
+    return min(candidatos) if candidatos else None
+
+
+def _prefixo_de(pid: int, raiz: str) -> str | None:
+    """Caminho do WINEPREFIX do processo — pelo `cmdline` ou pelo `environ`.
+
+    `terminal64.exe` recebe o caminho do prefixo na própria cmdline
+    (`.../wineprefix/drive_c/Program Files/MetaTrader 5/terminal64.exe`), o
+    que já basta. O `wineserver` não recebe: lê-se de `environ` (`WINEPREFIX`).
+
+    CAMINHO WINDOWS E RELANÇAMENTO (07/12/2026)
+        A cmdline do Wine chega às vezes com separador invertido
+        (`...\\terminal64.exe`) e às vezes com `/drive_c/` normal. Olhar só
+        para `/drive_c/` devolvia `None` no primeiro caso.
+
+        E o MT5 se RElança: o `main` novo pode vir com a cmdline `terminal64.exe`
+        curta, sem prefixo. Nesse caso o prefixo vem do `environ` do próprio
+        processo — que o Wine põe em todo filho do prefixo.
+    """
+    # Forma 0: WINEPREFIX do ambiente vale sempre que existir.
+    env_prefixo = _env_wineprefix(pid, raiz)
+
+    try:
+        with open(f"{raiz}/{pid}/cmdline", "rb") as fh:
+            cmd = fh.read().decode("utf-8", "replace")
+    except OSError:
+        return env_prefixo
+
+    # Forma 1: caminho do executable dentro do prefixo. Aceita as duas
+    # grafias de `drive_c` que o Wine emite.
+    for parte in cmd.split("\x00"):
+        baixo = parte.lower().replace("\\", "/")
+        idx = baixo.find("/drive_c/")
+        if idx > 0:
+            return baixo[:idx]
+
+    # Forma 2: sem caminho na cmdline (relançamento) — vale o ambiente.
+    return env_prefixo
+
+
+def _env_wineprefix(pid: int, raiz: str) -> str | None:
+    """`WINEPREFIX` do processo, lido de `environ`. `None` se não houver."""
+    try:
+        with open(f"{raiz}/{pid}/environ", "rb") as fh:
+            env = fh.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    for item in env.split("\x00"):
+        if item.startswith("WINEPREFIX="):
+            return item.split("=", 1)[1]
     return None
 
 

@@ -563,7 +563,38 @@ class ThreadTick(_Leitor):
                     #   numa série própria marcada como tal.
                     if getattr(self, "recuperacao_pendente", False):
                         self.recuperacao_pendente = False
-                        self._declara_buraco()
+                        # RECUPERAR, NÃO SÓ DECLARAR (07/12/2026 — medido ao vivo)
+                        #
+                        #   `_declara_buraco()` só PERDE a conta do intervalo:
+                        #   ele lê o plano e chama `confirmar(agora)`, que apaga
+                        #   o plano sem pedir nada ao MT5. O `_recupera_buraco`,
+                        #   logo abaixo no arquivo, é quem preenche — e só era
+                        #   chamado quando `_recuperar_no_proximo_poll` estava
+                        #   ligado, o que só acontecia dentro de `_reconectar`.
+                        #
+                        #   Medi ao vivo com o MT5 logado e a ponte saudável:
+                        #
+                        #       14:16:10 ERROR fita: LACUNA de 15s (nao recuperavel...)
+                        #       14:16:25 ERROR fita: LACUNA de 14s (...)
+                        #       14:16:40 ERROR fita: LACUNA de 14s (...)
+                        #       14:17:10 ERROR fita: LACUNA de 14s (...)
+                        #
+                        #   Uma lacuna a cada 15 s, com o MT5 entregando tick a
+                        #   14:15:39 e histórico disponível. O comentário do
+                        #   `_recupera_buraco` já dizia o custo: "10 s em 40 ms,
+                        #   60 s em 151 ms" — barato, e nunca era pedido.
+                        #
+                        #   Aqui é o ponto CERTO: o poll acabou de responder com
+                        #   sucesso, então a ponte está quente. Se a recuperação
+                        #   falhar, o `except` abaixo mantém o buraco registrado
+                        #   e o próximo ciclo tenta de novo — declarar só depois
+                        #   de uma tentativa real.
+                        try:
+                            self._recupera_buraco()
+                        except Exception as e:  # noqa: BLE001
+                            log.warning("[tick] recuperacao de lacuna falhou: %s",
+                                        str(e)[:120])
+                            self._declara_buraco()
                     # RECUPERAR NO PRIMEIRO POLL BOM (07/12/2026)
                     #   `_reconectar` já tentou; se a ponte estava aceitando a
                     #   conexão sem responder a varredura (medido às 10:36:
