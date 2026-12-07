@@ -15,7 +15,13 @@ import { BarraAcoes, CelulaPeca, mensagemDaSubida } from './PainelStack.partes';
 import { PlugZap } from 'lucide-react';
 import { EstadoVazio } from './EstadoVazio';
 
-const ORDEM: NomePeca[] = ['mt5', 'ponte', 'andaime', 'core', 'db'];
+// `andaime` FORA (07/12/2026 — auditado): encaminhava 0.0.0.0:18813 ->
+// 127.0.0.1:18812 para o core em rede do compose. Com `network_mode: host`
+// o core fala direto, a porta nunca escutou e o bloco do start.sh que
+// tentava subi-lo falhava em silêncio. A célula só ocupava espaço e nunca
+// acendia — ele continua no backend (app/lib/stack.js) para o caso de
+// alguém voltar o core para o bridge.
+const ORDEM: NomePeca[] = ['mt5', 'ponte', 'core', 'db'];
 /** O "subir tudo" cobre estes; o banco é opcional e fica de fora. */
 const ESSENCIAIS: NomePeca[] = ['mt5', 'ponte', 'core'];
 

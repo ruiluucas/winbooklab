@@ -54,11 +54,50 @@ fi
 #
 #   Carregado à mão (não `source`) porque o .env não é shell: valores podem
 #   ter espaços e `#` que o bash interpretaria. Só a linha do token importa.
+#
+#   DOIS LUGARES (07/12/2026 — tela vazia medida)
+#     A versão de 04/12 procurava SÓ em `app/.env`. Esse arquivo NUNCA existiu
+#     neste repo: o `.env` do projeto fica na RAIZ (um nível acima de `app/`).
+#     Resultado medido hoje: o Electron subia com `WBL_WS_TOKEN` AUSENTE do
+#     ambiente (`/proc/<pid>/environ`), o preload expunha string vazia, o
+#     renderer conectava sem `?token=` e o core recusava a cada 5 s —
+#     75 conexões em 5 min, log:
+#       "WebSocket recusado: origem opaca file:// sem token valido"
+#     e a tela do desktop ficava vazia.
+#
+#     A correção de 04/12 estava CERTA no diagnóstico e errada no caminho: ela
+#     descrevia "tela fica em core desconectado para sempre" e então olhava num
+#     arquivo que não existe. Uma condição silenciosa (`[ -f ]`) num caminho
+#     errado não falha — ela simplesmente não faz nada, e o defeito continua.
+#
+#   Agora procura em `app/.env` (se algum dia existir, para override local) e
+#   depois na raiz. O primeiro que tiver a chave vence.
 RAIZ_APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [ -z "${WBL_WS_TOKEN:-}" ] && [ -f "$RAIZ_APP/.env" ]; then
-  _tok=$(grep -E '^WBL_WS_TOKEN=' "$RAIZ_APP/.env" | tail -1 | cut -d= -f2-)
-  [ -n "$_tok" ] && export WBL_WS_TOKEN="$_tok"
+RAIZ_PROJ="$(cd "$RAIZ_APP/.." && pwd)"
+if [ -z "${WBL_WS_TOKEN:-}" ]; then
+  for _envf in "$RAIZ_APP/.env" "$RAIZ_PROJ/.env"; do
+    [ -f "$_envf" ] || continue
+    # `sed`, NÃO `grep -E` (07/12/2026)
+    #   Neste host `/home/rui/.local/bin/grep` é symlink para `/usr/bin/rg`.
+    #   O `rg` não aceita `-E` (flag do grep) e aborta com
+    #   "error parsing flag -E: unknown encoding: -e" — ou seja, a versão
+    #   anterior deste bloco falhava em runtime no shell do usuário, não só
+    #   no meu.
+    #   `sed -n 's/^WBL_WS_TOKEN=//p'` é POSIX, não depende de alias e faz
+    #   exatamente a mesma coisa sem regex estendido.
+    _tok=$(sed -n 's/^WBL_WS_TOKEN=//p' "$_envf" | tail -1)
+    if [ -n "$_tok" ]; then
+      export WBL_WS_TOKEN="$_tok"
+      break
+    fi
+  done
   unset _tok
+fi
+if [ -z "${WBL_WS_TOKEN:-}" ]; then
+  # Falha VISÍVEL, não silenciosa: sem token a janela abre vazia e ninguém
+  # liga uma coisa à outra. Melhor gritar aqui.
+  echo "AVISO: WBL_WS_TOKEN nao encontrado em app/.env nem na raiz —" \
+       "o core vai RECUSAR o WebSocket e a tela ficara vazia." >&2
 fi
 
 # ---- renderer atualizado? (04/12/2026) --------------------------------------

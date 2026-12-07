@@ -229,83 +229,22 @@ def abrir_ponte(espera_s: float = 30.0) -> int:
     return 1
 
 
-# ------------------------------------------------------------------ andaime
-class Andaime:
-    """Encaminha TCP: escuta em 0.0.0.0:18813 (rede do docker) e leva ao loopback.
-
-    Não é um proxy de protocolo: são bytes crus. RPyC, WebSocket e qualquer
-    coisa falada em TCP passam sem o andaime entender nada.
-    """
-
-    @classmethod
-    def do_ambiente(cls) -> "Andaime":
-        origem = os.getenv("WBL_ANDAIME_ORIGEM", f"{HOST_GATEWAY}:{PORTA_ANDAIME}")
-        destino = os.getenv("WBL_ANDAIME_DESTINO", f"127.0.0.1:{PORTA_PONTE}")
-        h1, p1 = origem.rsplit(":", 1)
-        h2, p2 = destino.rsplit(":", 1)
-        return cls((h1, int(p1)), (h2, int(p2)))
-
-    def __init__(self, origem: tuple[str, int], destino: tuple[str, int]):
-        self.origem = origem
-        self.destino = destino
-        self.fechados = 0
-
-    def _encaminha(self, origem_sock, destino_sock) -> None:
-        try:
-            while True:
-                dados = origem_sock.recv(65536)
-                if not dados:
-                    break
-                destino_sock.sendall(dados)
-        except OSError:
-            pass
-        finally:
-            for s in (origem_sock, destino_sock):
-                try:
-                    s.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-                try:
-                    s.close()
-                except OSError:
-                    pass
-
-    def servir(self) -> None:
-        import threading
-        servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        servidor.bind(self.origem)
-        servidor.listen(16)
-        print(f"andaime {self.origem[0]}:{self.origem[1]} -> "
-              f"{self.destino[0]}:{self.destino[1]}", flush=True)
-        ultimo_aviso = 0.0
-        while True:
-            try:
-                cliente, endereco = servidor.accept()
-            except OSError:
-                continue
-            if not _porta_aberta(*self.destino):
-                # sem ponte do outro lado: fecha já, para o core ver "refused"
-                # rápido em vez de esperar um timeout. Loga a cada 10 s — um
-                # andaime mudo fazia o erro parecer "rede", não "ponte".
-                agora = time.time()
-                if agora - ultimo_aviso > 10:
-                    ultimo_aviso = agora
-                    print(f"[{time.strftime('%H:%M:%S')}] recusado ({self.fechados}): "
-                          f"nada escuta em {self.destino[0]}:{self.destino[1]}",
-                          flush=True)
-                cliente.close()
-                self.fechados += 1
-                continue
-            try:
-                alvo = socket.create_connection(self.destino, 3.0)
-            except OSError:
-                cliente.close()
-                self.fechados += 1
-                continue
-            for a, b in ((cliente, alvo), (alvo, cliente)):
-                threading.Thread(target=self._encaminha, args=(a, b), daemon=True).start()
-
+# ANDAIME APAGADO (07/12/2026 — auditado antes de apagar)
+#   Encaminhava TCP 0.0.0.0:18813 -> 127.0.0.1:18812 para o core em rede do
+#   compose alcançar o MT5 no host. Sem função desde 03/12/2026, quando o core
+#   passou a `network_mode: host` e fala 127.0.0.1:18812 direto (35 ms medido).
+#
+#   Evidência: `.env` usa MT5_PORT=18812 (nunca 18813); a porta 18813 nunca
+#   escutava; o processo nunca existia; `docker-compose.yml` já registrava
+#   "o caminho 172.25.0.1:18813 NÃO responde mais (TimeoutError)".
+#
+#   O bloco do `start.sh` que tentava subi-lo também falhava em silêncio:
+#   testava a porta com `grep -q`, e neste host `grep` é symlink para `rg`,
+#   que recusa `-q`. Ninguém notou porque nada dependia dele.
+#
+#   Se o core voltar para a rede do compose, o escape precisa ser
+#   reconstruído de novo (route_localnet/rp_filter barram o loopback). O
+#   código está no git: `git show HEAD~:core/python/winbookcore/abrir_mt5.py`.
 
 def vigiar_terminal(intervalo_s: float = 2.0) -> int:
     """Fecha o Wine quando o terminal morre SEM ordem do app.
@@ -427,9 +366,12 @@ def main(argv: list[str] | None = None) -> int:
         print(__doc__)
         return 0
     if cmd == "andaime":
-        # no host: destino é o loopback; no container: os dois vêm do ambiente
-        Andaime.do_ambiente().servir()
-        return 0
+        # Removido em 07/12/2026 (ver a nota onde ficava a classe `Andaime`).
+        # Mantido apenas para não quebrar quem ainda chame no shell: falha
+        # explícita em vez de "command not found" confuso.
+        print("andaime removido (07/12/2026): o core usa network_mode: host e "
+              "fala 127.0.0.1:18812 direto. Nada a fazer.", file=sys.stderr)
+        return 2
     if cmd == "status":
         print(f"terminal: {'rodando' if terminal_rodando() else 'fechado'}")
         print(f"ponte :18812: {'ativa' if _porta_aberta('127.0.0.1', PORTA_PONTE) else 'parada'}")

@@ -128,17 +128,30 @@ if [ "${MT5_HOST:-127.0.0.1}" != "mt5" ]; then
   else
     falha "MT5/ponte no host não subiram — veja logs/ponte.log"
   fi
-  # Andaime: leva a ponte (127.0.0.1:18812) para o gateway do compose.
-  # Só existe se algo não escuta 172.25.0.1:18813; o core em network_mode
-  # host fala 127.0.0.1 direto, então o andaime é para o caso do container.
-  if ! ss -lnt 2>/dev/null | awk '{print $4}' | grep -q ':18813$'; then
-    ( cd "$RAIZ/core/python" && setsid nohup python3 -m winbookcore.abrir_mt5 andaime \
-        >>"$DIR_LOG/andaime.log" 2>&1 & )
-    sleep 1
-    if ss -lnt 2>/dev/null | awk '{print $4}' | grep -q ':18813$'; then ok "andaime em :18813"; else falha "andaime não abriu :18813"; fi
-  else
-    ok "andaime já no ar (:18813)"
-  fi
+  # ANDAIME REMOVIDO (07/12/2026 — auditado antes de apagar)
+  #
+  #   O andaime encaminhava TCP entre o container e o loopback do host
+  #   (0.0.0.0:18813 -> 127.0.0.1:18812), para o core em rede do compose
+  #   alcançar o MT5. Ele NÃO tem função desde 03/12/2026, quando o core
+  #   passou a `network_mode: host`: já está na pilha do host e fala
+  #   127.0.0.1:18812 direto (medido: 35 ms).
+  #
+  #   EVIDÊNCIA DA AUDITORIA
+  #     .env               MT5_HOST=127.0.0.1  MT5_PORT=18812 — nunca 18813
+  #     :18813             NÃO escutava
+  #     processo           não existia
+  #     docker-compose.yml "O caminho 172.25.0.1:18813 NÃO responde mais"
+  #
+  #   ESTE BLOCO NUNCA FUNCIONOU DE QUALQUER JEITO: ele testava a porta com
+  #   `grep -q`, e neste host `grep` é symlink para `rg`, que recusa `-q`.
+  #   O `if` lia falha, tentava subir, e o segundo teste também falhava —
+  #   então o `start.sh` anunciava "andaime não abriu" e seguia. Ninguém notou
+  #   porque nada dependia dele.
+  #
+  #   Se algum dia o core voltar para a rede do compose, o escape precisa ser
+  #   reconstruído (route_localnet e rp_filter barram o loopback). Registro
+  #   aqui para não virar arqueologia: o código antigo está no git, em
+  #   `winbookcore.abrir_mt5 andaime`.
 fi
 
 # --- espera o healthcheck do core --------------------------------------
