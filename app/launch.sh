@@ -12,6 +12,39 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
+# NODE E npx NO PATH — MESMO QUANDO O LAUNCHER NÃO OS TEM (07/12/2026)
+#
+#   O clique no ícone da área de trabalho roda este script por um launcher
+#   que NÃO herda o PATH do shell do usuário. Neste host, `node`/`npx` vivem
+#   em `~/.hermes/tools/node-*/bin` — não são pacote do sistema. Resultado
+#   medido: pelo terminal o app abria; pelo ícone, `npx vite build` dava
+#   "command not found", o `precisa_build` disparava, o build falhava e o
+#   app simplesmente não aparecia. Nenhuma janela, nenhum erro visível: só
+#   a notificação "o build do renderer falhou".
+#
+#   Consertar no `.desktop` resolveria um atalho e deixaria os outros; aqui
+#   vale para qualquer launcher (ícone, menu, autostart, cron).
+PREFIXOS_NODE=(
+  "$HOME/.hermes/tools"/node-*/bin
+  "$HOME/.local/share/fnm"/node-versions/*/installation/bin
+  "$HOME/.nvm/versions/node"/*/bin
+  /usr/local/bin
+  /usr/bin
+)
+for p in "${PREFIXOS_NODE[@]}"; do
+  [ -x "$p/node" ] && case ":$PATH:" in
+    *":$p:"*) ;;
+    *) PATH="$p:$PATH" ;;
+  esac
+done
+export PATH
+
+command -v node >/dev/null 2>&1 || {
+  echo "WIN Book Lab: node não encontrado no PATH nem nos prefixos conhecidos" >&2
+  echo "  procurado em: ${PREFIXOS_NODE[*]}" >&2
+  exit 1
+}
+
 ERROS="$PWD/../logs/app-launch.log"
 mkdir -p "$(dirname "$ERROS")"
 
