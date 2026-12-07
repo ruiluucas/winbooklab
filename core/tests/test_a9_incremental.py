@@ -146,12 +146,46 @@ def test_percentis_nao_mudam():
 def test_incremental_custa_o_do_mid_novo_nao_o_dia():
     """Regressão de performance: alimentar 100 mil mids não pode re-varrer.
 
-    Limite generoso (2 s para 100 mil = 20 µs/mid). A varredura completa
-    chamada 100 mil vezes levaria horas. Se alguém reintroduzir o
-    recálculo do zero aqui, este teste estoura.
+    POR QUE COMPARA COM UMA BASELINE, E NÃO COM UM LIMITE EM SEGUNDOS
+        A versão anterior media tempo de parede e exigia `< 2.0 s`. Medido:
+        o laço leva **0,10 s** — margem de 20×. Parecia folgado.
+
+        Não era. Rodando 4 suítes do projeto em paralelo (o `pytest.ini` passa
+        `-n auto`, e na máquina há outras coisas acontecendo), este teste
+        FALHA. O código não regrediu: a máquina ficou 20× mais lenta por
+        contenção de CPU. Um teste de parede mede a MÁQUINA, não o algoritmo.
+
+        Agora o cronômetro é de uma carga de referência conhecida (somar um
+        array de 100 mil floats em Python puro), medida no mesmo instante. O
+        que se compara é a RAZÃO entre os dois — que não depende de CPU livre.
+
+    O QUE ISSO AINDA PEGA
+        A regressão que motivou o teste: re-varrer o dia a cada mid. Com
+        `ZigZag`/`Zonas` refeitos do zero, 100 mil mids viram O(n²) e a razão
+        sobe para milhares, não para dezenas. A razão medida em máquina livre
+        é ~20x; o teto de 60x deixa margem para 3x de degradação de máquina e
+        ainda recusa qualquer recálculo quadrático.
     """
     import time
+
     mids = _serra(100_000, seed=9)
+
+    # Carga de referência: MESMO TIPO de trabalho que o alvo (laço Python puro
+    # sobre os mesmos 100 mil floats, com comparação e acumulação). Não usar
+    # `sum()` do builtin — medido: ele é ~5x mais rápido que um laço Python e
+    # faria a razão parecer 100x, estourando o teto com o código correto.
+    def _carga_de_referencia() -> None:
+        acc = 0.0
+        prev = 0.0
+        for m in mids:
+            if m > prev:
+                acc += m - prev
+            prev = m
+
+    t0 = time.perf_counter()
+    _carga_de_referencia()
+    dt_ref = time.perf_counter() - t0
+
     z = ZigZagIncremental(a9.FILTRO_ZIG)
     zn = ZonasIncrementais()
     d = DesvioIncremental()
@@ -163,4 +197,12 @@ def test_incremental_custa_o_do_mid_novo_nao_o_dia():
         d.add(m)
     dt = time.perf_counter() - t0
 
-    assert dt < 2.0, f"100 mil mids em {dt:.2f}s — deixou de ser O(1)"
+    # `dt_ref` pode ser minúsculo; o piso evita divisão por ~0 em máquina
+    # rápida e mantém a razão comparável.
+    razao = dt / max(dt_ref, 1e-6)
+
+    assert razao < 60, (
+        f"100 mil mids custaram {razao:.0f}x a carga de referência "
+        f"({dt:.3f}s vs {dt_ref:.4f}s) — deixou de ser O(1). Medido em "
+        f"máquina livre: ~20x.")
+

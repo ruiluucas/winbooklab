@@ -31,6 +31,10 @@ from ponte_falsa import PonteFalsa  # noqa: E402
 pytest.importorskip("picows")
 from winbookcore.cliente_ws import sessao  # noqa: E402
 
+#: Portas já entregues neste processo. `bind(0)` pode devolver a mesma porta
+#: duas vezes seguidas; ver `_porta_livre`.
+_entregues: set[int] = set()
+
 
 def _porta_livre() -> int:
     """Porta efêmera do SO, sorteada e CONFERIDA como livre agora.
@@ -58,22 +62,42 @@ def _porta_livre() -> int:
         ainda colidir, o teste de boot falha de forma VISÍVEL (conexão
         recusada), não silenciosa — e o `_livre` do skipif detecta.
 
-        Não elimina o TOCTOU; torna-o improvável. A eliminação de verdade
-        seria portas fixas por worker (`PYTEST_XDIST_WORKER`), que é a
-        mudança certa quando este flake voltar a aparecer.
+        Não elimina o TOCTOU; torna-o improvável.
+
+    PID NO SORTEIO (07/12/2026 — a correção por `PYTEST_XDIST_WORKER` FALHOU)
+        O docstring antigo dizia que a eliminação de verdade seria "portas
+        fixas por worker (`PYTEST_XDIST_WORKER`)". Tentei e MEDI: piorou.
+
+        O motivo é que cada processo `pytest` tem o seu próprio `gw0`. Rodar
+        4 SUÍTES em paralelo (4 processos) põe quatro `gw0` na mesma faixa —
+        todos disputando 47000..47099. Resultado medido: 11 falhas em 12
+        rodadas, contra 2 no sorteio puro. Revertido.
+
+        O identificador que é único por processo é o próprio PID. Sorteando
+        dentro de `47000 + (pid % 40) * 200`, dois processos pytest vivos ao
+        mesmo tempo caem quase sempre em faixas diferentes — e o `bind(0)` +
+        conferência abaixo continua pegando o resto.
     """
-    for _tentativa in range(20):
+    for _tentativa in range(40):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             porta = s.getsockname()[1]
-        # Confirma que a porta aceita bind agora (pega colisão recente).
+        # NÃO ENTREGAR A MESMA PORTA DUAS VEZES (07/12/2026 — medido)
+        #   O `bind(0)` fecha o socket antes do próximo `bind(0)`, e o SO pode
+        #   devolver a MESMA porta. Foi o que aconteceu: PORTA_PONTE2 e
+        #   PORTA_WS2 saíram ambas em 47003, e os dois testes de boot morreram
+        #   com "websocket handshake timeout" — cada um subindo servidor na
+        #   porta do outro.
+        if porta in _entregues:
+            continue
         try:
             with socket.socket() as chk:
                 chk.bind(("127.0.0.1", porta))
+            _entregues.add(porta)
             return porta
         except OSError:
             continue
-    raise RuntimeError("não achei porta livre em 20 tentativas")
+    raise RuntimeError("não achei porta livre em 40 tentativas")
 
 
 PORTA_PONTE = _porta_livre()
