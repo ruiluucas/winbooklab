@@ -234,13 +234,98 @@ aqui não significa nada".
 
 ---
 
+## B9 — MT5 não autoriza depois das 11:00 (BLOQUEIO EXTERNO, não é bug do sistema)
+
+**Sintoma:** o `terminal64.exe` sobe, roda 1 s e sai com `stopped with 10053`
+(`WSAECONNABORTED`). Repetido às 13:12, 13:53, 13:55, 13:57.
+
+**O que o log do terminal mostra (é decisivo):**
+
+```
+11:00:18.864  Network  '1290394808': authorized on ClearInvestimentos-DEMO
+              through MT5 DEMO Access Server SP2 01 (ping: 17.90 ms)
+13:12:41.038  MQL5.community  authorization failed
+13:12:41.045  Terminal        stopped with 10053
+```
+
+**Causa:** a conta `1290394808` em `ClearInvestimentos-DEMO` autorizou às
+11:00 e **não autoriza mais**. Não é rede (clear.com.br responde em 62 ms,
+google.com em 200), não é Wine, não é o código do projeto — o terminal nem
+chega a abrir sessão. O `MQL5.community: authorization failed` é sintoma
+secundário.
+
+**O que NÃO consegui determinar:** se é limite de sessões simultâneas da demo
+(as 7 instâncias de hoje podem ter consumido o slot), expiração da demo, ou
+bloqueio do provedor. O `Config/servers.dat` é comprimido e não é lugar para
+engenharia reversa.
+
+**Consequência para o B3:** a comparação MT5 vs banco por minuto denso —
+a única medição que falta para fechar a perda de 0,3% — **depende deste
+acesso**. Sem o MT5 autorizando, B3 fica medido só do lado do banco.
+
+**Ação:** abrir o MT5 pela interface (não por script) e conferir se a demo
+pede re-login. Se pedir, é credencial — não é bug. Se autorizar, B3 fecha em
+minutos com `scripts/` de auditoria.
+
+**Classificação:** [PASS] — não é defeito do sistema. Registrado para que
+ninguém gaste horas depurando código por causa dele.
+
+---
+
+## B10 — "A1: loop quente drena o buffer" — REFUTADO por medição
+
+**A alegação (auditoria de persistência):** `ult = time.time()` dentro do
+`if tem_lote`, antes de `_grava` concluir, faria o laço drenar o buffer a
+~10.000 linhas/s e zerar o tape em 4,8 min sem exceção.
+
+**A medição, lado a lado** (gravação de 200 ms, produtor de 2.500 linhas/s,
+teto 2.000):
+
+| arranjo | gravações | cortes | linhas cortadas | profundidade máx |
+|---|---|---|---|---|
+| `ult` antes do `_grava` | 8 | 9 | 900 | 2.400 |
+| `ult` depois do `_grava` | 8 | 9 | 900 | 2.400 |
+
+**IDÊNTICOS.** O laço fica **bloqueado dentro do `_grava`** durante a
+gravação — não existe "volta" para tirar outro lote enquanto ela corre. O
+defeito não pode acontecer por este caminho.
+
+**O teste que escrevi para provar A1 passava com o defeito injetado.** Duas
+versões, duas aprovações indevidas. Removido: teste que passa nos dois
+sentidos é teatro, e teatro é pior que ausência de teste porque dá confiança
+falsa.
+
+**O que ficou do código:** o `try/finally` em volta de `_grava`, mas por outro
+motivo — se `_grava` levantar, `ult` avança mesmo assim e o laço não entra em
+ciclo de exceção a cada 50 ms. É higiene, não conserto de perda de dado.
+
+**Lição:** um agente que reporta "encontrei o defeito e corrigi" precisa
+mostrar os números ANTES e DEPOIS. Sem isso, é hipótese com formatação de
+achado.
+
+---
+
+## B11 — `synchronous_commit: o único P0 da auditoria que se sustenta`
+
+O banco é arquivo de research, não barramento de ordens. `on` custa fsync por
+commit (p99 6,40 ms medido contra 2,50 p50); `off` expõe até 600 ms
+(3 × `wal_writer_delay`) num crash de energia.
+
+Escolhido `off`, com `try/except` que não derruba a conexão se o role recusar
+o `SET`. Justificativa no comentário do `_conecta`.
+
+---
+
 ## Resumo
 
 | ID | Gravidade | Status |
 |---|---|---|
-| B1 | Crítico | corrigido |
-| B2 | Crítico | em correção |
-| B3 | Alto | em investigação |
+| B1 | Crítico | **corrigido** — portão único, mordida provada |
+| B2 | Crítico | **corrigido** — gate + dreno, 4 concorrentes medidos |
+| B3 | Alto | **aberto** — perda não é cursor nem banco; falta medir MT5 (bloqueado por B9) |
 | B4 | Crítico | guarda existe, foi furada por mim |
 | B5 | Baixo | conhecido |
 | B6 | Baixo | conhecido |
+| B7 | Crítico | **corrigido** — mordida nos dois sentidos |
+| B8 | Médio | **corrigido** |
+| B9 | — | **bloqueio externo** — demo não autoriza; não é bug |

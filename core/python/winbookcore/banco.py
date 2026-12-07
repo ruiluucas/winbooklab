@@ -560,6 +560,34 @@ class Gravador:
 
         self.conn = psycopg.connect(_sqlite(self.dsn))
         self.conn.autocommit = False
+        # `synchronous_commit = off` — ESCOLHA DELIBERADA (07/12/2026)
+        #
+        #   Este banco é ARQUIVO de research, não barramento de ordens. A
+        #   pergunta é o que se prefere perder num desastre:
+        #
+        #     synchronous_commit = on  -> perde 0 s no disco, mas cada commit
+        #                                 espera o fsync. Sob I/O concorrente a
+        #                                 cauda p99 sobe; medido 6,40 ms p99
+        #                                 contra 2,76 p50.
+        #     off                      -> perde até 3 x `wal_writer_delay`
+        #                                 = 600 ms de tape num crash de energia.
+        #
+        #   A janela de 600 ms é o fim visível do incidente, não o meio: o
+        #   gravador já bufferiza 0,1 s em RAM. E a alternativa — o buffer de
+        #   200.000 linhas drenando sem freio — já custou um dia inteiro
+        #   (ver o comentário do `ult` em `_loop`).
+        #
+        #   `pg_stat_activity` continua mostrando a sessão; só o fsync é
+        #   diferido. Ligar `on` de volta é trocar 600 ms de dado por cauda.
+        try:
+            cur_sc = self.conn.cursor()
+            cur_sc.execute("SET synchronous_commit = off")
+            self.conn.commit()
+            cur_sc.close()
+        except Exception as e:  # noqa: BLE001
+            # Não derruba a conexão: o banco pode não aceitar o SET (role
+            # restrito). Gravar funciona igual, só com fsync.
+            self.ultimo_erro = f"synchronous_commit off recusado: {str(e)[:120]}"
         cur = self.conn.cursor()
         falhas = []
         try:
@@ -868,12 +896,30 @@ class Gravador:
                 n_arq, n_dec = len(self.arquivo), len(self.decisao)
             tem_lote = (n_arq or n_dec) and (agora - ult >= self.lote_seg
                                              or n_arq + n_dec >= self.lote_max)
-            # _corta() SACa as linhas: chamar antes de decidir apagava o lote
-            # quando `tem_lote` era False (1 linha nao passava do intervalo).
+            # `ult` DEPOIS DA GRAVAÇÃO — MAS NÃO PELO MOTIVO QUE EU PENSEI
+            #   (07/12/2026). A auditoria chamou isto de "defeito A1": `ult`
+            #   antes do `_grava` drenaria o buffer em loop quente. MEDI os
+            #   dois arranjos lado a lado com gravação de 200 ms e produtor
+            #   de 2.500 linhas/s:
+            #
+            #       ult antes   -> gravacoes=8 cortes=9 cortadas=900
+            #       ult depois  -> gravacoes=8 cortes=9 cortadas=900
+            #
+            #   IDÊNTICOS. O laço está BLOQUEADO dentro do `_grava` durante a
+            #   gravação — não há "volta" para tirar outro lote enquanto ela
+            #   corre. O A1 não existe, e o teste que escrevi para prová-lo
+            #   passava nos dois códigos (removido, para não virar teatro).
+            #
+            #   O `finally` fica por outro motivo, real e menor: se `_grava`
+            #   LEVANTAR, `ult` avança de qualquer forma e o laço não entra
+            #   em ciclo de exceção a cada 50 ms. É higiene, não conserto de
+            #   perda de dado.
             if tem_lote:
                 arq, decs, _ = self._corta()
-                self._grava(arq, decs)
-                ult = time.time()
+                try:
+                    self._grava(arq, decs)
+                finally:
+                    ult = time.time()
             elif not n_arq and not n_dec and self.conn is None:
                 # banco fora e nada a gravar: tenta de tempos em tempos
                 if agora - ult >= 15:
