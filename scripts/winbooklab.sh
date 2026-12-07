@@ -75,11 +75,27 @@ app_no_ar() {
   return 1
 }
 
+# NOTIFICAÇÃO REMOVIDA (07/12/2026 — pedido do dono)
+#   "as notificações do sistema operacional ainda estão funcionando, o que
+#    não era pra acontecer"
+#
+#   Eu tinha removido os `notify-send` do `app/launch.sh` e dado o assunto por
+#   encerrado — mas o ícone da ÁREA DE TRABALHO executa ESTE arquivo, que
+#   avisava "Abrindo o app…" a cada clique. O `launch.sh` só é alcançado por
+#   dentro deste script, então a notificação continuava aparecendo e a minha
+#   correção anterior não tinha efeito visível nenhum.
+#
+#   LIÇÃO: procurar por `notify-send` em TODO o repositório, não só no arquivo
+#   onde o sintoma parece nascer. O `.desktop` aponta para
+#   `scripts/winbooklab.sh`, não para `app/launch.sh`.
+#
+#   `avisa()` continua existindo: o modo `--stack` o usa para o aviso de erro
+#   do `start.sh` (caminho anômalo, que vale notificar). O caminho NORMAL —
+#   abrir o app — agora é silencioso.
 if app_no_ar; then
   exit 0   # já no ar (ou acabou de abrir por outro launcher): não mexe
 fi
 
-avisa "Win Book Map" "Abrindo o app…"
 # `launch.sh` faz `exec electron` em segundo plano e RETORNA; o Electron segue
 # como filho desta shell, então aqui esperamos ele terminar.
 ( cd "$RAIZ/app" && ./launch.sh ) >>"$LOG" 2>&1

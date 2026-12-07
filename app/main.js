@@ -302,10 +302,29 @@ app.on('before-quit', (evento) => {
   //   `docker` travado) o `finally` nunca rodava — e o `preventDefault()` já
   //   tinha CANCELADO o fechamento. Resultado: o X não fecha o app.
   //
-  //   Agora há um teto duro: passado `PRAZO_LIMPEZA_MS`, o app fecha de
-  //   qualquer jeito. Limpar o ambiente é desejável; impedir o usuário de
-  //   sair não é negociável.
-  const PRAZO_LIMPEZA_MS = 4000;
+  //   Agora há um teto duro: passado o prazo, o app fecha de qualquer jeito.
+  //   Limpar o ambiente é desejável; impedir o usuário de sair não é
+  //   negociável.
+  //
+  // O PRAZO ERA 4 s E ISSO MATAVA O "FECHAR TUDO" (07/12/2026 — medido)
+  //   O sintoma que o dono relatou: clicava em "Fechar tudo", o app fechava,
+  //   e o MT5 continuava de pé.
+  //
+  //   A causa não estava no `derrubar` — ele está correto e o `matarWine()`
+  //   roda `wineserver -k`. O app simplesmente DESISTIA antes:
+  //
+  //       docker compose stop core db   (container vivo) -> 15.456 ms
+  //       PRAZO_LIMPEZA_MS                              ->  4.000 ms
+  //
+  //   O `setTimeout` chamava `libera()` no meio do `compose stop`, o processo
+  //   morria, e os passos seguintes (ponte, mt5, wine) nunca rodavam. O MT5
+  //   ficava vivo — e o `wineserver` religava o terminal a cada ~4 s, então
+  //   ele aparecia "na cara" na próxima abertura.
+  //
+  //   Com `tudo` o prazo sobe para 45 s: cinco vezes o `compose stop` medido,
+  //   com folga para máquina carregada. O teto continua existindo para o
+  //   outro caso (estado pendurado), só que proporcional ao que se pediu.
+  const PRAZO_LIMPEZA_MS = fecharComo === 'tudo' ? 45000 : 4000;
   let liberado = false;
   const libera = () => {
     if (liberado) return;
