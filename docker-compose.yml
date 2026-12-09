@@ -187,8 +187,6 @@ services:
       # 18812 no loopback do host, e o core é `network_mode: host`. O 18813 do
       # andaime não responde mais nesta máquina.
       MT5_PORT: ${MT5_PORT:-18812}
-      # nome do container deste core para o `docker exec` de volta ao host
-      WBL_CONTAINER: wbl-core
       # gateway do HOST na rede do compose (informação para o CLI do host)
       WBL_HOST_GATEWAY: ${WBL_HOST_GATEWAY:-172.25.0.1}
       # Em `network_mode: host` NAO existe o nome `db`: o DNS do compose morre
