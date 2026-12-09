@@ -2,8 +2,9 @@
 
 Documento de **interpretação**: o que um gráfico de bookmap permite afirmar, o
 que ele não permite, e por que. Não descreve código vivo — o gerador que
-produzia estes gráficos foi arquivado (`docs/legado/`); os PNGs e álbuns seguem
-em `app/trades/` e `app/mecanismo/`.
+produzia estes gráficos foi arquivado (`docs/legado/`); os PNGs e álbuns
+viviam em `app/trades/` e `app/mecanismo/` e saíram do repositório em 09/12
+(80 MB, nenhum código lia) — ficaram no histórico do git.
 
 Fusão de `BOOKMAP_POR_TRADE.md` (leitura de entradas/saídas) e
 `BOOKMAP_MECANISMO.md` (absorção e exaustão), ambos de 20/11/2026.
