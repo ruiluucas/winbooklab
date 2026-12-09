@@ -112,12 +112,31 @@ def carrega_ticks(cur, dia: str) -> pd.DataFrame:
 
 
 def carrega_book(cur, dia: str) -> pd.DataFrame:
-    """Um registro por (ts, lado, nivel). Ladder: BID 0..4, ASK 5..9."""
+    """Um registro por (ts, lado, nivel). Ladder: BID 0..9, ASK 10..19.
+
+    MAPEAMENTO CORRIGIDO (08/12/2026 — auditoria)
+        O filtro pedia `lado=2 nivel 0..4` e `lado=1 nivel 5..9` — o formato do
+        coletor ANTIGO (5 níveis por lado, ASK em 5..9). O coletor de hoje
+        grava **10 níveis por lado**, com o ASK em **10..19**.
+
+        Resultado medido no banco de 08/12:
+            lado=2  níveis 0..9    2.314.440 linhas
+            lado=1  níveis 10..19  2.314.440 linhas
+            o filtro antigo pegava  1.157.220  -> metade do BID e ZERO ASK
+
+        Sem ASK, `pivot_book` devolvia 0 linhas (dropna em ask0), o sensor
+        virava vazio e o gatilho da Exaustão nunca avaliava nada. Não era
+        "sensor zerado": era o book inteiro chegando pela metade.
+
+        O código que consome já normaliza por LADO (`lado == 2` -> BID) e não
+        assume 5 níveis em lugar nenhum, então trazer 0..9 / 10..19 funciona
+        sem outra mudança.
+    """
     cur.execute("""
         select ts, lado, nivel, preco, volume
         from book where symbol=%s and ts >= %s::date AND ts < %s::date + interval '1 day'
-          and ((lado = 2 and nivel between 0 and 4)
-               or (lado = 1 and nivel between 5 and 9))
+          and ((lado = 2 and nivel between 0 and 9)
+               or (lado = 1 and nivel between 10 and 19))
         order by ts
     """, (SIMB, dia, dia))
     df = pd.DataFrame(cur.fetchall(),
@@ -231,10 +250,17 @@ def monta_sensores(ticks: pd.DataFrame, book_pivot: pd.DataFrame) -> pd.DataFram
 
 
 def pivot_book(book: pd.DataFrame) -> pd.DataFrame:
-    """Uma linha por ts, com qbid0..2 e qask0..2 (topo de cada lado)."""
+    """Uma linha por ts, com qbid0..2 e qask0..2 (topo de cada lado).
+
+    OFFSET DO ASK CORRIGIDO (08/12/2026)
+        Era `nivel - 5`, do coletor antigo (ASK em 5..9). O coletor de hoje
+        grava o ASK em **10..19**, então `10 - 5 = 5` e todo nível caía fora do
+        filtro `n <= 2` — o ASK sumia inteiro. Ver a docstring de
+        `carrega_book` para a medição.
+    """
     b = book.copy()
-    # normaliza: BID 0..4 -> 0..2 ; ASK 5..9 -> 0..2
-    b["n"] = np.where(b["lado"] == 2, b["nivel"], b["nivel"] - 5)
+    # normaliza: BID 0..9 -> 0..2 ; ASK 10..19 -> 0..2
+    b["n"] = np.where(b["lado"] == 2, b["nivel"], b["nivel"] - 10)
     b = b[b["n"] <= 2]
     preco = b.pivot_table(index="ts", columns=["lado", "n"], values="preco",
                           aggfunc="max")

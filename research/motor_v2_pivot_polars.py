@@ -55,8 +55,9 @@ def pivot_book(book: pl.DataFrame, n_niveis: int = N_NIVEIS) -> pl.DataFrame:
     )
     ask = (
         book.filter(pl.col("lado") == 1)
-            .filter(pl.col("nivel") - 5 <= n_niveis - 1)
-            .with_columns((pl.col("nivel") - 5).alias("n"))
+            .filter(pl.col("nivel") - 10 <= n_niveis - 1)
+            .filter(pl.col("nivel") >= 10)
+            .with_columns((pl.col("nivel") - 10).alias("n"))
     )
     b = pl.concat([bid, ask])
 

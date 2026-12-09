@@ -31,6 +31,10 @@ import pandas as pd
 SEED = 20261201
 BRT = timezone(timedelta(hours=-3))
 TICK = 5.0          # tamanho do tick do WIN
+#: Níveis por lado no book. 10 é o que o COLETOR grava (medido 08/12:
+#: BID 0..9, ASK 10..19). Era 5 no coletor antigo — se este número mudar,
+#: `carrega_book` e `pivot_book` precisam mudar junto.
+N_NIVEIS = 10
 BASE = 179_000.0    # preço inicial
 N_MIN = 180         # 3 horas de pregão em minutos
 
@@ -79,24 +83,32 @@ def gera_ticks(n_min: int = N_MIN, seed: int = SEED) -> pd.DataFrame:
 
 
 def gera_book(ticks: pd.DataFrame, seed: int = SEED) -> pd.DataFrame:
-    """Book de 5 níveis por lado, alinhado aos ticks (um snapshot por segundo).
+    """Book de 10 níveis por lado, alinhado aos ticks (um snapshot por segundo).
 
-    CONVENÇÃO DE `nivel` (não é índice de linha)
-        BID usa 0..4 e ASK usa 5..9 — é o que o MT5 devolve e o que
-        `pivot_book` espera: ele normaliza ASK com `nivel - 5`.
+    CONVENÇÃO DE `nivel` (não é índice de linha) — CORRIGIDA 08/12/2026
+        BID usa **0..9** e ASK usa **10..19**. É o que o COLETOR grava hoje:
+        medido no banco de 08/12, `lado=2` ocupa 0..9 e `lado=1` ocupa 10..19,
+        com 2.314.440 linhas cada.
 
-        A primeira versão deste gerador escrevia `nivel=0` para todos os
-        níveis, e o pivot produzia só `{1,-5}` e `{2,0}`: o teste da migração
-        falhava acusando o port, quando o defeito era do dado de teste.
+        Esta fixture gerava 5 níveis por lado (ASK em 5..9) — o formato do
+        coletor ANTIGO. Enquanto isso, `carrega_book` filtrava o banco em
+        5..9 também, e os dois concordavam com um formato que o dado real não
+        tem. Quando `carrega_book` foi corrigido, o teste passou a acusar
+        divergência entre pandas (certo) e polars (certo para a fixture velha).
+
+        A fixture agora espelha o DADO REAL. Se o coletor mudar de novo, este
+        é o ponto que falha primeiro — e é bom que seja, porque a partir daqui
+        todo o resto herda a convenção.
     """
     rng = np.random.default_rng(seed + 1)
     linhas = []
     for _, t in ticks.iterrows():
         centro = round(t["mid"] / TICK) * TICK
-        for nivel in range(5):
+        for nivel in range(N_NIVEIS):
             linhas.append((t["ts"], 2, nivel, centro - TICK * (nivel + 1),
                            float(rng.integers(10, 200))))
-            linhas.append((t["ts"], 1, 5 + nivel, centro + TICK * (nivel + 1),
+            linhas.append((t["ts"], 1, N_NIVEIS + nivel,
+                           centro + TICK * (nivel + 1),
                            float(rng.integers(10, 200))))
     return pd.DataFrame(linhas, columns=["ts", "lado", "nivel", "preco", "volume"])
 
