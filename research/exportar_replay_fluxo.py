@@ -43,11 +43,26 @@ import motor_v2_microestrutura as M  # noqa: E402
 
 
 def _consulta(cur, ini, fim):
-    """As mesmas duas queries de `gerar_replay.principal()`."""
+    """Ticks no formato de `M.carrega_ticks` (ts, last, volume, lado) e book
+    no formato de `M.carrega_book` (t_recv_ns, ts, lado, nivel, preco, volume).
+
+    MEDIDO (09/12/2026): a versão anterior devolvia `compra`/`venda` no lugar
+    de `lado` — formato de `gerar_replay`, não do motor. `monta_sensores` faz
+    `ticks["lado"]` e caía em `KeyError: 'lado'` sempre que o exportador
+    tentava montar os sensores. O erro nunca apareceu antes porque o exportador
+    só chamava `FE.carrega`, que usa `M.carrega_ticks` (correto).
+    """
+    # 5 colunas no formato de `gerar_replay._colunas` (ts, last, volume,
+    # compra, venda) MAIS `lado` para `monta_sensores`. Os dois consumidores
+    # querem formatos diferentes; servir os dois numa query só é barato e
+    # evita a classe de erro que já custou uma rodada (KeyError 'lado').
     cur.execute("""
         SELECT ts, last, volume,
                CASE WHEN lado_inferido = 1 THEN volume ELSE 0 END,
-               CASE WHEN lado_inferido = -1 THEN volume ELSE 0 END
+               CASE WHEN lado_inferido = -1 THEN volume ELSE 0 END,
+               CASE WHEN lado_inferido = 1 THEN 1
+                    WHEN lado_inferido = -1 THEN -1
+                    ELSE 0 END AS lado
         FROM tick WHERE ts >= %s AND ts <= %s AND last > 0 AND volume > 0
         ORDER BY ts
     """, (ini, fim))
@@ -118,6 +133,35 @@ def controle_para_replay(s, p, gaps, limite=40) -> list[dict]:
     return out
 
 
+def _janela_real(cur, iso) -> tuple:
+    """Primeiro e último tick do dia, com 1 min de folga em cada ponta.
+
+    O relatório de simulação roda sobre o dia inteiro; o replay tem de usar
+    a MESMA janela, senão a contagem diverge (medido 3× em 09/12/2026).
+    """
+    cur.execute("SELECT min(ts), max(ts) FROM tick WHERE ts::date = %s",
+                (iso,))
+    lo, hi = cur.fetchone()
+    if lo is None:
+        raise SystemExit(f"sem ticks em {iso}")
+    return (lo - datetime.timedelta(minutes=1),
+            hi + datetime.timedelta(minutes=1))
+
+
+def _confere_sem_sobreposicao(tr: list[dict], data: str) -> None:
+    """Uma posição por vez: o próximo fill não pode ser antes do anterior sair.
+
+    O motor já garante (`ocupado`). A guarda existe porque o replay e o
+    relatório têm de contar A MESMA coisa — foi a divergência 22 vs 20 de
+    09/12 que motivou isto.
+    """
+    for a, b in zip(tr, tr[1:]):
+        if b["ts_fill"] < a["ts_sinal"]:
+            raise SystemExit(
+                f"{data}: sobreposição detectada — fill de {b['ts_fill']} "
+                f"antes do sinal de {a['ts_sinal']}. Rejeitando o replay.")
+
+
 def principal() -> int:  # noqa: PLR0915
     ap = argparse.ArgumentParser(description="Replay + trades da Fluxo Estrutural.")
     ap.add_argument("--data", required=True)
@@ -126,14 +170,19 @@ def principal() -> int:  # noqa: PLR0915
 
     iso = datetime.date.fromisoformat(a.data)
     DIA, DIA_ISO = iso.strftime("%Y%m%d"), iso.isoformat()
-    ini = datetime.datetime.combine(iso, datetime.time(9, 30),
-                                    tzinfo=G.TZ)
-    fim = datetime.datetime.combine(iso, datetime.time(16, 0),
-                                    tzinfo=G.TZ)
+    # Janela = o DIA REAL no banco, nao 09:30-16:00 fixo.
+    #
+    # MEDIDO (09/12/2026): o pregao de 09/12 comecou 09:04:16 e terminou
+    # 14:33:44. A janela fixa 09:30-16:00 descartava os trades de 09:34-09:42
+    # (o warm-up de 30 min do motor comeca a contar do primeiro sensor), e o
+    # replay saia com 17 trades contra os 20 do relatorio. A terceira
+    # divergencia de contagem na mesma funcao, por tres causas diferentes.
     saida = os.path.join(RAIZ, "app", "data", "replay", DIA)
 
     cur = M.conecta().cursor()
-    print(f"lendo {a.data} de {ini:%H:%M} a {fim:%H:%M}…", flush=True)
+    ini, fim = _janela_real(cur, iso)
+    print(f"  janela real {ini:%H:%M:%S} – {fim:%H:%M:%S}", flush=True)
+    print(f"lendo {a.data}…", flush=True)
     ticks, brutos = _consulta(cur, ini, fim)
     print(f"  {len(ticks):,} ticks, {len(brutos):,} níveis", flush=True)
 
@@ -142,9 +191,12 @@ def principal() -> int:  # noqa: PLR0915
     print(f"  {len(snaps):,} snapshots, {len(zonas)} zonas", flush=True)
 
     print("montando colunas…", flush=True)
-    ordenadas = G._colunas(ticks, snaps)  # noqa: SLF001
+    # `_colunas`/`_volume_profile` esperam 5 campos (formato replay); a query
+    # devolve 6 (acrescentou `lado`). Fatiamos aqui, uma vez.
+    ticks5 = [t[:5] for t in ticks]
+    ordenadas = G._colunas(ticks5, snaps)  # noqa: SLF001
     poc_dia, hvn, lvn = G._volume_profile(  # noqa: SLF001
-        [(float(lin), float(v)) for _, lin, v, _, _ in ticks])
+        [(float(lin), float(v)) for _, lin, v, _, _ in ticks5])
     print(f"  {len(ordenadas):,} colunas | POC={poc_dia:.0f}", flush=True)
 
     # `_blocos` fatia pelos globais INI/FIM do módulo gerar_replay (medido:
@@ -156,18 +208,37 @@ def principal() -> int:  # noqa: PLR0915
     blocos = G._blocos(ordenadas, saida)  # noqa: SLF001
 
     # ── estrategia
+    #
+    # CONSISTENCIA (09/12/2026): `ticks` vem de `_consulta(cur, ini, fim)` —
+    # janela 09:30-16:00 — enquanto `FE.carrega(cur, dia)` le o DIA INTEIRO,
+    # em dois SELECTs SEPARADOS. Com a coleta ao vivo o banco cresce entre
+    # eles, e o replay de `d1ccc6a` saiu com 22 trades contra os 20 do
+    # relatorio, com timestamps deslocados em segundos e ordem diferente.
+    #
+    # Nao era filtro errado nem sobreposicao (medido: 0 nos dois dias). Era
+    # leitura em instantes diferentes. Agora: lemos `ticks` e `book` UMA vez
+    # na mesma janela, e o resto sai daí.
     print("rodando estrategia…", flush=True)
-    _, s = FE.carrega(cur, a.data)
+    # `ticks` vem com 6 colunas: 5 do formato replay + `lado` no fim.
+    # `_colunas`/`_volume_profile` desempacotam 5 (por isso acima o fatiar);
+    # `monta_sensores` precisa das 4 primeiras + `lado`.
+    df_ticks = pd.DataFrame(ticks, columns=["ts", "last", "volume",
+                                            "compra", "venda", "lado"])
+    df_ticks["lado"] = df_ticks["lado"].astype("int8")
+    df_book = pd.DataFrame(brutos, columns=["t_recv_ns", "ts", "lado",
+                                            "nivel", "preco", "volume"])
+    s = M.monta_sensores(df_ticks, M.pivot_book(df_book))
     gaps = FE.gaps_de(s)
-    pt, vt, lt = M.estruturas_progressivas(
-        pd.DataFrame(ticks, columns=["ts", "last", "volume", "compra", "venda"]))
-    ts_t = pd.DatetimeIndex([t[0] for t in ticks])
-    pos = np.clip(ts_t.searchsorted(pd.DatetimeIndex(s.index), side="right") - 1,
-                  0, len(ticks) - 1)
+    from fluxo_estrutural import estrutura_de_ticks  # noqa: PLC0415
+
+    poc_s, vah_s, val_s = estrutura_de_ticks(df_ticks, s)
     p = FE.Parametros()
-    tr = FE.roda(s, pt.to_numpy()[pos], vt.to_numpy()[pos], lt.to_numpy()[pos],
-                 a.fech_d1, p, gaps)
+    tr = FE.roda(s, poc_s, vah_s, val_s, a.fech_d1, p, gaps)
     print(f"  {len(tr)} trade(s)", flush=True)
+
+    # GUARDA: o motor ja garante 1 posicao por vez; conferimos aqui para nao
+    # entregar replay de uma coisa e relatorio de outra.
+    _confere_sem_sobreposicao(tr, a.data)
 
     reais = [trade_para_replay(t, k + 1) for k, t in enumerate(tr)]
     ctrl = controle_para_replay(s, p, gaps)

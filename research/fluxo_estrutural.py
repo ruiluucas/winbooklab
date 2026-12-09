@@ -463,3 +463,18 @@ def principal() -> int:  # noqa: PLR0915
 
 if __name__ == "__main__":
     raise SystemExit(principal())
+
+
+def estrutura_de_ticks(df_ticks, s):
+    """POC/VAH/VAL alinhados ao índice de `s`, a partir de um DataFrame.
+
+    Extraído para o exportador de replay não repetir o alinhamento — e para
+    ler `ticks` UMA vez só. Antes, o exportador chamava `FE.carrega` num
+    instante e `_consulta` noutro, e com coleta ao vivo os dois discordavam
+    em segundos (replay 22 trades vs relatório 20, medido 09/12/2026).
+    """
+    pt, vt, lt = M.estruturas_progressivas(df_ticks)
+    ts_t = pd.DatetimeIndex(df_ticks["ts"])
+    pos = np.clip(ts_t.searchsorted(pd.DatetimeIndex(s.index), side="right") - 1,
+                  0, len(df_ticks) - 1)
+    return pt.to_numpy()[pos], vt.to_numpy()[pos], lt.to_numpy()[pos]
