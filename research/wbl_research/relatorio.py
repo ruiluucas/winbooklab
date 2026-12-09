@@ -120,9 +120,26 @@ def relatorio(n_simulacoes: int = 2_000, semente: int = 42) -> dict:
                            n_simulacoes=n_simulacoes, tamanho_bloco=5,
                            modo="operacao")
 
-    journal = Journal(os.path.join(_raiz_do_repo(), "research", "experimentos",
-                                   "journal.jsonl"))
-    tentativas = max(1, journal.tentativas_declaradas())
+    # JOURNAL OBRIGATÓRIO (FASE 0, 09/12/2026)
+    #
+    #   Antes: `max(1, journal.tentativas_declaradas())`. Com o arquivo
+    #   ausente o contador é 0, `max(1, 0)` dá 1, e `limiar_deflacionado(t, 1)`
+    #   devolve o próprio `t_cru` — ou seja, a deflação por múltiplas
+    #   comparações ficava DESLIGADA sem ninguém notar. Nesta série isso
+    #   significou 7 famílias testadas contadas como 1 tentativa.
+    #
+    #   Agora jornal ausente é erro de configuração: um experimento sem
+    #   denominador não é um experimento, é uma anedota.
+    caminho_journal = os.path.join(_raiz_do_repo(), "research", "experimentos",
+                                   "journal.jsonl")
+    journal = Journal(caminho_journal)
+    tentativas = journal.tentativas_declaradas()
+    if tentativas < 1:
+        raise RuntimeError(
+            f"journal vazio ou ausente em {caminho_journal}. "
+            "Sem o número de tentativas NÃO se pode deflacionar o t, e "
+            "reportar sem deflação é o erro que esta rodada corrigiu. "
+            "Registre o experimento antes de rodar (Journal.registrar).")
 
     ev = portao.Evidencia(
         n_sessoes=len(dados), n_trades=len(trades),

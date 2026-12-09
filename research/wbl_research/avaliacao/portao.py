@@ -53,6 +53,11 @@ class Evidencia:
     tentativas_declaradas: int = 1
     resultado_vs_baseline: float | None = None   # delta em R/operação
     regime_estavel: bool | None = None
+    #: Média de R POR SESSÃO (uma entrada por pregão). É a unidade correta
+    #: do t: trades do mesmo dia não são independentes (FASE 0, 09/12/2026).
+    #: `None` = quem chamou não agregou por sessão — cai no cálculo antigo,
+    #: que é registrado como observação para não passar despercebido.
+    medias_por_sessao: list[float] | None = None
 
 
 @dataclass
@@ -106,7 +111,35 @@ def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa:
             "a expectativa medida é dominada por ruído de amostra."))
 
     # 1 — expectativa líquida positiva com incerteza avaliada.
-    t = _t_estatistica(ev.expectancia_r, ev.desvio_r, ev.n_trades)
+    #
+    # UNIDADE DO t (correção de 09/12/2026, FASE 0)
+    #   Antes: `_t_estatistica(expectancia, desvio, n_TRADES)`. Trades do
+    #   mesmo pregão compartilham regime e caminho de preço; tratá-los como
+    #   amostras independentes infla o t em ~√(n_trades/n_sessoes) — com 65
+    #   trades numa sessão, até ~8×. Foi assim que um "alpha +0,65" apareceu
+    #   e sumiu com n grande.
+    #
+    #   Agora a unidade é a SESSÃO, quando quem chama agregou. Sem a série,
+    #   usa-se o cálculo antigo MAS isso vira observação explícita: um
+    #   número inflado não pode passar em silêncio.
+    obs_unidade = ""
+    if ev.medias_por_sessao:
+        n_s = len(ev.medias_por_sessao)
+        media_s = sum(ev.medias_por_sessao) / n_s
+        if n_s >= 2:
+            var_s = sum((m - media_s) ** 2 for m in ev.medias_por_sessao) / (n_s - 1)
+            desvio_s = math.sqrt(var_s)
+        else:
+            desvio_s = 0.0
+        t = _t_estatistica(media_s, desvio_s, n_s)
+        obs_unidade = f"t por SESSÃO sobre {n_s} pregão(ões)"
+    else:
+        t = _t_estatistica(ev.expectancia_r, ev.desvio_r, ev.n_trades)
+        obs.append(
+            "t calculado POR TRADE: sem a série por sessão não há como "
+            "corrigir a dependência intra-pregão. O número pode estar "
+            "inflado — reportar como significância é o erro a evitar.")
+        obs_unidade = "t por trade (unidade frágil)"
     if ev.expectancia_r <= 0:
         vetos.append(Veto(
             "expectativa",
@@ -121,9 +154,9 @@ def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa:
     if t < t_necessario:
         vetos.append(Veto(
             "significancia",
-            f"t = {t:.2f} < {t_necessario:.2f} exigido para "
-            f"{ev.tentativas_declaradas} tentativa(s). O resultado não se "
-            "distingue do ruído de busca."))
+            f"t = {t:.2f} ({obs_unidade}) < {t_necessario:.2f} exigido "
+            f"para {ev.tentativas_declaradas} tentativa(s). O resultado "
+            "não se distingue do ruído de busca."))
     elif ev.tentativas_declaradas > 1:
         obs.append(f"t = {t:.2f} sobrevive à deflação para "
                    f"{ev.tentativas_declaradas} tentativas "
