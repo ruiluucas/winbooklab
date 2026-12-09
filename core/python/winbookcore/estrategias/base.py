@@ -97,6 +97,29 @@ class EstrategiaNula:  # noqa: PLW1641
     #: atributo, o ramo de coleta pura estoura no composition root.
     capacidade_execucao: bool | None = None
 
+    def __init__(self) -> None:
+        # ── ATRIBUTOS DE ESTADO QUE O CÓDIGO DE PRODUÇÃO LÊ/ESCREVE ───────
+        #
+        # MEDIDO em 09/12/2026: a primeira versão desta classe só
+        # implementava os MÉTODOS. O core subiu em coleta pura e quebrou no
+        # boot com `AttributeError: 'EstrategiaNula' object has no attribute
+        # 'ponte'` — porque `ligar_ponta.py` e `main.py` leem e ATRIBUEM
+        # estado na sessão, não só chamam método.
+        #
+        # Faltavam: `ativo`, `ponte`, `ponte_erro`, `estado`, `ja_tem_dia`.
+        # Não estavam nos testes porque o teste exercita `ColetarSnapshot`,
+        # que só chama os métodos de dado. O caminho de boot é outro.
+        #
+        # `ativo = False` é o valor que importa: a ponta fica DESLIGADA e
+        # nenhuma ordem sai. `ponte = "desligada"` diz ao app que não há
+        # caminho de execução aberto.
+        self.ativo = False
+        self.ponte = "desligada"
+        self.ponte_erro = None
+        self.alvo: float | None = None
+        self.stop: float | None = None
+        self.trades: list = []
+
     # ── interface nova (`EstrategiaBase`)
     def on_tick(self, ts: float, preco: float, volume: float,
                 lado: int) -> None:
@@ -123,6 +146,81 @@ class EstrategiaNula:  # noqa: PLW1641
 
     def repoe_agressao(self, ticks) -> None:
         return None
+
+    # ── métodos que `ligar_ponta` / `main` / `tratar_comando` chamam ──────
+    def ligar(self, modo: str, confirmacao=None) -> dict:
+        """Coleta pura NUNCA liga a ponta.
+
+        CONTRATO: devolve DICT (`{"ok", "modo", "msg"}`), não string.
+        `ligar_ponta._armar` faz `r.get("ok")` — devolver `"paper"` caía em
+        `'str' object has no attribute 'get'` e derrubava o core no boot
+        (medido 09/12/2026).
+
+        `ativo` continua False: nada é enviado, e `modo` fica `"paper"` para
+        o app não mostrar "operando".
+        """
+        return {"ok": True, "modo": "paper",
+                "msg": "coleta pura: nenhuma estrategia ligada"}
+
+    def valida_modo(self, modo: str) -> str:
+        return "paper"
+
+    def tem_pedido(self) -> bool:
+        return False
+
+    def agressao(self) -> tuple[int, int]:
+        return (0, 0)
+
+    def volume_agressao(self) -> tuple[float, float]:
+        return (0.0, 0.0)
+
+    def aquecer(self, *a, **k) -> None:
+        return None
+
+    def estado(self) -> dict:
+        """Retrato para o contrato do WS. `SessaoA9.estado()` é MÉTODO e
+        `wiring.snapshot_estado` chama `self.sessao.estado()`.
+
+        Definir `estado` como atributo string derrubava o servidor WS com
+        `'str' object is not callable` (medido 09/12/2026). Terceiro item
+        do mesmo padrão: atributo onde o contrato pede método.
+
+        Campos espelham os da `SessaoA9` — o app depende deles — com valores
+        que dizem a verdade: nada ativo, nada aberto, nenhuma zona.
+        """
+        return {
+            "ativo": False,
+            "modo": "paper",
+            "capacidade_execucao": None,
+            "mid": None,
+            "zonas": [],
+            "pernadas": 0,
+            "pernada_mediana": None,
+            "alvo": None,
+            "stop": None,
+            "posicao": None,
+            "trades": 0,
+            "stats": {"n": 0, "total": 0.0, "mediana": None, "acerto": None},
+            "sigma": None,
+            "ponte": self.ponte,
+            "ponte_erro": self.ponte_erro,
+            "erro": None,
+            "estrategia": "nenhuma",
+        }
+
+    def ja_tem_dia(self) -> bool:
+        """O dia já foi semeado?
+
+        É MÉTODO, não atributo: `ligar_ponta._aquece` chama
+        `self.sessao.ja_tem_dia()`. A primeira versão desta classe o definia
+        como atributo `True` e o core caía com
+        `TypeError: 'bool' object is not callable` — de novo no boot, não nos
+        testes, porque o caminho de aquecimento só roda com coletor vivo.
+
+        Coleta pura não tem histórico de dia para semear, então devolve True:
+        o aquecimento é dispensado em vez de tentar repor agressão.
+        """
+        return True
 
     def __eq__(self, outro) -> bool:
         # identidade por TIPO: duas nulas são equivalentes, e isso permite

@@ -205,6 +205,15 @@ services:
       # exigindo CONFIRMO (duas travas, ver ADR-0004).
       WBL_BOOT_MODO: ${WBL_BOOT_MODO:-paper}
       MT5_ALLOW_TRADING: ${MT5_ALLOW_TRADING:-0}
+      # ESTRATEGIA ACOPLADA AO COLETOR (09/12/2026 — commit cd97a1c)
+      #   `nenhuma` = COLETA PURA: o core grava tick/book e publica estado no
+      #   WS, sem decidir trade nenhum. Serve para acumular pregões limpos de
+      #   regimes diferentes (queda / lateral / alta) sem que uma estrategia
+      #   reprovada rode junto e confunda a leitura.
+      #   `a9` = baseline historico. O default aqui e `nenhuma` porque e o
+      #   modo de operacao atual do projeto; o default do CODIGO continua
+      #   `a9` para nao mudar o comportamento medido em teste.
+      WBL_ESTRATEGIA: ${WBL_ESTRATEGIA:-nenhuma}
       # BIND DO WEBSOCKET (auditoria 02/12/2026, achado #2)
       #   Faltava esta linha: `WBL_WS_HOST` existia no .env, mas o Compose só
       #   injeta o que está em `environment:` — a variável nunca chegava ao
