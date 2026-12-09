@@ -213,6 +213,29 @@ def _tem_winbookcore() -> bool:
         return False
 
 
+def _grava_ancoras(simbolo: str) -> str | None:
+    """Grava Ajuste/Fechamento em `sessao_ref`. Devolve o dia, ou None.
+
+    Nunca levanta: âncora é importante, mas não pode derrubar o preflight —
+    a coleta de tick/book é o que decide se está tudo pronto.
+    """
+    try:
+        sys.path.insert(0, AQUI)
+        import gravar_ancoras as G  # noqa: PLC0415
+
+        info = G._le_symbol_info(simbolo)
+        if info is None:
+            return None
+        linha = G.monta_linha(simbolo, info)
+        if linha["ajuste"] is None and linha["fechamento_anterior"] is None:
+            return None
+        G.grava(linha)
+        return str(linha["chave_dia"])
+    except Exception as e:          # noqa: BLE001 — preflight nunca cai por âncora
+        print(f"  (âncoras D-1 não gravadas: {type(e).__name__}: {e})")
+        return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--simbolo", default="WINZ26")
@@ -230,6 +253,15 @@ def main() -> int:
     }
 
     dur = time.perf_counter() - t0
+    # ─── ÂNCORAS D-1 (08/12/2026) ─────────────────────────────────────────
+    #   Grava o Ajuste e o Fechamento em `sessao_ref` ANTES de ligar a captura.
+    #   É perecível: o MT5 só serve ~20 min de histórico, então um pregão que
+    #   fecha sem isto não tem como ser reconstruído depois.
+    #
+    #   NÃO é crítico para o veredito: se a ponte não expõe os campos, avisa e
+    #   segue — a coleta de tick/book é o que decide "PRONTO PARA COLETAR".
+    #   Mas o aviso é explícito, porque silêncio aqui é perda permanente.
+    ancoras = _grava_ancoras(a.simbolo)
     print("\n" + "=" * 66)
     # `False` no WS significa SERVIDOR ÓRFÃO ocupando a porta — também impede
     # coletar. `None` (porta livre) é o esperado antes de ligar a ponta.
@@ -240,6 +272,10 @@ def main() -> int:
         print(f"NÃO PRONTO — falha em: {', '.join(criticos)}  ({dur:.1f} s)")
     if r["ws"] is None:
         print("  (WS livre é esperado antes de ligar a ponta)")
+    if ancoras:
+        print(f"  âncoras D-1: gravadas em sessao_ref ({ancoras})")
+    else:
+        print("  AVISO âncoras D-1 NÃO gravadas — o ajuste deste pregão pode se perder")
     if dur > 5.0:
         print(f"  AVISO o preflight levou {dur:.1f} s (alvo < 5 s)")
     return 0 if not criticos else 1

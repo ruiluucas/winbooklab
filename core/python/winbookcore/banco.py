@@ -216,6 +216,37 @@ DDL_COMANDOS = [
          PRIMARY KEY (ts, symbol))""",
     "CREATE INDEX IF NOT EXISTS tick_ts_idx ON tick (ts DESC)",
     "CREATE INDEX IF NOT EXISTS tick_sym_ts_idx ON tick (symbol, ts DESC)",
+    # ─── ÂNCORAS DE SESSÃO (08/12/2026) ───────────────────────────────────
+    #
+    #   POR QUE ESTA TABELA EXISTE
+    #       `symbol_info()` traz `session_price_settlement` (preço de ajuste
+    #       diário) e `session_close` (fechamento anterior). São as âncoras
+    #       para qualquer referência percentual (±0,5%, ±1,0%) ou psicológica
+    #       do pregão seguinte.
+    #
+    #       O coletor nunca os gravava. E o MT5 só serve histórico dos últimos
+    #       ~20 min (medido: 20 min → 5.370 ticks; 25 min → 0) — um pregão que
+    #       passa sem gravar isso é PERDA DEFINITIVA, não atraso.
+    #
+    #   UMA LINHA POR (symbol, dia): o ajuste do dia N é a âncora do dia N+1.
+    #   `chave_dia` é a data em BRT (o pregão é BRT, não UTC).
+    #
+    #   CAMPOS NULOS TÊM SIGNIFICADO: `NULL` = não coletado naquele dia.
+    #   Diferente de `0.0`, que é resposta legítima (contrato novo). Gravar 0
+    #   onde o MT5 devolveu 0 é informação; gravar 0 onde não se perguntou é
+    #   mentira — por isso as colunas aceitam NULL.
+    """CREATE TABLE IF NOT EXISTS sessao_ref (
+         symbol text NOT NULL,
+         chave_dia date NOT NULL,
+         ajuste double precision,
+         fechamento_anterior double precision,
+         abertura double precision,
+         limite_min double precision,
+         limite_max double precision,
+         volume_sessao double precision,
+         coletado_em timestamptz NOT NULL DEFAULT now(),
+         origem text,
+         PRIMARY KEY (symbol, chave_dia))""",
     # NOME PROPRIO: `book_1s` ja existe no mercado-db como VIEW do projeto
     # antigo (colunas segundo/melhor_bid/vol_bid/depth) — escrever nela e
     # impossivel e `CREATE TABLE IF NOT EXISTS` a deixa como esta.

@@ -989,6 +989,29 @@ class MT5Service(rpyc.Service):
             "session_deals": int(getattr(si, "session_deals", 0) or 0),
             "session_buy_orders": int(getattr(si, "session_buy_orders", 0) or 0),
             "session_sell_orders": int(getattr(si, "session_sell_orders", 0) or 0),
+            # ─── ÂNCORAS D-1 (08/12/2026) ─────────────────────────────────
+            #   Os campos abaixo existem em `symbol_info()` (confirmado na
+            #   documentação do pacote MetaTrader5 Python) e faltavam aqui.
+            #   Sem eles o banco não tem Ajuste nem Fechamento do dia anterior,
+            #   e nenhuma referência percentual (±0,5%, ±1,0%) pode ser medida.
+            #
+            #   E é PERECÍVEL: o MT5 só serve histórico dos últimos ~20 min
+            #   (medido: 20 min → 5.370 ticks; 25 min → 0). Um pregão que passa
+            #   sem gravar isso não tem como ser reconstruído depois.
+            #
+            #   `0.0` é resposta legítima (contrato novo, sem sessão anterior)
+            #   e é diferente de ausência do campo — por isso `getattr` com
+            #   default 0.0 e não None: quem consome precisa distinguir
+            #   "não coletado" (campo ausente) de "zero" (coletado).
+            "session_open": float(getattr(si, "session_open", 0.0) or 0.0),
+            "session_close": float(getattr(si, "session_close", 0.0) or 0.0),
+            "session_price_settlement": float(
+                getattr(si, "session_price_settlement", 0.0) or 0.0),
+            "session_price_limit_min": float(
+                getattr(si, "session_price_limit_min", 0.0) or 0.0),
+            "session_price_limit_max": float(
+                getattr(si, "session_price_limit_max", 0.0) or 0.0),
+            "session_volume": float(getattr(si, "session_volume", 0.0) or 0.0),
             "expiration_time": int(getattr(si, "expiration_time", 0) or 0),
         })
 

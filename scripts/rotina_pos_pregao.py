@@ -224,6 +224,45 @@ def anexa(a: dict) -> None:
         f.write(json.dumps(a, default=str, ensure_ascii=False) + "\n")
 
 
+def _grava_ancoras(simbolo: str, dia) -> dict | None:
+    """Grava Ajuste/Fechamento em `sessao_ref`. Devolve a linha, ou None.
+
+    Nunca levanta: âncora é importante, mas não pode derrubar o relatório.
+    """
+    try:
+        import gravar_ancoras as G  # noqa: PLC0415
+
+        info = G._le_symbol_info(simbolo)
+        if info is None:
+            return None
+        linha = G.monta_linha(simbolo, info, dia)
+        if linha["ajuste"] is None and linha["fechamento_anterior"] is None:
+            return None
+        G.grava(linha)
+        return linha
+    except Exception as e:      # noqa: BLE001 — relatório nunca cai por âncora
+        print(f"   ({type(e).__name__}: {e})")
+        return None
+
+
+def _mostra_ancoras(simbolo: str, dia) -> None:
+    """Grava e imprime as âncoras D-1. Nunca derruba o relatório.
+
+    O ajuste do dia é a âncora do pregão SEGUINTE. Gravar aqui, depois do
+    fechamento, é a última chance: o MT5 só serve ~20 min de histórico, e um
+    ajuste não gravado não tem como ser reconstruído.
+    """
+    anc = _grava_ancoras(simbolo, dia)
+    print("\n0. ÂNCORAS DE SESSÃO (D-1)")
+    if anc:
+        print(f"   ajuste           : {anc['ajuste']}")
+        print(f"   fechamento ant.  : {anc['fechamento_anterior']}")
+        print(f"   gravado em sessao_ref para {anc['chave_dia']}")
+    else:
+        print("   AVISO não gravadas — ponte fora, ou sem os campos de sessão.")
+        print("   Este pregão ficará SEM âncora para o dia seguinte.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="",
@@ -254,6 +293,9 @@ def main() -> int:
 
     cur = _conecta().cursor()
     aud = audita(cur, dia, h_ini, h_fim)
+
+    # ─── ÂNCORAS D-1 (08/12/2026) — ver `_mostra_ancoras` ─────────────────
+    _mostra_ancoras(SYM, dia)
 
     print("\n1. QUALIDADE DA COLETA")
     print(f"   ticks            : {aud['n_tick']}")
