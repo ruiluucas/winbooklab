@@ -5,7 +5,7 @@ matemática do A9 (`zigzag`, `zonas_de`, `pct`, `decisao_entrada`,
 `arredonda_tick`). `a9.py` é função livre de propósito: é conta sobre dados.
 Também: `a9_incremental.py` (versões O(1) provadas equivalentes), `parametros.py`,
 `risco.py`, `realizado.py`, `intencao.py`, `execucao.py`, `microestrutura.py`,
-`perfil_volume.py`, `cursor_fita.py`, `recuperacao_fita.py`, `correlacao.py`,
+`perfil_volume.py`, `cursor_fita.py`, `recuperacao_fita.py`,
 `rastreador.py`, `porta_diario.py`.
 
 **PODE importar:** `dataclasses`, `enum`, `typing`, `math` (stdlib pura).

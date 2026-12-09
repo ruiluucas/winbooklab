@@ -31,7 +31,7 @@ dependia de query. Salvar é a **última** etapa; banco fora não derruba o sina
 `portas/` (Protocol): FonteDeMercado, RepositorioDeBook, RepositorioDeTrades,
 ExecutorDeOrdem, PublicadorDeEstado, LeitorDeHistorico. `dominio/` é puro (sem
 I/O): mercado, lado, a9 (+a9_incremental), perfil_volume, microestrutura, risco,
-execucao, correlacao, cursor_fita, parametros. `aplicacao/` são os casos de uso
+execucao, cursor_fita, parametros. `aplicacao/` são os casos de uso
 (coletar_snapshot, decidir_entrada, sessao, ligar_ponta, publicar_estado,
 tratar_comando, guardiao_risco, emergencia). `adaptadores/`: mt5 (FonteMT5),
 coletor (2 threads), postgres (Gravador/LeitorPostgres), historico, websocket.

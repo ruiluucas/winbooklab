@@ -1,0 +1,134 @@
+{
+ "sem_import_prod": [],
+ "com_acesso_texto": [
+  {
+   "modulo": "winbookcore.abrir_mt5",
+   "linhas": 456,
+   "refs_texto": [
+    "docker-compose.yml",
+    "core/python/winbookcore/mt5_unico.py",
+    "core/tests/test_i1_core_root.py",
+    "core/tests/test_mt5_unico.py",
+    "app/lib/stack.js",
+    "scripts/start.sh",
+    "scripts/lock_ponte.py",
+    "scripts/start_server.sh"
+   ]
+  },
+  {
+   "modulo": "winbookcore.cliente_ws",
+   "linhas": 270,
+   "refs_texto": [
+    "core/diag_entrada.py",
+    "core/tests/test_ws_servidor_recusa.py",
+    "core/tests/test_arquitetura_ws_picows.py",
+    "core/tests/test_integracao.py",
+    "core/tests/test_pipeline.py",
+    "core/tests/test_boot.py",
+    "scripts/health_core.py",
+    "scripts/auditar_coleta_ao_vivo.py",
+    "scripts/diag_entrada.py",
+    "scripts/preflight_coleta.py"
+   ]
+  },
+  {
+   "modulo": "winbookcore.dominio.correlacao",
+   "linhas": 187,
+   "refs_texto": [
+    "core/tests/test_correlacao_ordem.py",
+    "core/tests/test_comment_alterado_reinicio.py",
+    "core/tests/test_parcial_ponta_a_ponta.py"
+   ]
+  },
+  {
+   "modulo": "winbookcore.dominio.filtros_kalman",
+   "linhas": 208,
+   "refs_texto": [
+    "core/tests/test_kalman_filtros.py",
+    "research/fluxo_vp.py",
+    "research/kalman_prediz.py"
+   ]
+  },
+  {
+   "modulo": "winbookcore.infra.watchdog",
+   "linhas": 171,
+   "refs_texto": [
+    "core/main.py",
+    "core/python/winbookcore/mt5_cliente.py",
+    "core/python/winbookcore/infra/wiring.py",
+    "core/python/winbookcore/adaptadores/mt5.py",
+    "core/python/winbookcore/adaptadores/coletor.py",
+    "core/python/winbookcore/aplicacao/publicar_estado.py",
+    "core/python/winbookcore/dominio/recuperacao_fita.py",
+    "core/python/winbookcore/proto_gerado/winbook_pb2.py",
+    "core/python/winbookcore/proto_gerado/ponte_proto.py",
+    "core/tests/test_watchdog.py",
+    "core/tests/test_leitura_muda_sem_dormir.py",
+    "core/tests/test_saturacao_fita.py",
+    "core/tests/test_recuperacao_fita.py",
+    "core/tests/test_conexao_nao_trava.py",
+    "core/tests/test_ordem_locks.py",
+    "core/tests/test_n2_tick_fora_de_ordem.py",
+    "core/tests/test_teto_lote_ticks.py",
+    "core/tests/test_lifecycle_recursos.py",
+    "core/tests/test_invariantes_estruturais.py",
+    "core/tests/test_encerramento_cadeia.py",
+    "bridge/server.py",
+    "proto/winbook.json"
+   ]
+  },
+  {
+   "modulo": "winbookcore.infra.wiring",
+   "linhas": 561,
+   "refs_texto": [
+    "core/main.py",
+    "core/python/winbookcore/__init__.py",
+    "core/python/winbookcore/infra/__init__.py",
+    "core/python/winbookcore/infra/diario_intencoes.py",
+    "core/python/winbookcore/infra/config.py",
+    "core/python/winbookcore/adaptadores/__init__.py",
+    "core/python/winbookcore/adaptadores/coletor.py",
+    "core/python/winbookcore/aplicacao/decidir_entrada.py",
+    "core/python/winbookcore/aplicacao/sessao.py",
+    "core/python/winbookcore/portas/estrategia.py",
+    "core/python/winbookcore/estrategias/base.py",
+    "core/tests/test_fila_snapshots.py",
+    "core/tests/test_leitura_muda_sem_dormir.py",
+    "core/tests/test_kill_switch_envia.py",
+    "core/tests/test_ordem_locks.py",
+    "core/tests/test_i2_ws_host_default.py",
+    "core/tests/test_n2_tick_fora_de_ordem.py",
+    "core/tests/test_t3_testes_fracos.py",
+    "core/tests/test_ciclo_percentis.py",
+    "core/tests/test_arquitetura.py",
+    "core/tests/test_wiring_latencia_execucao.py",
+    "core/tests/test_coleta_pura.py",
+    "core/tests/test_boot.py",
+    "scripts/auditoria/backtest_a9.py",
+    "research/gerar_replay_a9.py",
+    "research/wbl_research/estrategias/a9.py"
+   ]
+  },
+  {
+   "modulo": "winbookcore.mt5_unico",
+   "linhas": 681,
+   "refs_texto": [
+    "core/python/winbookcore/abrir_mt5.py",
+    "core/tests/test_b1_um_metatrader_so.py",
+    "core/tests/test_mt5_unico.py",
+    "core/tests/test_aquecimento_nao_vira_falha.py",
+    "app/lib/stack.js",
+    "scripts/lock_ponte.py",
+    "scripts/start_server.sh"
+   ]
+  },
+  {
+   "modulo": "winbookcore.portas.adaptador_coletor",
+   "linhas": 74,
+   "refs_texto": [
+    "core/tests/test_adaptador_coletor.py"
+   ]
+  }
+ ],
+ "total_modulos": 61
+}
