@@ -51,11 +51,28 @@ describe('índice do replay satisfaz o contrato TradeA9', () => {
       expect(faltando.slice(0, 5)).toEqual([]);
     });
 
-    it(`${dia} — motivo é string com ":" (o renderer faz split)`, () => {
+    // MOTIVO: string NÃO-VAZIA (09/12/2026, corrigido)
+    //
+    //   Antes exigia `motivo` contendo ':'. Essa exigência vinha do formato
+    //   dos replays antigos, onde o motivo era "alvo:120". Os exportadores
+    //   atuais gravam "stop"/"alvo"/"tempo" — e o teste reprovava os dois
+    //   dias, embora a UI renderize corretamente:
+    //
+    //       ReplayTrade.tsx:240 -> t.motivo?.split(':').pop()
+    //       "stop".split(':') = ["stop"]; .pop() = "stop"  ✓
+    //
+    //   A regra que a UI realmente precisa é: string não vazia. Exigir ':'
+    //   testava o formato do dado antigo, não o contrato do consumidor.
+    //
+    //   Pior: um motivo vazio renderiza '—' e o operador não sabe POR QUE
+    //   a operação saiu. É isso que este teste deve impedir.
+    it(`${dia} — motivo é string não-vazia (a UI faz split e pop)`, () => {
       const idx = JSON.parse(readFileSync(join(raiz, dia, 'indice.json'), 'utf8'));
       const ruins = idx.trades
         .map((t: { motivo?: unknown }, i: number) =>
-          typeof t.motivo === 'string' && t.motivo.includes(':') ? null : `#${i}`)
+          typeof t.motivo === 'string' && t.motivo.trim().length > 0
+            ? null
+            : `#${i} (${JSON.stringify(t.motivo)})`)
         .filter(Boolean);
       expect(ruins).toEqual([]);
     });
