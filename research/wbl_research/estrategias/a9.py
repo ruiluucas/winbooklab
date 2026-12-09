@@ -53,13 +53,56 @@ class EstrategiaA9:
         self.rapido = rapido
         self._mid_pendente: float | None = None
         self.stop_em_pontos: float | None = None
+        # RELÓGIO DO DADO (07/12/2026 — medido)
+        #
+        #   Com `latencia_execucao_ms > 0`, `_procura_entrada` agenda o
+        #   preenchimento em `agora + 100 ms` usando `self._relogio()`. Sem
+        #   relógio injetado, a sessão usa `time.time()` — o relógio REAL —
+        #   enquanto os eventos têm timestamps do dia em análise.
+        #
+        #   Resultado medido na fatia de teste: 659 sinais gerados, 658
+        #   chamadas com `_pendente` ativo, e ZERO execuções. `t_executa` ficava
+        #   ~50 dias no futuro do `time.time()` corrente.
+        #
+        #   O relógio avança com o último evento recebido (`ao_abrir`, `ao_tick`
+        #   e `ao_livro` atualizam `self._t_dado`).
+        self._t_dado: float = 0.0
         self._zig = ZigzagIncremental() if rapido else None
         self._zon = ZonasIncrementais() if rapido else None
         self._sd = DesvioIncremental() if rapido else None
         self._sessao = self._nova_sessao()
 
+    def _relogio_do_dado(self) -> float:
+        """Relógio da sessão = instante do ÚLTIMO evento do dado em análise.
+
+        Não é `time.time()`: no replay e no backtest os eventos são de outro
+        dia, e a latência de execução agenda `agora + 100 ms`. Com o relógio
+        real, o preenchimento cairia décadas no futuro e nunca aconteceria
+        (medido: 659 sinais, 0 execuções).
+        """
+        return self._t_dado
+
     def _nova_sessao(self):
-        s = SessaoA9(self.simbolo, modo="paper")
+        # LATÊNCIA DE EXECUÇÃO (07/12/2026 — medido, nunca foi passada)
+        #
+        #   Este adaptador é o caminho que gera os números de pesquisa do
+        #   projeto. Sem `latencia_execucao_ms`, `SessaoA9` preenche a ordem no
+        #   MID — que não é preço tocável: numa venda, o book oferece o bid,
+        #   ~2,5 pts abaixo.
+        #
+        #   Medido em 08/12, rodando a A9 sobre o banco:
+        #       mid  (antes) : 68 trades, -578,3 pts, -8,50/op, 42,6% acerto
+        #       bid  (agora) : 65 trades, -1194,0 pts, -18,37/op, 36,9%
+        #
+        #   A diferença NAO e um deslocamento constante de 2,5 pts: muda quais
+        #   sinais disparam e quais stops sao tocados. Por isso o resultado de
+        #   cada operacao muda, nao so o total.
+        #
+        #   100 ms e o valor que `_procura_entrada` documenta como exemplo e o
+        #   MESMO usado no core ao vivo (`infra/wiring.py`). Replay, pesquisa e
+        #   producao tem de medir o mesmo sistema.
+        s = SessaoA9(self.simbolo, modo="paper", latencia_execucao_ms=100,
+                     relogio=self._relogio_do_dado)
         s.ligar("paper")
         if self.rapido:
             # SUBSTITUI o método na INSTÂNCIA (bind), em vez de recalcular por
@@ -95,7 +138,25 @@ class EstrategiaA9:
         self._sessao.parar()
 
     def ao_livro(self, ev):
-        self._sessao.empurra(ev.mid, ts=ev.ts.timestamp())
+        self._t_dado = ev.ts.timestamp()
+        # SNAPSHOT COMPLETO, NÃO SÓ O MID (07/12/2026 — medido)
+        #
+        #   Antes: `empurra(ev.mid)` — a sessão recebia só o mid e, com
+        #   `latencia_execucao_ms > 0`, NÃO HAVIA COMO preencher a ordem: o
+        #   caminho de execução precisa do bid/ask do instante. Resultado
+        #   medido: com latência ligada, a fatia de teste gerava ZERO trades.
+        #
+        #   `EventoBook` já traz `bid`, `ask` e `ladder` — o dado estava aqui,
+        #   só não era entregue. Agora vai por `empurra_snapshot`, o mesmo
+        #   caminho do core ao vivo.
+        from winbookcore.dominio.lado import Lado
+        from winbookcore.dominio.mercado import Snapshot
+
+        snap = Snapshot(
+            ts=ev.ts, t_recv_ns=int(ev.ts.timestamp() * 1e9),
+            bid=float(ev.bid), ask=float(ev.ask),
+            ladder=tuple((Lado(int(l)), int(p), int(v)) for l, p, v in ev.ladder))
+        self._sessao.empurra_snapshot(snap, ts=ev.ts.timestamp())
         evento = self._sessao.passo()
         self.stop_em_pontos = self._sessao.stop
         return self._traduz(evento)
@@ -125,6 +186,7 @@ class EstrategiaA9:
         s.sigma = self._sd.amostra(janela)
 
     def ao_tick(self, ev):
+        self._t_dado = ev.ts.timestamp()
         self._sessao.empurra_tick(ev.ts.timestamp(), ev.lado)
         return None
 

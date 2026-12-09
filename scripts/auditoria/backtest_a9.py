@@ -44,6 +44,7 @@ sys.path.insert(0, str(RAIZ / "core" / "python"))
 
 from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.dominio import a9  # noqa: E402
+from winbookcore.dominio.lado import Lado  # noqa: E402
 from winbookcore.dominio.parametros import (  # noqa: E402
     ALVO_PCT, CAMPO, CUSTO, FATOR_AGRESSAO, FILTRO_ZIG, JANELA_AGRESSAO,
     PERNADAS_MIN, STOP_PCT, TICK,
@@ -69,7 +70,17 @@ def conexao():
 
 
 def carrega_mids(dia: str):
-    """Um mid por timestamp: bid = max(lado 2), ask = min(lado 1)."""
+    """Uma linha por snapshot: (ts, mid, bid, ask).
+
+    POR QUE DEVOLVE BID E ASK (07/12/2026)
+        Antes devolvia só o mid, e o backtest alimentava a sessão com
+        `empurra(mid)` — que preenche a ordem NO MID. Mid não é preço tocável:
+        numa venda o book oferece o bid, ~2,5 pts abaixo.
+
+        Guardar bid e ask permite alimentar `empurra_snapshot`, que com
+        `latencia_execucao_ms > 0` preenche no lado certo do livro, como o
+        core ao vivo faz.
+    """
     q = """
       SELECT ts,
              max(CASE WHEN lado = 2 THEN preco END) AS bid,
@@ -81,8 +92,8 @@ def carrega_mids(dia: str):
     with conexao() as cn, cn.cursor() as cur:
         cur.execute(q, (dia, dia, INI, FIM))
         rows = cur.fetchall()
-    return [(r[0], (float(r[1]) + float(r[2])) / 2.0) for r in rows
-            if r[1] is not None and r[2] is not None]
+    return [(r[0], (float(r[1]) + float(r[2])) / 2.0, float(r[1]), float(r[2]))
+            for r in rows if r[1] is not None and r[2] is not None]
 
 
 def carrega_ticks(dia: str):
@@ -135,21 +146,36 @@ def fmt(r):
 
 # ------------------------------------------------------- modo MOTOR
 def roda_motor(dia, snaps, ticks, filtro=FILTRO_ZIG, custo=CUSTO):
-    """SessaoA9 real; relógio = ts do snapshot (o motor é causal)."""
+    """SessaoA9 real; relógio = ts do snapshot (o motor é causal).
+
+    LATÊNCIA DE EXECUÇÃO (07/12/2026 — medido)
+        Antes esta função fazia `ses.empurra(mid, t)`, que alimenta só o mid e
+        preenche a ordem NO MID. Mid não é preço tocável.
+
+        Agora recebe o Snapshot completo (bid/ask) por `empurra_snapshot`, com
+        `latencia_execucao_ms=100`: a ordem sai e só é preenchida no ask
+        (compra) ou bid (venda) do instante de execução — o mesmo caminho do
+        core ao vivo (`infra/wiring.py`).
+
+        Medido em 08/12: mid -> 68 trades / -578,3 pts; bid -> 65 / -1194,0.
+    """
+    from winbookcore.dominio.mercado import Snapshot
+
     hora0 = snaps[0][0].hour
     estado = {"t": snaps[0][0].timestamp()}
 
     def relogio():
         return estado["t"]
 
-    ses = SessaoA9(simbolo="WINZ26", modo="paper", relogio=relogio)
+    ses = SessaoA9(simbolo="WINZ26", modo="paper", relogio=relogio,
+                   latencia_execucao_ms=100)
     ses.ligar("paper")
 
     # o custo nunca é parametrizável no domínio (CUSTO constante, de propósito).
     # Para a linha de comparação `--sem-custo` aplicamos o ajuste na contabilidade
     # final, não no motor: assim o motor roda exatamente como em produção.
     j = 0
-    for ts, mid in snaps:
+    for ts, mid, bid, ask in snaps:
         t = ts.timestamp()
         estado["t"] = t
         while j < len(ticks) and ticks[j][0].timestamp() <= t:
@@ -157,7 +183,9 @@ def roda_motor(dia, snaps, ticks, filtro=FILTRO_ZIG, custo=CUSTO):
             if lado:
                 ses.empurra_tick(t_tick.timestamp(), lado)
             j += 1
-        ses.empurra(mid, t)
+        snap = Snapshot(ts=ts, t_recv_ns=int(t * 1e9), bid=bid, ask=ask,
+                        ladder=((Lado.BID, int(bid), 0), (Lado.ASK, int(ask), 0)))
+        ses.empurra_snapshot(snap, t)
         ses.passo()
 
     trades = []
@@ -224,7 +252,13 @@ def zonas_tempo(mids, ts_list, densidade=1.5, minimo=3):
     return [z for z in zonas if len(z) >= minimo]
 
 
-def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO, zz=None):
+def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO, zz=None):  # noqa: PLR0915, PLR0912
+    # DÍVIDA PRÉ-EXISTENTE, NÃO INTRODUZIDA AQUI (07/12/2026 — medido no HEAD
+    # de c3d6e6f): 90 statements / 25 branches contra 60/12 do pyproject.
+    # É réplica FIEL de `grade_frequencia.py` de outro repositório. Quebrar em
+    # funções menores aqui deixaria de ser réplica — e a réplica é o controle
+    # que autoriza comparar. Fica a dívida, com `noqa` por linha (não
+    # `per-file-ignores`, que daria permissão permanente ao arquivo inteiro).
     """Réplica fiel de `grade_frequencia.py` (win-estrategia), zigzag CORRIGIDO.
 
     Modelo de entrada: EPISÓDIO de borda, não `decisao_entrada`.
@@ -242,7 +276,7 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
     from datetime import datetime, timezone, timedelta
     tz = timezone(timedelta(hours=-3))
 
-    mids = [m for _, m in snaps]
+    mids = [s[1] for s in snaps]
     amps = amplitudes_causais(mids, passo, filtro, zz)
     tick_ts = [t.timestamp() for t, _, _ in ticks]
 
@@ -261,10 +295,10 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
     # zonas expansivas recalculadas a cada 60 s (janela expansiva, nunca futura).
     # O prospeco só usa o passado; ainda assim o custo é O(n) por recálculo, então
     # recalculamos a cada 60 s como o original.
-    ts_list_all = [s for s, _ in snaps]
+    ts_list_all = [s[0] for s in snaps]
     zonas_ref = []  # (t_ref, [(lo, hi), ...])
     prox = 0.0
-    for i, (ts, _m) in enumerate(snaps):
+    for i, (ts, _m, _b, _a) in enumerate(snaps):
         if ts.timestamp() < prox:
             continue
         prox = ts.timestamp() + 60.0
@@ -282,10 +316,10 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
         return zonas_ref[k - 1][1] if k > 0 else []
 
     # episódios
-    ts_list = [ts for ts, _ in snaps]
+    ts_list = [s[0] for s in snaps]
     episodios = []
     alvo_anterior = None
-    for i, (ts, _m) in enumerate(snaps):
+    for i, (ts, _m, _b, _a) in enumerate(snaps):
         if i < 200:
             continue
         t = ts.timestamp()
@@ -468,8 +502,11 @@ def amplitudes_causais(mids, passo, filtro, zz=None):
     return out
 
 
-def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
+def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,  # noqa: PLR0915, PLR0912
              forcar_fim=True):
+    # DÍVIDA PRÉ-EXISTENTE (07/12/2026 — medida no HEAD de c3d6e6f): 68
+    # statements / 14 branches. Mesma razão do `roda_ref_origem`: réplica fiel,
+    # não se refatora sem perder a fidelidade que a torna útil como controle.
     """Contabilidade de grade_frequencia.py, com o zigzag CORRIGIDO do core.
 
     Diferenças assumidas em relação ao original (documentadas, não escondidas):
@@ -481,8 +518,8 @@ def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
     from datetime import datetime, timezone, timedelta
     tz = timezone(timedelta(hours=-3))
 
-    mids = [m for _, m in snaps]
-    ts_list = [ts for ts, _ in snaps]
+    mids = [s[1] for s in snaps]
+    ts_list = [s[0] for s in snaps]
     amps = amplitudes_causais(mids, passo, filtro)
 
     # agressão por volume, janela rolante de 30 s, alinhada por tick

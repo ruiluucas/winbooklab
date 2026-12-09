@@ -396,7 +396,25 @@ def montar(config: Config, *, com_banco: bool = True,
     from .revisao_intencoes import _revisa_intencoes_pendentes
 
     estado = EstadoDeMercado(config.simbolo)
-    sessao = SessaoA9(config.simbolo, modo="paper")
+    # LATÊNCIA DE EXECUÇÃO (07/12/2026 — medido, nunca foi passada)
+    #
+    #   `SessaoA9` aceita `latencia_execucao_ms`, e o default é 0 — que preenche
+    #   a ordem no PREÇO DE SINAL, isto é, no **mid**. O mid não é preço
+    #   tocável: numa venda, o book oferece o BID, que fica ~2,5 pts abaixo.
+    #
+    #   Medido em 08/12, trade real de 09:46:32 (venda):
+    #       book   bid 167.500 / ask 167.505   (spread 5)
+    #       mid    167.502,5
+    #       entrada registrada  167.497,5   <- 5 pts abaixo do mid
+    #
+    #   Cada trade ganhava ~2,5 pts fictícios (68 trades -> ~170 pts de
+    #   vantagem que o mercado nunca ofereceu). O custo de `CUSTO` já contém o
+    #   spread, mas a ENTRADA do mid é benefício separado e não modelado.
+    #
+    #   100 ms é o valor que o próprio docstring de `_procura_entrada` usa como
+    #   exemplo e o mínimo realista: a ordem sai, volta, e só então preenche no
+    #   `ask` (compra) ou `bid` (venda) DO INSTANTE DE EXECUÇÃO.
+    sessao = SessaoA9(config.simbolo, modo="paper", latencia_execucao_ms=100)
     coletar = ColetarSnapshot(estado, sessao)
     # DIÁRIO DE INTENÇÕES (02/12/2026, P0.1)
     #   Persiste a intenção ANTES do envio, para sobreviver a crash entre
