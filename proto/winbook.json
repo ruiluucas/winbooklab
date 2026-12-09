@@ -1,0 +1,897 @@
+{
+ "nested": {
+  "winbook": {
+   "nested": {
+    "v1": {
+     "options": {
+      "optimize_for": "LITE_RUNTIME"
+     },
+     "nested": {
+      "Envelope": {
+       "oneofs": {
+        "corpo": {
+         "oneof": [
+          "estado",
+          "ack",
+          "erro",
+          "pong"
+         ]
+        }
+       },
+       "fields": {
+        "versao": {
+         "type": "uint32",
+         "id": 1
+        },
+        "sequencia": {
+         "type": "uint64",
+         "id": 2
+        },
+        "ts_envio_ns": {
+         "type": "int64",
+         "id": 3
+        },
+        "estado": {
+         "type": "Estado",
+         "id": 10
+        },
+        "ack": {
+         "type": "Ack",
+         "id": 11
+        },
+        "erro": {
+         "type": "ErroMsg",
+         "id": 12
+        },
+        "pong": {
+         "type": "Pong",
+         "id": 13
+        }
+       }
+      },
+      "Estado": {
+       "oneofs": {
+        "_mid": {
+         "oneof": [
+          "mid"
+         ]
+        },
+        "_bid": {
+         "oneof": [
+          "bid"
+         ]
+        },
+        "_ask": {
+         "oneof": [
+          "ask"
+         ]
+        },
+        "_spread": {
+         "oneof": [
+          "spread"
+         ]
+        },
+        "_pernada_mediana": {
+         "oneof": [
+          "pernada_mediana"
+         ]
+        },
+        "_alvo": {
+         "oneof": [
+          "alvo"
+         ]
+        },
+        "_stop": {
+         "oneof": [
+          "stop"
+         ]
+        },
+        "_posicao": {
+         "oneof": [
+          "posicao"
+         ]
+        },
+        "_sigma": {
+         "oneof": [
+          "sigma"
+         ]
+        },
+        "_ponte_erro": {
+         "oneof": [
+          "ponte_erro"
+         ]
+        },
+        "_microestrutura": {
+         "oneof": [
+          "microestrutura"
+         ]
+        },
+        "_erro": {
+         "oneof": [
+          "erro"
+         ]
+        },
+        "_risco": {
+         "oneof": [
+          "risco"
+         ]
+        },
+        "_sem_dado_s": {
+         "oneof": [
+          "sem_dado_s"
+         ]
+        }
+       },
+       "fields": {
+        "ts": {
+         "type": "double",
+         "id": 1
+        },
+        "mid": {
+         "type": "double",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "bid": {
+         "type": "double",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ask": {
+         "type": "double",
+         "id": 4,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "spread": {
+         "type": "double",
+         "id": 5,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ladder": {
+         "rule": "repeated",
+         "type": "Nivel",
+         "id": 6
+        },
+        "zonas": {
+         "rule": "repeated",
+         "type": "Zona",
+         "id": 7
+        },
+        "pernadas": {
+         "type": "uint32",
+         "id": 8
+        },
+        "pernada_mediana": {
+         "type": "double",
+         "id": 9,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "alvo": {
+         "type": "double",
+         "id": 10,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "stop": {
+         "type": "double",
+         "id": 11,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "posicao": {
+         "type": "Posicao",
+         "id": 12,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "trades": {
+         "rule": "repeated",
+         "type": "Trade",
+         "id": 13
+        },
+        "stats": {
+         "type": "Stats",
+         "id": 14
+        },
+        "sigma": {
+         "type": "double",
+         "id": 15,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ponte": {
+         "type": "bool",
+         "id": 16
+        },
+        "ponte_estado": {
+         "type": "string",
+         "id": 17
+        },
+        "ativo": {
+         "type": "bool",
+         "id": 18
+        },
+        "modo": {
+         "type": "string",
+         "id": 19
+        },
+        "ponte_erro": {
+         "type": "string",
+         "id": 20,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "agressao_compra": {
+         "type": "uint64",
+         "id": 21
+        },
+        "agressao_venda": {
+         "type": "uint64",
+         "id": 22
+        },
+        "vol_agressivo_compra": {
+         "type": "double",
+         "id": 23
+        },
+        "vol_agressivo_venda": {
+         "type": "double",
+         "id": 24
+        },
+        "vol_por_segundo": {
+         "rule": "repeated",
+         "type": "VolumeSegundo",
+         "id": 25
+        },
+        "coleta": {
+         "type": "Coleta",
+         "id": 26
+        },
+        "arquivo": {
+         "type": "Arquivo",
+         "id": 27
+        },
+        "motor": {
+         "type": "Motor",
+         "id": 28
+        },
+        "microestrutura": {
+         "type": "Microestrutura",
+         "id": 29,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "erro": {
+         "type": "string",
+         "id": 30,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "risco": {
+         "type": "Risco",
+         "id": 31,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "sem_dado_s": {
+         "type": "double",
+         "id": 32,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Nivel": {
+       "fields": {
+        "lado": {
+         "type": "uint32",
+         "id": 1
+        },
+        "preco": {
+         "type": "int32",
+         "id": 2
+        },
+        "volume": {
+         "type": "uint32",
+         "id": 3
+        }
+       }
+      },
+      "Zona": {
+       "fields": {
+        "lo": {
+         "type": "int32",
+         "id": 1
+        },
+        "hi": {
+         "type": "int32",
+         "id": 2
+        }
+       }
+      },
+      "Posicao": {
+       "fields": {
+        "direcao": {
+         "type": "int32",
+         "id": 1
+        },
+        "entrada": {
+         "type": "int32",
+         "id": 2
+        },
+        "alvo": {
+         "type": "int32",
+         "id": 3
+        },
+        "stop": {
+         "type": "int32",
+         "id": 4
+        },
+        "abre": {
+         "type": "int64",
+         "id": 5
+        }
+       }
+      },
+      "Trade": {
+       "fields": {
+        "entrada": {
+         "type": "int32",
+         "id": 1
+        },
+        "saida": {
+         "type": "int32",
+         "id": 2
+        },
+        "direcao": {
+         "type": "int32",
+         "id": 3
+        },
+        "bruto": {
+         "type": "int32",
+         "id": 4
+        },
+        "pnl": {
+         "type": "int32",
+         "id": 5
+        },
+        "motivo": {
+         "type": "string",
+         "id": 6
+        },
+        "abre": {
+         "type": "int64",
+         "id": 7
+        },
+        "fecha": {
+         "type": "int64",
+         "id": 8
+        },
+        "dur": {
+         "type": "uint32",
+         "id": 9
+        }
+       }
+      },
+      "Stats": {
+       "oneofs": {
+        "_mediana": {
+         "oneof": [
+          "mediana"
+         ]
+        },
+        "_acerto": {
+         "oneof": [
+          "acerto"
+         ]
+        }
+       },
+       "fields": {
+        "n": {
+         "type": "uint32",
+         "id": 1
+        },
+        "total": {
+         "type": "double",
+         "id": 2
+        },
+        "mediana": {
+         "type": "double",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "acerto": {
+         "type": "double",
+         "id": 4,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "VolumeSegundo": {
+       "fields": {
+        "epoch_s": {
+         "type": "int64",
+         "id": 1
+        },
+        "compra_decimos": {
+         "type": "int32",
+         "id": 2
+        },
+        "venda_decimos": {
+         "type": "int32",
+         "id": 3
+        }
+       }
+      },
+      "Coleta": {
+       "oneofs": {
+        "_rtt_p50_ms": {
+         "oneof": [
+          "rtt_p50_ms"
+         ]
+        },
+        "_rtt_p95_ms": {
+         "oneof": [
+          "rtt_p95_ms"
+         ]
+        },
+        "_rtt_p99_ms": {
+         "oneof": [
+          "rtt_p99_ms"
+         ]
+        },
+        "_cobertura": {
+         "oneof": [
+          "cobertura"
+         ]
+        },
+        "_lacunas": {
+         "oneof": [
+          "lacunas"
+         ]
+        },
+        "_lacunas_s": {
+         "oneof": [
+          "lacunas_s"
+         ]
+        }
+       },
+       "fields": {
+        "rtt_p50_ms": {
+         "type": "double",
+         "id": 1,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "rtt_p95_ms": {
+         "type": "double",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "rtt_p99_ms": {
+         "type": "double",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ticks": {
+         "type": "uint64",
+         "id": 4
+        },
+        "snapshots": {
+         "type": "uint64",
+         "id": 5
+        },
+        "cobertura": {
+         "type": "double",
+         "id": 6,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "lacunas": {
+         "type": "uint32",
+         "id": 7,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "lacunas_s": {
+         "type": "double",
+         "id": 8,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Arquivo": {
+       "oneofs": {
+        "_linhas": {
+         "oneof": [
+          "linhas"
+         ]
+        },
+        "_mb": {
+         "oneof": [
+          "mb"
+         ]
+        },
+        "_caminho": {
+         "oneof": [
+          "caminho"
+         ]
+        }
+       },
+       "fields": {
+        "linhas": {
+         "type": "uint64",
+         "id": 1,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "mb": {
+         "type": "double",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "caminho": {
+         "type": "string",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Motor": {
+       "oneofs": {
+        "_ciclo_p50": {
+         "oneof": [
+          "ciclo_p50"
+         ]
+        },
+        "_ciclo_p95": {
+         "oneof": [
+          "ciclo_p95"
+         ]
+        },
+        "_ciclo_p99": {
+         "oneof": [
+          "ciclo_p99"
+         ]
+        },
+        "_watchdog": {
+         "oneof": [
+          "watchdog"
+         ]
+        }
+       },
+       "fields": {
+        "ciclo_ms": {
+         "type": "double",
+         "id": 1
+        },
+        "ciclos": {
+         "type": "uint64",
+         "id": 2
+        },
+        "ciclo_p50": {
+         "type": "double",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ciclo_p95": {
+         "type": "double",
+         "id": 4,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ciclo_p99": {
+         "type": "double",
+         "id": 5,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "watchdog": {
+         "type": "Watchdog",
+         "id": 6,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Watchdog": {
+       "oneofs": {
+        "_motivo": {
+         "oneof": [
+          "motivo"
+         ]
+        },
+        "_ultimo_s": {
+         "oneof": [
+          "ultimo_s"
+         ]
+        }
+       },
+       "fields": {
+        "ok": {
+         "type": "bool",
+         "id": 1
+        },
+        "motivo": {
+         "type": "string",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ultimo_s": {
+         "type": "double",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Microestrutura": {
+       "oneofs": {
+        "_poc": {
+         "oneof": [
+          "poc"
+         ]
+        },
+        "_vah": {
+         "oneof": [
+          "vah"
+         ]
+        },
+        "_val": {
+         "oneof": [
+          "val"
+         ]
+        },
+        "_delta": {
+         "oneof": [
+          "delta"
+         ]
+        },
+        "_microprice": {
+         "oneof": [
+          "microprice"
+         ]
+        },
+        "_book_skew": {
+         "oneof": [
+          "book_skew"
+         ]
+        },
+        "_ofi": {
+         "oneof": [
+          "ofi"
+         ]
+        },
+        "_absorcao": {
+         "oneof": [
+          "absorcao"
+         ]
+        },
+        "_exaustao": {
+         "oneof": [
+          "exaustao"
+         ]
+        }
+       },
+       "fields": {
+        "poc": {
+         "type": "double",
+         "id": 1,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "vah": {
+         "type": "double",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "val": {
+         "type": "double",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "delta": {
+         "type": "double",
+         "id": 4,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "microprice": {
+         "type": "double",
+         "id": 5,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "book_skew": {
+         "type": "double",
+         "id": 6,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "ofi": {
+         "type": "double",
+         "id": 7,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "absorcao": {
+         "type": "string",
+         "id": 8,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "exaustao": {
+         "type": "string",
+         "id": 9,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Risco": {
+       "oneofs": {
+        "_motivo": {
+         "oneof": [
+          "motivo"
+         ]
+        }
+       },
+       "fields": {
+        "permitido": {
+         "type": "bool",
+         "id": 1
+        },
+        "motivo": {
+         "type": "string",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Ack": {
+       "oneofs": {
+        "_msg": {
+         "oneof": [
+          "msg"
+         ]
+        },
+        "_modo": {
+         "oneof": [
+          "modo"
+         ]
+        }
+       },
+       "fields": {
+        "cmd": {
+         "type": "string",
+         "id": 1
+        },
+        "ok": {
+         "type": "bool",
+         "id": 2
+        },
+        "msg": {
+         "type": "string",
+         "id": 3,
+         "options": {
+          "proto3_optional": true
+         }
+        },
+        "modo": {
+         "type": "string",
+         "id": 4,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "ErroMsg": {
+       "oneofs": {
+        "_codigo": {
+         "oneof": [
+          "codigo"
+         ]
+        }
+       },
+       "fields": {
+        "msg": {
+         "type": "string",
+         "id": 1
+        },
+        "codigo": {
+         "type": "string",
+         "id": 2,
+         "options": {
+          "proto3_optional": true
+         }
+        }
+       }
+      },
+      "Pong": {
+       "fields": {
+        "ts": {
+         "type": "double",
+         "id": 1
+        }
+       }
+      },
+      "Hello": {
+       "fields": {
+        "versao_min": {
+         "type": "uint32",
+         "id": 1
+        },
+        "versao_max": {
+         "type": "uint32",
+         "id": 2
+        },
+        "codificacao": {
+         "type": "string",
+         "id": 3
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

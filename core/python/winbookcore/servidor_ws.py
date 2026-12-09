@@ -58,6 +58,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import itertools
 import os
 import time
 
@@ -102,6 +103,38 @@ def _json_default(o):
     return float(o)
 
 
+# ---------------------------------------------------------------- protobuf
+# MIGRAÇÃO JSON → PROTOBUF (09/12/2026)
+#
+#   O app escolhe o codec na conexão (`?codec=protobuf`). Sem o parâmetro,
+#   recebe JSON — a migração não pode quebrar um cliente antigo.
+#
+#   MEDIDO: o ganho de bytes é 1,09× e a serialização em Python é 21% mais
+#   lenta que json.dumps. A razão de existir do Protobuf aqui é CONTRATO
+#   (schema versionado, `oneof`, `optional` que distingue None de 0,
+#   sequência para detectar gap), não performance. Se alguém for otimizar
+#   isto por velocidade, está otimizando o eixo errado.
+_SEQ = itertools.count(1)
+CODECS = ("json", "protobuf")
+
+
+def _codec_do_caminho(caminho) -> str:
+    """`?codec=protobuf` → "protobuf"; qualquer outra coisa → "json".
+
+    Default JSON de propósito: o app só passa a pedir binário quando a
+    versão dele souber decodificar. Quem não pede, não recebe.
+    """
+    if not caminho or "codec=protobuf" not in str(caminho):
+        return "json"
+    return "protobuf"
+
+
+def _bytes_proto(dados: dict) -> bytes:
+    """Estado → Envelope → bytes. Único caminho de saída binária."""
+    from winbookcore.proto_gerado.ponte_proto import bytes_de_estado
+    return bytes_de_estado(dados, next(_SEQ), time.time_ns())
+
+
 def _para_bytes(obj) -> bytes:
     """picows envia BYTES; o contrato é JSON UTF-8.
 
@@ -127,6 +160,8 @@ class _Cliente(WSListener):
         #: (checado com `dir()` na 2.3.2). Tentar ler `request.remote_address`
         #: dava sempre None, e o log de auditoria ficava sem saber quem entrou.
         self.peer = None
+        #: "json" | "protobuf" — definido no handshake a partir da query.
+        self.codec = "json"
 
     def on_ws_connected(self, transport):
         # `underlying_transport` é o asyncio.Transport; `get_extra_info`
@@ -136,8 +171,10 @@ class _Cliente(WSListener):
         except Exception:  # noqa: BLE001 — log nunca derruba conexão
             self.peer = None
         self.servidor.clientes.add(transport)
-        log.info("cliente conectado %s (%d total)",
-                 self.peer, len(self.servidor.clientes))
+        if self.codec == "protobuf":
+            self.servidor._proto.add(transport)
+        log.info("cliente conectado %s codec=%s (%d total)",
+                 self.peer, self.codec, len(self.servidor.clientes))
         # Estado imediato: o app não deve esperar 100 ms para desenhar.
         # `notify` agenda no loop de I/O do picows — nunca bloqueia.
         self.servidor._manda_estado(transport)
@@ -159,6 +196,7 @@ class _Cliente(WSListener):
 
     def on_ws_disconnected(self, transport):
         self.servidor.clientes.discard(transport)
+        self.servidor._proto.discard(transport)
         log.info("cliente saiu %s (%d total)",
                  self.peer, len(self.servidor.clientes))
 
@@ -176,6 +214,10 @@ class ServidorWS:
         self.porta = porta
         #: Transports picows, não objetos de conexão do `websockets`.
         self.clientes: set = set()
+        #: Transportes que pediram `?codec=protobuf`. Separado de `clientes`
+        #: para que o loop de push saiba QUEM recebe o quê sem re-parsear a
+        #: query a cada 100 ms.
+        self._proto: set = set()
         self.enviados = 0
         self.erros_envio = 0
         self.ultimo_frame = 0
@@ -199,15 +241,58 @@ class ServidorWS:
         except Exception:  # noqa: BLE001
             self.erros_envio += 1
 
-    def _manda_frame(self, frame: str) -> None:
-        """Broadcast de um frame JÁ serializado para todos os clientes.
+    def _distribui(self, dados: dict) -> None:
+        """Manda o MESMO estado para todos, no codec que cada um pediu.
+
+        Cliente antigo (sem `?codec=`) continua recebendo JSON: a migração
+        é negociada por conexão, não por deploy. Se não houver nenhum
+        cliente de um codec, o trabalho de serializar aquele formato nem
+        acontece — a 10 Hz isso é metade do custo.
+        """
+        json_ts = [t for t in self.clientes if t not in self._proto]
+        proto_ts = [t for t in self.clientes if t in self._proto]
+        if json_ts:
+            self._manda_frame(envelope_estado(dados), json_ts)
+        if proto_ts:
+            self._manda_frame_proto(dados, proto_ts)
+
+    def _manda_frame_proto(self, dados: dict, destinos=None) -> None:
+        """Envia em Protobuf aos `destinos` (default: os que pediram o codec).
+
+        Serializa UMA vez para todos — é o que mantém o custo independente
+        do número de clientes.
+        """
+        if destinos is None:
+            destinos = list(self._proto)
+        if not destinos:
+            return
+        try:
+            buf = _bytes_proto(dados)
+        except Exception:  # noqa: BLE001 — nunca derrubar o push inteiro
+            log.exception("serializacao protobuf falhou; caindo para JSON")
+            self._manda_frame(envelope_estado(dados), destinos)
+            return
+        mortos = []
+        for transport in list(destinos):
+            try:
+                transport.send(WSMsgType.BINARY, buf)
+                self.enviados += 1
+            except Exception:  # noqa: BLE001
+                self.erros_envio += 1
+                mortos.append(transport)
+        for transport in mortos:
+            self.clientes.discard(transport)
+            self._proto.discard(transport)
+
+    def _manda_frame(self, frame: str, destinos=None) -> None:
+        """Envia um frame JÁ serializado aos `destinos` (default: todos).
 
         Serializar uma vez e mandar o mesmo buffer é o que mantém o custo
         independente do número de clientes. Medido: 10,3 µs por frame.
         """
         dado = frame.encode("utf-8")
         mortos = []
-        for transport in list(self.clientes):
+        for transport in list(self.clientes if destinos is None else destinos):
             try:
                 transport.send(WSMsgType.TEXT, dado)
                 self.enviados += 1
@@ -216,6 +301,7 @@ class ServidorWS:
                 mortos.append(transport)
         for transport in mortos:
             self.clientes.discard(transport)
+            self._proto.discard(transport)
 
     # ---------------------------------------------------------- comandos
     async def _comando(self, transport, bruto: str) -> None:
@@ -261,13 +347,14 @@ class ServidorWS:
             if self.clientes:
                 try:
                     # Uma thread só: frames não se atropelam nem invertem ordem.
-                    frame = await asyncio.to_thread(
-                        lambda: envelope_estado(self.provedor()))
+                    # O dict é montado UMA vez e serve os dois codecs — se cada
+                    # cliente tivesse o seu, o custo passaria a crescer com N.
+                    dados = await asyncio.to_thread(self.provedor)
                 except Exception:  # noqa: BLE001
                     log.exception("provedor de estado falhou")
-                    frame = None
-                if frame is not None:
-                    self._manda_frame(frame)
+                    dados = None
+                if dados is not None:
+                    self._distribui(dados)
                     self.ultimo_frame = time.time()
             gasto = time.monotonic() - ini
             try:
@@ -295,7 +382,12 @@ class ServidorWS:
             if not aceito:
                 log.warning("WebSocket recusado: %s", motivo)
                 raise PermissionError(motivo)
-            return _Cliente(self)
+            # CODEX POR CONEXÃO. Ausente = JSON: um cliente antigo nunca
+            # quebra por causa da migração.
+            codec = _codec_do_caminho(caminho)
+            cliente = _Cliente(self)
+            cliente.codec = codec
+            return cliente
 
         self._servidor = await ws_create_server(
             fabrica, self.host, self.porta,

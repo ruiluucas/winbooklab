@@ -1,0 +1,203 @@
+// Contrato binário do canal core → desktop — winbooklab
+//
+// FONTE ÚNICA DO CONTRATO. Gera Python (core) e TypeScript (app) a partir
+// deste arquivo; nunca escrever o contrato à mão dos dois lados.
+//
+// DECISÃO DE TIPO (medida em 09/12/2026, não por preferência):
+//   `volPorSegundo` é 69% do payload (7.276 de 10.605 bytes). Com `double`
+//   o Protobuf gera 8.103 bytes — MAIOR que o JSON atual. Com `int32` em
+//   décimos gera ~4.100. Por isso compra/venda são int32 e o cliente
+//   divide por 10. Mesma normalização que já faria sobre JSON.
+//
+// COMPATIBILIDADE:
+//   - nunca reutilizar número de campo; aposentar = `reserved N;`
+//   - int32↔int64 compatíveis; float↔double NÃO
+//   - enum valor 0 sempre `*_UNSPECIFIED`
+//   - todo campo que aceita null no JSON é `optional`
+
+syntax = "proto3";
+
+package winbook;
+
+// ---------------------------------------------------------------------------
+// Envelope — tudo que trafega no WebSocket é um Envelope.
+// ---------------------------------------------------------------------------
+
+message Envelope {
+  // Versão do schema. O cliente recusa versão maior que a que conhece.
+  uint32 versao = 1;
+  // Sequência monotônica por conexão. Gap = perdeu frame, reconecta.
+  uint64 sequencia = 2;
+  // Momento em que o frame saiu do servidor (ns desde epoch).
+  uint64 ts_envio_ns = 3;
+
+  oneof corpo {
+    Estado estado = 10;
+    Ack ack = 11;
+    Erro erro = 12;
+    Pong pong = 13;
+    Hello hello = 14;
+  }
+}
+
+// Primeiro frame do servidor. Negocia versão e codec antes de qualquer dado,
+// permitindo JSON e Protobuf coexistirem durante a migração.
+message Hello {
+  uint32 versao_min = 1;
+  uint32 versao_max = 2;
+  enum Codificacao {
+    CODIFICACAO_UNSPECIFIED = 0;
+    JSON_UTF8 = 1;
+    PROTOBUF = 2;
+  }
+  Codificacao codificacao = 3;
+  string servidor = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Estado — espelho 1:1 de publicar_estado.montar_estado (30 campos).
+// ---------------------------------------------------------------------------
+
+message Estado {
+  // --- cabeça (todos nullable no JSON de origem) ---
+  optional double ts = 1;
+  optional double mid = 2;
+  optional double bid = 3;
+  optional double ask = 4;
+  optional double spread = 5;
+
+  // --- livro: 20 níveis (10 bid + 10 ask) ---
+  repeated Nivel ladder = 6;
+  // [lo, hi] por zona
+  repeated Zona zonas = 7;
+  repeated int32 pernadas = 8;
+
+  // --- posição e operação ---
+  optional double alvo = 10;
+  optional double stop = 11;
+  optional Posicao posicao = 12;
+  repeated Trade trades = 13;
+  Stats stats = 14;
+  optional double sigma = 15;
+
+  // --- estado do sistema ---
+  bool ponte = 20;
+  bool ativo = 21;
+  string modo = 22;
+  string ponte_estado = 23;
+  optional string ponte_erro = 24;
+  optional string erro = 25;
+  optional double sem_dado_s = 26;
+
+  // --- agressão ---
+  repeated double agressao = 30;
+  Volume vol_agressivo = 31;
+
+  // --- volume por segundo: até 300 amostras ---
+  // compra/venda em DÉCIMOS de ponto (dividir por 10 no cliente).
+  repeated VolumeSegundo vol_por_segundo = 32;
+
+  // --- saúde da coleta ---
+  Coleta coleta = 33;
+  Arquivo arquivo = 34;
+  Motor motor = 35;
+  optional Microestrutura microestrutura = 36;
+}
+
+message Nivel {
+  uint32 lado = 1;   // 1 = bid, 2 = ask (mesma convenção do banco)
+  int32 preco = 2;   // pontos inteiros
+  uint32 volume = 3;
+}
+
+message Zona {
+  int32 lo = 1;
+  int32 hi = 2;
+}
+
+message Posicao {
+  double entrada = 1;
+  int32 direcao = 2;   // +1 comprado, -1 vendido
+  double alvo = 3;
+  double stop = 4;
+  double abre = 5;
+  optional double pnl_atual = 6;
+}
+
+message Trade {
+  double entrada = 1;
+  double saida = 2;
+  int32 direcao = 3;
+  double pnl = 4;
+  string motivo = 5;   // "alvo" | "stop" | "tempo"
+  double dur = 6;
+}
+
+message Stats {
+  int32 n = 1;
+  double total = 2;
+  optional double mediana = 3;
+  optional double acerto = 4;
+}
+
+message Volume {
+  double compra = 1;
+  double venda = 2;
+}
+
+message VolumeSegundo {
+  int64 seg = 1;        // epoch em segundos
+  int32 compra_dec = 2; // décimos de ponto (JSON atual: float 1 casa)
+  int32 venda_dec = 3;
+}
+
+message Coleta {
+  int64 ticks = 1;
+  int64 snapshots = 2;
+  optional double cobertura = 3;
+  optional int64 gap_ms = 4;
+  optional int64 rtt_p95_ms = 5;
+}
+
+message Arquivo {
+  int64 bytes = 1;
+  optional int32 falhas = 2;
+}
+
+message Motor {
+  double ciclo_ms = 1;
+  int64 ciclos = 2;
+}
+
+// Blocos que o app HOJE descarta (contrato.js:132-156). Ficam no schema
+// porque o custo de carregá-los é baixo e a UI vai consumi-los na Fase E3.
+message Microestrutura {
+  optional double ofi = 1;
+  optional double poc = 2;
+  optional double vah = 3;
+  optional double val = 4;
+  optional double microprice = 5;
+  optional double ema_inclinacao = 6;
+  optional int32 estado_book = 7;
+  optional double reposicao = 8;
+}
+
+// ---------------------------------------------------------------------------
+// Mensagens fora do hot path
+// ---------------------------------------------------------------------------
+
+message Ack {
+  string cmd = 1;
+  bool ok = 2;
+  optional string msg = 3;
+  string modo = 4;
+}
+
+message Erro {
+  string msg = 1;
+  optional string codigo = 2;
+}
+
+message Pong {
+  double ts = 1;
+}

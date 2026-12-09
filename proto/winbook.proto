@@ -1,0 +1,225 @@
+// winbook.proto — CONTRATO ÚNICO do canal core → app.
+//
+// FONTE DE VERDADE. Python e TypeScript são GERADOS daqui, nunca escritos
+// à mão. Se o campo não está neste arquivo, ele não atravessa o WebSocket.
+//
+// MEDIDO (09/12/2026, protobuf 7.37.0, 5 amostras reais de montar_estado):
+//     JSON atual  : 10.605 B médio por frame · 10 Hz
+//     Protobuf    :  9.693 B médio por frame
+//   O ganho de bytes é pequeno (1,09×) e a serialização em Python é 21%
+//   MAIS LENTA que json.dumps. A migração foi decidida por CONTRATO (um
+//   schema versionado, `oneof`, campos opcionais explícitos, sequência),
+//   não por performance. `volPorSegundo` usa int32 em décimos — com
+//   `double` o Protobuf ficaria MAIOR que o JSON.
+//
+// REGRAS DE EVOLUÇÃO
+//   1. Nunca reaproveitar número de campo. Aposentar = `reserved N;`
+//   2. int32↔int64 é compatível. float↔double NÃO é.
+//   3. Enum: valor 0 é SEMPRE `*_UNSPECIFIED`.
+//   4. Todo campo que hoje aceita `null` é `optional` — sem isso, 0.0 e
+//      "não medido" viram o mesmo valor (regra do projeto: None = não sei).
+syntax = "proto3";
+
+package winbook.v1;
+
+option optimize_for = LITE_RUNTIME;
+
+// ─────────────────────────────────────────────────────────────────────────
+// ENVELOPE — tudo que trafega.
+// ─────────────────────────────────────────────────────────────────────────
+message Envelope {
+  // Versão do schema. O cliente RECUSA versao > a que ele conhece.
+  uint32 versao = 1;
+
+  // Monotônica por conexão. Gap detectado = reconectar (hoje não existe:
+  // o app só percebe `onclose`).
+  uint64 sequencia = 2;
+
+  // Momento do ENVIO (não é o `ts` do snapshot).
+  int64 ts_envio_ns = 3;
+
+  oneof corpo {
+    Estado estado = 10;
+    Ack ack = 11;
+    ErroMsg erro = 12;
+    Pong pong = 13;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// ESTADO — 1:1 com publicar_estado.montar_estado
+// ─────────────────────────────────────────────────────────────────────────
+message Estado {
+  // Cabeça. `optional` porque bid/ask/mid são null antes do primeiro tick.
+  double ts = 1;
+  optional double mid = 2;
+  optional double bid = 3;
+  optional double ask = 4;
+  optional double spread = 5;
+
+  repeated Nivel ladder = 6;
+  repeated Zona zonas = 7;
+
+  uint32 pernadas = 8;
+  optional double pernada_mediana = 9;
+  optional double alvo = 10;
+  optional double stop = 11;
+  optional Posicao posicao = 12;
+  repeated Trade trades = 13;
+  Stats stats = 14;
+  optional double sigma = 15;
+
+  // `ponte` é LIGA/DESLIGA (bool). `ponte_estado` é o texto interno
+  // (desligada|ligando|ligada) — os dois existem de propósito.
+  bool ponte = 16;
+  string ponte_estado = 17;
+  bool ativo = 18;
+  string modo = 19;
+  optional string ponte_erro = 20;
+
+  // `agressao` = CONTAGEM de negócios (o que a REGRA usa).
+  // `vol_agressivo` = VOLUME negociado (o que o bookmap desenha).
+  // Duas unidades, dois campos, nomes diferentes.
+  uint64 agressao_compra = 21;
+  uint64 agressao_venda = 22;
+  double vol_agressivo_compra = 23;
+  double vol_agressivo_venda = 24;
+
+  // Volume discreto por segundo: o que o bookmap desenha por coluna.
+  repeated VolumeSegundo vol_por_segundo = 25;
+
+  Coleta coleta = 26;
+  Arquivo arquivo = 27;
+  Motor motor = 28;
+  optional Microestrutura microestrutura = 29;
+  optional string erro = 30;
+  optional Risco risco = 31;
+
+  // Há quanto tempo o dado parou. null = fluindo.
+  optional double sem_dado_s = 32;
+}
+
+// 20 níveis (10 bid + 10 ask). `preco` em pontos × 10 (int) para evitar
+// float no wire; o cliente divide por 10.
+message Nivel {
+  uint32 lado = 1;   // 1 = ask, 2 = bid (mesma convenção do banco)
+  int32 preco = 2;   // pontos × 10
+  uint32 volume = 3;
+}
+
+message Zona {
+  int32 lo = 1;      // pontos × 10
+  int32 hi = 2;
+}
+
+message Posicao {
+  int32 direcao = 1;      // -1 venda, +1 compra
+  int32 entrada = 2;      // pontos × 10
+  int32 alvo = 3;
+  int32 stop = 4;
+  int64 abre = 5;         // epoch s
+}
+
+message Trade {
+  int32 entrada = 1;      // pontos × 10
+  int32 saida = 2;
+  int32 direcao = 3;
+  int32 bruto = 4;        // pontos × 10
+  int32 pnl = 5;          // pontos × 10
+  string motivo = 6;      // "stop" | "alvo" | "tempo"
+  int64 abre = 7;
+  int64 fecha = 8;
+  uint32 dur = 9;
+}
+
+message Stats {
+  uint32 n = 1;
+  double total = 2;
+  optional double mediana = 3;
+  optional double acerto = 4;
+}
+
+// DISCIPLINA DE BYTES: `compra`/`venda` são int32 em DÉCIMOS.
+// Com `double` esta mensagem sozinha fica 8.103 B contra 7.276 B do JSON
+// atual — ou seja, Protobuf ficaria MAIOR. Em décimos: ~4.100 B.
+message VolumeSegundo {
+  int64 epoch_s = 1;
+  int32 compra_decimos = 2;
+  int32 venda_decimos = 3;
+}
+
+message Coleta {
+  optional double rtt_p50_ms = 1;
+  optional double rtt_p95_ms = 2;
+  optional double rtt_p99_ms = 3;
+  uint64 ticks = 4;
+  uint64 snapshots = 5;
+  optional double cobertura = 6;
+  optional uint32 lacunas = 7;
+  optional double lacunas_s = 8;
+}
+
+message Arquivo {
+  optional uint64 linhas = 1;
+  optional double mb = 2;
+  optional string caminho = 3;
+}
+
+message Motor {
+  double ciclo_ms = 1;
+  uint64 ciclos = 2;
+  optional double ciclo_p50 = 3;
+  optional double ciclo_p95 = 4;
+  optional double ciclo_p99 = 5;
+  optional Watchdog watchdog = 6;
+}
+
+message Watchdog {
+  bool ok = 1;
+  optional string motivo = 2;
+  optional double ultimo_s = 3;
+}
+
+message Microestrutura {
+  optional double poc = 1;
+  optional double vah = 2;
+  optional double val = 3;
+  optional double delta = 4;
+  optional double microprice = 5;
+  optional double book_skew = 6;
+  optional double ofi = 7;
+  optional string absorcao = 8;    // texto do detector, null quando nada
+  optional string exaustao = 9;
+}
+
+message Risco {
+  bool permitido = 1;
+  optional string motivo = 2;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// COMANDOS (app → servidor) e respostas.
+// ─────────────────────────────────────────────────────────────────────────
+message Ack {
+  string cmd = 1;
+  bool ok = 2;
+  optional string msg = 3;
+  optional string modo = 4;
+}
+
+message ErroMsg {
+  string msg = 1;
+  optional string codigo = 2;
+}
+
+message Pong {
+  double ts = 1;
+}
+
+// Negociação de versão. Primeiro frame do servidor após aceitar a conexão.
+// Só assim JSON e Protobuf coexistem durante a migração.
+message Hello {
+  uint32 versao_min = 1;
+  uint32 versao_max = 2;
+  string codificacao = 3;   // "protobuf" | "json"
+}

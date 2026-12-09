@@ -42,9 +42,31 @@ export function urlComToken(
   }
 }
 
+/**
+ * Pede o codec binário ao servidor.
+ *
+ * SEPARADO DE `urlComToken` de propósito: aquele é sobre AUTENTICAÇÃO e tem
+ * um contrato testado ("sem token, a URL fica intacta"). Misturar codec ali
+ * quebraria essa promessa — e foi o que aconteceu na primeira tentativa.
+ */
+export function urlComCodec(
+  url: string,
+  codec: 'json' | 'protobuf' = 'protobuf',
+): string {
+  try {
+    const u = new URL(url)
+    u.searchParams.set('codec', codec)
+    return u.toString()
+  } catch {
+    return url
+  }
+}
+
 export class ClienteWS {
   url: string
   onMensagem: (texto: string) => void
+  /** Frame binário (Protobuf). Ausente = ignora binário, como antes. */
+  onBinario?: (buf: ArrayBuffer | Uint8Array) => void
   onEstado: (estado: EstadoConexao) => void
   onLog: (linha: string) => void
   pol: PoliticaReconexao
@@ -58,10 +80,11 @@ export class ClienteWS {
 
   // Sem `WebSocketImpl` cai no global (Electron). `??` e nao `||`: null
   // injetado de proposito significa "finge que nao existe WebSocket".
-  constructor(url: string, { onMensagem, onEstado, onLog, politica, WebSocketImpl }: OpcoesCliente = {}) {
+  constructor(url: string, { onMensagem, onBinario, onEstado, onLog, politica, WebSocketImpl }: OpcoesCliente = {}) {
     const Global = typeof WebSocket !== 'undefined' ? (WebSocket as unknown as ConstrutorSocket) : null
     this.url = url
     this.onMensagem = onMensagem || (() => {})
+    this.onBinario = onBinario
     this.onEstado = onEstado || (() => {})
     this.onLog = onLog || (() => {})
     this.pol = politica || new PoliticaReconexao()
@@ -102,9 +125,19 @@ export class ClienteWS {
       this._muda('conectado')
       this.onLog('conectado em ' + this.url)
     }
+    // FRAME BINÁRIO (Protobuf) vs TEXTO (JSON legado).
+    //
+    // Antes: `String(ev.data)` sobre um ArrayBuffer produzia
+    // "[object ArrayBuffer]" e o app parava de desenhar SEM erro — o
+    // mesmo padrão do `reconexao.js:117`. Agora o binário é repassado cru
+    // para quem sabe decodificar, e o texto segue o caminho de sempre.
     ws.onmessage = (ev) => {
       this.recebidas++
-      this.onMensagem(typeof ev.data === 'string' ? ev.data : String(ev.data))
+      const d = ev.data
+      if (typeof d === 'string') { this.onMensagem(d); return }
+      if (d instanceof ArrayBuffer) { this.onBinario?.(d); return }
+      if (d instanceof Uint8Array) { this.onBinario?.(d); return }
+      this.onMensagem(String(d))
     }
     // onerror nao loga: todo erro de socket termina em onclose e a linha sairia
     // duplicada no painel de diagnostico.

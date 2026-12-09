@@ -8,8 +8,9 @@
 // vanilla.
 import { useEffect, useRef } from 'react';
 import { ClienteWS, PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
-import { urlComToken } from '../nucleo/cliente-ws';
+import { urlComCodec, urlComToken } from '../nucleo/cliente-ws';
 import { envelope } from '../nucleo/contrato';
+import { decodificar } from '../nucleo/proto';
 import { useConexao, registrarSocket, despacharAck } from '../store/conexao';
 import { useStoreMercado } from '../store/mercado';
 import { derivarAnalise, limparAnalise } from '../store/analise';
@@ -38,6 +39,40 @@ function processar(texto: string): void {
   if (c.estado !== 'conectado') c.setEstado('conectado');
 }
 
+// FRAME BINÁRIO (Protobuf) — 09/12/2026.
+//
+//   O servidor manda JSON para quem não pede `?codec=protobuf`, e binário
+//   para quem pede. Aqui o binário já chega DECODIFICADO no shape do
+//   contrato, então o resto do app não sabe qual codec está em uso.
+//
+//   `sequencia` monotônica: se pular, houve frame perdido no caminho — o
+//   app só percebia `onclose`. Contamos o gap em vez de ignorar.
+let ultimaSequencia = 0;
+let gapsDeSequencia = 0;
+
+function processarBinario(buf: ArrayBuffer | Uint8Array): void {
+  const c = useConexao.getState();
+  c.contarRecebida(Date.now());
+  const r = decodificar(buf);
+  if (!r) { c.registrarLog('frame binário ilegível ou de versão futura'); return; }
+  if (r.sequencia > 0) {
+    if (ultimaSequencia > 0 && r.sequencia > ultimaSequencia + 1) {
+      gapsDeSequencia += r.sequencia - ultimaSequencia - 1;
+    }
+    ultimaSequencia = r.sequencia;
+  }
+  if (r.tipo !== 'estado') {
+    if (c.estado !== 'conectado') c.setEstado('conectado');
+    return;
+  }
+  const { r: linha, colunas } = derivarAnalise(r.estado);
+  useStoreMercado.getState().receber(linha, { tipo: 'estado', dados: r.estado }, colunas);
+  if (c.estado !== 'conectado') c.setEstado('conectado');
+}
+
+/** Gaps de sequência observados desde o boot. 0 = nenhum frame perdido. */
+export function gapsDeSequenciaObservados(): number { return gapsDeSequencia; }
+
 /** Conecta em `url`. Trocar a URL derruba a conexão anterior. */
 export function conectar(url: string): void {
   cliente?.encerrar();
@@ -53,9 +88,10 @@ export function conectar(url: string): void {
   //   O core recusa origem `file://`/`null` (o que o Electron manda em
   //   `loadFile()`) sem token. O preload expõe `__WBL_WS_TOKEN__`; sem ler
   //   aqui, o app nunca conectava — 205 recusas medidas no log do core.
-  cliente = new ClienteWS(urlComToken(url, token), {
+  cliente = new ClienteWS(urlComCodec(urlComToken(url, token)), {
     politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
     onMensagem: processar,
+    onBinario: processarBinario,
     onEstado: (e: EstadoConexao) => useConexao.getState().setEstado(e),
     onLog: (linha) => useConexao.getState().registrarLog(linha),
   });
