@@ -29,6 +29,7 @@ from ..dominio.a9_incremental import (
 )
 from ..dominio.parametros import (
     ALVO_PCT, CONFIRMACAO_REAL, CUSTO_SEM_SPREAD, EMA_INCLINACAO_JANELA_S,
+    MARGEM_ALVO_PTS,
     EMA_MEIA_VIDA_S, FILTRO_ZIG, JANELA_AGRESSAO, JANELA_INSTANTANEA_S,
     JAN_DIA, JAN_DIA_MAX, JAN_MEMORIA, PERNADAS_MIN, STOP_PCT,
 )
@@ -504,7 +505,21 @@ class SessaoA9:
             self.pernadas = a9.zigzag(mids, FILTRO_ZIG)
             self.sigma = _desvio(mids)
         if len(self.pernadas) >= PERNADAS_MIN:
-            self.alvo = a9.pct(self.pernadas, ALVO_PCT)
+            alvo = a9.pct(self.pernadas, ALVO_PCT)
+            # PISO DO ALVO (09/12/2026 — achado de QA)
+            #
+            #   Alvo de 5,0 pts com custo de 5,06 fecha em −0,1: a operação
+            #   ATINGE o alvo e ainda perde. O percentil pode cair abaixo do
+            #   custo em dia de pernada curta, e nada impedia.
+            #
+            #   Usa `CUSTO_SEM_SPREAD`, não `CUSTO`: a entrada já cruza o
+            #   spread (preenchida no ask/bid), então o que precisa ser
+            #   superado é só a taxa. O teste que trava está em
+            #   test_alvo_minimo_cobre_custo.py.
+            piso = CUSTO_SEM_SPREAD + MARGEM_ALVO_PTS
+            if alvo is not None and alvo < piso:
+                alvo = piso
+            self.alvo = alvo
             self.stop = a9.pct(self.pernadas, STOP_PCT)
         else:
             self.alvo = self.stop = None

@@ -110,19 +110,57 @@ def test_consulta_indisponivel_nao_presume_nada(tmp_path):
     assert len(DiarioDeIntencoes(d.caminho).pendentes()) == 1
 
 
-def test_sem_pendentes_nao_faz_nada(tmp_path):
-    """Boot limpo não inventa pendência nem consulta a corretora à toa."""
+def test_sem_pendentes_mas_com_posicao_aberta_marca_indeterminado(tmp_path):
+    """SUBSTITUI `test_sem_pendentes_nao_faz_nada` (09/12/2026).
+
+    POR QUE O TESTE ANTIGO ESTAVA ERRADO
+        Ele exigia que o boot NÃO consultasse a corretora sem intenção
+        pendente, tratando a consulta como desperdício. Medido: é o caminho
+        do P0 — o processo cai DEPOIS do retcode 10009 e ANTES de
+        `diario.atualizar`; o diário fica limpo, a corretora fica comprada,
+        e o core sobe acreditando estar zerado. A próxima entrada DOBRA a
+        exposição.
+
+    POR QUE A ALTERNATIVA É SUPERIOR (medida, não estética)
+        - Custo: UMA chamada `posicoes()` no boot. É a mesma consulta que o
+          guardião de risco já faz por ciclo (`mt5.py:622`, desenhada
+          justamente para "a corretora executa e a resposta se perde").
+        - Benefício: troca "não sei" por "sei" no único momento em que o
+          estado virtual pode divergir sem ninguém olhando.
+        - O invariante correto não é "não consultar"; é "não ENVIAR ordem".
+          Esse continua travado: a função nunca chama `enviar`.
+
+    O QUE CONTINUA VALENDO DO TESTE ANTIGO
+        Boot limpo e conta zerada devolve lista vazia e não inventa erro —
+        a segunda metade do teste anterior, preservada abaixo.
+    """
     arq = tmp_path / "i.json"
     d = DiarioDeIntencoes(arq)
 
-    class ExecutorNaoChamado:
-        def posicoes(self, symbol=None):
-            raise AssertionError("consultou a corretora sem intencao pendente")
-
     s = Sessao()
-    app = App(Decidir(d, ExecutorNaoChamado()), s)
+    app = App(Decidir(d, Executor([])), s)
     assert _revisa_intencoes_pendentes(app) == []
     assert s.ultimo_erro is None
+    assert s.estado_indeterminado is None
+
+
+def test_sem_pendentes_com_posicao_orfa_nao_deixa_passar(tmp_path):
+    """O P0 em si: diário limpo + posição na corretora = estado indeterminado."""
+    arq = tmp_path / "i.json"
+    d = DiarioDeIntencoes(arq)
+
+    class ExecutorComPosicao:
+        def posicoes(self, symbol=None):
+            return [{"ticket": 1, "symbol": "WINZ26", "type": 0, "volume": 1.0}]
+
+    s = Sessao()
+    app = App(Decidir(d, ExecutorComPosicao()), s)
+    _revisa_intencoes_pendentes(app)
+
+    assert s.estado_indeterminado is not None, (
+        "diário limpo virou 'conta zerada' sem perguntar à corretora")
+    assert "posicao" in (s.ultimo_erro or "").lower()
+    assert "dobraria" in (s.ultimo_erro or "").lower()
 
 
 def test_diario_ilegivel_nao_derruba_o_boot(tmp_path):

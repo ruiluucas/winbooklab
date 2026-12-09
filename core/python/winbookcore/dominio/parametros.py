@@ -17,6 +17,10 @@ FILTRO_ZIG = 50               # amplitude mínima para contar pernada
 
 # --- alvo/stop (percentis das pernadas) -----------------------------------
 ALVO_PCT = 60                 # alvo = percentil 60 das pernadas
+#: Folga mínima sobre o custo para o alvo fazer sentido. Um alvo que só cobre
+#: o custo fecha em zero e não paga o risco do stop — 5 pts de folga é o
+#: menor valor com que a operação ainda tem por que existir.
+MARGEM_ALVO_PTS = 5.0
 STOP_PCT = 30                 # stop = percentil 30 das pernadas
 PERNADAS_MIN = 8              # sem histórico de pernada não se arrisca (usado pelo caso de uso)
 

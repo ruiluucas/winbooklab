@@ -35,9 +35,16 @@ def _revisa_intencoes_pendentes(app) -> list:
     except Exception as e:  # noqa: BLE001
         log.error("[boot] nao consegui ler intencoes pendentes: %s", e)
         return []
-    if not pendentes:
-        return []
-
+    # P0 (09/12/2026) — DIÁRIO LIMPO NÃO SIGNIFICA CONTA ZERADA.
+    #
+    #   Antes: `if not pendentes: return []`. Se o processo caía DEPOIS do
+    #   retcode 10009 e ANTES de `diario.atualizar`, existia posição real
+    #   aberta na corretora, o diário estava limpo, e o core subia com
+    #   `posicao=None`. A próxima entrada abria uma SEGUNDA posição —
+    #   exposição dobrada, invisível, sem nenhum erro.
+    #
+    #   Só a corretora sabe se há posição. Perguntar sempre é o único jeito
+    #   de trocar "não sei" por "sei". O custo é uma chamada no boot.
     executor = getattr(decidir, "executor", None)
     consulta = getattr(executor, "posicoes", None) if executor else None
     abertas = None
@@ -50,33 +57,64 @@ def _revisa_intencoes_pendentes(app) -> list:
 
     if abertas is None:
         # Não deu para conferir. Dizer isso é melhor que assumir zerado.
+        # Com pendentes, a mensagem fala delas; sem pendentes, a conta
+        # inteira está às cegas — e isso também tem de aparecer.
         sessao.estado_indeterminado = {
             "etapa": ",".join(sorted({p.etapa for p in pendentes})),
-            "erro": f"{len(pendentes)} intencao(oes) sem desfecho no reinicio",
+            "erro": (f"{len(pendentes)} intencao(oes) sem desfecho no reinicio"
+                     if pendentes else "corretora nao respondeu no boot"),
             "motivo": "positions_get indisponivel no boot",
-            "desde": pendentes[0].criada_em,
+            "desde": pendentes[0].criada_em if pendentes else None,
         }
         sessao.ultimo_erro = (
             f"BOOT: {len(pendentes)} ordem(ns) sem desfecho conhecido e a "
-            f"corretora nao respondeu. Conferir a mao antes de operar.")
+            f"corretora nao respondeu. Conferir a mao antes de operar."
+            if pendentes else
+            "BOOT: corretora nao respondeu — nao da para afirmar que a conta "
+            "esta zerada. Conferir a mao antes de operar.")
         log.error("[boot] %s", sessao.ultimo_erro)
         return pendentes
 
     if abertas:
-        # Há posição aberta e havia intenção pendente: provavelmente executou
-        # e a resposta se perdeu. NÃO envia nada — só marca para o operador.
+        # POSIÇÃO ABERTA NA CORRETORA QUE O CORE NÃO CONHECE (09/12/2026).
+        #
+        #   Dois casos, mesma gravidade, mensagens diferentes:
+        #   (a) havia intenção pendente → provavelmente executou e a resposta
+        #       se perdeu;
+        #   (b) NÃO havia — o crash engoliu a escrita do diário. É o P0: antes
+        #       desta correção o boot nem chegava a perguntar.
+        #   Em ambos NÃO se envia nada; marca para o operador olhar.
+        if pendentes:
+            etapa = ",".join(sorted({p.etapa for p in pendentes}))
+            erro = f"{len(pendentes)} intencao(oes) pendente(s)"
+            desde = pendentes[0].criada_em
+        else:
+            etapa = "boot"
+            erro = "posicao aberta na corretora sem intencao no diario"
+            desde = None
         sessao.estado_indeterminado = {
-            "etapa": ",".join(sorted({p.etapa for p in pendentes})),
-            "erro": f"{len(pendentes)} intencao(oes) pendente(s)",
+            "etapa": etapa,
+            "erro": erro,
             "motivo": f"corretora tem {len(abertas)} posicao(oes) aberta(s)",
-            "desde": pendentes[0].criada_em,
+            "desde": desde,
         }
         sessao.ultimo_erro = (
-            f"BOOT: {len(pendentes)} ordem(ns) sem desfecho e a corretora "
-            f"tem {len(abertas)} posicao(oes) aberta(s). Estado virtual NAO "
-            f"foi alterado e nenhuma ordem foi enviada. Conferir a mao.")
+            f"BOOT: a corretora tem {len(abertas)} posicao(oes) aberta(s) "
+            f"que o estado virtual NAO conhece"
+            + (f" e {len(pendentes)} ordem(ns) sem desfecho"
+               if pendentes else " (e nenhuma intencao no diario — o crash "
+                                 "engoliu o registro)")
+            + ". Nenhuma ordem foi enviada. Conferir a mao: uma nova entrada "
+              "dobraria a exposicao.")
         log.error("[boot] %s", sessao.ultimo_erro)
         return pendentes
+
+    # Corretora sem posição aberta E diário limpo: o caso normal de boot.
+    # Não há o que revisar e NÃO se escreve erro — mensagem de boot normal
+    # vira ruído permanente no painel (o operador lê "0 ordens sem desfecho"
+    # toda vez que sobe).
+    if not pendentes:
+        return []
 
     # Corretora sem posição aberta: as pendentes não viraram posição.
     # NÃO se assume "falharam" — pode ter aberto e fechado (aí só o histórico
