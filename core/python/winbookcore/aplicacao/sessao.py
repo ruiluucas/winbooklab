@@ -28,7 +28,8 @@ from ..dominio.a9_incremental import (
     DesvioIncremental, ZigZagIncremental, ZonasIncrementais,
 )
 from ..dominio.parametros import (
-    ALVO_PCT, CONFIRMACAO_REAL, CUSTO_SEM_SPREAD, FILTRO_ZIG, JANELA_AGRESSAO,
+    ALVO_PCT, CONFIRMACAO_REAL, CUSTO_SEM_SPREAD, EMA_INCLINACAO_JANELA_S,
+    EMA_MEIA_VIDA_S, FILTRO_ZIG, JANELA_AGRESSAO, JANELA_INSTANTANEA_S,
     JAN_DIA, JAN_DIA_MAX, JAN_MEMORIA, PERNADAS_MIN, STOP_PCT,
 )
 
@@ -88,6 +89,19 @@ class SessaoA9:
         self.alvo: float | None = None
         self.stop: float | None = None
         self.sigma: float | None = None
+
+        # ── travas de entrada (08/12/2026) ────────────────────────────────
+        # EMA causal do mid, atualizada por TEMPO (nao por amostra): o
+        # `passo()` so roda quando o mid muda, entao o dt varia. Guardamos a
+        # serie (ts, ema) numa deque pequena para achar a EMA de ~20 s atras
+        # sem varrer o dia inteiro.
+        self._ema: float | None = None
+        self._ema_ts: float | None = None
+        self._ema_hist: deque = deque(maxlen=256)   # (ts, ema)
+        self._mid_hist: deque = deque(maxlen=2048)  # (ts, mid) p/ mid_ha
+        # niveis de Volume Profile da sessao (POC/VAH/VAL). Vazio ate o VP
+        # existir — ver `bloqueia_sem_nivel`.
+        self.niveis_vp: tuple = ()
         self.posicao: dict | None = None
         self.trades: list[dict] = []
         #: Perdas SEGUIDAS no dia (02/12/2026). Alimenta a pausa obrigatória
@@ -266,7 +280,78 @@ class SessaoA9:
             self.mids_dia.append(mid)
             self._alimenta_incremental(mid)
             self._ultimo_mid_push = mid
+        self._atualiza_ema(mid, ts)
         self._poda_agressao(ts)
+
+    def _atualiza_ema(self, mid: float, ts: float) -> None:
+        """EMA causal do mid, com constante de tempo em SEGUNDOS.
+
+        POR QUE DT E NAO Nº DE AMOSTRAS
+            `empurra` so e chamado quando o mid muda, entao o intervalo entre
+            atualizacoes varia com o regime. Ver `alpha_de_meia_vida`.
+
+        Primeira chamada: a EMA nasce igual ao mid (sem historico, a media e
+        o proprio preco). Antes disso `_ema` e None e as travas direcionais
+        deixam passar — nao se bloqueia entrada por falta de dado.
+        """
+        if self._ema is None or self._ema_ts is None:
+            self._ema = mid
+        else:
+            dt = ts - self._ema_ts
+            alpha = a9.alpha_de_meia_vida(EMA_MEIA_VIDA_S, dt)
+            self._ema = a9.ema(self._ema, mid, alpha)
+        self._ema_ts = ts
+        self._ema_hist.append((ts, self._ema))
+        self._mid_hist.append((ts, mid))
+
+    def ema_ha(self, segundos: float) -> float | None:
+        """EMA do instante mais recente que esteja pelo menos `segundos` atras.
+
+        Causal por construcao: so olha o historico ja gravado.
+        """
+        if not self._ema_hist:
+            return None
+        alvo = self._ema_hist[-1][0] - segundos
+        escolhido = None
+        for t, v in reversed(self._ema_hist):
+            if t <= alvo:
+                escolhido = v
+                break
+        return escolhido
+
+    def agressao_janela(self, janela_s: float) -> tuple[int, int]:
+        """Contagem de compra/venda nos ultimos `janela_s` segundos.
+
+        Mesma unidade de `agressao()` (CONTAGEM de negocios, nao volume) —
+        usar volume aqui mudaria a regra medida (ADR-0003). So a janela muda.
+        """
+        corte = (self._ts or 0.0) - janela_s
+        comp = vend = 0
+        with self._lock_fita:
+            for t, lado in reversed(self._ticks):
+                if t < corte:
+                    break
+                if lado > 0:
+                    comp += 1
+                elif lado < 0:
+                    vend += 1
+        return comp, vend
+
+    def mid_ha(self, segundos: float) -> float | None:
+        """Mid de ~`segundos` atras.
+
+        Usa a serie `(ts, mid)` — e NAO a da EMA: a trava instantanea compara
+        `mid_atual` contra `mid` de 2 s atras, e comparar contra a EMA seria
+        comparar com uma media ja suavizada, que empurra o resultado na
+        direcao desejada (viés).
+        """
+        if not self._ts or not self._mid_hist:
+            return None
+        alvo = self._ts - segundos
+        for t, v in reversed(self._mid_hist):
+            if t <= alvo:
+                return v
+        return None
 
     def empurra_snapshot(self, snap, ts: float | None = None) -> dict | None:
         """Snapshot completo: atualiza mid E preenche ordem pendente.
@@ -510,6 +595,42 @@ class SessaoA9:
             return True
         return absorcao in ("compra", "venda")
 
+    def _bloqueado_por_travas(self, mid: float, direcao: int,
+                              comp: int, vend: int) -> bool:
+        """Aplica as tres travas. True = entrada barrada.
+
+        ORDEM E POR QUE IMPORTA
+            1 (direcional) e 3 (nivel) sao filtros de CONTEXTO: custam pouco e
+            descartam a maioria. 2 (instantaneo) e o mais especifico e roda por
+            ultimo. A ordem nao muda o RESULTADO (sao conjuncao de bloqueios),
+            mas muda o custo quando todas estao ligadas.
+
+        Cada trava respeita a sua flag; com todas desligadas esta funcao
+        devolve False sempre e o A9 fica identico ao medido.
+        """
+        # 1) contra o movimento vigente
+        if a9.FILTRO_DIRECIONAL:
+            ema_atual = self._ema
+            ema_passado = self.ema_ha(EMA_INCLINACAO_JANELA_S)
+            if direcao > 0 and a9.bloqueia_direcional_baixa(
+                    mid, ema_atual, ema_passado):
+                return True
+            if direcao < 0 and a9.bloqueia_direcional(
+                    mid, ema_atual, ema_passado):
+                return True
+
+        # 3) nivel real de Volume Profile
+        if a9.EXIGIR_NIVEL_VP and a9.bloqueia_sem_nivel(mid, self.niveis_vp):
+            return True
+
+        # 2) agressao e preco dos ultimos 2 s
+        if a9.FILTRO_INSTANTANEO:
+            comp_2s, vend_2s = self.agressao_janela(JANELA_INSTANTANEA_S)
+            if a9.bloqueia_instantaneo(direcao, comp_2s, vend_2s, mid,
+                                       self.mid_ha(JANELA_INSTANTANEA_S)):
+                return True
+        return False
+
     def _procura_entrada(self, mid: float, comp: int, vend: int) -> dict | None:
         """Decide a entrada. Se `latencia_execucao_ms > 0`, deixa PENDENTE.
 
@@ -532,6 +653,14 @@ class SessaoA9:
             mid, comp, vend, self.zonas, self.alvo, self.stop)
         if not direcao:
             return None
+
+        # ── travas de entrada (08/12/2026) ────────────────────────────────
+        # Roda DEPOIS de `decisao_entrada` de proposito: as travas filtram
+        # uma decisao que ja existiria, nao criam entrada. Assim, com as
+        # flags desligadas, o caminho e identico ao A9 medido.
+        if self._bloqueado_por_travas(mid, direcao, comp, vend):
+            return None
+
         alvo, stop = self.alvo, self.stop
         if alvo is None or stop is None:      # decisao_entrada ja recusa, guarda p/ tipo
             return None

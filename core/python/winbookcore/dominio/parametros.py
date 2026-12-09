@@ -83,6 +83,62 @@ JANELA_AGRESSAO = 30.0        # segundos da janela de agressão
 AGRESSAO_MIN = 50             # contratos mínimos para tentar entrada
 FATOR_AGRESSAO = 1.5          # agressão dominante precisa ser >= 1.5x o oposto
 
+# --- travas de entrada (auditoria visual de 08/12: trades #10, #19, #30, #42)
+#
+# O PROBLEMA MEDIDO
+#   #30 e #42: o robô VENDIA no exato momento em que o preço já repicava para
+#   cima. A janela de agressão de 30 s ainda carregava o saldo vendedor da
+#   pernada que já tinha acabado — memória velha decidindo no presente.
+#
+#   #10 e #19: entraram em regiões "sem nível", bordas criadas só por tempo
+#   parado em `zonas_de()`. E contra o movimento vigente, porque nada no A9
+#   olhava para a direção do preço.
+#
+# AS TRAVAS FORAM MEDIDAS E NÃO PAGAM — LIGADAS SÃO DESLIGADAS AQUI
+#
+#   Ablação de 08/12 (research/ablacao_travas_a9.py), custo 5,06, latência
+#   100 ms, 1 posição por vez. Líquido total, baseline = −866,4 pts:
+#
+#       (nenhuma)                  −866,4   (n=65)
+#       direcional                 −906,2   (−39,8)
+#       instant.                 −1.076,2   (−209,8)
+#       nivelVP                    −866,4   ( 0,0 ← nunca dispara)
+#       direcional+instant.      −1.021,0   (−154,6)
+#       direcional+nivelVP         −906,2   (−39,8)
+#       instant.+nivelVP         −1.076,2   (−209,8)
+#       todas                    −1.021,0   (−154,6)
+#
+#   ZERO de 7 combinações melhoraram. O mecanismo: com 1 posição por vez há
+#   EFEITO CASCATA. As travas cortaram 16 trades que somavam −181 líquido
+#   (funcionaram), mas 9 trades novos ocuparam as vagas e perderam −335,6.
+#   A sequência inteira muda; não é a soma dos barrados.
+#
+#   Por isso as flags ficam FALSE. O código existe, está testado e pode ser
+#   ligado quando houver mais de um dia para medir — mas ativá-las hoje seria
+#   escolher o pior dos dois cenários.
+#
+#   A trava 3 (nível VP) também é CÓDIGO MORTO hoje: nada popula
+#   `SessaoA9.niveis_vp`, então ela recebe `()` e devolve False sempre.
+#   Consta aqui como pendência — não como correção entregue.
+
+# 1) Filtro direcional causal: EMA do mid + inclinação.
+FILTRO_DIRECIONAL = False
+EMA_MEIA_VIDA_S = 25.0        # ~20-30 s de meia-vida; 25 fica no centro
+#: janela do cálculo de inclinação (ema_atual - ema_ha_n_segundos)
+EMA_INCLINACAO_JANELA_S = 20.0
+
+# 2) Alinhamento de fluxo e preço INSTANTÂNEOS (2 s), além dos 30 s.
+FILTRO_INSTANTANEO = False
+JANELA_INSTANTANEA_S = 2.0
+#: exige também que o mid não tenha recuado contra a entrada nesses 2 s
+EXIGIR_MID_INSTANTANEO = True
+
+# 3) Filtro de nível real: exige POC/VAH/VAL da sessão, não borda efêmera.
+#    SEM EFEITO hoje: `niveis_vp` nunca é populado (ver nota acima).
+EXIGIR_NIVEL_VP = False
+#: distância máxima ao nível real de Volume Profile
+TOLERANCIA_NIVEL_VP = 25.0
+
 # --- janelas de memória --------------------------------------------------
 JAN_MEMORIA = 6_000           # snaps na janela curta (zonas) ~10 min
 JAN_DIA = 120_000             # snaps do dia (pernadas)

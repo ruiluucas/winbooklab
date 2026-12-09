@@ -24,6 +24,9 @@ import math
 from .parametros import (
     ALVO_PCT, CAMPO, FATOR_AGRESSAO, FILTRO_ZIG, PERNADAS_MIN, STOP_PCT, TICK,
     AGRESSAO_MIN,
+    EMA_INCLINACAO_JANELA_S, EMA_MEIA_VIDA_S, EXIGIR_MID_INSTANTANEO,
+    EXIGIR_NIVEL_VP, FILTRO_DIRECIONAL, FILTRO_INSTANTANEO,
+    JANELA_INSTANTANEA_S, TOLERANCIA_NIVEL_VP,
 )
 
 
@@ -201,3 +204,125 @@ def decisao_entrada(mid, comp, vend, zonas, alvo, stop):
         if na_lo and vend >= comp * FATOR_AGRESSAO:
             return -1, lo
     return 0, None
+
+
+# ═══════════════════════════════════════════════ travas de entrada (08/12)
+#
+# As três funções abaixo são PURAS: recebem o estado já calculado e devolvem
+# True quando a entrada deve ser BLOQUEADA. Ficam no domínio — e não na
+# sessão — porque a regra precisa ser a mesma no ao vivo e no replay, e
+# testável sem rede nem relógio.
+#
+# Todas respeitam a flag correspondente em `parametros.py`: com a flag
+# desligada, devolvem sempre False e o A9 volta ao comportamento medido.
+
+
+def ema(anterior: float | None, valor: float, alpha: float) -> float:
+    """EMA causal: um passo só, sem olhar adiante."""
+    if anterior is None:
+        return valor
+    return alpha * valor + (1.0 - alpha) * anterior
+
+
+def alpha_de_meia_vida(meia_vida_s: float, dt_s: float) -> float:
+    """Alpha da EMA para uma meia-vida em segundos e um passo `dt_s`.
+
+    POR QUE POR MEIA-VIDA E NÃO POR Nº DE AMOSTRAS
+        O coletor roda ~10/s mas o `passo()` só é chamado quando o mid muda,
+        então o intervalo entre atualizações NÃO é constante. Amarrar alpha
+        em "N amostras" faria a EMA depender do regime de ticks: em mercado
+        parado ela ficaria lenta, em mercado ativo ficaria rápida. Meia-vida
+        em SEGUNDOS mantém a constante de tempo a mesma em qualquer regime.
+
+    Derivação: após `meia_vida_s`, o peso do valor antigo cai à metade:
+        (1 - alpha)^(meia_vida_s / dt_s) = 0,5
+        => alpha = 1 - 0,5^(dt_s / meia_vida_s)
+    """
+    if dt_s <= 0:
+        return 1.0
+    return 1.0 - 0.5 ** (dt_s / meia_vida_s)
+
+
+def bloqueia_direcional(mid: float, ema_atual: float | None,
+                        ema_passado: float | None) -> bool:
+    """Trava 1: proíbe entrada contra o movimento vigente.
+
+    Regra pedida na auditoria:
+        VENDA proibida quando `mid > ema` E inclinação > 0 (mercado em alta)
+        COMPRA proibida quando `mid < ema` E inclinação < 0 (mercado em baixa)
+
+    Por que as DUAS condições: `mid > ema` sozinho só diz que o preço está
+    acima da média; sem a inclinação positiva, pode ser o preço voltando de
+    uma queda. A conjunção é que caracteriza "em alta agora".
+
+    Empate exato (`mid == ema` ou inclinação == 0) NÃO bloqueia: a regra é
+    assimétrica por construção, e tratar o empate como tendência mataria
+    entradas em mercado parado, que é justamente onde a reversão tem chance.
+    """
+    if not FILTRO_DIRECIONAL or ema_atual is None or ema_passado is None:
+        return False
+    inclinacao = ema_atual - ema_passado
+    return inclinacao > 0 and mid > ema_atual
+
+
+def bloqueia_direcional_baixa(mid: float, ema_atual: float | None,
+                              ema_passado: float | None) -> bool:
+    """Trava 1, o espelho: proíbe COMPRA contra a baixa."""
+    if not FILTRO_DIRECIONAL or ema_atual is None or ema_passado is None:
+        return False
+    inclinacao = ema_atual - ema_passado
+    return inclinacao < 0 and mid < ema_atual
+
+
+def bloqueia_instantaneo(direcao: int, comp_2s: int, vend_2s: int,
+                         mid_atual: float, mid_passado: float | None) -> bool:
+    """Trava 2: a agressão e o preço dos ÚLTIMOS 2 s têm de apontar para lá.
+
+    O PROBLEMA QUE RESOLVE (medido: #30 e #42)
+        A janela de 30 s ainda carrega o saldo vendedor da pernada que acabou.
+        Quando o preço já virou para cima, a regra de 30 s continua vendo
+        "venda dominante" e manda VENDER — no pior momento possível.
+
+        Exigir `vend_2s > comp_2s` para vender força a memória curta a
+        confirmar. Se o preço virou, a venda de 2 s já não domina e a entrada
+        é bloqueada.
+
+    `mid_atual >= mid_2s_atras` para COMPRA: o preço não pode estar caindo
+    enquanto se tenta comprar. Só é exigida com `EXIGIR_MID_INSTANTANEO`.
+    """
+    if not FILTRO_INSTANTANEO:
+        return False
+    if direcao > 0:
+        if comp_2s <= vend_2s:
+            return True
+        if EXIGIR_MID_INSTANTANEO and mid_passado is not None \
+                and mid_atual < mid_passado:
+            return True
+        return False
+    if direcao < 0:
+        if vend_2s <= comp_2s:
+            return True
+        if EXIGIR_MID_INSTANTANEO and mid_passado is not None \
+                and mid_atual > mid_passado:
+            return True
+        return False
+    return True          # direcao inválida: nada a permitir
+
+
+def bloqueia_sem_nivel(mid: float, niveis_vp: tuple | list) -> bool:
+    """Trava 3: exige distância <= TOLERANCIA_NIVEL_VP de um nível REAL.
+
+    O PROBLEMA QUE RESOLVE (medido: #10 e #19)
+        `zonas_de()` cria bordas por DENSIDADE DE TEMPO: um preço onde o mid
+        ficou parado vira zona. Uma borda assim pode não corresponder a nada
+        que alguém negociou — é artefato de o mercado ter parado ali. Operar
+        essa borda é operar "sem nível".
+
+    `niveis_vp` são os níveis de Volume Profile da sessão (POC, VAH, VAL).
+    Lista vazia = o VP ainda não existe (início do dia): nesse caso a trava
+    NÃO bloqueia, senão a estratégia ficaria muda até o primeiro VP se formar
+    — e o A9 não tem nenhuma outra exigência de acumulação.
+    """
+    if not EXIGIR_NIVEL_VP or not niveis_vp:
+        return False
+    return min(abs(mid - n) for n in niveis_vp) > TOLERANCIA_NIVEL_VP
