@@ -414,7 +414,26 @@ def montar(config: Config, *, com_banco: bool = True,
     #   100 ms é o valor que o próprio docstring de `_procura_entrada` usa como
     #   exemplo e o mínimo realista: a ordem sai, volta, e só então preenche no
     #   `ask` (compra) ou `bid` (venda) DO INSTANTE DE EXECUÇÃO.
-    sessao = SessaoA9(config.simbolo, modo="paper", latencia_execucao_ms=100)
+    # ─── ESCOLHA DA ESTRATÉGIA (09/12/2026) ────────────────────────────
+    #   `WBL_ESTRATEGIA=nenhuma` roda COLETA PURA: o coletor grava tick/book,
+    #   publica estado no WS e NÃO decide trade nenhum. A sessão vira
+    #   `EstrategiaNula`, que implementa tanto a interface nova (`on_tick`,
+    #   `passo`) quanto a antiga (`empurra_tick`, `empurra_snapshot`,
+    #   `repoe_agressao`) — por isso nada mais no coletor precisa mudar.
+    #
+    #   O default continua `"a9"`: o comportamento medido não muda por
+    #   acidente.
+    if config.estrategia == "nenhuma":
+        from ..estrategias.base import EstrategiaNula  # noqa: PLC0415
+
+        sessao = EstrategiaNula()
+    elif config.estrategia == "a9":
+        sessao = SessaoA9(config.simbolo, modo="paper",
+                          latencia_execucao_ms=100)
+    else:
+        raise ValueError(
+            f"WBL_ESTRATEGIA={config.estrategia!r} desconhecida; "
+            f"use 'a9' ou 'nenhuma'")
     coletar = ColetarSnapshot(estado, sessao)
     # DIÁRIO DE INTENÇÕES (02/12/2026, P0.1)
     #   Persiste a intenção ANTES do envio, para sobreviver a crash entre

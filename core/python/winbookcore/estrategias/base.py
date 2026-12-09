@@ -74,7 +74,7 @@ class EstrategiaBase(Protocol):
         ...
 
 
-class EstrategiaNula:
+class EstrategiaNula:  # noqa: PLW1641
     """Nenhuma estratégia: o coletor roda em modo de coleta pura.
 
     Existe como CLASSE e não como `None` para que o host não precise de um
@@ -83,10 +83,21 @@ class EstrategiaNula:
     (o `on_tick` roda ~780 vezes por segundo).
 
     `passo()` devolve sempre None: coleta pura não decide nada.
+
+    ─── COMPATIBILIDADE COM A INTERFACE ANTIGA (`SessaoA9`) ───────────────
+    `ColetarSnapshot` chama `empurra_tick`, `empurra_snapshot`, `zera_dia` e
+    `repoe_agressao` — a interface da `SessaoA9`, não a do `Protocol`. Em vez
+    de mudar o coletor (caminho quente, com 1.169 testes em cima), a classe
+    nula implementa AS DUAS: assim o wiring pode passar `EstrategiaNula()`
+    onde antes passava `SessaoA9(...)`, e nada mais muda.
     """
 
     nome = "nula"
+    #: O wiring publica a capacidade do executor aqui (achado K3). Sem o
+    #: atributo, o ramo de coleta pura estoura no composition root.
+    capacidade_execucao: bool | None = None
 
+    # ── interface nova (`EstrategiaBase`)
     def on_tick(self, ts: float, preco: float, volume: float,
                 lado: int) -> None:
         return None
@@ -102,6 +113,24 @@ class EstrategiaNula:
 
     def passo(self) -> None:
         return None
+
+    # ── interface antiga (`SessaoA9`), usada por `ColetarSnapshot`
+    def empurra_tick(self, ts: float, lado: int, volume: float = 0.0) -> None:
+        return None
+
+    def empurra_snapshot(self, snap: Any, ts: float | None = None):
+        return None
+
+    def repoe_agressao(self, ticks) -> None:
+        return None
+
+    def __eq__(self, outro) -> bool:
+        # identidade por TIPO: duas nulas são equivalentes, e isso permite
+        # comparar em teste sem depender de `is`
+        return type(outro) is type(self)
+
+    def __hash__(self) -> int:
+        return hash(type(self))
 
 
 class AdaptadorSessaoA9:

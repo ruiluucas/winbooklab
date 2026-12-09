@@ -51,6 +51,20 @@ class Config(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore", frozen=True)
 
     simbolo: str = Field(default="WINZ26", alias="WBL_SIMBOLO")
+
+    #: ESTRATEGIA ACOPLADA AO COLETOR (09/12/2026)
+    #:
+    #:   `"a9"`       -> o baseline histórico (comportamento de antes)
+    #:   `"nenhuma"`  -> COLETA PURA: grava tick/book e publica estado, sem
+    #:                   nenhuma decisão de trade
+    #:
+    #:   O ponto da chave: trocar ou desligar a estratégia passa a ser mudança
+    #:   de ambiente, não de processo. Antes, `SessaoA9` era instanciada no
+    #:   composition root e qualquer ajuste de regra exigia reiniciar o
+    #:   `wbl-core` — e reiniciar o core é parar de gravar tick e book.
+    #:
+    #:   O default preserva o comportamento medido: `a9`.
+    estrategia: str = Field(default="a9", alias="WBL_ESTRATEGIA")
     mt5_host: str = Field(default="mt5", alias="MT5_HOST")
     mt5_port: int = Field(default=8001, alias="MT5_PORT")
     #: Onde fica o diário de intenções de ordem (02/12/2026, P0.1).
