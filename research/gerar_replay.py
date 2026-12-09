@@ -185,19 +185,35 @@ def _eventos(ticks, snaps, zonas) -> list[dict]:
 
 
 def _colunas(ticks, snaps) -> list[dict]:
-    """Uma coluna por segundo: mid, book do topo e agressão da fita."""
+    """Uma coluna por segundo: mid, book do topo e agressão da fita.
+
+    Aceita duas formas de `ticks`:
+        (ts, last, volume, compra, venda)   <- consulta com lado_inferido
+        (ts, last, volume, lado)            <- consulta só com o lado
+
+    As duas aparecem em scripts diferentes deste diretório; normalizar aqui
+    evita que cada chamador repita a conversão (e é o bug que apareceu em
+    08/12/2026: `ValueError: expected 5, got 4`).
+    """
     colunas: dict[int, dict] = {}
 
     def _celula(seg: int) -> dict:
         return colunas.setdefault(seg, {"ts": float(seg), "mid": None,
                                         "celulas": [], "compra": 0.0, "venda": 0.0})
 
-    for ts, last, vol, vc, vv in ticks:
+    for linha in ticks:
+        ts, last, vol = linha[0], linha[1], linha[2]
+        if len(linha) >= 5:
+            vc, vv = float(linha[3]), float(linha[4])
+        else:
+            lado = linha[3] if len(linha) > 3 else 0
+            vc = float(vol) if lado == 1 else 0.0
+            vv = float(vol) if lado == -1 else 0.0
         c = _celula(int(ts.timestamp()))
         if c["mid"] is None:
             c["mid"] = float(last)
-        c["compra"] += float(vc)
-        c["venda"] += float(vv)
+        c["compra"] += vc
+        c["venda"] += vv
 
     ultimo: dict[int, Snapshot] = {}
     for s in snaps:
@@ -217,7 +233,7 @@ def _perfil_dev(ticks) -> list[dict]:
     proximo = ticks[0][0].timestamp() + 120
     acum: list[tuple[float, float]] = []
     saida: list[dict] = []
-    for ts, last, vol, _, _ in ticks:
+    for ts, last, vol, *_ in ticks:
         acum.append((float(last), float(vol)))
         if ts.timestamp() >= proximo:
             p, h, l = _volume_profile(acum)

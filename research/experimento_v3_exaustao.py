@@ -40,7 +40,10 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motor_v2_microestrutura as M  # noqa: E402
 
-CUSTO_PADRAO = 7.5
+# CUSTO VEM DO DOMÍNIO (08/12/2026 — era 7,50 literal)
+# Retorno medido como deslocamento de preço, sem cruzar o book -> cobra o
+# round-trip inteiro (10,06), não 7,50. Ver `motores`.`CUSTO`.
+CUSTO_PADRAO = M.CUSTO
 CUSTO_PASSIVO = 2.5          # taxas + saída; entrada passiva não paga spread
 JANELAS_PASSIVAS = (5, 10)   # segundos de expiração da ordem limit
 ALVO_CAP = 150.0

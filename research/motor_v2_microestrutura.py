@@ -44,7 +44,15 @@ DSN = os.getenv("WBL_RESEARCH_DSN") or \
     "postgresql://postgres:wbl_local_570402@127.0.0.1:5435/mercado"
 SIMB = "WINZ26"
 BRT = timezone(timedelta(hours=-3))
-CUSTO = 7.5
+# CUSTO VEM DO DOMÍNIO (08/12/2026 — era 7,50 literal)
+#
+#   Aqui o retorno é medido como DESLOCAMENTO de preço (entrada -> saída), sem
+#   cruzar o book em ponto nenhum. Logo NÃO há meio spread pago na entrada:
+#   o custo inteiro do round-trip tem de ser cobrado aqui.
+#
+#   `CUSTO` = 5,00 spread + 2,56 emol + 2,50 corretagem = 10,06.
+#   O literal 7,50 cobrava 2,56 a menos — o erro era A FAVOR da estratégia.
+from winbookcore.dominio.parametros import CUSTO  # noqa: E402
 TICK = 5.0
 
 BURACOS = {

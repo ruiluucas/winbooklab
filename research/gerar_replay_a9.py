@@ -96,8 +96,8 @@ def _roda_a9(ticks, snaps) -> SessaoA9:
     merged: list[tuple[float, str, object]] = []
     for s in snaps:
         merged.append((s.ts.timestamp(), "snap", s))
-    for ts, _last, vol, lado in ticks:
-        merged.append((ts.timestamp(), "tick", (lado, vol)))
+    for ts, _last, vol, _lado, *_ in ticks:
+        merged.append((ts.timestamp(), "tick", (_lado, vol)))
     merged.sort(key=lambda x: x[0])
 
     for t, tipo, obj in merged:
@@ -161,23 +161,48 @@ def _resumo(trades, fuso) -> None:
         print(f"  melhor   : {max(pnls):+.1f}  pior: {min(pnls):+.1f}")
 
 
+def _normaliza_ticks(ticks) -> list[tuple]:
+    """(ts, last, volume, lado) -> (ts, last, volume, compra, venda).
+
+    As funções de montagem (`_colunas`, `_perfil_dev`, `_volume_profile`) vêm
+    de `gerar_replay.py` e esperam o formato de 5 campos. Esta consulta traz 4.
+    Normalizar aqui deixa a assinatura das funções compartilhada com uma forma
+    só — o contrário foi o `ValueError: expected 5, got 4` de 08/12/2026.
+    """
+    saida = []
+    for linha in ticks:
+        if len(linha) >= 5:
+            saida.append(tuple(linha[:5]))
+            continue
+        ts, last, vol, lado = linha[0], linha[1], linha[2], linha[3]
+        compra = float(vol) if lado == 1 else 0.0
+        venda = float(vol) if lado == -1 else 0.0
+        saida.append((ts, last, vol, compra, venda))
+    return saida
+
+
 def principal() -> int:
     print("lendo do banco...", flush=True)
-    ticks, brutos = _le_banco()
+    ticks_cru, brutos = _le_banco()
+    ticks = _normaliza_ticks(ticks_cru)
     print(f"  {len(ticks):,} ticks, {len(brutos):,} níveis", flush=True)
 
     snaps = _snapshots(brutos)
     print(f"  {len(snaps):,} snapshots", flush=True)
 
     print(f"rodando a A9 (latência {LATENCIA_MS} ms)...", flush=True)
-    sessao = _roda_a9(ticks, snaps)
+    # `_roda_a9` precisa do LADO (campo 4 cru) — depois de `_normaliza_ticks`
+    # esse campo vira `compra`, e passar a lista normalizada faria a sessão
+    # ler 4.0 como se fosse lado. Foi o que produziu 139 trades em vez de 65
+    # em 08/12/2026: agressão completamente distorcida.
+    sessao = _roda_a9(ticks_cru, snaps)
     trades = sessao.trades
     print(f"  {len(trades)} trades fechados", flush=True)
 
     print("montando colunas...", flush=True)
     ordenadas = _colunas(ticks, snaps)
     poc, hvn, lvn = _volume_profile(
-        [(float(l), float(v)) for _, l, v, _ in ticks])
+        [(float(l), float(v)) for _, l, v, *_ in ticks])
 
     blocos = _blocos(ordenadas, SAIDA)
     trades_out = _para_replay(trades, TZ)

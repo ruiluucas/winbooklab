@@ -14,9 +14,16 @@
    +914, acerto 53–54 %, robusta a custo até 12 pts) — mas **como roda** ela compra no topo
    do range de 60 s e perde dinheiro. O problema é execução, não o sinal.
 3. **Conta de day trade encerrada em 06/11/2026** (zerada, −R$ 304 em 20 ops). Nada opera.
-4. **A9 não fecha:** registro −938,6 não reproduz; código hoje dá +621 (meio dia, alvo 118/75);
-   a referência +1.595 e o core −98,5 são estimadores diferentes (−1.693,5 pts). Aberto.
+4. **A9 não fecha — RESOLVIDO EM PARTE (08/12/2026).** A discrepância de −1.693,5 pts entre a
+   referência e o core era **preenchimento no mid**: `SessaoA9` sem `latencia_execucao_ms` abre a
+   ordem no MID, e o mid não é preço tocável (numa venda o book oferece o bid). Medido no dia
+   08/12: `167.497,5` registrado contra `bid 167.500 / ask 167.505` — 5 pts abaixo do mid.
+   Corrigido no wiring, no adaptador de pesquisa e no backtest (`4deae2f`, `f8b58a5`).
+   Com o bid, o dia 08/12 dá **65 trades, −1.194,0 pts, −18,37/op, 36,9 % de acerto**;
+   com o mid dava −578,3 / 42,6 %. Reproduzido por duas implementações independentes.
+   O registro −938,6 continua sem reproduzir.
 5. **Gargalo é dado, não código:** 1 ativo, 3–4 dias de um único regime, dias corrompidos.
+   Em 08/12 o banco tem **um único dia** de `tick`/`book`.
 
 | item | status |
 |---|---|
@@ -24,7 +31,8 @@
 | absorção | `[REFUTADO]` — o +43,5 (t=3,00) cai a +25,5 e cruza zero sem 3 eventos |
 | A5b — resposta de fluxo | `[REFUTADO]` 02/12 — look-ahead de 100 %; com entrada correta, ruído |
 | A9 ficha original | `B` — único candidato de reteste |
-| A9 como roda | `[REFUTADO]` |
+| A9 como roda | `[REFUTADO]` — 08/12 com fill correto: −18,37/op, 36,9 % de acerto (t = −1,78) |
+| A9 — mecanismo | **adverse selection**: aposta em reversão na borda da zona; o preço rompe em **63 %** dos casos (36,9 % a favor) |
 | 20+ hipóteses secundárias | refutadas (HISTÓRICO §C.5–C.7) |
 
 ## Instrumento e infraestrutura

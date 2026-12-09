@@ -53,7 +53,10 @@ import experimento_v3_exaustao as V3      # noqa: E402
 GAP_ALERTA_S = 3.0
 QUARENTENA_S = 10.0
 HORIZONTE_VALIDACAO = 240.0   # maior horizonte usado (v2 barreira)
-CUSTO_ATIVO = 7.5
+# CUSTO VEM DO DOMÍNIO (08/12/2026 — era 7,50 literal)
+# Retorno medido como deslocamento de preço, sem cruzar o book -> round-trip
+# inteiro (10,06). O literal 7,50 cobrava 2,56 a menos.
+from winbookcore.dominio.parametros import CUSTO as CUSTO_ATIVO  # noqa: E402
 CUSTO_PASSIVO = 2.5
 N_CONTROLE = 30
 SEMENTE = 20261126

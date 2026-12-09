@@ -28,7 +28,7 @@ from ..dominio.a9_incremental import (
     DesvioIncremental, ZigZagIncremental, ZonasIncrementais,
 )
 from ..dominio.parametros import (
-    ALVO_PCT, CONFIRMACAO_REAL, CUSTO, FILTRO_ZIG, JANELA_AGRESSAO,
+    ALVO_PCT, CONFIRMACAO_REAL, CUSTO_SEM_SPREAD, FILTRO_ZIG, JANELA_AGRESSAO,
     JAN_DIA, JAN_DIA_MAX, JAN_MEMORIA, PERNADAS_MIN, STOP_PCT,
 )
 
@@ -608,7 +608,27 @@ class SessaoA9:
             bruto, motivo = -p["stop"], "stop"
         if bruto is None:
             return None
-        pnl = bruto - CUSTO
+        # SPREAD COBRADO UMA VEZ SÓ (08/12/2026 — medido)
+        #
+        #   `bruto` é o deslocamento medido A PARTIR DA ENTRADA, e a entrada
+        #   foi preenchida no ask (compra) ou bid (venda) — ou seja, o meio
+        #   spread de cruzamento JÁ está embutido no preço de entrada.
+        #
+        #   `CUSTO` (10,06) conta o spread INTEIRO (2,50 + 2,50), assumindo
+        #   que a saída também cruza o book. Mas `_gerencia` compara contra o
+        #   MID e fecha ao preço do alvo/stop — a saída NÃO cruza.
+        #
+        #   Cobrar os 5,00 inteiros depois de já ter pago 2,50 na entrada
+        #   superfatura em 2,50/op. Medido no dia 08/12 (65 trades):
+        #       cobrado hoje : -1.353,9 pts
+        #       correto      : -1.191,4 pts
+        #       diferença    : +162 pts — e o erro é CONTRA a estratégia
+        #                      (custo maior faz parecer pior do que é).
+        #
+        #   A correção NÃO mexe em `CUSTO` (ancorado em 10,06 por
+        #   `test_e1_custo_real.py` e pelo histórico medido): mexe na conta de
+        #   quem aplica — aqui, onde a saída comprovadamente não cruza.
+        pnl = bruto - CUSTO_SEM_SPREAD
         agora = self._relogio()
         trade = {
             "entrada": p["entrada"],
