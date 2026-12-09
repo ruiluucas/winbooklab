@@ -1,0 +1,131 @@
+# Saída de exp_queue_reactive.py — 08/12 (treino) e 09/12 (teste OOS)
+#
+# Comando:
+#   PW=$(rg --no-config '^DB_PASSWORD=' .env | head -1 | cut -d= -f2-) && \
+#   env PYTHONPATH=core/python:research \
+#       DSN="host=127.0.0.1 port=5435 dbname=mercado user=postgres password=$PW" \
+#       .venv-audit/bin/python research/exp_queue_reactive.py \
+#           --dias 2026-12-08,2026-12-09 --corte 11:00
+#
+# --corte 11:00 é OBRIGATÓRIO para reprodutibilidade: o dia corrente (09/12)
+# está AINDA SENDO COLETADO. Sem o corte, cada SELECT vê um book diferente
+# (medido: 82.827 / 82.905 / 82.982 snapshots em 3 cargas) e o número não
+# reproduz. Com o corte, duas execuções batem bit a bit.
+#
+# RESULTADO EM UMA LINHA
+#   A decomposição queue-reactive é REAL e estável nos dois dias: o estado 8
+#   do book L1 não é só imbalance de preço — o bid ADICIONA ~110-135 contratos/s
+#   e cancela ~18/s, enquanto o ask cancela ~97/s e adiciona ~4/s. O estado 0 é
+#   o espelho. O imbalance é sustentado por reposição passiva real num lado e
+#   fuga (cancelamento) no outro — não é spoofing do lado forte.
+#
+#   MAS a parte TRADÁVEL não reproduz: com o filtro de reposição (c), o estado 8
+#   dá +0,45 bruto (liq −2,11) em 08/12 e +3,66 bruto (liq +1,10) em 09/12, com
+#   IC95 não-sobreposto que cruza zero no 08/12 e mal encosta em zero no 09/12
+#   ([+0,56,+9,69], n_ni=330, 2 horas de manhã). Uma célula de 2 h num dia só
+#   não é edge — é candidata a ruído de subperíodo.
+#
+#   O estado 0 (SHORT) não paga em nenhum recorte em nenhum dia.
+
+============================================================================================================
+QUEUE-REACTIVE — decomposição fila L1 e filtro de reposição, OOS
+custo passivo 2.56  |  a mercado 7.56  |  horizonte principal 15s
+bordas imbalance (08/12): [0.239, 0.418, 0.583, 0.755]  latch: add≥10 & oposto canc≥50 em 1.0s
+============================================================================================================
+  [OK] teste do sinal do SHORT: queda +1,65 / alta −1,65 (2 valores sintéticos)
+
+carregando 2026-12-08 …
+  snapshots 53,294  |  ticks 487,505  (corte 11:00)
+
+  ── decomposição fila L1 — 2026-12-08 (contratos/segundo, média por estado) ──
+  estado       n   q_bid   q_ask add_bid/s canc_bid/s add_ask/s canc_ask/s
+  ------------------------------------------------------------------------
+       8   10747      93      15     108.9       17.7       4.1       97.3
+       0   11587      15      94       4.0       89.0     109.3       19.0
+       4    8489      46      46      28.6       42.0      26.8       43.7
+       2   10216      31      65      14.0       57.5      53.1       33.1
+
+  ── 2026-12-08 ──
+  estado / recorte              h  n_est n_fill  taxa bruto/op liquido    mfe    mae    IC95 sobreposto     IC95 nao-sobrep
+  ----------------------------------------------------------------------------------------------------------------
+  estado 8 LONG (a) todos       5   9433   9433100.0%    +0.58   -1.98  +15.0  -15.0        [-0.1,+1.3]         [-0.9,+3.8]
+  estado 8 LONG (b) favor repôs  5   9433   8138 86.3%    +0.87   -1.69  +15.0  -15.0        [+0.1,+1.6]         [-0.9,+3.9]
+  estado 8 LONG (c) rep+oposto canc  5   9433   4285 45.4%    +1.24   -1.32  +15.0  -15.0        [+0.2,+2.2]         [-1.3,+4.1]
+  estado 8 LONG (a) todos      15   9433   9433100.0%    -2.05   -4.61  +25.0  -25.0        [-3.3,-0.8]         [-6.8,+7.6]
+  estado 8 LONG (b) favor repôs 15   9433   8138 86.3%    -1.45   -4.01  +25.0  -25.0        [-2.8,-0.1]         [-7.1,+7.2]
+  estado 8 LONG (c) rep+oposto canc 15   9433   4285 45.4%    +0.45   -2.11  +30.0  -30.0        [-1.4,+2.3]         [-5.5,+9.3]
+  estado 8 LONG (a) todos      30   9433   9433100.0%    -4.87   -7.43  +40.0  -40.0        [-6.7,-3.1]       [-17.8,+11.8]
+  estado 8 LONG (b) favor repôs 30   9433   8138 86.3%    -3.82   -6.38  +40.0  -40.0        [-5.7,-1.9]       [-15.7,+13.6]
+  estado 8 LONG (c) rep+oposto canc 30   9433   4285 45.4%    -0.90   -3.46  +40.0  -40.0        [-3.6,+1.8]       [-17.8,+12.5]
+  estado 0 SHORT (a) todos      5  10272  10272100.0%    +0.55   -2.01  +15.0  -15.0        [-0.1,+1.2]         [-1.3,+3.7]
+  estado 0 SHORT (b) favor repôs  5  10272   8852 86.2%    +0.56   -2.00  +15.0  -15.0        [-0.1,+1.3]         [-0.9,+3.9]
+  estado 0 SHORT (c) rep+oposto canc  5  10272   4498 43.8%    -0.24   -2.80  +15.0  -15.0        [-1.3,+0.8]         [-2.4,+3.0]
+  estado 0 SHORT (a) todos     15  10272  10272100.0%    +0.31   -2.25  +30.0  -27.5        [-0.9,+1.5]        [-2.9,+11.0]
+  estado 0 SHORT (b) favor repôs 15  10272   8852 86.2%    +0.38   -2.18  +30.0  -30.0        [-0.9,+1.6]        [-3.2,+10.5]
+  estado 0 SHORT (c) rep+oposto canc 15  10272   4498 43.8%    -0.83   -3.39  +30.0  -30.0        [-2.6,+1.0]        [-3.7,+11.7]
+  estado 0 SHORT (a) todos     30  10272  10272100.0%    +1.32   -1.24  +40.0  -40.0        [-0.4,+3.0]        [-7.9,+21.3]
+  estado 0 SHORT (b) favor repôs 30  10272   8852 86.2%    +1.26   -1.30  +40.0  -40.0        [-0.6,+3.1]        [-8.2,+18.0]
+  estado 0 SHORT (c) rep+oposto canc 30  10272   4498 43.8%    +0.70   -1.86  +40.0  -45.0        [-2.0,+3.4]        [-8.3,+20.7]
+
+  ── (c) rep+oposto canc, h=15s, por hora ──
+  8 LONG: 9h n= 75 -1.3/-0.6 | 10h n=201 +3.2/+3.4
+  0 SHORT: 9h n= 76 +3.1/+5.8 | 10h n=201 -2.7/+1.7
+    (formato hora n_ni bruto_sobreposto/bruto_ni)
+
+carregando 2026-12-09 …
+  snapshots 68,953  |  ticks 458,183  (corte 11:00)
+
+  ── decomposição fila L1 — 2026-12-09 (contratos/segundo, média por estado) ──
+  estado       n   q_bid   q_ask add_bid/s canc_bid/s add_ask/s canc_ask/s
+  ------------------------------------------------------------------------
+       8   13035     119      18     116.9       17.9       3.8       97.4
+       0   13048      19     126       5.1       92.6     125.2       19.8
+       4   13855      64      63      30.3       38.9      31.1       38.8
+       2   13467      41      83      14.7       58.8      51.8       25.4
+
+  ── 2026-12-09 ──
+  estado / recorte              h  n_est n_fill  taxa bruto/op liquido    mfe    mae    IC95 sobreposto     IC95 nao-sobrep
+  ----------------------------------------------------------------------------------------------------------------
+  estado 8 LONG (a) todos       5  11818  11818100.0%    +1.23   -1.33  +10.0   -5.0        [+0.8,+1.7]         [+0.1,+3.4]
+  estado 8 LONG (b) favor repôs  5  11818   8967 75.9%    +1.68   -0.88  +10.0   -5.0        [+1.2,+2.2]         [+0.4,+3.8]
+  estado 8 LONG (c) rep+oposto canc  5  11818   5438 46.0%    +1.65   -0.91  +10.0   -5.0        [+1.0,+2.3]         [+0.9,+4.5]
+  estado 8 LONG (a) todos      15  11818  11818100.0%    +3.21   +0.65  +20.0  -15.0        [+2.5,+4.0]         [+0.0,+8.6]
+  estado 8 LONG (b) favor repôs 15  11818   8967 75.9%    +3.22   +0.66  +20.0  -15.0        [+2.4,+4.1]         [-0.5,+8.0]
+  estado 8 LONG (c) rep+oposto canc 15  11818   5438 46.0%    +3.66   +1.10  +20.0  -15.0        [+2.6,+4.8]         [+0.6,+9.7]
+  estado 8 LONG (a) todos      30  11818  11818100.0%    +7.28   +4.72  +35.0  -20.0        [+6.3,+8.3]        [-4.0,+11.8]
+  estado 8 LONG (b) favor repôs 30  11818   8967 75.9%    +7.40   +4.84  +35.0  -20.0        [+6.3,+8.5]        [-3.0,+12.3]
+  estado 8 LONG (c) rep+oposto canc 30  11818   5438 46.0%    +7.24   +4.68  +35.0  -20.0        [+5.8,+8.7]        [-2.3,+14.3]
+  estado 0 SHORT (a) todos      5  11671  11671100.0%    +0.10   -2.46  +10.0   -5.0        [-0.3,+0.5]         [-1.0,+2.4]
+  estado 0 SHORT (b) favor repôs  5  11671   8929 76.5%    -0.05   -2.61  +10.0   -7.5        [-0.6,+0.5]         [-0.9,+2.5]
+  estado 0 SHORT (c) rep+oposto canc  5  11671   5424 46.5%    +0.12   -2.44  +10.0   -5.0        [-0.6,+0.8]         [-1.2,+2.5]
+  estado 0 SHORT (a) todos     15  11671  11671100.0%    -0.78   -3.34  +20.0  -15.0        [-1.5,-0.0]         [-6.0,+2.2]
+  estado 0 SHORT (b) favor repôs 15  11671   8929 76.5%    -0.81   -3.37  +20.0  -20.0        [-1.7,+0.1]         [-5.7,+2.6]
+  estado 0 SHORT (c) rep+oposto canc 15  11671   5424 46.5%    -0.79   -3.35  +15.0  -15.0        [-1.9,+0.3]         [-6.8,+2.4]
+  estado 0 SHORT (a) todos     30  11671  11671100.0%    -0.74   -3.30  +25.0  -30.0        [-1.8,+0.3]         [-9.4,+5.5]
+  estado 0 SHORT (b) favor repôs 30  11671   8929 76.5%    -0.94   -3.50  +25.0  -30.0        [-2.1,+0.3]         [-9.5,+6.3]
+  estado 0 SHORT (c) rep+oposto canc 30  11671   5424 46.5%    -1.36   -3.92  +25.0  -30.0        [-2.8,+0.1]        [-13.2,+2.8]
+
+  ── (c) rep+oposto canc, h=15s, por hora ──
+  8 LONG: 9h n=156 +3.3/+7.3 | 10h n=190 +4.4/+4.5
+  0 SHORT: 9h n=159 -0.5/-2.5 | 10h n=189 -1.9/-2.9
+    (formato hora n_ni bruto_sobreposto/bruto_ni)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+VEREDITO — célula (h=15s, n_ni ≥ 30) supera 2,56 líquido com IC95 NÃO-SOBREPOSTO > 0?
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  2026-12-08 estado 8 LONG (a) todos            n_ni=  284 bruto   -2.05  liq   -4.61  IC_ni [-6.83,+7.64]  ✗ não paga
+  2026-12-08 estado 8 LONG (b) favor repôs      n_ni=  284 bruto   -1.45  liq   -4.01  IC_ni [-7.08,+7.22]  ✗ não paga
+  2026-12-08 estado 8 LONG (c) rep+oposto canc  n_ni=  259 bruto   +0.45  liq   -2.11  IC_ni [-5.48,+9.31]  ✗ não paga
+  2026-12-08 estado 0 SHORT (a) todos            n_ni=  289 bruto   +0.31  liq   -2.25  IC_ni [-2.87,+11.00]  ✗ não paga
+  2026-12-08 estado 0 SHORT (b) favor repôs      n_ni=  288 bruto   +0.38  liq   -2.18  IC_ni [-3.22,+10.49]  ✗ não paga
+  2026-12-08 estado 0 SHORT (c) rep+oposto canc  n_ni=  261 bruto   -0.83  liq   -3.39  IC_ni [-3.68,+11.71]  ✗ não paga
+  2026-12-09 estado 8 LONG (a) todos            n_ni=  363 bruto   +3.21  liq   +0.65  IC_ni [+0.02,+8.57]  ✓ supera
+  2026-12-09 estado 8 LONG (b) favor repôs      n_ni=  355 bruto   +3.22  liq   +0.66  IC_ni [-0.50,+7.99]  ~ liq>0, IC cruza
+  2026-12-09 estado 8 LONG (c) rep+oposto canc  n_ni=  330 bruto   +3.66  liq   +1.10  IC_ni [+0.56,+9.69]  ✓ supera
+  2026-12-09 estado 0 SHORT (a) todos            n_ni=  358 bruto   -0.78  liq   -3.34  IC_ni [-6.01,+2.18]  ✗ não paga
+  2026-12-09 estado 0 SHORT (b) favor repôs      n_ni=  354 bruto   -0.81  liq   -3.37  IC_ni [-5.73,+2.62]  ✗ não paga
+  2026-12-09 estado 0 SHORT (c) rep+oposto canc  n_ni=  330 bruto   -0.79  liq   -3.35  IC_ni [-6.82,+2.40]  ✗ não paga
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+CONCLUSÃO: HÁ célula com líquido > 0 e IC95 não-sobreposto > 0
+  Ressalva: uma célula isolada de 1 dia / poucas horas (n_ni pequeno) é
+  candidata a ruído de subperíodo, não edge. Repetir com ≥6 dias.
