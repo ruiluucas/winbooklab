@@ -41,10 +41,17 @@ O `start.sh` detecta porta ocupada e mostra o processo. Se o `db` estiver fora, 
 ## Sem Docker: só os testes
 
 ```bash
-cd core && python -m pytest tests -q            # 108 arquivos; ponte real pula sem MT5
-cd research && ../.venv/bin/python -m pytest testes -q
-cd app && bun test tests/ && bun run test:ts    # renderer legado (JS) e nucleo (TS)
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r core/requirements.txt -r core/requirements-dev.txt
+
+.venv/bin/python -m pytest core/tests -q        # ponte real e Postgres real pulam
+.venv/bin/python -m pytest research/testes -q
+cd app && bun run test:ts && bun test tests/    # nucleo (TS) e renderer legado (JS)
 ```
+
+`core/requirements.txt` é a imagem de produção; as bibliotecas de teste
+(`numpy`, `pandas`, `protobuf`, `polars`, `pyarrow`) estão no `requirements-dev.txt`
+— sem elas o pytest aborta na coleta.
 
 ## Onde ler o quê
 | documento | para quê |

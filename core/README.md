@@ -47,7 +47,7 @@ Precisa de um MT5 acessível por RPyC e de um Postgres (ex.: MT5 do host via Win
 ```bash
 cd core
 python3.12 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt   # -dev traz as 4 libs de teste
 
 # Caminho 1: com a ponte real do host
 MT5_HOST=127.0.0.1 MT5_PORT=18812 \
@@ -74,7 +74,7 @@ Cliente mínimo para ver o estado: `websockets.connect("ws://127.0.0.1:8766")`, 
 
 ```bash
 cd core
-python -m pytest tests -q     # 108 arquivos test_*.py; os da ponte real pulam sem MT5
+python -m pytest tests -q     # os de ponte real pulam sem MT5
 ```
 
 Mapa dos testes e onde botar teste novo: `AGENTS.md` §4. Com banco, exporte `DSN=...`.
