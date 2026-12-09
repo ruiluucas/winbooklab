@@ -135,7 +135,14 @@ def retorno_em(s, t_ref: float, horizonte: int) -> float | None:
     return float(s["mid"].iloc[i1 - 1] - s["mid"].iloc[i0])
 
 
-def principal() -> int:
+def principal() -> int:  # noqa: PLR0915
+    """Mede taxa de fill e retorno condicional por estado do book.
+
+    Funcao longa de proposito: carrega os dados, compara os dois estados e
+    imprime o relatorio num bloco unico. Quebrar em partes separaria a
+    deteccao de fill da interpretacao do resultado, e a interpretacao e o
+    que evita a leitura otimista do 91,8%.
+    """
     cur = M.conecta().cursor()
     print(f"carregando {DIA}…", flush=True)
     ticks = M.carrega_ticks(cur, DIA)
