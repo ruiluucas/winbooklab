@@ -355,8 +355,10 @@ def estados(s, bordas=BORDAS_IMB):
     return faixa * 2 + sx
 
 
-def roda(s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB,
-         parede: pd.DataFrame | None = None):  # noqa: PLR0912, PLR0915,C901
+def roda(  # noqa: PLR0912, PLR0915, C901
+    s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB,
+    parede: pd.DataFrame | None = None,
+):
     """Percorre o dia. Devolve lista de trades."""
     est = estados(s, bordas)
     ofi = s["ofi_norm"].to_numpy()
