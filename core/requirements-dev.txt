@@ -1,0 +1,26 @@
+# Dependências só para rodar a suíte de testes.
+#
+# `core/requirements.txt` é a imagem de produção e NÃO basta: importar
+# `numpy`, `pandas` ou `google.protobuf` sem isso faz o pytest abortar na
+# coleta (não é falha de teste, é falha de ambiente — custou uma sessão).
+#
+#   uv venv .venv --python 3.12
+#   uv pip install --python .venv/bin/python -r core/requirements.txt -r core/requirements-dev.txt
+
+-r requirements.txt
+
+pytest==8.4.2
+pytest-xdist==3.8.0        # o addopts do pytest.ini usa `-n auto`
+
+# Usados por testes e fixtures do core (escala de posição, replay, contrato
+# binário). NÃO são dependências da imagem.
+numpy==2.3.3
+pandas==2.3.2
+protobuf==7.37.0           # proto_gerado exige runtime >= 7.35.1 (ValidateProtobufRuntimeVersion)
+pyarrow==21.0.0            # conversão pandas -> polars nos testes de equivalência
+
+# Só para o harness de pesquisa (research/testes): compara implementações
+# polars × pandas. Nenhum import em core/python.
+polars==1.34.0
+
+ruff==0.13.1
