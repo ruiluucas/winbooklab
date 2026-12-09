@@ -126,9 +126,13 @@ collection**. O comando que realmente funciona está no §7 abaixo.
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -r core/requirements.txt pytest ruff numpy pandas protobuf polars
 .venv/bin/ruff check core/python research core/tests   # All checks passed!
-.venv/bin/python -m pytest core/tests -q               # 1177 passed, 21 skipped  (75,8 s)
-.venv/bin/python -m pytest research/testes -q          # 133 passed, 5 skipped, 17 errors → só falta pyarrow
+.venv/bin/python -m pytest core/tests -q               # 1177 passed, 21 skipped  (74 s)
+.venv/bin/python -m pytest research/testes -q          # 150 passed, 5 skipped   (13 s)  ← com pyarrow
 ```
+
+Medido nesta rodada (venv criado do zero em `/home/rui/Projetos/winbooklab/.venv`,
+Python 3.12.16): `requirements.txt` sozinho **não collection**; com as quatro
+bibliotecas de teste instaladas, tudo verde.
 
 Custo de ambiente medido: com o `requirements.txt` sozinho, a suíte **não
 collection** — o `README` e o `AGENTS` precisam citar essas 4 bibliotecas como
