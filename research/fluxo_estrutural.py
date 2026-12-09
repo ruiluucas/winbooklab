@@ -82,14 +82,32 @@ BORDAS_IMB = (0.239, 0.418, 0.583, 0.755)
 @dataclass(frozen=True)
 class Parametros:
     """Todos os limiares num lugar. Calibrados em 08/12 ou do pedido."""
-    tolerancia_nivel: float = 25.0
+    #: DISTÂNCIA MÁXIMA AO NÍVEL (09/12/2026 — achado visual).
+    #: Era 25: os trades #9 (15 pts), #13 (5) e #14 (25) passavam e todos
+    #: foram stop. A 25 pts o preço já não está "no nível" — está a caminho
+    #: dele. 15 é o que separa "tocando suporte" de "perto do suporte".
+    tolerancia_nivel: float = 15.0
+    #: POC/VAH/VAL só valem com 30 min de sessão; antes disso são ruído.
+    min_hist_vp_min: int = 30
+    #: PAREDE PASSIVA (item 2 do pedido). Soma dos 3 primeiros níveis do
+    #: lado defendido >= 2x a soma dos 3 opostos. Medido nos trades ruins:
+    #: #9 razão 0,88 | #13 0,89 | #14 1,08 — nenhum tinha parede.
+    razao_parede: float = 2.0
+    #: ANTÍTESE DO #9 (topo de agressão): proíbe comprar com 1s de compra
+    #: muito maior que venda. No #9 foi 99 compra / 518 venda — mas o erro
+    #: oposto (comprar em cima de 3x de compra esticada) é o que o pedido
+    #: veta. Ratio de agressão 1s acima disso = topo de impulso.
+    max_ratio_agressao_1s: float = 3.0
+    #: ABSORÇÃO: fluxo vendedor nos 5s tem de ser presente E não romper o
+    #: bid. Exige venda_5s > este múltiplo da compra_5s para haver o que
+    #: absorver (senão não é absorção, é fluxo neutro).
+    min_ratio_absorcao_5s: float = 1.2
     aceitacao_pts: float = 15.0
     ema_meia_vida_s: float = 20.0
     inclinacao_janela_s: float = 20.0
     ofi_min: float = 1.0
     janela_execucao_s: float = 5.0
     janela_reposicao_s: float = 30.0
-    razao_parede_min: float = 1.5
     stop_pts: float = 25.0
     alvo_piso: float = 40.0
     alvo_teto: float = 120.0
@@ -101,7 +119,9 @@ class Parametros:
     usar_direcional: bool = True
     usar_estado: bool = True
     usar_reposicao: bool = True
-    usar_parede: bool = False
+    #: os três filtros novos do pedido de 09/12 (achado visual #9/#13/#14)
+    usar_parede: bool = True
+    usar_absorcao: bool = True
 
 
 # ══════════════════════════════════════════ carregamento
@@ -128,10 +148,27 @@ def cruza_gap(gaps, t0, dur_s) -> bool:
 
 
 # ══════════════════════════════════════════ filtros
-def estrutura(s, i, poc, vah, val, fech, p: Parametros):
-    """Nível estrutural mais próximo, se dentro da tolerância."""
-    cand = [v for v in (poc[i], vah[i], val[i], fech)
-            if v is not None and np.isfinite(v)]
+def estrutura(s, i, poc, vah, val, fech, p: Parametros, i_inicio: int = 0):
+    """Nível estrutural mais próximo, se dentro da tolerância.
+
+    Devolve o preço do nível, ou None. REGRA DURA (item 1 do pedido):
+    `sem nível` -> None imediato. Antes, tolerância de 25 pts deixava passar
+    #9 (15 pts), #13 (5) e #14 (25) — todos stop. A 15 pts o preço está NO
+    nível; a 25 está a caminho dele.
+
+    POC/VAH/VAL só contam com `min_hist_vp_min` de sessão: nos primeiros
+    minutos o histograma é uma amostra minúscula e o POC é ruído puro.
+    """
+    if not np.isfinite(poc[i]):
+        return None
+    minutos = (s.index[i] - s.index[i_inicio]).total_seconds() / 60.0
+    vp_ok = minutos >= p.min_hist_vp_min
+    cand = []
+    if vp_ok:
+        cand = [v for v in (poc[i], vah[i], val[i])
+                if v is not None and np.isfinite(v)]
+    if fech is not None and np.isfinite(fech):
+        cand.append(fech)          # session_close D-1: sempre válido
     if not cand:
         return None
     mid = float(s["mid"].iloc[i])
@@ -170,6 +207,85 @@ def reposicao_passiva(s, i, direcao, p: Parametros) -> float:
         return 0.0
     col = "qbid0" if direcao > 0 else "qask0"
     return float(s[col].iloc[i]) - float(s[col].iloc[j])
+
+
+def parede_l2(book: pd.DataFrame, direcao: int) -> pd.Series:
+    """Soma dos 3 primeiros níveis de cada lado, indexada por ts.
+
+    MEDIDO (09/12/2026): `monta_sensores` só publica `qbid0`/`qask0` — UM
+    nível. O pedido (item 2) é sobre os 3 primeiros níveis, e essa
+    informação existe no BOOK CRU (`bid 0..9`, `ask 10..19`), não no pivô.
+    Assumir 3 níveis no sensores custou um KeyError 'qbid1'.
+
+    Devolve DataFrame com `def3` e `op3` do PONTO DE VISTA da compra (bid
+    defendido); para venda, inverta ao consultar.
+    """
+    b = book.copy()
+    b["n"] = np.where(b["lado"] == 2, b["nivel"], b["nivel"] - 10)
+    top = b[b["n"] <= 2]
+    bid3 = (top[top["lado"] == 2].groupby("ts")["volume"].sum()
+            .reindex(sorted(top["ts"].unique()), fill_value=0.0))
+    ask3 = (top[top["lado"] == 1].groupby("ts")["volume"].sum()
+            .reindex(sorted(top["ts"].unique()), fill_value=0.0))
+    return pd.DataFrame({"bid3": bid3, "ask3": ask3})
+
+
+def razao_parede(parede: pd.DataFrame, ts, direcao: int) -> float:
+    """Razão defendido/oposto na linha `ts` de `parede_l2`."""
+    if ts not in parede.index:
+        return 0.0
+    bid3 = float(parede.at[ts, "bid3"])
+    ask3 = float(parede.at[ts, "ask3"])
+    def3, op3 = (bid3, ask3) if direcao > 0 else (ask3, bid3)
+    return def3 / op3 if op3 > 0 else 0.0
+
+
+def absorcao_real(s, i, direcao, p: Parametros) -> bool:
+    """ITEM 3: absorção de verdade, não compra no topo da agressão.
+
+    COMPRA (o espelho vale para venda):
+      a) havia pressão VENDEDORA nos 5s (`venda_5s >= 1,2 * compra_5s`) —
+         sem venda para absorver, não é absorção, é fluxo neutro;
+      b) o preço NÃO rompeu abaixo da parede: `mid > bid0` (não quebrou o
+         nível defendido);
+      c) a fila do Bid se mantém/repõe (`qbid0` atual >= 70% do de 5s atrás);
+      d) o último segundo NÃO está esticado a favor
+         (`compra_1s <= 3 * venda_1s`) — é isso que veta o #9, onde a
+         compra de 1s era o próprio topo que a gente não quer perseguir.
+
+    O #9 medido: 1s compra 99 / venda 518. O `mid` não quebrou, mas a
+    agressão estava virando para o lado errado no instante da entrada.
+    """
+    ts = s.index[i]
+    j5 = int(s.index.searchsorted(ts - datetime.timedelta(seconds=5)))
+    j1 = int(s.index.searchsorted(ts - datetime.timedelta(seconds=1)))
+    if j5 >= i or j1 >= i:
+        return False
+
+    c5 = float(s["vol_compra"].iloc[j5:i].sum())
+    v5 = float(s["vol_venda"].iloc[j5:i].sum())
+    c1 = float(s["vol_compra"].iloc[j1:i].sum())
+    v1 = float(s["vol_venda"].iloc[j1:i].sum())
+
+    if direcao > 0:
+        if v5 <= 0 or v5 < p.min_ratio_absorcao_5s * max(c5, 1.0):
+            return False                      # (a) não há venda a absorver
+        if float(s["mid"].iloc[i]) < float(s["bid"].iloc[i]):
+            return False                      # (b) rompeu a parede
+        if float(s["qbid0"].iloc[i]) < 0.7 * float(s["qbid0"].iloc[j5]):
+            return False                      # (c) a fila fugiu
+        if v1 > 0 and c1 > p.max_ratio_agressao_1s * v1:
+            return False                      # (d) topo de agressão (#9)
+        return True
+    if c5 <= 0 or c5 < p.min_ratio_absorcao_5s * max(v5, 1.0):
+        return False
+    if float(s["mid"].iloc[i]) > float(s["ask"].iloc[i]):
+        return False
+    if float(s["qask0"].iloc[i]) < 0.7 * float(s["qask0"].iloc[j5]):
+        return False
+    if c1 > 0 and v1 > p.max_ratio_agressao_1s * c1:
+        return False
+    return True
 
 
 def fill_passivo(s, i, direcao, expira_s) -> tuple[int, float] | None:
@@ -239,7 +355,8 @@ def estados(s, bordas=BORDAS_IMB):
     return faixa * 2 + sx
 
 
-def roda(s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB):  # noqa: PLR0912, PLR0915
+def roda(s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB,
+         parede: pd.DataFrame | None = None):  # noqa: PLR0912, PLR0915,C901
     """Percorre o dia. Devolve lista de trades."""
     est = estados(s, bordas)
     ofi = s["ofi_norm"].to_numpy()
@@ -276,6 +393,10 @@ def roda(s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB):  # noq
     trades = []
     ocupado = None
     ultimo: list = []
+    #: primeiro índice com sensor válido — referência do "tempo de sessão"
+    #: para a regra dos 30 min de histórico de Volume Profile
+    i_ini = int(np.flatnonzero(np.isfinite(mid))[0]) if np.any(
+        np.isfinite(mid)) else 0
 
     for i in range(10, len(s) - 2):
         if warm_ns[i] < warm:
@@ -286,8 +407,8 @@ def roda(s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB):  # noq
                 and np.isfinite(ema[i]) and np.isfinite(ema_ant[i])):
             continue
 
-        # 1) ancoragem estrutural
-        nivel = estrutura(s, i, poc, vah, val, fech, p)
+        # 1) ancoragem estrutural DURA (<=15 pts, sem "sem nível")
+        nivel = estrutura(s, i, poc, vah, val, fech, p, i_inicio=i_ini)
         if p.usar_estrutura and nivel is None:
             continue
 
@@ -312,13 +433,15 @@ def roda(s, poc, vah, val, fech, p: Parametros, gaps, bordas=BORDAS_IMB):  # noq
                 if reposicao_passiva(s, i, d, p) <= 0:
                     continue
 
-            # 3c) parede (opcional)
+            # 3c) PAREDE PASSIVA L2 (item 2) — 3 níveis defendidos vs 3 opostos
             if p.usar_parede:
-                qb = float(s["qbid0"].iloc[i])
-                qa = float(s["qask0"].iloc[i])
-                def_, opp_ = (qb, qa) if d > 0 else (qa, qb)
-                if opp_ <= 0 or def_ / opp_ < p.razao_parede_min:
+                if parede is None or \
+                        razao_parede(parede, ts[i], d) < p.razao_parede:
                     continue
+
+            # 3d) ABSORÇÃO REAL (item 3) — não comprar em topo de agressão
+            if p.usar_absorcao and not absorcao_real(s, i, d, p):
+                continue
 
             # 4) alvo estrutural + higiene
             alvo = alvo_estrutural(s, i, d, poc, vwap, p)
