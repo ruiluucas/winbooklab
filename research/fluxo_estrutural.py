@@ -72,8 +72,25 @@ import pandas as pd  # noqa: E402
 import motor_v2_microestrutura as M  # noqa: E402
 
 #: custos do cenário BTG+RLP (ver docstring do módulo)
-C_PASSIVO = 2.56
-C_MERCADO = 7.56
+# CUSTO — FONTE ÚNICA, IMPORTADA DO CORE (corrigido em 09/12/2026)
+#
+#   Antes: `C_PASSIVO = 2.56`, que é *apenas* EMOL_PTS. Faltava a corretagem
+#   (CORRETAGEM_PTS = 2.50). Toda a série desta sessão subestimou o custo em
+#   2,5 pts por trade — o que inflou todo líquido reportado.
+#
+#   A conta correta do fill passivo (entrada no bid/ask, saída no mid):
+#       spread pago : meio spread na entrada (o preço de entrada já é o
+#                     bid/ask, não o mid)
+#       taxas       : EMOL 2,56 + CORRETAGEM 2,50 = 5,06
+#     => CUSTO_SEM_SPREAD = 5,06, que é o que o core já publica e o que
+#        `research/fill_passivo_book.py:79` já usava.
+#
+#   O erro sobreviveu porque cada arquivo definia a sua constante local.
+#   Agora importa do core: uma fonte só (dominio/parametros.py).
+from winbookcore.dominio.parametros import (  # noqa: E402
+    CUSTO as C_MERCADO,
+    CUSTO_SEM_SPREAD as C_PASSIVO,
+)
 
 #: bordas de imbalance congeladas de 08/12 (do experimento de Markov)
 BORDAS_IMB = (0.239, 0.418, 0.583, 0.755)
