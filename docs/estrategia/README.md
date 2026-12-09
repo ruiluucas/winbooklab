@@ -1,50 +1,53 @@
 # DOCUMENTAÇÃO DE ESTRATÉGIA
 
 **O que governa este diretório:** *o que foi testado, o que foi medido, o que
-sobrou de pé.* Tudo aqui depende de uma tese específica e envelhece quando ela
-muda.
+sobrou de pé.* Tudo aqui depende de uma tese e envelhece quando ela muda.
 
-**O que NÃO pertence aqui:** como o sistema é construído. Isso mora em
-`docs/arquitetura/`.
+**O que NÃO pertence aqui:** como o sistema é construído (`docs/arquitetura/`) nem
+o registro datado (`docs/historico/` — só consultar quando a tarefa pedir).
 
-## Estado da pesquisa, em uma linha
+## Estado, em uma linha
 
-**A9 REPROVADA.** Nenhum gatilho testado paga o custo de 10,06 pts de round
-trip. O melhor alpha medido (exaustão) é **+2,65 pts** contra **10,06** de
-custo. Sete famílias de hipótese refutadas, uma não robusta.
+**A9 REPROVADA.** Nenhum gatilho testado paga o custo do round trip (fonte única:
+`dominio/parametros.py`). O melhor alpha medido (exaustão) fica **abaixo** do custo.
+**Conhecimento negativo com número** — o fracasso seria esconder isso.
 
-**Isso não é fracasso — é conhecimento negativo com número.** O fracasso seria
-esconder, reinterpretar como sucesso, ou mexer em parâmetro até aparecer lucro.
+O estado por hipótese, e o que a derrubaria, está em `HIPOTESES.md`. A contagem de
+famílias testadas está em `REJEITADAS.md` — **é ela que vale**, não uma frase de
+resumo.
 
 ## Os documentos
 
 | documento | responde |
 |---|---|
-| `HIPOTESES.md` | **A fonte do estado de hipótese.** Sete estados, de "não investigada" a "candidata operacional". Quando houver divergência com outro documento, este vence. |
-| `RESEARCH.md` | Protocolo de pesquisa: os oito princípios invioláveis, como se evita otimizar até a curva ficar bonita, calibragem de custo. |
-| `ETAPAS.md` | O que cada etapa investigou → o que mediu → veredito. Etapa sem conclusão = inconclusiva. |
-| `HISTORICO-DE-RESULTADOS.md` | Tudo que foi medido, com **data e condição**. É registro: os números foram medidos contra o custo vigente **à época** e não se reescrevem. |
+| `HIPOTESES.md` | **A fonte do estado de hipótese.** Sete estados, de "não investigada" a "candidata operacional". Divergiu de outro documento: este vence. |
+| `REJEITADAS.md` | O que foi refutado, quantas tentativas, e o limiar deflacionado. Append-only. |
+| `RESEARCH.md` | Protocolo: os princípios invioláveis e como se evita otimizar até a curva ficar bonita. |
 | `METODO-E-BECOS.md` | A doutrina de método: pareamento, controle, os becos que já custaram tempo. |
 | `DOUTRINA.md` | Limites da fonte de dados e o que ela não permite concluir. |
-| `ESTADO.md` | Snapshot de leitura rápida. **Deriva de `HIPOTESES.md`** — se divergirem, o HIPOTESES está certo. |
+| `ESTADO.md` | Snapshot de leitura rápida. **Deriva de `HIPOTESES.md`.** |
 | `HARNESS.md` | O harness de pesquisa em `research/wbl_research/`. |
+| `MECANICA-EXAUSTAO.md` | Como o mecanismo de exaustão foi definido (definição que não se reescreve). |
 
-Código de pesquisa fica em `research/` (harness) e `scripts/` (medição).
-Resultado medido de pesquisa encerrada fica em `docs/legado/`.
+## Onde foi parar o registro
 
-## A regra que evita o erro de hoje
+| antes | agora |
+|---|---|
+| `ETAPAS.md` | `docs/historico/ETAPAS.md` |
+| `HISTORICO-DE-RESULTADOS.md` | `docs/historico/HISTORICO-DE-RESULTADOS.md` |
+| `PLANO-DEMO-EXAUSTAO.md` | `docs/historico/PLANO-DEMO-EXAUSTAO.md` |
 
-**Número histórico não se reescreve.** Aquelas medições foram feitas contra o
-custo vigente à época, menor que os 10,06 pts de hoje. Trocar o valor nos
-textos antigos apagaria a base do resultado — o número pertence ao registro.
+Movidos em 09/12 porque são **registro**, não instrução: números medidos contra o
+custo vigente à época, que não se reescrevem. O que **não** pode existir é documento
+novo afirmando o valor antigo como se fosse o de hoje — foi essa diferença entre
+*registro* e *instrução* que produziu os achados E1/E2.
 
-O que **não** pode existir é documento novo afirmando o valor antigo como se
-fosse o de hoje. Essa é a diferença entre *registro* e *instrução*, e foi ela
-que produziu os achados E1/E2.
+Código de pesquisa fica em `research/` (harness) e `scripts/` (medição). Resultado
+de pesquisa encerrada fica em `docs/legado/`.
 
 ## O que está aberto
 
-- **A1** — o relatório que sustenta o veredito da A9 nunca foi republicado com
-  o custo real. A reprovação **não cai** com 10,06 (a expectância é
+- **A1** — o relatório que sustenta o veredito da A9 nunca foi republicado com o
+  custo real. A reprovação **não cai** com o custo de hoje (expectância
   −0,2714 R/op), mas "não paga 7,5" é inferência, não medição.
-- **A9 não é candidata operacional.** Está reprovada com o custo real.
+- **A9 não é candidata operacional.**

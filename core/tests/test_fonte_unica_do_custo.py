@@ -75,8 +75,8 @@ DOCS_VIVOS = [
 
 # Histórico legítimo: registra a medição feita com o número da época.
 DOCS_HISTORICO = [
-    "docs/estrategia/HISTORICO-DE-RESULTADOS.md",
-    "docs/estrategia/ETAPAS.md",
+    "docs/historico/HISTORICO-DE-RESULTADOS.md",
+    "docs/historico/ETAPAS.md",
     "docs/arquitetura/AUDITORIAS.md",
     "docs/arquitetura/AUDITORIA-DADOS-04DEZ.md",
 ]

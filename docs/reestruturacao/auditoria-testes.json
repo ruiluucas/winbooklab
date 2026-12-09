@@ -1,0 +1,2984 @@
+{
+ "quebrados": [
+  {
+   "arquivo": "core/tests/test_estrategia.py",
+   "motivo": "cita estrategia.js"
+  },
+  {
+   "arquivo": "core/tests/test_paridade_js.py",
+   "motivo": "cita estrategia.js"
+  }
+ ],
+ "nomes_repetidos": [
+  {
+   "teste": "test_exposicao_acima_do_limite_zera",
+   "arquivos": [
+    "core/tests/test_risco_limites.py",
+    "core/tests/test_guardiao_risco.py"
+   ]
+  },
+  {
+   "teste": "test_e_mais_rapido",
+   "arquivos": [
+    "research/testes/test_desvio_incremental.py",
+    "research/testes/test_zonas_incremental.py"
+   ]
+  },
+  {
+   "teste": "test_igualdade_aceita_deque_com_maxlen",
+   "arquivos": [
+    "research/testes/test_zigzag_incremental.py",
+    "research/testes/test_zonas_incremental.py"
+   ]
+  }
+ ],
+ "por_arquivo": [
+  {
+   "arquivo": "core/tests/ponte_standalone.py",
+   "data": "2026-11-18",
+   "linhas": 19,
+   "testes": 0,
+   "funcoes": []
+  },
+  {
+   "arquivo": "core/tests/test_coletor.py",
+   "data": "2026-12-03",
+   "linhas": 161,
+   "testes": 5,
+   "funcoes": [
+    "_porta_livre",
+    "_espera",
+    "ponte",
+    "estado",
+    "_col",
+    "test_coletor_ligar_abre_as_duas_fontes_e_para_nao_deixa_thread",
+    "test_coletor_reprepara_sem_iniciar_nao_acumula_conexao",
+    "test_coletor_para_sozinho_quando_a_segunda_fonte_nao_conecta",
+    "test_coletor_iniciar_duas_vezes_nao_duplica_threads",
+    "test_coletor_parar_sem_iniciar_e_inofensivo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_shutdown.py",
+   "data": "2026-11-18",
+   "linhas": 68,
+   "testes": 3,
+   "funcoes": [
+    "_Snap",
+    "test_gravador_parar_termina_com_banco_fora_e_buffer_cheio",
+    "test_gravador_parar_termina_com_buffer_vazio",
+    "test_gravador_decide_nao_descarta_fila_de_decisao"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_agressao_sessao.py",
+   "data": "2026-12-01",
+   "linhas": 71,
+   "testes": 3,
+   "funcoes": [
+    "test_agressao_poda_janela_de_30s",
+    "test_agressao_separa_compra_e_venda",
+    "test_agressao_poda_e_o_que_impede_crescimento_no_dia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_auditoria_20261201.py",
+   "data": "2026-12-01",
+   "linhas": 149,
+   "testes": 6,
+   "funcoes": [
+    "_tick",
+    "_snap",
+    "test_agressao_janela_anterior_nao_infla_depois_de_gap",
+    "test_agressao_janela_anterior_com_um_tick_por_vez",
+    "test_perfil_ignora_preco_zero_ou_negativo",
+    "test_rolling_ignora_preco_zero",
+    "test_pendente_e_descartado_ao_desligar",
+    "test_sigma_incremental_igual_ao_batch_no_rastreador"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_calibracao_banco.py",
+   "data": "2026-12-01",
+   "linhas": 110,
+   "testes": 6,
+   "funcoes": [
+    "_banco_no_ar",
+    "dias",
+    "test_processa_os_tres_dias",
+    "test_poc_dentro_da_value_area",
+    "test_value_area_tem_largura_plausivel",
+    "test_absorcao_nao_dispara_em_mais_de_5_por_cento_dos_ticks",
+    "test_detectores_disparam_alguma_vez",
+    "test_perfil_tem_volume_negociado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_estrategia.py",
+   "data": "2026-12-01",
+   "linhas": 275,
+   "testes": 30,
+   "funcoes": [
+    "test_pct_lista_vazia_e_none",
+    "test_pct_unico_valor",
+    "test_pct_interpola_como_o_js",
+    "test_pct_nao_muta_a_entrada",
+    "test_zigzag_curto_e_vazio",
+    "test_zigzag_serra_produz_pernadas",
+    "test_zigzag_sobe_200_desce_200_gera_uma_pernada",
+    "test_zigzag_reproduz_o_book_real_do_dia",
+    "test_zigzag_amplitudes_sempre_positivas",
+    "test_zigzag_limiar_maior_nao_gera_mais_pernadas",
+    "test_zigzag_e_deterministico",
+    "test_zigzag_nao_muta_a_entrada",
+    "test_zonas_vazio",
+    "test_zonas_do_dado_real_tem_largura_minima",
+    "test_zonas_preco_unico_e_descartado",
+    "test_zonas_aglutina_precos_contiguos",
+    "test_zonas_precos_fortes_distantes_nao_formam_zona",
+    "test_zonas_distribuicao_uniforme_nao_gera_zona",
+    "test_zonas_focam_no_preco_denso",
+    "test_constantes_do_a9_nao_mudaram",
+    "test_decisao_entrada_borda_de_cima_com_compra",
+    "test_decisao_entrada_borda_de_baixo_com_venda",
+    "test_decisao_sem_agressao_dominante",
+    "test_decisao_volume_total_insuficiente",
+    "test_decisao_mid_longe_da_zona",
+    "test_decisao_campo_de_10_pts",
+    "test_decisao_venda_em_zona_estreita_dispara",
+    "test_decisao_compra_em_zona_larga",
+    "test_amplitude_percentual_exige_minimo_de_pernadas",
+    "test_amplitude_percentual_do_dado_real_curto"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_exaustao_rastreador.py",
+   "data": "2026-12-01",
+   "linhas": 158,
+   "testes": 2,
+   "funcoes": [
+    "_snap",
+    "_empurra_bloco",
+    "test_rastreador_percebe_queda_de_agressao",
+    "test_funcao_pura_dispara_com_base_de_outra_escala"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_fila_snapshots.py",
+   "data": "2026-11-23",
+   "linhas": 147,
+   "testes": 6,
+   "funcoes": [
+    "_snap",
+    "coletar",
+    "test_todos_os_snapshots_ficam_na_fila",
+    "test_drenar_esvazia_a_fila",
+    "test_estado_snapshot_continua_sendo_o_ultimo",
+    "test_fila_tem_teto",
+    "test_arquiva_grava_a_fila_inteira",
+    "test_arquiva_sem_gravador_nao_quebra"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_flags_agressao.py",
+   "data": "2026-11-21",
+   "linhas": 116,
+   "testes": 10,
+   "funcoes": [
+    "test_constantes_batem_com_o_mt5",
+    "test_compra_agressora_flags_56",
+    "test_venda_agressora_flags_88",
+    "test_cross_ou_leilao_flags_120_e_neutro",
+    "test_sem_flags_cai_no_fallback_por_preco",
+    "test_flag_buy_tem_precedencia_sobre_o_preco",
+    "test_flag_sell_tem_precedencia_sobre_o_preco",
+    "test_flags_so_de_book_nao_classificam",
+    "test_fallback_em_book_cruzado_devolve_neutro",
+    "test_tabela_de_flags"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_latencia_execucao.py",
+   "data": "2026-11-21",
+   "linhas": 201,
+   "testes": 15,
+   "funcoes": [
+    "_snap",
+    "_sessao_pronta",
+    "_forca_pendente",
+    "test_sem_latencia_nao_cria_pendente",
+    "test_sem_latencia_abre_no_proprio_mid",
+    "test_pendente_nao_abre_antes_do_prazo",
+    "test_preenche_no_preco_do_instante_futuro",
+    "test_variacao_adversa_50ms_aparece_no_preenchimento",
+    "test_venda_preenche_no_bid",
+    "test_leilao_nao_preenche_pendente",
+    "test_apos_preencher_o_pendente_e_limpo",
+    "test_filtro_desligado_por_padrao",
+    "test_filtro_recusa_sem_contexto_de_microestrutura",
+    "test_filtro_recusa_longe_de_zona",
+    "test_filtro_aprova_com_zona_e_ofi",
+    "test_filtro_aprova_com_zona_e_absorcao",
+    "test_filtro_recusa_zona_sem_fluxo",
+    "test_filtro_limite_de_zona_e_15"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_micro_integracao.py",
+   "data": "2026-11-21",
+   "linhas": 191,
+   "testes": 11,
+   "funcoes": [
+    "_tick",
+    "_snap",
+    "_coletor",
+    "test_tick_alimenta_o_perfil",
+    "test_snapshot_alimenta_microprice_e_skew",
+    "test_ofi_aparece_apos_dois_snapshots",
+    "test_virada_de_dia_arquiva_perfil_d1",
+    "test_leilao_nao_contamina_microprice",
+    "test_payload_tem_a_chave_microestrutura",
+    "test_payload_sem_motor_nao_quebra",
+    "test_payload_serializa_em_json",
+    "test_custo_por_tick_abaixo_de_1ms",
+    "test_custo_por_snapshot_abaixo_de_1ms",
+    "test_resumo_nao_recalcula_sem_mudanca"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_microestrutura.py",
+   "data": "2026-11-21",
+   "linhas": 291,
+   "testes": 36,
+   "funcoes": [
+    "_snap",
+    "test_livro_normal_e_utilizavel",
+    "test_livro_em_leilao_nao_e_utilizavel",
+    "test_livro_com_preco_zero_nao_e_utilizavel",
+    "test_none_nao_e_utilizavel",
+    "test_microprice_equilibrado_e_o_mid",
+    "test_microprice_puxa_para_o_ask_com_fila_grande_no_bid",
+    "test_microprice_puxa_para_o_bid_com_fila_grande_no_ask",
+    "test_microprice_sem_fila_devolve_mid",
+    "test_microprice_de_leilao_e_none",
+    "test_book_skew_equilibrado_e_zero",
+    "test_book_skew_positivo_quando_bid_domina",
+    "test_book_skew_limites",
+    "test_book_skew_usa_os_5_niveis",
+    "test_ofi_bid_sobe_soma_a_fila_nova",
+    "test_ofi_bid_mesmo_preco_usa_diferenca",
+    "test_ofi_bid_desce_remove_a_fila_antiga",
+    "test_ofi_ask_sobe_remove_fila_antiga",
+    "test_ofi_ask_desce_soma_fila_nova",
+    "test_ofi_ask_mesmo_preco_usa_diferenca",
+    "test_ofi_sem_anterior_e_zero",
+    "test_ofi_com_leilao_e_zero",
+    "test_ofi_rolante_soma_por_janela",
+    "test_ofi_rolante_zera",
+    "_leitura",
+    "test_absorcao_de_compra",
+    "test_absorcao_de_venda",
+    "test_absorcao_precisa_de_zona",
+    "test_absorcao_precisa_de_volume_minimo",
+    "test_absorcao_exige_preco_parado_ou_contrario",
+    "test_absorcao_exige_recomposicao_da_fila_oposta",
+    "test_exaustao_de_alta",
+    "test_exaustao_de_baixa",
+    "test_exaustao_exige_queda_de_agressao",
+    "test_exaustao_precisa_de_zona",
+    "test_exaustao_sem_historico_nao_dispara",
+    "test_distancia_zonas_pega_a_mais_proxima",
+    "test_distancia_zonas_sem_zona_e_infinita"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ofi_normalizado.py",
+   "data": "2026-11-21",
+   "linhas": 168,
+   "testes": 18,
+   "funcoes": [
+    "_snap",
+    "test_profundidade_e_media_do_topo",
+    "test_profundidade_de_livro_vazio_e_zero",
+    "test_profundidade_de_leilao_e_zero",
+    "test_profundidade_de_none_e_zero",
+    "test_ofi_normalizado_divide_pela_profundidade",
+    "test_mesmo_ofi_em_livro_raso_vale_mais",
+    "test_ofi_normalizado_sem_profundidade_e_zero",
+    "test_ofi_normalizado_preserva_o_sinal",
+    "test_fila_aumenta_no_mesmo_preco_e_recomposicao",
+    "test_fila_diminui_no_mesmo_preco_e_consumo_nao_recomposicao",
+    "test_preco_que_anda_nao_e_recomposicao",
+    "test_recomposicao_dos_dois_lados_soma",
+    "test_recomposicao_com_leilao_e_zero",
+    "test_recomposicao_sem_anterior_e_zero",
+    "test_rolante_acumula_profundidade_e_recomposicao",
+    "test_rolante_profundidade_sem_amostra_e_zero",
+    "test_rolante_expira_profundidade_e_recomposicao",
+    "test_rolante_zera_tudo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ordem_tupla_tick.py",
+   "data": "2026-11-23",
+   "linhas": 126,
+   "testes": 6,
+   "funcoes": [
+    "test_normaliza_preserva_ordem_canonica",
+    "test_cada_indice_do_cursor_aponta_para_o_campo_certo",
+    "test_cursor_avanca_o_ponto_de_referencia",
+    "test_cursor_nao_congela_depois_do_primeiro_lote",
+    "test_volume_e_time_msc_nao_se_confundem",
+    "test_tick_de_linha_le_a_mesma_ordem"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_paridade_js.py",
+   "data": "2026-11-21",
+   "linhas": 104,
+   "testes": 3,
+   "funcoes": [
+    "_js",
+    "test_paridade_pernadas_zonas_percentis_no_dia_inteiro",
+    "test_paridade_zonas_com_ruido_sintetico",
+    "test_paridade_pct_em_varios_tamanhos"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_perfil_volume.py",
+   "data": "2026-11-21",
+   "linhas": 228,
+   "testes": 22,
+   "funcoes": [
+    "_sessao_com",
+    "test_arredonda_bin_half_up",
+    "test_arredonda_bin_agrupa_em_15_e_25",
+    "test_bin_invalido_levanta",
+    "test_poc_e_o_bin_de_maior_volume",
+    "test_va_cobre_70_por_cento",
+    "test_va_simples_quando_poc_domina",
+    "test_val_pct_e_setenta_por_cento",
+    "test_perfil_vazio_devolve_none",
+    "test_delta_ignora_lado_zero_mas_conta_no_total",
+    "test_delta_da_sessao_agrega_bins",
+    "test_volume_zero_ou_negativo_e_ignorado",
+    "test_hvn_e_lvn_pela_media_dos_bins_ocupados",
+    "test_fatores_hvn_lvn",
+    "test_zera_dia_arquiva_perfil_d1",
+    "test_zera_dia_com_sessao_vazia_nao_apaga_d1",
+    "test_poc_d1_virgem_cai_no_primeiro_toque_e_nao_volta",
+    "test_poc_d1_virgem_verdadeiro_antes_de_tocar",
+    "test_rolling_subtrai_o_que_sai_da_janela",
+    "test_rolling_esvazia_quando_tudo_expira",
+    "test_rolling_janela_padrao_e_30_min",
+    "test_rolling_delta_tambem_expira",
+    "test_zera_limpa_tudo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_reassinar_ponta.py",
+   "data": "2026-11-23",
+   "linhas": 128,
+   "testes": 8,
+   "funcoes": [
+    "PontaFake",
+    "PontaSemReassinar",
+    "test_ligar_ponta_tem_reassinar",
+    "test_reassinar_delega_ao_coletor",
+    "test_reassinar_aceita_os_dois_fluxos",
+    "test_reassinar_nao_levanta_quando_o_coletor_falha",
+    "test_reassinar_sem_ponta_responde_em_vez_de_explodir",
+    "test_reassinar_ponta_sem_o_metodo_e_reportado",
+    "test_protocolo_declara_reassinar",
+    "test_coletor_real_satisfaz_o_protocolo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_referencia_a9.py",
+   "data": "2026-12-01",
+   "linhas": 161,
+   "testes": 3,
+   "funcoes": [
+    "_snaps",
+    "test_pernadas_e_percentis_nao_mudam",
+    "test_zigzag_nao_degenera_em_serra",
+    "test_constantes_do_a9"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_schema_insert.py",
+   "data": "2026-11-21",
+   "linhas": 280,
+   "testes": 14,
+   "funcoes": [
+    "_colunas_insert",
+    "_tick_exemplo",
+    "_snapshot_exemplo",
+    "_GravadorEspiao",
+    "test_insert_tick_bate_com_largura_da_tupla",
+    "test_insert_book_bate_com_largura_da_tupla",
+    "test_book_gera_uma_linha_por_nivel",
+    "test_coluna_presente_no_insert",
+    "test_nenhuma_coluna_duplicada_no_insert",
+    "test_sem_coluna_vazia_no_insert",
+    "test_cadeia_completa_tick",
+    "test_cadeia_completa_book",
+    "test_valores_chegam_na_tupla",
+    "test_valores_chegam_na_tupla_de_book",
+    "test_dominio_default_e_zero",
+    "test_snapshot_default_e_zero",
+    "test_triagem_cobre_as_larguras_reais",
+    "test_larguras_sao_distintas"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_virada_dia.py",
+   "data": "2026-11-21",
+   "linhas": 139,
+   "testes": 6,
+   "funcoes": [
+    "_snap",
+    "_tick",
+    "coletor",
+    "test_estado_limpa_na_virada_de_dia",
+    "test_fechamento_do_dia_anterior_e_preservado",
+    "test_sessao_zera_na_virada",
+    "test_mesmo_dia_nao_zera",
+    "test_trades_sobrevivem_a_virada",
+    "test_tick_tambem_dispara_a_virada"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_direcao_saida.py",
+   "data": "2026-12-01",
+   "linhas": 85,
+   "testes": 2,
+   "funcoes": [
+    "ExecutorEspiao",
+    "SessaoFalsa",
+    "test_saida_inverte_a_direcao",
+    "test_entrada_mantem_a_direcao"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ws_provedor_lento.py",
+   "data": "2026-12-01",
+   "linhas": 88,
+   "testes": 1,
+   "funcoes": [
+    "_porta_livre",
+    "test_comando_responde_enquanto_o_provedor_demora"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_filtro_agressao.py",
+   "data": "2026-12-01",
+   "linhas": 121,
+   "testes": 4,
+   "funcoes": [
+    "_tick",
+    "_referencia",
+    "_nova",
+    "_serie",
+    "test_novo_filtro_identico_ao_antigo",
+    "test_ignora_ticks_sem_lado",
+    "test_janela_exata",
+    "test_fuso_horario_nao_afeta"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_watchdog.py",
+   "data": "2026-12-01",
+   "linhas": 134,
+   "testes": 6,
+   "funcoes": [
+    "test_detecta_laco_travado",
+    "test_nao_avisa_com_laco_saudavel",
+    "test_registra_o_pior_atraso_real",
+    "test_volta_a_bater_limpa_o_estado_de_travado",
+    "test_deteccao_usa_relogio_de_parede",
+    "test_gap_de_boot_nao_polui_a_metrica"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_leitura_muda_sem_dormir.py",
+   "data": "2026-12-01",
+   "linhas": 140,
+   "testes": 5,
+   "funcoes": [
+    "_Sessao",
+    "_Estado",
+    "_app",
+    "_chama",
+    "_Snap",
+    "test_modo_sem_dormir_nao_bloqueia",
+    "test_modo_sem_dormir_detecta_fluxo_parado",
+    "test_modo_sem_dormir_nao_acusa_fluxo_vivo",
+    "_app_de",
+    "_chama2",
+    "test_primeira_chamada_nao_opina",
+    "test_chegada_cedo_demais_nao_opina"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_gravador.py",
+   "data": "2026-12-01",
+   "linhas": 355,
+   "testes": 8,
+   "funcoes": [
+    "_para_sqlite",
+    "_ConnSqlite",
+    "_CursorSqlite",
+    "_CopySqlite",
+    "gravador",
+    "_aplica_ddl",
+    "_linhas_de_book",
+    "_entrada",
+    "_saida",
+    "_falha_no_insert",
+    "_saida_malformada",
+    "test_decisao_malformada_nao_derruba_as_linhas_de_book",
+    "test_book_sobrevive_a_decisao_que_o_banco_recusa",
+    "test_decisao_malformada_nao_derruba_as_linhas_de_tick",
+    "test_decisao_malformada_nao_impede_a_bem_formada_do_mesmo_lote",
+    "test_decisao_boa_grava_o_round_trip",
+    "test_falha_na_saida_mantem_a_abertura_pendente",
+    "test_insert_de_trade_casa_com_a_ddl_do_banco",
+    "test_ddl_de_trade_casa_com_o_schema_canonico"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_health_coleta_viva.py",
+   "data": "2026-12-02",
+   "linhas": 118,
+   "testes": 6,
+   "funcoes": [
+    "_carrega",
+    "test_socket_aberto_com_coleta_parada_reprova",
+    "test_coleta_viva_aprova",
+    "test_nunca_recebeu_reprova_mesmo_recente",
+    "test_um_canal_morto_basta_para_reprovar",
+    "test_limite_vem_do_operador_nao_do_codigo",
+    "test_limite_nao_contradiz_o_core"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_queda_fluxo.py",
+   "data": "2026-12-02",
+   "linhas": 171,
+   "testes": 0,
+   "funcoes": [
+    "EstadoFalso",
+    "_vigia",
+    "TestLeituraMuda",
+    "TestDegradado",
+    "TestPedidoDoVigia",
+    "TestTimeoutDerivado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_reconexao_integridade.py",
+   "data": "2026-12-02",
+   "linhas": 163,
+   "testes": 4,
+   "funcoes": [
+    "_snap",
+    "coletor",
+    "_aplicar",
+    "test_reconexao_nao_carrega_nivel_antigo",
+    "test_book_vazio_acredita_nao_mistura",
+    "test_lado_unico_e_book_vazio_nao_quebram",
+    "test_eventos_fora_de_ordem_nao_corrompem_a_ladder"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_saturacao_drenagem.py",
+   "data": "2026-12-02",
+   "linhas": 150,
+   "testes": 2,
+   "funcoes": [
+    "_saturador",
+    "_drena",
+    "test_saturacao_nao_perde_duplica_nem_inverte",
+    "test_fila_limitada_descarta_o_mais_antigo_e_avisa"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ofl_sem_alocacao.py",
+   "data": "2026-12-02",
+   "linhas": 182,
+   "testes": 4,
+   "funcoes": [
+    "_Antigo",
+    "_snap_aleatorio",
+    "test_equivale_a_implementacao_antiga",
+    "test_deques_pareados_tem_sempre_o_mesmo_tamanho",
+    "test_zera_limpa_os_seis_deques",
+    "test_nao_aloca_objetos_rastreados_por_chamada"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_erros_superados_saem.py",
+   "data": "2026-12-02",
+   "linhas": 118,
+   "testes": 5,
+   "funcoes": [
+    "_Estado",
+    "_LeitorFalso",
+    "test_sucesso_limpa_o_proprio_erro",
+    "test_sucesso_de_um_fluxo_nao_esconde_o_erro_do_outro",
+    "test_erro_que_persiste_volta_a_aparecer",
+    "test_sucesso_sem_erro_nao_quebra",
+    "test_sucesso_zera_falhas_e_backoff"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_reconciliacao_ordem.py",
+   "data": "2026-12-02",
+   "linhas": 283,
+   "testes": 10,
+   "funcoes": [
+    "Executor",
+    "Sessao",
+    "_posicao",
+    "test_entrada_recusada_nao_deixa_posicao_fantasma",
+    "test_saida_recusada_mantem_a_posicao_aberta",
+    "test_execucao_sem_preenchimento_e_tratada_como_falha",
+    "test_preenchimento_real_reancora_alvo_e_stop",
+    "test_excecao_sem_consulta_NAO_reverte_e_fica_indeterminada",
+    "test_excecao_com_corretora_posicionada_adota_a_posicao",
+    "test_excecao_com_corretora_vazia_confirma_falha_e_reverte",
+    "test_excecao_com_consulta_falhando_fica_indeterminada",
+    "test_excecao_com_posicao_que_ja_fechou_reverte",
+    "test_adaptador_trata_price_zero_da_ponte_como_nao_confirmado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_aplicacao.py",
+   "data": "2026-12-02",
+   "linhas": 508,
+   "testes": 33,
+   "funcoes": [
+    "sessao_do_dia",
+    "forca_entrada",
+    "test_dubles_satisfazem_as_portas",
+    "test_caso_coletar_snapshot_alimenta_estado_e_sessao",
+    "test_caso_coletar_recusa_book_invalido",
+    "test_caso_coletar_agrega_por_segundo_e_drena",
+    "test_caso_coletar_repoe_agressao_sem_furar_o_encapsulamento",
+    "test_caso_decidir_paper_nunca_chama_o_executor",
+    "test_caso_decidir_real_envia_entrada_e_saida",
+    "test_caso_decidir_erro_de_ordem_nao_derruba_o_sinal",
+    "test_caso_decidir_excecao_sem_consulta_nao_zera_a_posicao",
+    "test_caso_decidir_sem_pernadas_suficientes_nao_entra",
+    "test_ponta_falsa_satisfaz_a_porta",
+    "test_caso_ligar_abre_a_ponta_e_autoriza_a_regra",
+    "test_caso_parar_fecha_a_ponta_e_para_a_regra",
+    "test_caso_parar_duas_vezes_nao_fecha_de_novo",
+    "test_caso_ponte_fora_nao_finge_que_ligou",
+    "test_caso_ligar_de_novo_com_ponta_ligada_nao_reabre_a_fonte",
+    "test_caso_real_sem_confirmo_nao_abre_conexao_nenhuma",
+    "test_caso_real_com_confirmo_abre_a_ponta_e_autoriza_real",
+    "test_caso_ligar_sem_ponta_montada_recusa_em_vez_de_fingir",
+    "test_caso_ligar_busca_o_dia_antes_de_abrir_a_fonte",
+    "test_caso_ligar_com_dia_na_memoria_nao_le_o_banco_de_novo",
+    "test_caso_historico_acrescenta_antes_do_dado_da_fita",
+    "test_caso_autorizacao_pendente_espera_o_primeiro_dia",
+    "test_caso_ponte_no_estado_do_contrato",
+    "test_caso_comando_real_sem_confirmacao_e_recusado_antes_do_io",
+    "test_caso_comando_real_com_confirmo_liga",
+    "test_caso_comando_parar_e_desconhecido",
+    "test_valida_modo_rejeita_modo_inexistente",
+    "test_caso_publicar_estado_monta_o_contrato_do_app",
+    "test_caso_agressao_do_bookmap_e_volume_e_a_da_regra_e_contagem",
+    "test_caso_publicar_estado_sem_snapshot_nao_quebra",
+    "test_caso_publicar_estado_e_serializavel_em_json",
+    "test_casos_de_uso_nao_importam_infraestrutura"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_intencao_antes_do_envio.py",
+   "data": "2026-12-02",
+   "linhas": 148,
+   "testes": 5,
+   "funcoes": [
+    "ExecutorSonda",
+    "cenario",
+    "test_intencao_ja_esta_em_disco_quando_o_envio_comeca",
+    "test_o_id_da_intencao_chega_ao_executor",
+    "test_desfecho_e_gravado_e_nao_fica_pendente",
+    "test_crash_entre_envio_e_resposta_deixa_pendente",
+    "test_diario_indisponivel_nao_envia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_risco_limites.py",
+   "data": "2026-12-02",
+   "linhas": 174,
+   "testes": 15,
+   "funcoes": [
+    "_retrato",
+    "test_estado_saudavel_permite_operar",
+    "test_perda_do_dia_no_limite_zeta_e_bloqueia",
+    "test_perda_do_dia_considera_aberta_nao_so_realizada",
+    "test_perda_do_dia_abaixo_do_limite_nao_dispara",
+    "test_pnl_indisponivel_bloqueia_sem_zerar",
+    "test_pnl_none_com_fonte_corretora_bloqueia",
+    "test_exposicao_acima_do_limite_zera",
+    "test_exposicao_no_limite_permite",
+    "test_dado_velho_bloqueia_entrada_mas_nao_zera",
+    "test_dado_ausente_bloqueia",
+    "test_perdas_consecutivas_pausam",
+    "test_ordem_indeterminada_bloqueia_novas_entradas",
+    "test_posicao_no_limite_de_perda_manda_fechar",
+    "test_posicao_sem_pnl_nao_fecha_as_cegas",
+    "test_limites_none_desligam_a_regra"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_emergencia_zeragem.py",
+   "data": "2026-12-02",
+   "linhas": 277,
+   "testes": 18,
+   "funcoes": [
+    "_pos",
+    "_sem_dormir",
+    "test_fechar_buy_e_sell_nao_buy",
+    "test_zera_e_confirma",
+    "test_aceite_10009_sem_fechar_nao_declara_seguro",
+    "test_aceite_nao_marca_seguro_NEM_DURANTE_o_laco",
+    "test_parcial_resta_e_nao_declara_seguro",
+    "test_consulta_indisponivel_nunca_e_seguro",
+    "test_recusa_do_broker_registra_retcode",
+    "test_ponte_levanta_durante_emergencia_nao_derruba",
+    "test_nao_fecha_posicao_de_outro_robo",
+    "test_nao_fecha_outro_simbolo_no_mesmo_magic",
+    "test_escopo_simbolo_inclui_manual",
+    "test_escopo_conta_pega_tudo",
+    "test_posicao_zerada_nao_entra",
+    "test_pedido_fecha_por_ticket_nao_por_simbolo",
+    "test_pedido_recusa_posicao_de_simbolo_errado",
+    "test_pedido_recusa_dados_incompletos",
+    "test_lista_inicial_vazia_mas_corretora_tem_posicao",
+    "test_lista_inicial_vazia_e_consulta_vazia_confirma"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_intencao_ordem.py",
+   "data": "2026-12-02",
+   "linhas": 176,
+   "testes": 10,
+   "funcoes": [
+    "test_id_cabe_no_comment_do_mt5",
+    "test_id_e_unico_no_mesmo_milissegundo",
+    "test_id_ordena_no_tempo",
+    "test_id_distingue_etapa",
+    "_intencao",
+    "test_intencao_sobrevive_ao_reinicio",
+    "test_estado_transita_e_sobrevive",
+    "test_indeterminada_continua_pendente",
+    "test_arquivo_corrompido_nao_apaga_historico",
+    "test_escrita_e_atomica",
+    "test_teto_de_intencoes"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_diario_durabilidade.py",
+   "data": "2026-12-02",
+   "linhas": 129,
+   "testes": 5,
+   "funcoes": [
+    "_it",
+    "test_fsync_do_arquivo_e_do_diretorio_sao_chamados",
+    "test_arquivo_final_esta_integro",
+    "test_sem_sobra_de_temporario",
+    "test_fsync_de_diretorio_falhando_nao_perde_o_registro",
+    "test_o_registro_e_legivel_por_outro_processo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_portao_risco_entrada.py",
+   "data": "2026-12-03",
+   "linhas": 129,
+   "testes": 6,
+   "funcoes": [
+    "Risco",
+    "Executor",
+    "_caso",
+    "test_limite_estourado_bloqueia_a_entrada",
+    "test_bloqueio_nao_persiste_intencao",
+    "test_risco_ainda_nao_avaliado_bloqueia",
+    "test_risco_permitindo_nao_interfere",
+    "test_sem_guardiao_entrada_livre",
+    "test_saida_NUNCA_e_bloqueada"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_execucao_parcial.py",
+   "data": "2026-12-03",
+   "linhas": 133,
+   "testes": 15,
+   "funcoes": [
+    "test_execucao_completa",
+    "test_um_contrato_completo_nao_dispara_alarme",
+    "test_parcial_adota_o_volume_REAL_nao_o_pedido",
+    "test_parcial_avisa_que_o_restante_nao_e_reenviado",
+    "test_parcial_de_fracoes",
+    "test_nada_executado_nao_adota",
+    "test_volume_ausente_nao_e_zero",
+    "test_executou_volume_sem_preco_e_desconhecido",
+    "test_preco_zero_tambem_invalida",
+    "test_excesso_nao_adota_em_silencio",
+    "test_volume_invalido_nao_quebra",
+    "test_volume_executado_invalido_nao_quebra",
+    "test_volume_negativo_e_desconhecido",
+    "test_ruido_de_float_nao_vira_parcial",
+    "test_um_contrato_batido_como_float"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_realizado_dia.py",
+   "data": "2026-12-03",
+   "linhas": 145,
+   "testes": 14,
+   "funcoes": [
+    "_deal",
+    "test_soma_saidas_do_dia",
+    "test_nao_soma_entrada_junto_com_saida",
+    "test_inout_conta_como_saida",
+    "test_ignora_outro_robo",
+    "test_ignora_outro_simbolo",
+    "test_ignora_deal_de_ontem",
+    "test_ignora_deal_futuro",
+    "test_janela_local_e_marcada_como_nao_confiavel",
+    "test_janela_com_fuso_do_servidor_e_confiavel",
+    "test_janela_do_dia_comeca_meia_noite",
+    "test_deal_sem_time_e_ignorado_e_avisado",
+    "test_lista_vazia_da_zero_com_motivo_vazio",
+    "test_none_nao_quebra",
+    "test_lixo_na_lista_nao_quebra"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_guardiao_risco.py",
+   "data": "2026-12-03",
+   "linhas": 269,
+   "testes": 14,
+   "funcoes": [
+    "Conta",
+    "_guarda",
+    "_pos",
+    "test_pnl_vem_da_corretora_nao_do_modelo",
+    "test_pnl_indisponivel_bloqueia_e_nao_mostra_zero",
+    "test_perda_diaria_estourada_zera_e_confirma",
+    "test_perda_no_limite_exato_dispara",
+    "test_exposicao_acima_do_limite_zera",
+    "test_dado_velho_bloqueia_sem_zerar",
+    "test_posicao_sozinha_no_limite_de_perda_e_fechada",
+    "test_nao_zera_posicao_de_outro_robo",
+    "test_zerar_recebendo_lista_suja_preserva_o_de_fora",
+    "test_pnl_considera_so_nosso_escopo",
+    "test_broker_recusa_zeragem_e_emergencia_segue_ativa",
+    "test_ponte_cai_durante_zeragem_nao_declara_seguro",
+    "test_intervalo_respeitado_nao_consulta_toda_hora",
+    "test_estado_inicial_e_none_nao_permitido"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_perdas_consecutivas.py",
+   "data": "2026-12-03",
+   "linhas": 119,
+   "testes": 7,
+   "funcoes": [
+    "_sessao",
+    "test_sequencia_comeca_em_zero",
+    "test_zera_dia_limpa_a_sequencia",
+    "Conta",
+    "_guarda",
+    "test_tres_perdas_seguidas_bloqueiam_entrada",
+    "test_duas_perdas_ainda_permitem",
+    "test_ganho_reinicia_a_sequencia_na_sessao",
+    "test_perda_incrementa_a_sequencia_na_sessao",
+    "test_limite_desligado_nao_bloqueia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_executor_consulta_posicoes.py",
+   "data": "2026-12-03",
+   "linhas": 74,
+   "testes": 3,
+   "funcoes": [
+    "FonteFalsa",
+    "test_executor_delega_posicoes",
+    "test_executor_delega_negocios",
+    "test_guarda_nao_fica_cego_com_executor_real"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ancora_temporal.py",
+   "data": "2026-12-03",
+   "linhas": 109,
+   "testes": 6,
+   "funcoes": [
+    "ClienteFalso",
+    "_fonte",
+    "test_usa_agora_servidor_da_ponte",
+    "test_NAO_usa_timestamp_do_tick",
+    "test_ponte_fora_devolve_zero",
+    "test_ponte_devolve_none_tambem_e_zero",
+    "test_ponte_devolve_lixo_nao_quebra",
+    "test_executor_tambem_delega"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_saturacao_fita.py",
+   "data": "2026-12-03",
+   "linhas": 139,
+   "testes": 7,
+   "funcoes": [
+    "ClienteQueDevolve",
+    "_fonte",
+    "test_teto_cabe_no_orcamento_do_poll",
+    "test_lote_cheio_incrementa_o_contador",
+    "test_lote_abaixo_do_teto_nao_conta",
+    "test_lote_vazio_nao_conta_como_saturacao",
+    "test_saturacao_acumula_entre_polls",
+    "test_contador_sobrevive_a_lote_curto_depois",
+    "test_pede_o_teto_novo_na_ponte"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ciclo_vida_conexao.py",
+   "data": "2026-12-03",
+   "linhas": 149,
+   "testes": 5,
+   "funcoes": [
+    "_fds",
+    "PonteFalsaMinima",
+    "test_cem_ciclos_nao_acumulam_fds",
+    "test_fechar_sem_conectar_nao_quebra",
+    "test_excecao_durante_uso_ainda_fecha",
+    "test_cliente_real_fecha_ao_reconectar",
+    "test_fecha_quieto_e_idempotente"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_rastreio_conexao.py",
+   "data": "2026-12-03",
+   "linhas": 166,
+   "testes": 6,
+   "funcoes": [
+    "ConnFalsa",
+    "_importa",
+    "test_fd_extraido_do_socket",
+    "test_fd_de_socket_fechado_e_none",
+    "test_conexao_entra_e_sai_do_registro",
+    "test_objeto_DIFERENTE_mas_mesmo_fd_remove",
+    "test_cem_ciclos_nao_acumulam",
+    "test_esquece_sem_registrar_nao_quebra"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_health_contrato_coleta.py",
+   "data": "2026-12-03",
+   "linhas": 91,
+   "testes": 7,
+   "funcoes": [
+    "_dados",
+    "test_le_idade_de_coleta",
+    "test_tick_chegando_com_stats_vazio_passa",
+    "test_idade_alta_reprova",
+    "test_tick_nunca_chegou_reprova",
+    "test_book_ausente_reprova",
+    "test_tick_ok_false_reprova",
+    "test_compatibilidade_com_stats_antigo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_recuperacao_fita.py",
+   "data": "2026-12-03",
+   "linhas": 213,
+   "testes": 16,
+   "funcoes": [
+    "test_queda_de_30s_gera_pedido_de_30s",
+    "test_esquecer_NAO_zera_a_cobertura",
+    "test_queda_de_60s_dividida_em_pedacos",
+    "test_queda_curta_nao_gera_pedido",
+    "test_sem_referencia_nao_inventa_intervalo",
+    "test_marcar_coberto_nunca_anda_para_tras",
+    "test_queda_maior_que_o_teto_declara_lacuna",
+    "test_lacuna_tem_o_tamanho_certo",
+    "test_confirmar_avanca_a_cobertura",
+    "test_confirmar_parcial_nao_pula_buraco",
+    "test_metricas_de_recuperacao_e_lacuna",
+    "test_intervalo_vazio_nao_divide",
+    "test_intervalo_menor_que_o_pedaco_fica_inteiro",
+    "test_pedacos_cobrem_sem_buraco_nem_sobreposicao",
+    "test_pedaco_cabe_no_lote_no_pior_caso_medido",
+    "test_lote_nao_excede_o_que_a_ponte_responde"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_conexao_nao_trava.py",
+   "data": "2026-12-03",
+   "linhas": 214,
+   "testes": 7,
+   "funcoes": [
+    "_chamadas_de",
+    "_chaves_do_config_de",
+    "test_conexao_usa_socket_com_timeout_proprio",
+    "test_nao_confia_em_connect_timeout_no_config",
+    "test_sync_request_timeout_continua_existindo",
+    "test_watchdog_espera_mais_que_uma_reconexao",
+    "test_main_usa_a_constante_do_watchdog_como_default",
+    "test_handshake_usa_timeout_curto_proprio",
+    "test_handshake_nao_usa_o_timeout_de_trabalho"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_religacao_dupla.py",
+   "data": "2026-12-03",
+   "linhas": 135,
+   "testes": 4,
+   "funcoes": [
+    "PontaConta",
+    "SessaoAquecendo",
+    "_ponta_aquecendo",
+    "test_aquecendo_nao_conta_como_religado",
+    "test_duas_voltas_do_laco_nao_abrem_duas_vezes",
+    "test_ponte_de_fato_ligada_devolve_resultado",
+    "test_sem_pedido_nao_prepara"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_politica_ws.py",
+   "data": "2026-12-04",
+   "linhas": 233,
+   "testes": 23,
+   "funcoes": [
+    "_sem_token",
+    "test_origem_externa_http_e_recusada",
+    "test_origem_externa_mesmo_parecida_com_a_local",
+    "test_origem_externa_com_porta_diferente_e_recusada",
+    "test_origem_externa_https_na_5173_nao_entra",
+    "test_app_dev_localhost_5173_aceito",
+    "test_app_dev_127_0_0_1_aceito",
+    "test_origem_com_maiscula_ou_barra_final_aceita",
+    "test_chave_origin_em_minusculo_aceita",
+    "test_sem_origin_aceito_healthcheck",
+    "test_headers_none_aceito",
+    "test_file_sem_token_e_recusado",
+    "test_null_sem_token_e_recusado",
+    "test_file_com_token_correto_aceito",
+    "test_null_com_token_na_query_aceito",
+    "test_token_errado_e_recusado",
+    "test_token_vazio_nao_vale",
+    "test_token_configurado_vazio_e_tratado_como_ausente",
+    "test_token_nao_destrava_origem_externa",
+    "test_token_na_query_em_bytes_e_aceito",
+    "test_token_errado_em_bytes_e_recusado",
+    "test_path_bytes_sem_query_e_recusado",
+    "test_token_em_str_continua_funcionando",
+    "test_headers_em_bytes_tambem"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_pedido_fechamento.py",
+   "data": "2026-12-03",
+   "linhas": 124,
+   "testes": 13,
+   "funcoes": [
+    "pos",
+    "monta",
+    "test_comprada_fecha_vendendo",
+    "test_vendida_fecha_comprando",
+    "test_sem_type_recusa_em_vez_de_adivinhar",
+    "test_type_invalido_recusa",
+    "test_usa_price_current_quando_existe",
+    "test_sem_price_current_cai_para_price_open",
+    "test_price_current_zero_cai_para_price_open",
+    "test_sem_preco_nenhum_recusa",
+    "test_negativo_recusa",
+    "test_fecha_pelo_ticket_e_nao_pelo_simbolo",
+    "test_simbolo_diferente_do_configurado_recusa",
+    "test_volume_zero_recusa",
+    "test_ticket_invalido_recusa"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_kill_switch_envia.py",
+   "data": "2026-12-03",
+   "linhas": 218,
+   "testes": 8,
+   "funcoes": [
+    "ClienteFalso",
+    "FonteFalsa",
+    "posicao",
+    "monta",
+    "_sem_espera",
+    "test_kill_switch_envia_ordem_de_fechamento_com_executor_real",
+    "test_nao_declara_seguro_enquanto_a_posicao_continua_aberta",
+    "test_posicao_vendida_tambem_e_fechada",
+    "test_duas_posicoes_geram_duas_ordens",
+    "test_capacidade_desligada_nao_envia_mas_nao_mente",
+    "test_sem_posicao_nao_envia_nada",
+    "test_limite_nao_estourado_nao_zera",
+    "test_executor_real_tem_o_metodo_que_o_guardiao_chama"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_cadeados_de_dinheiro.py",
+   "data": "2026-12-03",
+   "linhas": 209,
+   "testes": 10,
+   "funcoes": [
+    "ClienteFalso",
+    "FonteFalsa",
+    "test_m2_ordem_habilitada_le_a_variavel_de_ambiente",
+    "test_m2_executor_recusa_quando_a_capacidade_esta_desligada",
+    "test_m2_fechamento_de_emergencia_tambem_respeita_a_capacidade",
+    "test_m5_resposta_que_nao_e_10009_nunca_e_execucao",
+    "test_m5_10009_e_a_unica_resposta_que_confirma",
+    "test_m5_10009_sem_preco_nao_e_preenchimento_confirmado",
+    "test_m8_modo_real_sem_o_literal_confirmo_e_recusado",
+    "test_m8_confirmo_exato_autoriza",
+    "test_m8_sessao_direta_tambem_exige_o_confirmo",
+    "test_m8_sessao_com_confirmo_entra_em_real"
+   ]
+  },
+  {
+   "arquivo": "core/tests/relogio_falso.py",
+   "data": "2026-12-03",
+   "linhas": 49,
+   "testes": 0,
+   "funcoes": [
+    "RelogioFalso"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_backoff_reconexao.py",
+   "data": "2026-12-03",
+   "linhas": 204,
+   "testes": 8,
+   "funcoes": [
+    "Estado",
+    "Aplica",
+    "Fonte",
+    "_leitor",
+    "test_backoff_dobra_ate_o_teto",
+    "test_sucesso_zera_o_backoff",
+    "test_nao_reconecta_antes_de_tres_falhas",
+    "test_espera_antes_de_reconectar",
+    "test_rajada_de_falhas_nao_vira_rajada_de_conexoes",
+    "test_erros_nao_crescem_sem_teto",
+    "test_erro_repetido_nao_duplica",
+    "test_parar_durante_a_espera_nao_reconecta"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_reassinar_parar_real.py",
+   "data": "2026-12-03",
+   "linhas": 122,
+   "testes": 1,
+   "funcoes": [
+    "_porta_livre",
+    "_vivas",
+    "_espera",
+    "coletor_ligado",
+    "test_c2_parar_concorrente_com_reassinar_nao_deixa_thread"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_parar_abandona_thread.py",
+   "data": "2026-12-03",
+   "linhas": 187,
+   "testes": 2,
+   "funcoes": [
+    "_porta_livre",
+    "_contagem",
+    "_espera",
+    "FonteQueTrava",
+    "coletor",
+    "coletor_travado",
+    "test_c1_parar_com_thread_que_nao_encerra_nao_libera_novo_par",
+    "test_c1_iniciar_apos_parar_incompleto_nao_fica_sem_thread"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ordem_locks.py",
+   "data": "2026-12-03",
+   "linhas": 165,
+   "testes": 3,
+   "funcoes": [
+    "Espiao",
+    "_app_para_snapshot",
+    "_sequencia_coleta",
+    "_sequencia_ws",
+    "test_c4_a_primeira_aquisicao_e_a_mesma_nos_dois_lados",
+    "test_c4_o_ws_pega_estado_antes_de_fita",
+    "test_c4_coleta_pega_estado_antes_de_fita"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_conexao_encerrada_c3.py",
+   "data": "2026-12-03",
+   "linhas": 138,
+   "testes": 2,
+   "funcoes": [
+    "_servidor",
+    "Conn",
+    "test_c3_registro_entra_e_sai_quando_o_socket_fecha",
+    "test_c3_encerradas_nao_acompanha_o_fechamento_normal"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_k3_capacidade.py",
+   "data": "2026-12-03",
+   "linhas": 138,
+   "testes": 9,
+   "funcoes": [
+    "_sessao",
+    "test_k3_real_sem_capacidade_e_recusado",
+    "test_k3_recusa_nao_altera_o_modo",
+    "test_k3_aviso_da_recusa_vai_para_a_tela",
+    "test_k3_capacidade_ligada_permite_real",
+    "test_k3_capacidade_desconhecida_nao_bloqueia",
+    "test_k3_paper_nao_exige_capacidade",
+    "test_k3_sem_confirmo_recusa_antes_de_olhar_capacidade",
+    "test_k3_capacidade_aparece_no_estado_publicado",
+    "test_k3_capacidade_desconhecida_e_publicada_como_none"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_k4_perdas_consecutivas.py",
+   "data": "2026-12-03",
+   "linhas": 145,
+   "testes": 11,
+   "funcoes": [
+    "_deal",
+    "_contar",
+    "test_k4_sem_deals_e_sequencia_zero",
+    "test_k4_perdas_seguidas_contam",
+    "test_k4_ganho_zera_a_sequencia",
+    "test_k4_empate_conta_como_perda",
+    "test_k4_a_entrada_nao_conta",
+    "test_k4_fechamento_parcial_conta_pelo_resultado_da_perna",
+    "test_k4_outro_symbol_ou_magic_nao_conta",
+    "test_k4_deal_fora_da_janela_nao_conta",
+    "test_k4_ordem_cronologica_nao_depende_da_lista_chegar_ordenada",
+    "test_k4_dado_corrompido_e_ignorado_sem_quebrar",
+    "test_k4_sem_deals_do_dia_nao_zera_o_que_ja_era_perda"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_i2_ws_host_default.py",
+   "data": "2026-12-03",
+   "linhas": 105,
+   "testes": 6,
+   "funcoes": [
+    "_config_sem_env",
+    "test_i2_sem_env_o_host_e_loopback",
+    "test_i2_nao_e_zero_zero_zero_zero",
+    "test_i2_default_do_config_concorda_com_o_servidor",
+    "test_i2_expor_continua_possivel_de_forma_explicita",
+    "test_i2_env_explicito_vence",
+    "test_i2_o_wiring_usa_o_host_do_config"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_n4_health_book_ok.py",
+   "data": "2026-12-03",
+   "linhas": 116,
+   "testes": 5,
+   "funcoes": [
+    "_modulo",
+    "_dados",
+    "test_n4_book_parado_reprova_o_health",
+    "test_n4_tick_parado_reprova_o_health",
+    "test_n4_tudo_certo_e_saudavel",
+    "test_n4_book_velho_continua_reprovando",
+    "test_n4_stats_sem_book_ok_nao_vira_verdade_absoluta"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_n1_recupera_buraco.py",
+   "data": "2026-12-03",
+   "linhas": 164,
+   "testes": 4,
+   "funcoes": [
+    "_arvore",
+    "_metodo",
+    "_menciona_no_corpo",
+    "test_n1_recupera_buraco_tem_chamador",
+    "test_n1_e_citado_na_reconexao",
+    "_FonteOk",
+    "_leitor",
+    "test_n1_o_metodo_real_roda_na_reconexao",
+    "test_n1_falha_de_recuperacao_nao_derruba_a_reconexao"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_n2_tick_fora_de_ordem.py",
+   "data": "2026-12-03",
+   "linhas": 194,
+   "testes": 6,
+   "funcoes": [
+    "_tick",
+    "_Gravador",
+    "_app",
+    "_arquiva_com",
+    "_descartes",
+    "test_n2_ticks_em_ordem_sao_todos_gravados",
+    "test_n2_tick_fora_de_ordem_e_descartado_mas_CONTADO",
+    "test_n2_rajada_fora_de_ordem_conta_todos",
+    "test_n2_descarte_nao_entope_estado_erros",
+    "test_n2_nao_voltou_a_usar_time_msc_como_chave",
+    "test_n2_contador_e_publicado_no_estado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_i1_core_root.py",
+   "data": "2026-12-03",
+   "linhas": 129,
+   "testes": 4,
+   "funcoes": [
+    "_servico_core",
+    "test_i1_o_core_nao_roda_como_root",
+    "test_i1_o_core_nao_monta_o_docker_sock",
+    "test_i1_user_nao_root_tem_gid_do_socket_ou_justificativa",
+    "test_i1_lock_de_travamento_nunca_volta"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_t3_testes_fracos.py",
+   "data": "2026-12-03",
+   "linhas": 153,
+   "testes": 6,
+   "funcoes": [
+    "test_t3_ciclo_percentis_nao_redefine_a_producao",
+    "test_t3_ciclo_percentis_usa_a_aplicacao_de_verdade",
+    "test_t3_percentil_da_producao_responde_por_quantil",
+    "test_t3_sem_amostra_e_none_nao_zero",
+    "test_t3_arquitetura_nao_tem_return_silencioso",
+    "test_t3_arquitetura_legado_ausente_e_verificado_nao_ignorado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ciclo_percentis.py",
+   "data": "2026-12-03",
+   "linhas": 123,
+   "testes": 3,
+   "funcoes": [
+    "_motor_com",
+    "test_percentis_distinguem_tipico_de_cauda",
+    "test_sem_amostra_devolve_none_nao_zero",
+    "test_leitura_concorrente_com_escrita_nao_estoura"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_e4_latencia_livro.py",
+   "data": "2026-12-03",
+   "linhas": 142,
+   "testes": 4,
+   "funcoes": [
+    "_arvore",
+    "test_e4_latencia_livro_idx_e_LIDO_nao_apenas_guardado",
+    "test_e4_o_livro_do_fill_nao_e_o_do_sinal_quando_ha_latencia",
+    "test_e4_ou_a_premissa_nao_e_impressa",
+    "test_e4_o_perfil_continua_declarando_latencia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_e3_stop_por_ciclo.py",
+   "data": "2026-12-03",
+   "linhas": 155,
+   "testes": 4,
+   "funcoes": [
+    "test_e3_o_passo_da_sessao_nao_depende_do_mid_mudar",
+    "test_e3_ao_livro_e_chamado_quando_ha_posicao_aberta",
+    "test_e3_a_economia_continua_quando_nao_ha_posicao",
+    "test_e3_o_live_recalcula_por_mid_mas_GERENCIA_sempre"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_e6_holdout.py",
+   "data": "2026-12-03",
+   "linhas": 144,
+   "testes": 8,
+   "funcoes": [
+    "test_e6_existe_divisao_entre_calibracao_e_teste",
+    "test_e6_a_divisao_e_por_dia_nao_por_operacao",
+    "test_e6_o_relatorio_declara_qual_conjunto_usou",
+    "test_e6_com_poucos_dias_avisa_em_vez_de_fingir",
+    "test_e6_a_divisao_por_dia_separa_de_verdade",
+    "test_e6_a_divisao_mantem_ordem_cronologica",
+    "test_e6_um_dia_nao_finge_holdout",
+    "test_e6_o_banco_expoe_as_sessoes_para_divisao"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_e5_ofi_ancora.py",
+   "data": "2026-12-03",
+   "linhas": 95,
+   "testes": 3,
+   "funcoes": [
+    "test_e5_o_ofi_usa_o_ts_do_snapshot",
+    "test_e5_ts_ultimo_continua_existindo_para_o_que_ele_serve",
+    "test_e5_o_snapshot_tem_ts_proprio"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_doc_zigzag_coerente.py",
+   "data": "2026-12-03",
+   "linhas": 135,
+   "testes": 5,
+   "funcoes": [
+    "_docstring_do_zigzag",
+    "test_a_docstring_nao_manda_preservar_o_defeito",
+    "test_o_agents_md_nao_diz_que_o_defeito_ficou",
+    "test_o_codigo_usa_direcao_explicita",
+    "test_a_docstring_agora_diz_qual_e_o_numero_verdadeiro",
+    "test_o_numero_de_referencia_e_da_versao_corrigida"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_teto_lote_ticks.py",
+   "data": "2026-12-03",
+   "linhas": 133,
+   "testes": 6,
+   "funcoes": [
+    "_const",
+    "test_o_teto_cobre_a_rajada_POR_POLL_nao_por_segundo",
+    "test_o_teto_nao_foi_para_2000",
+    "test_o_alarme_acompanha_o_teto",
+    "test_a_conta_por_poll_continua_documentada",
+    "test_o_contador_de_saturacao_continua",
+    "test_o_15_por_cento_era_com_lote_de_150_nao_600"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ws_servidor_recusa.py",
+   "data": "2026-12-04",
+   "linhas": 118,
+   "testes": 7,
+   "funcoes": [
+    "_sem_token",
+    "_porta_livre",
+    "_roda",
+    "test_origem_externa_e_recusada_pelo_servidor",
+    "test_file_sem_token_recusado_pelo_servidor",
+    "test_null_sem_token_recusado_pelo_servidor",
+    "test_app_dev_e_aceito_pelo_servidor",
+    "test_sem_origin_e_aceito_pelo_servidor",
+    "test_file_com_token_aceito_pelo_servidor",
+    "test_file_com_token_errado_recusado_pelo_servidor"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_arquitetura_ws_picows.py",
+   "data": "2026-12-04",
+   "linhas": 98,
+   "testes": 4,
+   "funcoes": [
+    "_arquivos_py",
+    "_modulos_importados",
+    "test_nenhum_import_de_websockets",
+    "test_servidor_usa_picows",
+    "test_cliente_do_projeto_e_picows",
+    "test_health_core_usa_o_cliente_do_projeto"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_contrato_ponte.py",
+   "data": "2026-12-05",
+   "linhas": 112,
+   "testes": 4,
+   "funcoes": [
+    "_servico",
+    "test_metodos_do_contrato_existem",
+    "test_ping_e_o_handshake_e_devolve_pong",
+    "test_servico_e_restrito_nao_expoe_execucao_remota",
+    "test_nao_ha_metodo_publico_ALEM_do_rpyc_e_do_ciclo_de_vida"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ponte_rates_simbolo.py",
+   "data": "2026-12-05",
+   "linhas": 146,
+   "testes": 5,
+   "funcoes": [
+    "_instala_mt5_falso",
+    "_servico",
+    "test_copy_rates_range_serializa_em_json_com_os_dois_volumes",
+    "test_copy_rates_range_sem_dado_devolve_lista_vazia_nao_none",
+    "test_copy_rates_range_sem_real_volume_no_dtype_nao_quebra",
+    "test_symbol_info_serializa_e_traz_o_nome_do_contrato",
+    "test_symbol_info_de_simbolo_inexistente_devolve_none"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_n3_dedup_banco.py",
+   "data": "2026-12-05",
+   "linhas": 234,
+   "testes": 6,
+   "funcoes": [
+    "_ddl",
+    "_colunas_do_unico",
+    "test_n3_tick_tem_chave_natural_unica",
+    "test_n3_book_tem_chave_natural_unica",
+    "test_n3_dedup_remove_duplicata_preservando_ordem",
+    "test_n3_dedup_no_tick_usa_time_msc_e_recv",
+    "test_n3_a_gravacao_usa_a_dedup",
+    "test_n3_copydata_ainda_e_usado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/ponte_falsa_ticks.py",
+   "data": "2026-12-05",
+   "linhas": 162,
+   "testes": 0,
+   "funcoes": [
+    "epoch_de",
+    "PonteFalsa",
+    "tick",
+    "ponte_para_minuto",
+    "barra",
+    "ponte_do_caso_real"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_comparar_minuto_mt5.py",
+   "data": "2026-12-05",
+   "linhas": 155,
+   "testes": 6,
+   "funcoes": [
+    "test_epoch_usa_timegm_e_nao_timestamp",
+    "test_resposta_da_ponte_e_string_json_e_o_script_faz_loads",
+    "test_do_mt5_pede_flags_de_negocio_e_count_alto",
+    "test_resposta_cheia_marca_truncamento",
+    "test_resposta_curta_nao_marca_truncamento",
+    "test_filtro_de_minuto_em_auditar_tops_usa_brt_na_leitura"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_auditar_tops_e2e.py",
+   "data": "2026-12-05",
+   "linhas": 131,
+   "testes": 3,
+   "funcoes": [
+    "_ConexaoFalsa",
+    "_roda",
+    "test_ponta_a_ponta_acha_os_dois_extremos_e_imprime_m1_e_d1",
+    "test_intervalo_de_copy_rates_e_o_dia_inteiro_em_timegm",
+    "test_copy_ticks_recebe_epoch_de_parede"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_paginacao_fita.py",
+   "data": "2026-12-05",
+   "linhas": 151,
+   "testes": 5,
+   "funcoes": [
+    "linha",
+    "ClienteFalso",
+    "_fonte",
+    "test_lote_cheio_pagina_e_recupera_o_excedente",
+    "test_paginacao_avanca_no_ultimo_time_msc",
+    "test_lote_curto_nao_pagina",
+    "test_fonte_que_repete_o_mesmo_lote_nao_entra_em_laco",
+    "test_paginacao_tem_teto_de_paginas"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_leilao_e_ponte.py",
+   "data": "2026-12-05",
+   "linhas": 179,
+   "testes": 12,
+   "funcoes": [
+    "_snap_leilao",
+    "test_snapshot_de_leilao_nao_e_valido_para_a_estrategia",
+    "test_snapshot_normal_nao_e_leilao",
+    "_coletor",
+    "test_leilao_entra_no_estado_e_conta",
+    "test_leilao_nao_alimenta_o_mid_da_sessao",
+    "test_pregao_normal_continua_alimentando",
+    "test_sequencia_leilao_abertura_e_depois_pregao",
+    "_ClienteFake",
+    "test_ler_book_nao_descarta_leilao",
+    "test_ler_book_descarta_leitura_quebrada",
+    "test_ler_book_aceita_um_lado_so",
+    "test_lado_das_flags_marca_do_servidor_prevalece",
+    "test_lado_das_flags_cross_vira_neutro",
+    "test_lado_das_flags_sem_marca_cai_na_inferencia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/dubles.py",
+   "data": "2026-12-05",
+   "linhas": 213,
+   "testes": 0,
+   "funcoes": [
+    "snapshot",
+    "tick",
+    "FonteFalsa",
+    "ExecutorFalso",
+    "GravadorFalso",
+    "LeitorFalso",
+    "PublicadorFalso",
+    "PontaFalsa"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_reassinar_nao_mata_o_outro.py",
+   "data": "2026-12-05",
+   "linhas": 100,
+   "testes": 2,
+   "funcoes": [
+    "FonteFalsa",
+    "test_reassinar_book_nao_para_o_tick",
+    "test_parar_encerra_os_dois_fluxos"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_integracao.py",
+   "data": "2026-12-05",
+   "linhas": 278,
+   "testes": 6,
+   "funcoes": [
+    "_ponte_ok",
+    "test_book_tem_10_niveis_com_semantica_do_v5",
+    "test_tick_tem_campos_do_v5",
+    "test_coletor_popula_estado_e_motor_ve_mid",
+    "test_ws_entrega_estado_valido",
+    "test_gravador_persiste_lote_no_postgres",
+    "test_real_sem_variavel_nao_envia_ordem"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_pipeline.py",
+   "data": "2026-12-05",
+   "linhas": 345,
+   "testes": 10,
+   "funcoes": [
+    "_porta_livre",
+    "porta_fake",
+    "ponte",
+    "coletor",
+    "test_coletor_le_book_de_10_niveis_da_ponte",
+    "test_coletor_pollea_a_cerca_de_100ms",
+    "test_latencia_do_estado_em_memoria_e_microssegundos",
+    "test_estrategia_enxerga_zonas_do_dado_vivo",
+    "test_ws_entrega_estado_e_aceita_comandos",
+    "test_ws_push_tem_cadencia_de_100ms",
+    "dsn",
+    "test_gravador_grava_lote_e_conta",
+    "test_gravador_nao_bloqueia_quando_banco_cai",
+    "test_buffer_respeita_teto",
+    "test_lote_unico_nao_e_perdido"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_arquitetura.py",
+   "data": "2026-12-05",
+   "linhas": 274,
+   "testes": 13,
+   "funcoes": [
+    "_arquivos",
+    "_imports",
+    "_camada_de",
+    "test_dominio_nao_importa_nada_de_fora",
+    "test_dominio_nao_importa_camadas_externas",
+    "test_aplicacao_nao_importa_adaptador_nem_infra",
+    "test_aplicacao_nao_importa_biblioteca_de_io",
+    "test_portas_nao_importam_adaptador",
+    "test_nada_fora_de_infra_importa_wiring",
+    "test_sem_estado_global_mutavel_nos_casos_de_uso",
+    "test_dominio_nao_tem_classe_com_io_nos_metodos",
+    "test_coletor_legado_nao_voltou_a_existir",
+    "test_entrypoint_nao_monta_pecas_nem_usa_fachada",
+    "test_raiz_legada_checklist_da_divida",
+    "test_legado_nao_volta_com_nome_que_engana",
+    "test_preflight_coleta_existe_em_um_lugar_so"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_lifecycle_recursos.py",
+   "data": "2026-12-05",
+   "linhas": 164,
+   "testes": 5,
+   "funcoes": [
+    "_gravador_com_thread_travada",
+    "test_gravador_parar_nao_perde_a_referencia_de_thread_viva",
+    "test_gravador_parar_avisa_que_desistiu",
+    "test_gravador_parar_limpa_referencia_quando_a_thread_morre",
+    "test_watchdog_parar_nao_perde_referencia_de_thread_viva",
+    "test_watchdog_iniciar_recusa_segunda_thread_na_mesma_instancia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_invariantes_estruturais.py",
+   "data": "2026-12-05",
+   "linhas": 125,
+   "testes": 3,
+   "funcoes": [
+    "_ler",
+    "test_sem_segunda_copia",
+    "test_nome_que_engana_nao_volta",
+    "test_parar_mantem_referencia_de_thread_viva"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_encerramento_cadeia.py",
+   "data": "2026-12-05",
+   "linhas": 150,
+   "testes": 4,
+   "funcoes": [
+    "_com_loop_travado",
+    "test_parar_que_desiste_preserva_o_buffer",
+    "test_segunda_chamada_de_parar_funciona",
+    "test_conexao_nao_e_derrubada_por_baixo_da_thread_viva",
+    "test_grace_period_do_compose_cabe_dois_parar"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_recuperacao_no_boot.py",
+   "data": "2026-12-05",
+   "linhas": 174,
+   "testes": 9,
+   "funcoes": [
+    "CoberturaFalsa",
+    "cursor_limpo",
+    "test_boot_adota_o_ponto_gravado",
+    "test_boot_sem_registro_nao_semeia",
+    "test_registro_no_futuro_e_ignorado",
+    "test_registro_velho_demais_nao_e_recuperado_sozinho",
+    "test_leitura_que_falha_nao_derruba_o_boot",
+    "test_grava_uma_vez_por_segundo_nao_por_lote",
+    "test_falha_de_escrita_nao_anda_o_cursor",
+    "test_semear_nao_regrava_o_que_veio_do_banco",
+    "test_semear_nunca_recua"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_rollback_fifo.py",
+   "data": "2026-12-05",
+   "linhas": 193,
+   "testes": 6,
+   "funcoes": [
+    "_g",
+    "_preenche",
+    "_fila",
+    "test_devolucao_restaura_a_ordem_original",
+    "test_novos_ficam_depois_do_lote_devolvido",
+    "test_rollback_repetido_nao_inverte_de_novo",
+    "test_devolucao_no_teto_descarta_o_mais_antigo",
+    "test_devolucao_nao_duplica",
+    "test_produtor_durante_rollback_nao_perde_nem_desordena"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_e1_custo_real.py",
+   "data": "2026-12-06",
+   "linhas": 119,
+   "testes": 4,
+   "funcoes": [
+    "_perfil_cls",
+    "_custo_dominio",
+    "_custo_round_trip_executado",
+    "test_e1_o_default_nao_e_13_por_cento_do_real",
+    "test_e1_default_bate_com_o_parametro_do_dominio",
+    "test_e1_o_relatorio_nao_usa_perfil_defaults_em_silencio",
+    "test_e1_custo_do_dominio_e_o_documentado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_realizado_no_limite.py",
+   "data": "2026-12-06",
+   "linhas": 194,
+   "testes": 7,
+   "funcoes": [
+    "_instante_no_dia",
+    "Conta",
+    "_aberta",
+    "_deal",
+    "_guarda",
+    "test_realizado_fechado_conta_para_o_limite",
+    "test_aberto_positivo_nao_esconde_realizado_negativo",
+    "test_realizado_positivo_compensa_aberto_negativo",
+    "test_deals_indisponiveis_bloqueiam_entrada",
+    "test_deals_vazio_nao_e_indisponivel",
+    "test_realizado_ignora_deal_de_outro_robo",
+    "test_janela_aproximada_aparece_no_estado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_k4_integracao.py",
+   "data": "2026-12-06",
+   "linhas": 178,
+   "testes": 6,
+   "funcoes": [
+    "_instante_no_dia",
+    "Corretora",
+    "_deal",
+    "_guarda",
+    "test_k4_tres_perdas_reais_bloqueiam_a_entrada",
+    "test_k4_ganho_no_meio_libera_a_entrada",
+    "test_k4_duas_perdas_nao_bloqueiam",
+    "test_k4_deals_de_outro_symbol_nao_bloqueiam",
+    "test_k4_corretora_sem_negocios_bloqueia_por_pnl_indisponivel",
+    "test_k4_valor_explicito_continua_valendo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_fonte_unica_do_custo.py",
+   "data": "2026-12-06",
+   "linhas": 182,
+   "testes": 5,
+   "funcoes": [
+    "test_custo_e_derivado_e_nao_literal",
+    "test_custo_muda_quando_um_componente_muda",
+    "_todos_docs_vivos_existem",
+    "test_todos_os_alvos_do_teste_existem",
+    "_linhas_com_custo_antigo",
+    "test_doc_vivo_nao_afirma_o_custo_antigo",
+    "test_doc_historico_pode_citar_o_numero_da_epoca"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_p1_mercado_mudo_nao_cobre.py",
+   "data": "2026-12-07",
+   "linhas": 140,
+   "testes": 5,
+   "funcoes": [
+    "_Espia",
+    "_codigo_do_miolo",
+    "test_chamador_do_coletor_passa_tem_dado_para_lote_vazio",
+    "test_chamador_condiciona_o_avanco_ao_lote",
+    "test_dominio_ignora_avanco_sem_dado",
+    "test_dominio_avanca_quando_ha_dado",
+    "test_cobertura_nunca_anda_para_tras"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_p2_ddl_nao_trava_o_banco.py",
+   "data": "2026-12-07",
+   "linhas": 126,
+   "testes": 5,
+   "funcoes": [
+    "_CursorFalso",
+    "test_coluna_existente_nao_reenvia_o_alter",
+    "test_coluna_faltando_roda_o_alter",
+    "test_comando_que_nao_e_add_column_nunca_e_pulado",
+    "test_metadado_com_erro_faz_rodar_o_ddl",
+    "test_aceita_nome_de_tabela_qualificado_e_aspas"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_p3_ddl_falha_nao_e_ruido.py",
+   "data": "2026-12-07",
+   "linhas": 58,
+   "testes": 3,
+   "funcoes": [
+    "test_deadlock_e_erro_nao_ruido",
+    "test_already_exists_continua_sendo_ruido",
+    "test_outra_falha_vira_aviso"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_p4_reabertura_sem_backoff.py",
+   "data": "2026-12-07",
+   "linhas": 108,
+   "testes": 4,
+   "funcoes": [
+    "test_espera_cresce_entre_ciclos_consecutivos",
+    "test_para_de_reabrir_depois_do_teto",
+    "test_dado_novo_reseta_o_backoff",
+    "test_teto_nunca_ultrapassa_o_maximo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ponte_copy_ticks_range.py",
+   "data": "2026-12-07",
+   "linhas": 176,
+   "testes": 4,
+   "funcoes": [
+    "_metodo",
+    "test_metodo_existe_e_aceita_intervalo",
+    "test_guarda_recusa_quando_ha_captura_no_core",
+    "test_nao_tem_parametro_de_teto",
+    "test_devolve_json_plano_e_filtra_o_intervalo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/ponte_falsa.py",
+   "data": "2026-12-07",
+   "linhas": 298,
+   "testes": 0,
+   "funcoes": [
+    "Mt5Falso",
+    "_Rng",
+    "_Servico",
+    "PonteFalsa",
+    "_espera_porta"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_dedup_chave_tick.py",
+   "data": "2026-12-07",
+   "linhas": 85,
+   "testes": 4,
+   "funcoes": [
+    "test_rajada_no_mesmo_ms_nao_perde_negocio_com_t_recv_ns_unico",
+    "test_chave_por_symbol_e_ms_sozinha_COME_rajada",
+    "test_t_recv_ns_repetido_vira_colapso_silencioso",
+    "test_lote_real_de_producao_nao_perde_nada"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_cursor_fita.py",
+   "data": "2026-12-07",
+   "linhas": 270,
+   "testes": 15,
+   "funcoes": [
+    "_t",
+    "_poll",
+    "test_rajada_de_5_no_mesmo_ms_captura_todos",
+    "test_mesmo_lote_no_poll_seguinte_nao_duplica",
+    "test_rajada_que_cresce_entre_polls_pega_so_os_novos",
+    "test_ultimo_ms_ABERTO_recebe_atrasado_do_poll_seguinte",
+    "test_reentrega_identica_nao_duplica_mesmo_com_o_ms_ainda_aberto",
+    "test_negocio_de_ms_antigo_e_descartado",
+    "test_ms_novo_aceita_tudo_mesmo_com_assinatura_repetida",
+    "test_once_entrega_varios_ms_a_menos_de_200ms_nao_duplica",
+    "test_dois_identicos_reentregues_com_terceiro_igual_entram_os_tres",
+    "test_sem_agora_ns_o_lote_inteiro_entra_na_primeira_leitura",
+    "test_desde_pede_janela_curta_terminando_agora",
+    "test_cobertura_usa_o_SEGUNDO_DO_DADO_nao_o_relogio",
+    "test_esquecer_zera_na_virada_de_dia",
+    "test_lote_vazio_nao_mexe_no_cursor",
+    "test_tick_sem_volume_tambem_passa"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ponte_serializa_mt5.py",
+   "data": "2026-12-07",
+   "linhas": 474,
+   "testes": 8,
+   "funcoes": [
+    "_limpa_gate",
+    "_servico",
+    "test_segunda_chamada_recebe_ocupado_em_vez_de_esperar",
+    "test_gate_e_reentrante_no_mesmo_dono",
+    "test_ping_nao_passa_pelo_gate",
+    "test_ocupado_e_json_e_nao_excecao",
+    "test_handler_decorado_nao_espera_alem_do_teto",
+    "test_trabalho_longo_nao_sequestra_o_coletor",
+    "test_coletor_sozinho_nao_paga_pelo_gate",
+    "test_conexao_real_encerra_apos_ocupado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_b1_um_metatrader_so.py",
+   "data": "2026-12-07",
+   "linhas": 194,
+   "testes": 6,
+   "funcoes": [
+    "_entra_na_regiao",
+    "_sem_lock",
+    "_roda_concorrencia",
+    "test_regiao_exclusiva_nao_admite_dois",
+    "test_sem_lock_há_violacao",
+    "test_poda_mata_todos_menos_um",
+    "test_poda_com_um_so_nao_mata",
+    "test_nao_ha_distincao_de_perfil",
+    "test_lock_herdado_pelo_filho_nao_quebra"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_coletor_recupera_buraco.py",
+   "data": "2026-12-07",
+   "linhas": 571,
+   "testes": 14,
+   "funcoes": [
+    "_linha",
+    "FonteQueCai",
+    "AplicaConta",
+    "_thread",
+    "test_recuperacao_pede_alem_da_janela_do_poll",
+    "test_recuperacao_nao_declara_lacuna_em_queda_curta",
+    "test_falha_na_recuperacao_NAO_derruba_a_coleta",
+    "test_queda_longa_declara_lacuna_no_estado",
+    "test_declara_ANTES_de_marcar_coberto_no_ciclo",
+    "test_reconexao_ADIA_a_recuperacao_para_a_proxima_volta",
+    "test_queda_DECLARA_lacuna_e_nao_grava_historico",
+    "test_lacuna_avanca_a_referencia_sem_inventar_cobertura",
+    "test_recuperacao_NO_RECONNECT_nao_bloqueia_o_laço",
+    "test_reconectar_E_quem_recupera",
+    "test_janela_densas_depois_de_queda_sao_recuperadas",
+    "test_recuperacao_cobriu_e_veio_zero_grita",
+    "test_cobertura_sobrevive_a_reabertura_da_ponta",
+    "test_saida_do_laco_DECLARA_a_lacuna"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_mordida_cursor_volume.py",
+   "data": "2026-12-07",
+   "linhas": 276,
+   "testes": 6,
+   "funcoes": [
+    "CursorAntigo",
+    "_t",
+    "_polls",
+    "_aceita_novo",
+    "_aceita_antigo",
+    "test_rajada_represada_no_SEGUNDO_inteiro_perde_o_ultimo_ms",
+    "test_cursor_descarta_ms_ANTERIOR_por_DECISAO",
+    "test_reentrega_nao_duplica_mes_fechado",
+    "test_dois_negocios_identicos_no_mesmo_ms_entram_os_DOIS",
+    "test_reentrega_idempotente_nao_duplica",
+    "test_lote_que_CRESCE_no_ultimo_ms_ordena_certo"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_mt5_unico.py",
+   "data": "2026-12-07",
+   "linhas": 548,
+   "testes": 0,
+   "funcoes": [
+    "_stat",
+    "_proc",
+    "_terminal",
+    "arvore",
+    "TestNucleoEoficial",
+    "_abrir_sem_lock",
+    "TestCorrida",
+    "TestMorde",
+    "TestProcesso"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_sem_boot_automatico.py",
+   "data": "2026-12-07",
+   "linhas": 94,
+   "testes": 3,
+   "funcoes": [
+    "compose",
+    "test_servico_do_projeto_nao_reinicia_sozinho",
+    "test_nenhum_servico_do_projeto_usa_always",
+    "test_docker_daemon_esta_enabled_entao_o_restart_importa"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_aquecimento_nao_vira_falha.py",
+   "data": "2026-12-07",
+   "linhas": 141,
+   "testes": 4,
+   "funcoes": [
+    "PontaFalsa",
+    "_banco_fora",
+    "monta",
+    "test_banco_fora_nao_marca_falha_na_ponte",
+    "test_banco_fora_ainda_liga_a_ponta",
+    "test_degradacao_do_aquecimento_vai_para_o_log",
+    "test_falha_real_da_ponte_continua_marcando_erro"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_trava_tamanho_ruff.py",
+   "data": "2026-12-07",
+   "linhas": 189,
+   "testes": 9,
+   "funcoes": [
+    "_ruff",
+    "exige_ruff",
+    "config",
+    "test_as_tres_regras_estao_selecionadas",
+    "test_limites_declarados",
+    "test_per_file_ignores_nao_fica_no_pyproject",
+    "test_a_divida_atual_esta_passando",
+    "test_a_divida_esta_visivel_no_codigo",
+    "_pyproject_minimo",
+    "_roda_probe",
+    "_funcao_gorda",
+    "test_arquivo_novo_com_funcao_gorda_e_recusado",
+    "test_noqa_de_outra_funcao_nao_cega_o_arquivo",
+    "test_funcao_nova_com_muitos_argumentos_e_recusada",
+    "test_muitos_branches_e_recusado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_a9_incremental.py",
+   "data": "2026-12-07",
+   "linhas": 209,
+   "testes": 8,
+   "funcoes": [
+    "_serra",
+    "_tendencia",
+    "test_zigzag_incremental_identico",
+    "test_zigzag_incremental_identico_em_dado_real_sintetico",
+    "test_zonas_incremental_identico",
+    "test_zonas_incremental_preserva_ordem_e_largura",
+    "test_desvio_incremental_igual_a_varredura",
+    "test_desvio_com_poucos_pontos_nao_quebra",
+    "test_percentis_nao_mudam",
+    "test_incremental_custa_o_do_mid_novo_nao_o_dia"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_wiring_latencia_execucao.py",
+   "data": "2026-12-08",
+   "linhas": 78,
+   "testes": 2,
+   "funcoes": [
+    "_config",
+    "test_o_wiring_cria_a_sessao_com_latencia_de_execucao",
+    "test_a_latencia_do_wiring_e_a_mesma_do_replay"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_pnl_spread_uma_vez.py",
+   "data": "2026-12-09",
+   "linhas": 99,
+   "testes": 4,
+   "funcoes": [
+    "_sessao_com_posicao",
+    "test_pnl_nao_cobra_o_spread_duas_vezes",
+    "test_pnl_no_stop_tambem_e_taxas_sem_spread",
+    "test_venda_cobra_o_mesmo_que_compra",
+    "test_custo_sem_spread_e_so_as_taxas"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ancoras_sessao.py",
+   "data": "2026-12-09",
+   "linhas": 102,
+   "testes": 6,
+   "funcoes": [
+    "test_a_ponte_expoe_os_campos_de_sessao",
+    "test_monta_linha_extrai_todas_as_ancoras",
+    "test_ausencia_e_zero_sao_coisas_diferentes",
+    "test_a_ddl_aceita_nulo_e_a_ponte_grava_nulo",
+    "test_a_escrita_e_idempotente_por_dia",
+    "test_o_banco_tambem_cria_a_tabela"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_criterio_exaustao.py",
+   "data": "2026-12-09",
+   "linhas": 127,
+   "testes": 6,
+   "funcoes": [
+    "_acerto_necessario",
+    "test_o_acerto_minimo_do_documento_bate_com_a_conta",
+    "test_a_tabela_de_break_even_do_documento",
+    "test_os_748_eventos_nao_autorizam_take",
+    "test_o_bruto_sozinho_tambem_nao_e_significativo",
+    "test_um_dia_nao_autoriza_take_nem_com_acerto_alto",
+    "test_mfe_e_mae_estao_na_especificacao_da_saida"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_book_mapeamento_lados.py",
+   "data": "2026-12-09",
+   "linhas": 113,
+   "testes": 5,
+   "funcoes": [
+    "_fonte",
+    "test_os_lados_sao_bid_2_e_ask_1",
+    "test_carrega_book_pede_o_ask_em_10_a_19",
+    "test_o_filtro_antigo_nao_voltou",
+    "test_pivot_book_normaliza_o_ask_a_partir_de_10",
+    "test_pivot_book_produz_bid0_e_ask0_de_um_book_real"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_escala_posicao_unica.py",
+   "data": "2026-12-09",
+   "linhas": 186,
+   "testes": 4,
+   "funcoes": [
+    "_serie",
+    "_intervalos",
+    "_eventos_cada",
+    "test_nenhuma_sobreposicao_em_nenhum_horizonte",
+    "test_sinal_no_instante_da_saida_e_descartado",
+    "test_horizonte_longo_nao_vaza_para_o_trade_seguinte",
+    "test_o_script_roda_a_partir_de_uma_data_cli"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_travas_entrada.py",
+   "data": "2026-12-09",
+   "linhas": 180,
+   "testes": 17,
+   "funcoes": [
+    "test_venda_proibida_quando_mid_acima_da_ema_e_ema_subindo",
+    "test_compra_proibida_quando_mid_abaixo_da_ema_e_ema_caindo",
+    "test_sem_a_flag_nada_e_bloqueado",
+    "test_empate_nao_bloqueia",
+    "test_sem_historico_nao_bloqueia",
+    "test_venda_barrada_se_compra_domina_nos_ultimos_2s",
+    "test_compra_barrada_se_preco_cai_nos_ultimos_2s",
+    "test_instantaneo_alinha_deixa_passar",
+    "test_sem_flag_instantanea_passa",
+    "test_bloqueia_fora_de_nivel_vp",
+    "test_perto_de_nivel_vp_passa",
+    "test_vp_vazio_nao_bloqueia",
+    "test_sem_flag_nivel_passa",
+    "test_alpha_meia_vida_derivacao",
+    "test_ema_nao_olha_adiante",
+    "test_flags_desligadas_por_padrao",
+    "test_com_todas_desligadas_o_a9_e_o_do_baseline"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_estrategias_base.py",
+   "data": "2026-12-09",
+   "linhas": 157,
+   "testes": 11,
+   "funcoes": [
+    "_SessaoEspia",
+    "test_nula_satisfaz_o_protocolo",
+    "test_nula_nao_guarda_nada_e_nao_decide",
+    "test_nula_nao_acumula_estado",
+    "test_adaptador_nao_inverte_lado_e_volume",
+    "test_adaptador_delega_snapshot",
+    "test_adaptador_delega_zera_dia",
+    "test_adaptador_satisfaz_o_protocolo",
+    "test_adaptador_estado_replay_e_serializavel",
+    "test_um_objeto_qualquer_com_os_metodos_serve",
+    "test_objeto_sem_metodo_nao_satisfaz",
+    "test_nomes_unicos"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_coleta_pura.py",
+   "data": "2026-12-09",
+   "linhas": 210,
+   "testes": 12,
+   "funcoes": [
+    "_snap",
+    "_config_pura",
+    "test_coleta_pura_aceita_snapshot_e_tick_sem_estrategia",
+    "test_coleta_pura_nao_decide_nada",
+    "test_config_aceita_modo_coleta_pura",
+    "test_config_default_e_a9",
+    "test_coletor_falha_se_a_estrategia_nao_tem_a_interface",
+    "test_nula_implementa_a_interface_antiga_inteira",
+    "test_estado_devolve_dict_do_contrato_do_ws",
+    "test_nenhum_atributo_sombra_um_metodo",
+    "test_nula_tem_atributo_do_boot",
+    "test_nula_tem_metodo_do_boot",
+    "test_nula_nunca_liga_a_ponta",
+    "test_ligar_devolve_dict_como_o_ligar_ponta_espera"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_p0_reconciliacao_boot.py",
+   "data": "2026-12-09",
+   "linhas": 95,
+   "testes": 2,
+   "funcoes": [
+    "_DiarioVazio",
+    "_ExecutorComPosicaoOrfa",
+    "_Sessao",
+    "_App",
+    "test_boot_consulta_a_corretora_mesmo_sem_intencao_pendente",
+    "test_posicao_orfa_sem_pendente_vira_estado_indeterminado"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_contrato_proto.py",
+   "data": "2026-12-09",
+   "linhas": 209,
+   "testes": 9,
+   "funcoes": [
+    "test_round_trip_preserva_campos_criticos",
+    "test_none_nao_vira_zero",
+    "test_zero_medido_nao_vira_none",
+    "test_preco_vai_em_decimos_no_wire",
+    "test_volume_por_segundo_usa_decimos_e_nao_double",
+    "test_envelope_carrega_versao_e_sequencia",
+    "test_bytes_sao_menores_que_o_dict_json",
+    "test_js_consegue_ler_o_que_python_escreve",
+    "test_schema_json_esta_sincronizado_com_o_proto"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_ws_protobuf.py",
+   "data": "2026-12-09",
+   "linhas": 144,
+   "testes": 4,
+   "funcoes": [
+    "test_codec_do_caminho",
+    "test_bytes_de_estado_decodificam_como_envelope",
+    "test_distribui_separa_quem_pede_binario_de_quem_pede_json",
+    "test_cliente_que_pede_json_nao_recebe_binario"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_revisao_intencoes_boot.py",
+   "data": "2026-12-09",
+   "linhas": 175,
+   "testes": 6,
+   "funcoes": [
+    "_intencao",
+    "Sessao",
+    "Executor",
+    "Decidir",
+    "App",
+    "_cenario",
+    "test_corretora_com_posicao_avisa_e_nao_altera_estado",
+    "test_corretora_sem_posicao_marca_indeterminada",
+    "test_consulta_indisponivel_nao_presume_nada",
+    "test_sem_pendentes_mas_com_posicao_aberta_marca_indeterminado",
+    "test_sem_pendentes_com_posicao_orfa_nao_deixa_passar",
+    "test_diario_ilegivel_nao_derruba_o_boot"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_alvo_minimo_cobre_custo.py",
+   "data": "2026-12-09",
+   "linhas": 146,
+   "testes": 6,
+   "funcoes": [
+    "_sessao",
+    "test_pct_bruto_pode_ficar_abaixo_do_custo",
+    "test_alvo_da_sessao_nunca_fica_abaixo_do_custo",
+    "test_liquido_no_alvo_e_positivo",
+    "test_piso_nao_encolhe_alvo_largo",
+    "test_piso_age_quando_o_alvo_bruto_e_pequeno",
+    "test_piso_preserva_none"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_calendario_sessao.py",
+   "data": "2026-12-09",
+   "linhas": 123,
+   "testes": 11,
+   "funcoes": [
+    "_quando",
+    "test_terca_no_meio_da_sessao_grava",
+    "test_antes_da_abertura_nao_grava",
+    "test_depois_do_fechamento_nao_grava",
+    "test_fim_de_semana_nao_grava",
+    "test_feriado_nao_grava_e_diz_qual",
+    "test_horario_da_ponte_tem_precedencia",
+    "test_nao_presume_horario_quando_a_tabela_nao_foi_verificada",
+    "test_deve_gravar_devolve_motivo_sempre",
+    "test_tick_de_lapso_noturno_e_barrado",
+    "test_feriado_de_le_a_tabela_versionada",
+    "test_tabela_de_feriados_tem_versao"
+   ]
+  },
+  {
+   "arquivo": "core/tests/conftest.py",
+   "data": "2026-12-09",
+   "linhas": 52,
+   "testes": 0,
+   "funcoes": [
+    "_filtro_de_sessao_aberto"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_boot.py",
+   "data": "2026-12-09",
+   "linhas": 386,
+   "testes": 2,
+   "funcoes": [
+    "_porta_livre",
+    "_livre",
+    "test_main_sobe_serve_estado_e_nao_morre_com_banco_fora",
+    "_amb_as_ponte",
+    "_estado_ate",
+    "test_ligar_e_parar_abrem_e_fecham_a_ponta"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_porta_estrategia.py",
+   "data": "2026-12-09",
+   "linhas": 111,
+   "testes": 7,
+   "funcoes": [
+    "_SoAtributos",
+    "test_estrategia_nula_satisfaz_a_porta",
+    "test_atributo_no_lugar_de_metodo_e_reprovado",
+    "test_a_mensagem_diz_o_tipo_encontrado",
+    "test_metodo_faltando_e_apontado_pelo_nome",
+    "test_estrategia_nula_passo_devolve_none",
+    "test_estrategia_nula_estado_e_dict_chamavel",
+    "test_recebe_tick_sem_quebrar"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_vol_por_segundo_decimos.py",
+   "data": "2026-12-09",
+   "linhas": 68,
+   "testes": 5,
+   "funcoes": [
+    "_estado",
+    "test_python_manda_inteiro",
+    "test_multiplicacao_nao_trunca",
+    "test_zero_continua_zero",
+    "test_lista_vazia_nao_quebra",
+    "test_ts_segundos"
+   ]
+  },
+  {
+   "arquivo": "core/tests/test_volume_por_segundo.py",
+   "data": "2026-12-09",
+   "linhas": 161,
+   "testes": 9,
+   "funcoes": [
+    "_a9_base",
+    "_tick",
+    "coletar",
+    "test_cada_segundo_tem_balde_proprio",
+    "test_lado_zero_nao_conta_como_agressao",
+    "test_segundo_sem_negocio_nao_aparece",
+    "test_janela_descarta_segundos_antigos",
+    "test_lista_vem_ordenada_do_antigo_ao_novo",
+    "test_soma_e_o1_por_tick",
+    "test_prune_nao_deixa_o_dict_crescer_sem_limite",
+    "test_vol_por_segundo_vai_no_frame",
+    "test_frame_sem_dado_traz_lista_vazia_nao_campo_ausente"
+   ]
+  },
+  {
+   "arquivo": "core/tests/_mordida/_cursor_antigo.py",
+   "data": "2026-12-07",
+   "linhas": 329,
+   "testes": 0,
+   "funcoes": [
+    "CursorFita"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_a9_equivalencia.py",
+   "data": "2026-11-18",
+   "linhas": 111,
+   "testes": 2,
+   "funcoes": [
+    "_carrega_fatia",
+    "_trades",
+    "test_modo_rapido_produz_exatamente_os_mesmos_trades",
+    "test_janelas_e_percentis_iguais_ao_final"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_copia_binaria.py",
+   "data": "2026-12-01",
+   "linhas": 124,
+   "testes": 5,
+   "funcoes": [
+    "caminhos",
+    "test_decoder_rapido_igual_ao_fetchall",
+    "test_primeira_e_ultima_linha",
+    "test_decoder_lento_igual_ao_rapido",
+    "test_assinatura_errada_levanta",
+    "test_sem_contagem_na_linha_zero"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_cortes_contexto_equiv.py",
+   "data": "2026-12-01",
+   "linhas": 110,
+   "testes": 5,
+   "funcoes": [
+    "cenario",
+    "test_colunas_derivadas_identicas",
+    "test_evento_no_primeiro_ponto",
+    "test_evento_no_ultimo_ponto",
+    "test_lista_vazia",
+    "test_contagem_por_tercil_bate"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_desvio_incremental.py",
+   "data": "2026-12-03",
+   "linhas": 106,
+   "testes": 5,
+   "funcoes": [
+    "_dia",
+    "test_igualdade_no_dia_real",
+    "test_igualdade_em_casos_aleatorios_variados",
+    "test_casos_degenerados",
+    "test_aceita_deque_com_maxlen",
+    "test_e_mais_rapido"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_evento_tick_custo.py",
+   "data": "2026-12-01",
+   "linhas": 88,
+   "testes": 6,
+   "funcoes": [
+    "_tick",
+    "test_igualdade_por_valor",
+    "test_desigualdade_por_campo",
+    "test_nao_igual_a_outro_tipo",
+    "test_repr_mostra_os_campos",
+    "test_slots_impede_atributo_novo",
+    "test_campos_preservam_os_valores"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_execucao.py",
+   "data": "2026-11-18",
+   "linhas": 127,
+   "testes": 10,
+   "funcoes": [
+    "_livro",
+    "test_sem_fluxo_negociado_nao_executa",
+    "test_fluxo_suficiente_executa_cheio",
+    "test_execucao_parcial_quando_fluxo_nao_cobre",
+    "test_consumo_atravessa_niveis_e_piora_o_preco",
+    "test_venda_executa_no_bid_e_nao_no_ask",
+    "test_slippage_sempre_contra_o_cliente",
+    "_lucro_pts",
+    "test_endurecer_o_perfil_nunca_melhora_o_resultado",
+    "test_estresse_abaixo_de_1_e_recusado",
+    "test_custo_negativo_e_recusado",
+    "test_custo_round_trip_conta_os_dois_lados"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_experiencia.py",
+   "data": "2026-11-21",
+   "linhas": 136,
+   "testes": 10,
+   "funcoes": [
+    "_cap",
+    "test_excursao_comprado",
+    "test_excursao_vendido_inverte_o_sinal",
+    "test_favoravel_primeiro_flagra_o_caso_perigoso",
+    "test_sem_extremo_a_bandeira_e_none",
+    "test_razao_de_agressao_sem_fita_e_none_nao_meio",
+    "test_janela_de_agressao_poda_e_separa_unidades",
+    "test_desequilibrio_simetrico",
+    "test_caminho_amostrado_guarda_primeiro_e_ultimo",
+    "test_fita_fora_de_ordem_explode",
+    "test_ponto_de_entrada_conta_como_snapshot"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_experimento.py",
+   "data": "2026-11-18",
+   "linhas": 162,
+   "testes": 16,
+   "funcoes": [
+    "_param",
+    "_espaco",
+    "_plano",
+    "test_parametro_sem_justificativa_e_recusado",
+    "test_parametro_com_range_invertido_e_recusado",
+    "test_custo_com_piso_zero_e_recusado",
+    "test_amostragem_respeita_range_e_discretos",
+    "test_espaco_vazio_e_recusado",
+    "test_parametro_duplicado_e_recusado",
+    "test_hash_do_espaco_ignora_ordem_de_insercao_do_dict_amostrado",
+    "test_plano_sem_hipotese_e_recusado",
+    "test_plano_sem_criterios_e_recusado",
+    "test_plano_sem_criterio_de_sobrevivencia_e_recusado",
+    "test_plano_hash_muda_se_o_criterio_mudar",
+    "test_plano_hash_muda_se_o_espaco_mudar",
+    "test_plano_hash_e_estavel_para_o_mesmo_conteudo",
+    "test_journal_registra_e_conta_todas_as_tentativas",
+    "test_journal_preserva_tentativas_ruins",
+    "test_journal_nao_tem_como_apagar"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_limpeza_gap_equiv.py",
+   "data": "2026-12-01",
+   "linhas": 97,
+   "testes": 4,
+   "funcoes": [
+    "dados",
+    "test_mesma_lista_de_gaps",
+    "test_gap_do_fixture_tem_90s",
+    "test_cruza_gap_concorda_em_toda_janela",
+    "test_searchsorted_mesma_posicao"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_mede_desde_equiv.py",
+   "data": "2026-12-01",
+   "linhas": 117,
+   "testes": 4,
+   "funcoes": [
+    "series",
+    "test_mede_desde_identico_em_todo_o_fixture",
+    "test_entrada_alem_do_fim_devolve_none",
+    "test_entrada_no_ultimo_segundo_devolve_zero",
+    "test_alvo_dinamico_identico"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_montecarlo.py",
+   "data": "2026-11-18",
+   "linhas": 129,
+   "testes": 10,
+   "funcoes": [
+    "_t",
+    "test_nunca_bootstrap_isolado_por_padrao",
+    "test_blocos_preservam_sequencias_de_perda",
+    "test_modo_sessao_mantem_dias_inteiros",
+    "test_mesma_semente_mesmo_resultado",
+    "test_ruina_detectada_quando_perdas_dominam",
+    "test_ruina_zero_quando_ganhos_dominam",
+    "test_chamada_de_margem_quando_patrimonio_cai_abaixo_da_margem",
+    "test_amostra_pequena_e_marcada_como_insuficiente",
+    "test_folga_de_margem_usa_o_minimo_do_caminho",
+    "test_limites_invalidos_levantam"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_motor_causal.py",
+   "data": "2026-12-01",
+   "linhas": 86,
+   "testes": 4,
+   "funcoes": [
+    "_ticks",
+    "test_value_area_progressiva_nao_olha_o_futuro",
+    "test_value_area_progressiva_cresce_com_o_dado",
+    "test_percentil_progressivo_e_causal",
+    "test_percentil_progressivo_ignora_nao_positivo"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_motor_v2_sensores_equiv.py",
+   "data": "2026-12-01",
+   "linhas": 113,
+   "testes": 4,
+   "funcoes": [
+    "dados",
+    "test_pivot_mesmas_linhas",
+    "_para_numpy",
+    "test_sensores_identicos_coluna_a_coluna",
+    "test_agressao_nao_fica_zero",
+    "test_z_agressao_tem_nulos_no_comeco"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_portao.py",
+   "data": "2026-11-18",
+   "linhas": 139,
+   "testes": 14,
+   "funcoes": [
+    "_MC",
+    "_Lim",
+    "_ev",
+    "test_estrategia_solida_passa",
+    "test_lucro_alto_sem_sessoes_suficientes_e_reprovado",
+    "test_lucro_alto_com_poucas_operacoes_e_reprovado",
+    "test_expectativa_negativa_reprova",
+    "test_ruina_acima_do_limite_reprova_mesmo_com_lucro",
+    "test_drawdown_acima_do_limite_reprova",
+    "test_folga_de_margem_insuficiente_reprova",
+    "test_sem_montecarlo_reprova",
+    "test_montecarlo_instavel_reprova",
+    "test_sem_baseline_reprova",
+    "test_pior_que_a_baseline_reprova",
+    "test_muitas_tentativas_exigem_mais_evidencia",
+    "test_resultado_que_sobrevive_a_uma_busca_morre_na_deflacao",
+    "test_veredito_lista_todos_os_motivos_nao_so_o_primeiro"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_replay.py",
+   "data": "2026-11-18",
+   "linhas": 91,
+   "testes": 7,
+   "funcoes": [
+    "_book",
+    "_tick",
+    "test_nao_existe_caminho_para_o_futuro",
+    "test_cursor_entrega_em_ordem_cronologica",
+    "test_tick_vem_antes_do_book_do_mesmo_instante",
+    "test_abertura_e_fechamento_delimitam_a_sessao",
+    "test_replay_fora_de_ordem_levanta",
+    "test_sessao_vazia_e_erro_explicito",
+    "test_cursor_nao_pode_ser_reesgotado"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_zigzag_incremental.py",
+   "data": "2026-12-03",
+   "linhas": 168,
+   "testes": 8,
+   "funcoes": [
+    "_igual",
+    "_serie_dia",
+    "test_igualdade_exata_no_dia_real_em_cada_passo",
+    "test_igualdade_em_lotes_de_varios_mids",
+    "test_igualdade_aceita_deque_com_maxlen",
+    "test_igualdade_em_aleatorios_com_muitas_reversoes",
+    "test_series_curtas_e_degeneradas",
+    "test_zero_e_negativos",
+    "test_limiar_diferente_tambem_equivale",
+    "test_incremental_e_de_fato_mais_rapido"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_zonas_incremental.py",
+   "data": "2026-12-03",
+   "linhas": 120,
+   "testes": 6,
+   "funcoes": [
+    "_dia",
+    "_igual",
+    "test_igualdade_exata_no_dia_real",
+    "test_igualdade_com_lotes",
+    "test_igualdade_aceita_deque_com_maxlen",
+    "test_igualdade_em_aleatorios",
+    "test_series_degeneradas",
+    "test_e_mais_rapido"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_e2_spread_duplo.py",
+   "data": "2026-12-06",
+   "linhas": 149,
+   "testes": 5,
+   "funcoes": [
+    "_livro",
+    "_round_trip_pts",
+    "test_perfil_default_custa_o_custo_dominio_na_ida_e_volta",
+    "test_spread_nao_entra_duas_vezes",
+    "test_componentes_somam_ao_dominio_uma_vez_cada",
+    "test_estresse_custa_mais_e_nao_e_o_default",
+    "test_estresse_nunca_afrouxa"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_exp_queue_reactive.py",
+   "data": "2026-12-09",
+   "linhas": 60,
+   "testes": 4,
+   "funcoes": [
+    "_serie",
+    "test_short_ganha_quando_preco_cai",
+    "test_short_perde_quando_preco_sobe",
+    "test_long_ganha_quando_preco_sobe",
+    "test_custo_passivo_e_2_56"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_exportar_replay.py",
+   "data": "2026-12-09",
+   "linhas": 74,
+   "testes": 4,
+   "funcoes": [
+    "_trade_falso",
+    "test_trade_tem_os_mesmos_campos_que_o_app_renderiza",
+    "test_direcao_e_numero_nao_string",
+    "test_resultado_e_o_motivo_da_saida",
+    "test_ts_saida_presente_e_posterior_a_entrada"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_inferencia_por_sessao.py",
+   "data": "2026-12-09",
+   "linhas": 157,
+   "testes": 9,
+   "funcoes": [
+    "_trades_correlacionados",
+    "test_agrega_por_sessao_conta_certo",
+    "test_t_por_sessao_infla_muito_menos_que_por_trade",
+    "test_inflacao_e_da_ordem_de_raiz_de_n_por_sessao",
+    "test_uma_sessao_nao_produz_inferencia",
+    "test_sessoes_independentes_dao_t_parecido",
+    "test_bootstrap_por_sessao_e_reproduzivel",
+    "test_bootstrap_por_sessao_e_mais_largo_que_por_trade",
+    "test_sessoes_necessarias_bate_com_a_aritmetica_de_poder",
+    "test_amostra_insuficiente_e_declarada_nao_escondida"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_portao_unidade_sessao.py",
+   "data": "2026-12-09",
+   "linhas": 85,
+   "testes": 4,
+   "funcoes": [
+    "_ev",
+    "_vetos",
+    "test_portao_usa_serie_por_sessao_quando_disponivel",
+    "test_sem_serie_o_portao_avisa_que_a_unidade_e_fragil",
+    "test_serie_consistente_passa_na_significancia",
+    "test_veto_de_significancia_diz_qual_unidade_usou"
+   ]
+  },
+  {
+   "arquivo": "research/testes/test_controle_pareado.py",
+   "data": "2026-12-09",
+   "linhas": 134,
+   "testes": 7,
+   "funcoes": [
+    "_entradas",
+    "test_controle_e_sorteado_perto_do_instante_real",
+    "test_controle_usa_a_mesma_direcao",
+    "test_par_sem_controle_e_omitido",
+    "test_delta_e_real_menos_media_dos_controles",
+    "test_diferenca_agrega_por_sessao_nao_por_operacao",
+    "test_semente_torna_o_sorteio_reprodutivel",
+    "test_jitter_impede_controle_identico_a_entrada"
+   ]
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Bookmap.geometria.test.ts",
+   "data": "2026-11-20",
+   "linhas": 147
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Bookmap.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 103
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/FaixaAviso.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 65
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/LivroOfertas.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 88
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Metricas.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 48
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/ModalConfig.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 128
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/PainelCaptura.test.tsx",
+   "data": "2026-11-23",
+   "linhas": 176
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/PainelLog.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 25
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/PainelMicroestrutura.test.tsx",
+   "data": "2026-11-21",
+   "linhas": 193
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/PainelTrades.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 63
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Tooltip.test.tsx",
+   "data": "2026-11-19",
+   "linhas": 82
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/formato.test.ts",
+   "data": "2026-11-19",
+   "linhas": 43
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Bookmap.reatividade.test.tsx",
+   "data": "2026-12-02",
+   "linhas": 121
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Bookmap.longa.test.tsx",
+   "data": "2026-12-02",
+   "linhas": 113
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/PainelPreco.reatividade.test.tsx",
+   "data": "2026-12-02",
+   "linhas": 126
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/ModalFechar.test.tsx",
+   "data": "2026-12-07",
+   "linhas": 93
+  },
+  {
+   "arquivo": "app/src/componentes/__tests__/Replay.contrato.test.ts",
+   "data": "2026-12-09",
+   "linhas": 112
+  },
+  {
+   "arquivo": "app/src/hooks/__tests__/useCanvas.erro.test.ts",
+   "data": "2026-11-27",
+   "linhas": 80
+  },
+  {
+   "arquivo": "app/src/hooks/__tests__/useMercado.contrato.test.tsx",
+   "data": "2026-12-02",
+   "linhas": 144
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/buffer.test.ts",
+   "data": "2026-11-23",
+   "linhas": 123
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/contrato-primitivas.test.ts",
+   "data": "2026-11-19",
+   "linhas": 72
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/contrato.test.ts",
+   "data": "2026-11-19",
+   "linhas": 73
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/debug-conexao.test.ts",
+   "data": "2026-11-19",
+   "linhas": 17
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/estado.test.ts",
+   "data": "2026-11-19",
+   "linhas": 90
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/operacao.test.ts",
+   "data": "2026-11-19",
+   "linhas": 82
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/reconexao.test.ts",
+   "data": "2026-11-19",
+   "linhas": 22
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/candles.test.ts",
+   "data": "2026-12-05",
+   "linhas": 87
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/estado-puro.test.ts",
+   "data": "2026-12-05",
+   "linhas": 76
+  },
+  {
+   "arquivo": "app/src/nucleo/__tests__/cliente-ws.test.ts",
+   "data": "2026-12-07",
+   "linhas": 120
+  },
+  {
+   "arquivo": "app/scripts/teste_segundo_plano.js",
+   "data": "2026-12-02",
+   "linhas": 128
+  },
+  {
+   "arquivo": "app/scripts/smoke.js",
+   "data": "2026-11-19",
+   "linhas": 802
+  }
+ ]
+}

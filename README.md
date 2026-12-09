@@ -2,7 +2,7 @@
 
 Coleta o livro de ofertas tick a tick do MetaTrader 5, mantém o estado do book em memória, roda a estratégia A9 **no mesmo processo** e publica por WebSocket. O banco é **arquivo morto**: grava a sessão para auditoria e pesquisa, e nunca fica entre o dado e a decisão.
 
-**É projeto de pesquisa, não produto.** Nenhum edge foi demonstrado — o A9 reprovou no portão estatístico nos 3 dias disponíveis (`docs/estrategia/HISTORICO-DE-RESULTADOS.md`).
+**É projeto de pesquisa, não produto.** Nenhum edge foi demonstrado — o A9 reprovou no portão estatístico nos 3 dias disponíveis (`docs/historico/HISTORICO-DE-RESULTADOS.md`).
 
 ```
 [container mt5] :3000 VNC · :8001 RPyC

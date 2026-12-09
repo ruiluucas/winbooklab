@@ -19,7 +19,7 @@ Cada linha foi **medida** (o comando está na última seção), não estimada.
 | item | nº | por que não foi |
 |---|---|---|
 | `app/a9book.html` 202 K, `a9candles.html` 94 K, `bookmap_a9.html` **7,6 MB**, `c16.html`, `zzig.html`, 20 PNG na raiz do `app/` | **~8 MB** | artefato de análise; decisão de onde mora o histórico é sua |
-| `docs/estrategia/ETAPAS.md` (20 K) + `HISTORICO-DE-RESULTADOS.md` (18 K) + `PLANO-DEMO-EXAUSTAO.md` (13 K) | **-1.100 linhas** de contexto | são registro; só saem se você autorizar mover para `docs/historico/` |
+| `docs/historico/ETAPAS.md` (20 K) + `HISTORICO-DE-RESULTADOS.md` (18 K) + `PLANO-DEMO-EXAUSTAO.md` (13 K) | **-1.100 linhas** de contexto | são registro; só saem se você autorizar mover para `docs/historico/` |
 | contagens de teste contraditórias em `docs/estrategia/README.md`, `ESTADO.md`, `INDICE.md`, `PLANO-MESTRE` | 4 números | número em doc operacional carrega o comando ou é marcado “registro” |
 | histórico do git ainda carrega os 80 MB de PNG | 114 MB em `.git` | exige `git filter-repo` + force-push; reescreve história |
 

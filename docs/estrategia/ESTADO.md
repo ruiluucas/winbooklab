@@ -1,7 +1,7 @@
 # ESTADO — snapshot único do projeto (09/12/2026)
 
 > Absorve `ESTADO_CONSOLIDADO` (20/11), `ESTADO_REAL_20261120` (20/11), `RESUMO_PARA_ANALISTA`
-> (20/11). Números medidos: `docs/estrategia/HISTORICO-DE-RESULTADOS.md` · método: `METODO-E-BECOS.md`.
+> (20/11). Números medidos: `docs/historico/HISTORICO-DE-RESULTADOS.md` · método: `METODO-E-BECOS.md`.
 > Leitura para terceiro: este arquivo basta; os outros dois são para decisão.
 
 ## Série de 08–09/12/2026: cinco famílias de filtro, nenhuma paga

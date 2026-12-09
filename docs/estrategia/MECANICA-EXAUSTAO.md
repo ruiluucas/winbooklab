@@ -1,7 +1,7 @@
 # MECÂNICA — Exaustão v2: entrada, saída e o que a decisão depende
 
 > **Doc de ESTRATÉGIA.** Arquitetura e infraestrutura ficam em `docs/arquitetura/`.
-> Medições citadas: `docs/estrategia/HISTORICO-DE-RESULTADOS.md`.
+> Medições citadas: `docs/historico/HISTORICO-DE-RESULTADOS.md`.
 > Escrito em 08/12/2026, depois de medir o resultado real dos 748 eventos.
 
 ## O que este documento fecha, e o que ele NÃO fecha
