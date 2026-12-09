@@ -22,6 +22,7 @@ teste e o que nunca se faz. Leia antes de mexer em qualquer coisa.
 | declarar um resultado | `docs/estrategia/RESEARCH.md` (protocolo e limiar deflacionado) |
 | operar/capturar no dia a dia | `docs/operacao/ROTINA.md` |
 | entender uma decisão passada | `docs/decisoes/` |
+| bug log e medições datadas | `docs/historico/` (só quando a tarefa pedir) |
 | contexto histórico | `docs/legado/` (imutável) |
 
 ## Estado atual (09/12/2026)
@@ -42,6 +43,7 @@ docs/arquitetura/      como o sistema é feito (e por quê)
 docs/estrategia/       hipóteses, harness, protocolo, rejeições
 docs/operacao/         rotina diária, manutenção
 docs/decisoes/         ADRs — decisão, alternativas, por quê
+docs/historico/        bug log e medições datadas — fora do contexto do dia a dia
 docs/legado/           histórico imutável, não se edita
 docs/reestruturacao/   plano-mestre da reestruturação de 09/12/2026
 ```

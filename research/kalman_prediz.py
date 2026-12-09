@@ -1,4 +1,17 @@
-"""O resíduo do Kalman prediz? (09/12/2026)
+"""QUEBRADO POR DECISÃO (09/12/2026) — não roda mais.
+
+    `winbookcore.dominio.filtros_kalman` foi removido por não ter consumidor de
+    produção. Este script importa `KalmanBeta`/`KalmanNivel` dele e agora
+    levanta `ImportError` na linha do import.
+
+    O resultado que ele produziu está preservado em
+    `docs/estrategia/ESTADO.md`: R² = 3e-5, IM 0,0017 nats — 30× abaixo do
+    necessário. A implementação está em `git show 0e801fb`.
+
+    Se for reabrir a família, restaure o módulo daquele commit em vez de
+    reescrever o filtro do zero.
+
+O resíduo do Kalman prediz? (09/12/2026)
 
 A PERGUNTA, DEPOIS DO VEREDITO DO GATILHO
 
