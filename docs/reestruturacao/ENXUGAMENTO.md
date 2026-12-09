@@ -1,65 +1,38 @@
 # Auditoria de enxugamento — winbooklab
 
-Cada linha foi **medida** (comando ao lado), não estimada. Ordem = o que mais enxuga.
+Cada linha foi **medida** (o comando está na última seção), não estimada.
 
-## 1. Já enxugado nesta sessão
+## Feito (`96ee986`, `47543a5`, `7defac3`)
 
-| commit | o quê | ganho |
+| o quê | ganho |
+|---|---|
+| 366 PNGs de `app/{trades,mecanismo,bm_*,bookmap_*}` — nenhum código lê | **-80 MB** |
+| `dominio/correlacao.py` + `dominio/filtros_kalman.py` + `portas/adaptador_coletor.py` — 0 importador de produção, só teste | **-469 L + 5 testes** |
+| `contrato/winbook.proto` — 2º dono do contrato, divergente, 0 refs | -203 L |
+| `core/health_core.py` — 0 bytes | -1 arquivo |
+| `AGENTS.md` 468 → **161 linhas**; bug log e medições → `docs/historico/` | contexto de toda sessão |
+| 3 deps do `app` com 0 imports (`react-slot`, `cva`, `testing-library/dom`) | -3 pacotes |
+| `core/requirements-dev.txt` — as 4 libs sem as quais `pytest` não coleta | CI honesto |
+
+## Ainda enxugável (medido, não feito)
+
+| item | nº | por que não foi |
 |---|---|---|
-| `47543a5` | 366 PNGs de `app/{trades,mecanismo,bm_*,bookmap_*}` — nenhum código lê | **-80 MB** no repo |
-| `1ca0524` | `contrato/winbook.proto` — 2º dono do contrato, divergente, 0 refs | -203 L |
-| `9c027bd` | `core/health_core.py` — 0 bytes | -1 arquivo |
-| `b020984` | `__init__.py` ("custo 7.5") + `INDICE.md` (3 links mortos) | contexto |
+| símbolos sem uso: travas do `a9.py` (`bloqueia_direcional`, `bloqueia_instantaneo`, `bloqueia_direcional_baixa`), `amplitude_percentual`, `AdaptadorSessaoA9`, 4 wrappers `mt5_unico`/`cliente_ws` | **-104 L** | cada um tem teste de comportamento; remover exige decidir se a família refutada continua documentada como código |
+| `app/a9book.html` 202 K, `a9candles.html` 94 K, `bookmap_a9.html` **7,6 MB**, `c16.html`, `zzig.html`, 20 PNG na raiz do `app/` | **~8 MB** | artefato de análise; decisão de onde mora o histórico é sua |
+| `docs/estrategia/ETAPAS.md` (20 K) + `HISTORICO-DE-RESULTADOS.md` (18 K) + `PLANO-DEMO-EXAUSTAO.md` (13 K) | **-1.100 linhas** de contexto | são registro; só saem se você autorizar mover para `docs/historico/` |
+| contagens de teste contraditórias em `docs/estrategia/README.md`, `ESTADO.md`, `INDICE.md`, `PLANO-MESTRE` | 4 números | número em doc operacional carrega o comando ou é marcado “registro” |
 
-## 2. Código morto — medido, pronto para remover
+## Como foi medido
 
-`docs/reestruturacao/_audita.py` + `_audita_simbolos.py` (AST em qualquer nível + busca textual).
-Core: **61 módulos**, 8 sem import de produção; **248 símbolos públicos**, **16 sem uso nenhum**.
+```bash
+.venv/bin/python docs/reestruturacao/_audita.py           # módulo sem import de produção
+.venv/bin/python docs/reestruturacao/_audita_simbolos.py  # símbolo sem uso em produção
+```
 
-### 2a. Módulos sem consumidor de produção (3, provado)
+AST em **qualquer nível** (import dentro de função conta) + busca textual para
+entry `python -m`. Os dois falsos positivos clássicos: `main.py` importa
+`Watchdog`/`montar` dentro de função, e `cliente_ws.py` só é usado por string.
 
-| módulo | L | consumidor prod | decisão |
-|---|---:|---|---|
-| `dominio/correlacao.py` | 187 | **nenhum** (só 3 testes) | apagar + testes |
-| `dominio/filtros_kalman.py` | 208 | **nenhum** (só 1 teste + 2 scripts research) | apagar + teste; número R²=3e-5 fica em `ESTADO.md` |
-| `portas/adaptador_coletor.py` | 74 | **nenhum** (só 1 teste) | apagar + teste |
-
-**-469 L + 3 arquivos de teste.**
-
-### 2b. Símbolos sem nenhum uso (16, 371 L)
-
-| onde | linha | nota |
-|---|---|---|
-| `a9.py`: `bloqueia_direcional`, `bloqueia_direcional_baixa`, `bloqueia_instantaneo`, `amplitude_percentual` | 92-180 | **as travas medidas como "não pagam"** (parametros.py: "LIGADAS SÃO DESLIGADAS AQUI") — mantidas só por teste. `amplitude_percentual` calcula o mesmo p60/p30 que `sessao` já faz |
-| `filtros_kalman.py`: 3 classes | 208 | cai junto com 2a |
-| `correlacao.correlaciona` | 59 | cai junto com 2a |
-| `estrategias/base.AdaptadorSessaoA9` | 37 | substituído por `PortaDaEstrategia` (commit `98cdb33`) |
-| `cliente_ws.tentar_conectar` | 17 | wrapper |
-| `mt5_unico.ponte_viva`, `lock_segurado_por_filho_do_python`, `terminal_exe` | 37 | wrappers por compat (docstrings dizem "compat") |
-
-**-371 L** (dos quais 267 L saem com 2a).
-
-## 3. Dependências
-
-| item | medido | ação |
-|---|---|---|
-| `numpy`, `pandas`, `protobuf`, `polars`, `pyarrow` | **não estão** no `core/requirements.txt`, mas sem eles `pytest` **não collection** | não remover: **declarar** em `requirements-dev.txt` |
-| `-n` no `addopts` do `pytest.ini` | `pytest-xdist` não está em dependência nenhuma → `pytest` cru **falha** | remover `-n` ou declarar xdist |
-| `@radix-ui/react-slot`, `class-variance-authority`, `@testing-library/dom` | 0 imports em `app/` (fora `package.json`) | remover de `app/package.json` |
-
-## 4. Docs / contexto de agente — onde está o peso
-
-| arquivo | linhas | problema |
-|---|---:|---|
-| `AGENTS.md` | 468 | carregado em **toda** sessão; §0 é histórico datado (05/12), §6-7 são bug log |
-| `docs/estrategia/` (12 arquivos) | 1.675 | `ETAPAS` 20 K + `HISTORICO` 18 K + `PLANO-DEMO-EXAUSTAO` 13 K = registro, não instrução |
-| `docs/arquitetura/` | ~600 | `BUGS.md` 15 K (bug log — é histórico) |
-| contagens de teste | 4 valores diferentes | 108 / 107 / 1050 / 1.327 — real **1177 passed, 145 arquivos** |
-
-**Corte proposto:** `AGENTS.md` 468→~150 (histórico → `docs/historico/`), `ETAPAS`+`HISTORICO`+`PLANO-DEMO` → `docs/historico/`.
-
-## 5. O que NÃO é enxugável (e por quê)
-
-- `core/tests` **24.738 L vs 16.308 L de código** — inflado, mas é onde a regra de dinheiro mora. O que dá para cortar são os testes de símbolos do §2.
-- `research/` **16.858 L** — laboratório; "sem consumidor" é o normal e é onde vive o experimento negativo.
-- `docs/legado/` — imutável por ADR.
+Verde depois de tudo: `ruff` All checks passed · core **1124 passed, 15 skipped**
+· research **150 passed** · app **269 passed** (39 arquivos) e `tsc --noEmit` limpo.
