@@ -73,10 +73,37 @@ def _conecta():
     import psycopg
     dsn = os.environ.get("DSN")
     if not dsn:
+        # Mesma cascata do `preflight_coleta.py`: quem chama pode não exportar
+        # nada. Sem isto, `_grava_ancoras()` no pré-voo morria com
+        # "DSN não definido" e a âncora do dia se perdia em silêncio.
+        dsn = os.environ.get("WBL_RESEARCH_DSN") or os.environ.get("DATABASE_URL")
+    if not dsn:
+        dsn = _dsn_do_env()
+    if not dsn:
         raise SystemExit(
             "DSN não definido. Ex.: DSN='host=127.0.0.1 port=5435 "
             "dbname=mercado user=postgres password=...'")
     return psycopg.connect(dsn)
+
+
+def _dsn_do_env() -> str | None:
+    """DSN a partir do `.env` do projeto (chmod 600, fora do git).
+
+    A senha é lida na hora e nunca impressa. `None` se o arquivo não existir,
+    para o chamador reportar o que falta em vez de tentar um DSN inválido.
+    """
+    caminho = os.path.join(RAIZ, ".env")
+    try:
+        with open(caminho, encoding="utf-8") as fh:
+            for linha in fh:
+                if linha.startswith("DB_PASSWORD="):
+                    senha = linha.split("=", 1)[1].strip()
+                    if senha:
+                        return ("postgresql://postgres:" + senha
+                                + "@127.0.0.1:5435/mercado")
+    except OSError:
+        return None
+    return None
 
 
 def _le_symbol_info(simbolo: str, host="127.0.0.1", porta=18812):

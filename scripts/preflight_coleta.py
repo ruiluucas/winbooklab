@@ -59,6 +59,33 @@ def porta_aberta(host, porta, timeout=1.0) -> bool:
 
 
 # ------------------------------------------------------------- 1. banco
+def _dsn_do_env() -> str | None:
+    """DSN montado a partir do `.env` do projeto, se ele existir.
+
+    POR QUE (08/12/2026)
+        `DSN_PADRAO` tem a senha MASCARADA (`***`) de propósito — não pode
+        haver senha em código versionado. Só que isso fazia o pré-voo falhar
+        com "DSN não definido" a menos que alguém exportasse a senha na mão,
+        e o passo de pré-voo das 08:50 morria antes de checar a ponte.
+
+        Aqui a senha é LIDA do `.env` (chmod 600, fora do git) na hora, e
+        nunca impressa. Se o arquivo não existir, devolve None e o check
+        reporta o que falta — em vez de tentar um DSN inválido.
+    """
+    caminho = os.path.join(AQUI, "..", ".env")
+    try:
+        with open(caminho, encoding="utf-8") as fh:
+            for linha in fh:
+                if linha.startswith("DB_PASSWORD="):
+                    senha = linha.split("=", 1)[1].strip()
+                    if senha:
+                        return (f"postgresql://postgres:{senha}@{DB_HOST}:"
+                                f"{DB_PORTA}/mercado")
+    except OSError:
+        return None
+    return None
+
+
 def check_banco() -> bool:
     print("\n1. TIMESCALEDB")
     if not porta_aberta(DB_HOST, DB_PORTA):
@@ -68,7 +95,7 @@ def check_banco() -> bool:
     try:
         import psycopg2
         dsn = (os.getenv("WBL_RESEARCH_DSN") or os.getenv("DATABASE_URL")
-               or DSN_PADRAO)
+               or _dsn_do_env() or DSN_PADRAO)
         conn = psycopg2.connect(dsn, connect_timeout=int(TIMEOUT_S))
         cur = conn.cursor()
     except Exception as e:  # noqa: BLE001
@@ -105,6 +132,27 @@ def check_banco() -> bool:
 
 # ------------------------------------------------------------- 2. ponte
 def check_ponte(simbolo: str) -> bool:
+    """Verifica a ponte RPyC restrita.
+
+    `classic.connect` NÃO SERVE (08/12/2026 — o erro voltou no pré-voo)
+        Este check usava `rpyc.classic.connect` + `conn.modules["MetaTrader5"]`,
+        que exige `getmodule`/`eval` do servidor. A ponte restrita não expõe
+        nenhum dos dois de propósito, então o check falhava com
+
+            FALHA falhou: cannot access 'getmodule'
+
+        enquanto `exposed_ping` respondia `pong` e `exposed_symbol_info`
+        devolvia o símbolo normalmente. Ou seja: a ponte estava BOA e o
+        pré-voo dizia que não — o pior tipo de falso negativo, porque trava a
+        coleta por um problema que não existe.
+
+        Pior: em 07/12 esse mesmo caminho gerou 14.921 conexões aceitas na
+        ponte (~90 a cada 24 s) e a soterrou (ver docstring de
+        `exposed_ping` em `bridge/server.py`).
+
+    O que este check faz agora: usa `exposed_*`, igual a `ClienteMT5`. Se a
+    ponte for ANTIGA (sem `exposed_ping`), avisa e não insiste.
+    """
     print(f"\n2. PONTE MT5 (RPyC {MT5_HOST}:{MT5_PORTA})")
     if not porta_aberta(MT5_HOST, MT5_PORTA):
         print(f"   {_ok(False)} porta fechada")
@@ -112,40 +160,50 @@ def check_ponte(simbolo: str) -> bool:
         return False
     print(f"   {_ok(True)} porta aberta")
     try:
+        import json
+
         import rpyc
         t0 = time.perf_counter()
-        conn = rpyc.classic.connect(MT5_HOST, MT5_PORTA)
-        conn._config["sync_request_timeout"] = TIMEOUT_S
-        mt5 = conn.modules["MetaTrader5"]
+        conn = rpyc.connect(MT5_HOST, MT5_PORTA,
+                            config={"sync_request_timeout": TIMEOUT_S})
         rtt_conexao_ms = (time.perf_counter() - t0) * 1000
-        print(f"   {_ok(True)} conectado em {rtt_conexao_ms:.0f} ms")
-
-        # terminal ligado?
-        info = mt5.terminal_info()
-        if info is None:
-            print(f"   {_ok(False)} terminal_info() = None "
-                  f"(MT5 fechado ou sem login)")
+        raiz = conn.root
+        if getattr(raiz, "exposed_ping", None) is None:
+            conn.close()
+            print(f"   {_ok(False)} ponte ANTIGA (sem `exposed_ping`) — "
+                  f"reinicie com `scripts/start.sh`")
             return False
-        print(f"   {_ok(True)} terminal: {getattr(info, 'name', '?')} "
-              f"conectado={getattr(info, 'connected', '?')}")
+        print(f"   {_ok(raiz.exposed_ping() == 'pong')} conectado em "
+              f"{rtt_conexao_ms:.0f} ms")
 
-        # copy_ticks_from responde?
-        import datetime as dt
-        agora = int(dt.datetime.now().timestamp())
-        t1 = time.perf_counter()
-        ticks = mt5.copy_ticks_from(simbolo, agora - 3600, 10, 2)
-        rtt_ms = (time.perf_counter() - t1) * 1000
-        n = 0 if ticks is None else len(ticks)
-        print(f"   {_ok(n > 0)} copy_ticks_from: {n} negócios em "
-              f"{rtt_ms:.0f} ms")
-        if n == 0:
-            print("   -> mercado fechado (normal fora do pregão) OU símbolo errado")
+        # O símbolo existe e o terminal o conhece?
+        bruto = raiz.exposed_symbol_info(simbolo)
+        if bruto is None:
+            conn.close()
+            print(f"   {_ok(False)} symbol_info({simbolo}) = None "
+                  f"(símbolo fora da janela de rolagem?)")
+            return False
+        info = json.loads(bruto) if isinstance(bruto, str) else bruto
+        print(f"   {_ok(True)} símbolo: {info.get('name', '?')} "
+              f"spread={info.get('spread', '?')} "
+              f"close={info.get('session_close', '?')}")
 
-        # book responde?
-        book = mt5.market_book_get(simbolo)
-        nb = 0 if book is None else len(book)
-        print(f"   {_ok(nb > 0)} market_book_get: {nb} níveis "
-              f"{'(precisa de market_book_add)' if nb == 0 else ''}")
+        # A fita responde? (NÃO chama copy_ticks: fora do pregão devolve 0 e
+        # isso é normal, não é falha — e é o que o check antigo confundia.)
+        tick = raiz.exposed_symbol_info_tick(simbolo)
+        if tick is None:
+            print(f"   {_ok(False)} symbol_info_tick = None "
+                  f"(terminal fechado ou sem login)")
+            conn.close()
+            return False
+        # A ponte serializa TODO retorno composto como JSON (ver docstring de
+        # `exposed_symbol_info`): um dict atravessaria como netref e `.get()`
+        # seria recusado. Fora do pregão o último tick vem com bid/ask = 0 —
+        # isso é normal, não é falha.
+        tick = json.loads(tick) if isinstance(tick, str) else tick
+        print(f"   {_ok(True)} último tick: bid={tick.get('bid')} "
+              f"ask={tick.get('ask')}")
+
         conn.close()
         return True
     except Exception as e:  # noqa: BLE001
