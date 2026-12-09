@@ -132,7 +132,11 @@ def test_main_sobe_serve_estado_e_nao_morre_com_banco_fora():
     env = dict(os.environ,
                MT5_HOST="127.0.0.1", MT5_PORT=str(PORTA_PONTE),
                WBL_WS_HOST="127.0.0.1", WBL_WS_PORT_CONTAINER=str(PORTA_WS),
-               LOG_LEVEL="INFO")
+               LOG_LEVEL="INFO",
+               # A ponte falsa serve dado sintético em QUALQUER horário; a
+               # barreira de sessão descartaria tudo fora do pregão e o teste
+               # falharia por um motivo que não é o dele (ver conftest).
+               WBL_FILTRO_SESSAO="aberto")
     # banco fora de propósito: o desenho diz que o sinal continua sem ele
     env.pop("DATABASE_URL", None)
     env.pop("DSN", None)
@@ -227,6 +231,8 @@ def _amb_as_ponte(flag: str | None = None) -> dict:
     diferente (e não tem a ver com o que este teste prova).
     """
     env = dict(os.environ,
+               # ponte falsa serve dado em qualquer horário: barreira aberta
+               WBL_FILTRO_SESSAO="aberto",
                MT5_HOST="127.0.0.1", MT5_PORT=str(PORTA_PONTE3),
                WBL_WS_HOST="127.0.0.1", WBL_WS_PORT_CONTAINER=str(PORTA_WS2),
                WBL_CHECAGEM_LEITURA_S="1.0",

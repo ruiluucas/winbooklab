@@ -173,11 +173,16 @@ class _Leitor(threading.Thread):
     10 s para matar na marra.
     """
 
-    def __init__(self, nome, aplica, fonte, parar: threading.Event):
+    def __init__(self, nome, aplica, fonte, parar: threading.Event,
+                 filtro=None):
         super().__init__(name=nome, daemon=False)
         self.aplica = aplica
         self.fonte = fonte
         self.parar_ev = parar
+        #: Barreira de sessão (FASE 0, 09/12/2026). `None` = sem filtro,
+        #: que é o comportamento antigo — usado só por teste que não trata
+        #: de sessão. Em produção o wiring sempre passa um.
+        self.filtro = filtro
         self.falhas = 0
         #: Cobertura persistível (05/12/2026). A thread de tick é quem sabe o
         #: relógio do SERVIDOR — o único que `copy_ticks_from` aceita — então
@@ -354,7 +359,11 @@ class ThreadBook(_Leitor):
                 # snapshot já entrou em `estado.snapshot`; se `arquiva()` pula
                 # nos False, o book de leilão se perde de novo, só que numa
                 # camada acima.
-                self.aplica.aplicar_snapshot(snap)
+                # BARREIRA DE SESSÃO: não deixa book fora de pregão entrar.
+                # Se o filtro recusa, o laço segue lendo — só não alimenta
+                # o estado. O motivo fica em `filtro.ultimo_motivo`.
+                if self.filtro is None or self.filtro.aceita(snap.ts):
+                    self.aplica.aplicar_snapshot(snap)
                 self.aplica.estado.latencias_ms.append((t1 - t0) / 1e6)
             except ErroDeFonte as e:
                 if not self._trata_falha("book", e):
@@ -645,8 +654,13 @@ class ThreadTick(_Leitor):
                     #   conversão pode cair no mesmo ns); a posição no lote é
                     #   identidade do negócio. Ver `FonteMT5.tick_de_linha`.
                     for seq, linha in enumerate(novos, start=1):
-                        self.aplica.aplicar_tick(
-                            self.fonte.tick_de_linha(linha, seq=seq))
+                        t = self.fonte.tick_de_linha(linha, seq=seq)
+                        # BARREIRA DE SESSÃO no tick. `t.ts` é o instante
+                        # do recebimento; tick de lapso da corretora fora
+                        # do pregão é DESCARTADO, não gravado.
+                        if self.filtro is not None and not self.filtro.aceita(t.ts):
+                            continue
+                        self.aplica.aplicar_tick(t)
                     # MARCA COBERTURA ATÉ O DADO (07/12/2026)
                     #   O lote típico NÃO alcança `agora_s`: numa rajada o MT5
                     #   entrega os negócios mais antigos do segundo e os
@@ -891,8 +905,18 @@ class Coletor:
 
     def __init__(self, simbolo, host=None, port=None, *,
                  cobertura=None, janela_cobertura_s: int = 3600,
-                 fonte_book=None, fonte_tick=None, coletar=None, sessao=None):
+                 fonte_book=None, fonte_tick=None, coletar=None, sessao=None,
+                 filtro_sessao=None):
         self.simbolo = simbolo
+        # BARREIRA DE SESSÃO (FASE 0, 09/12/2026).
+        #   Sem isto o coletor gravava 24 h/dia e o único filtro de pregão
+        #   ficava em research/cache_parquet.py, DEPOIS do banco.
+        #   `FiltroDeSessao()` por padrão: filtrar é o comportamento novo e
+        #   correto; desligar tem de ser explícito.
+        if filtro_sessao is None:
+            from winbookcore.adaptadores.filtro_sessao import FiltroDeSessao
+            filtro_sessao = FiltroDeSessao()
+        self.filtro_sessao = filtro_sessao
         self.host, self.port = host, port
         self.sessao = sessao or SessaoA9(simbolo)
         self.estado = EstadoDeMercado(simbolo)
@@ -1030,9 +1054,9 @@ class Coletor:
         self._eventos = {"book": threading.Event(), "tick": threading.Event()}
         self._threads = [
             ThreadBook("book", self.coletar, self._fonte_book,
-                       self._eventos["book"]),
+                       self._eventos["book"], self.filtro_sessao),
             ThreadTick("tick", self.coletar, self._fonte_tick,
-                       self._eventos["tick"]),
+                       self._eventos["tick"], self.filtro_sessao),
         ]
         for t in self._threads:
             t.start()
@@ -1124,9 +1148,11 @@ class Coletor:
         # Event NOVO por thread: uma reassinatura futura não pode reabrir
         # (via `clear`) um `parar()` que o operador já pediu.
         novo_ev = threading.Event()
-        nova = (ThreadBook("book", self.coletar, self._fonte_book, novo_ev)
+        nova = (ThreadBook("book", self.coletar, self._fonte_book, novo_ev,
+                           self.filtro_sessao)
                 if qual == "book"
-                else ThreadTick("tick", self.coletar, self._fonte_tick, novo_ev))
+                else ThreadTick("tick", self.coletar, self._fonte_tick,
+                                novo_ev, self.filtro_sessao))
         nova.start()
         self._threads = [t for t in self._threads if t.name != qual] + [nova]
         self._eventos[qual] = novo_ev
