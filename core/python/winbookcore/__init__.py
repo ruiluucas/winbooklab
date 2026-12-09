@@ -12,12 +12,12 @@ MAPA (a seta de dependência aponta só para dentro)
 
 ONDE ESTÁ O QUÊ
     dominio/a9.py          zigzag, zonas_de, pct, decisao_entrada (puros)
-    dominio/parametros.py  alvo p60, stop p30, custo 7.5 — num só lugar
+    dominio/parametros.py  alvo p60, stop p30 e os componentes do custo — num só lugar
     aplicacao/sessao.py    SessaoA9: janelas, posição, trades, modo
     aplicacao/*.py         os casos de uso
     portas/*.py            FonteDeMercado, RepositorioDeBook, ExecutorDeOrdem...
     adaptadores/*.py       ClienteMT5, Gravador, ServidorWS vestidos nas portas
-    infra/config.py        Config.do_ambiente()
+    infra/config.py        Config (pydantic-settings, lê o ambiente por alias)
     infra/wiring.py        montar() — composition root
 
 A REGRA DE OURO (verificada por core/tests/test_arquitetura.py)

@@ -14,12 +14,12 @@ teste e o que nunca se faz. Leia antes de mexer em qualquer coisa.
 
 | Se você vai… | Leia |
 |---|---|
-| entender o sistema | `docs/arquitetura/VISAO.md` |
-| mexer na captura | `docs/arquitetura/CAPTURA.md` |
+| entender o sistema | `docs/arquitetura/ARQUITETURA.md` |
+| mexer na captura | `docs/arquitetura/ARQUITETURA.md` §captura e `docs/reestruturacao/PLANO-MESTRE.md` |
 | mexer no canal WS | `docs/arquitetura/PROTOBUF.md` |
 | rodar/pesquisar estratégia | `docs/estrategia/HARNESS.md` |
 | saber o que foi testado e rejeitado | `docs/estrategia/REJEITADAS.md` |
-| declarar um resultado | `docs/estrategia/PROTOCOLO.md` |
+| declarar um resultado | `docs/estrategia/RESEARCH.md` (protocolo e limiar deflacionado) |
 | operar/capturar no dia a dia | `docs/operacao/ROTINA.md` |
 | entender uma decisão passada | `docs/decisoes/` |
 | contexto histórico | `docs/legado/` (imutável) |
