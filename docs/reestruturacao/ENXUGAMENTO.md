@@ -41,6 +41,16 @@ positivo** — as travas do `a9.py` (`bloqueia_direcional`, `bloqueia_direcional
 | `cliente_ws.tentar_conectar` | 17 | coberto por `test_ws_servidor_recusa` |
 | ~~`adaptadores/mt5._agora_ns`~~ | 3 | **removido** — zero referência em código e teste |
 
+### Varreduras que voltaram vazias (não reabrir à toa)
+
+| alvo | comando | resultado |
+|---|---|---|
+| duplicação de corpo no core | AST com nomes de variável normalizados, ≥4 statements | **0** blocos equivalentes |
+| duplicação scripts/research | mesmo hash de corpo | 3 helpers de 3–16 L (conexão/leitura de banco em scripts) — intencional, cada script roda sozinho |
+| env do compose sem leitura | cruzar `docker-compose.yml` × `os.getenv`/`process.env` | 1 sobra real:
+`WBL_CONTAINER` (**removida**, `f945395`). As outras 9 são de serviço (Postgres/VNC) ou lidas por teste (`WBL_BOOT_MODO`, `WBL_ESTRATEGIA`, `LOG_LEVEL`) |
+| módulos sem import de produção | `_audita.py` | 0 (os 8 que apareceram "sem import AST" são entry `python -m` ou usados por string) |
+
 ## Como foi medido
 
 ```bash
