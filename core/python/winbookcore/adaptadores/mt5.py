@@ -809,9 +809,5 @@ def _numero_positivo(v) -> float | None:
     return f if f > 0 else None
 
 
-def _agora_ns() -> int:
-    import time
-    return time.time_ns()
-
-
 __all__ = ["FonteMT5", "ExecutorMT5", "BRT"]
+

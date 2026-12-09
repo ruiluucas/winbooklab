@@ -1,51 +1,9 @@
 [
  {
-  "modulo": "winbookcore.dominio.correlacao",
-  "nome": "correlaciona",
-  "tipo": "def",
-  "linhas": 59
- },
- {
-  "modulo": "winbookcore.dominio.filtros_kalman",
-  "nome": "KalmanBeta",
-  "tipo": "class",
-  "linhas": 58
- },
- {
-  "modulo": "winbookcore.dominio.filtros_kalman",
-  "nome": "KalmanDesvioMicroprice",
-  "tipo": "class",
-  "linhas": 56
- },
- {
   "modulo": "winbookcore.estrategias.base",
   "nome": "AdaptadorSessaoA9",
   "tipo": "class",
   "linhas": 37
- },
- {
-  "modulo": "winbookcore.dominio.a9",
-  "nome": "bloqueia_instantaneo",
-  "tipo": "def",
-  "linhas": 33
- },
- {
-  "modulo": "winbookcore.dominio.filtros_kalman",
-  "nome": "KalmanNivel",
-  "tipo": "class",
-  "linhas": 25
- },
- {
-  "modulo": "winbookcore.mt5_unico",
-  "nome": "ponte_viva",
-  "tipo": "def",
-  "linhas": 24
- },
- {
-  "modulo": "winbookcore.dominio.a9",
-  "nome": "bloqueia_direcional",
-  "tipo": "def",
-  "linhas": 20
  },
  {
   "modulo": "winbookcore.cliente_ws",
@@ -58,18 +16,6 @@
   "nome": "lock_segurado_por_filho_do_python",
   "tipo": "def",
   "linhas": 9
- },
- {
-  "modulo": "winbookcore.infra.diario_intencoes",
-  "nome": "id_agora",
-  "tipo": "def",
-  "linhas": 9
- },
- {
-  "modulo": "winbookcore.dominio.a9",
-  "nome": "bloqueia_direcional_baixa",
-  "tipo": "def",
-  "linhas": 7
  },
  {
   "modulo": "winbookcore.dominio.a9",

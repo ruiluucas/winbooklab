@@ -18,10 +18,28 @@ Cada linha foi **medida** (o comando está na última seção), não estimada.
 
 | item | nº | por que não foi |
 |---|---|---|
-| símbolos sem uso: travas do `a9.py` (`bloqueia_direcional`, `bloqueia_instantaneo`, `bloqueia_direcional_baixa`), `amplitude_percentual`, `AdaptadorSessaoA9`, 4 wrappers `mt5_unico`/`cliente_ws` | **-104 L** | cada um tem teste de comportamento; remover exige decidir se a família refutada continua documentada como código |
 | `app/a9book.html` 202 K, `a9candles.html` 94 K, `bookmap_a9.html` **7,6 MB**, `c16.html`, `zzig.html`, 20 PNG na raiz do `app/` | **~8 MB** | artefato de análise; decisão de onde mora o histórico é sua |
 | `docs/estrategia/ETAPAS.md` (20 K) + `HISTORICO-DE-RESULTADOS.md` (18 K) + `PLANO-DEMO-EXAUSTAO.md` (13 K) | **-1.100 linhas** de contexto | são registro; só saem se você autorizar mover para `docs/historico/` |
 | contagens de teste contraditórias em `docs/estrategia/README.md`, `ESTADO.md`, `INDICE.md`, `PLANO-MESTRE` | 4 números | número em doc operacional carrega o comando ou é marcado “registro” |
+| histórico do git ainda carrega os 80 MB de PNG | 114 MB em `.git` | exige `git filter-repo` + force-push; reescreve história |
+
+### Símbolos sem uso: 7, e só 3 são removíveis (corrigido)
+
+A primeira medição disse "16 símbolos mortos, 371 L". **Quatro eram falso
+positivo** — as travas do `a9.py` (`bloqueia_direcional`, `bloqueia_direcional_baixa`,
+`bloqueia_instantaneo`) e `amplitude_percentual` **são chamadas** em
+`sessao.py:630-645` (atrás de flags `False` em `parametros.py`) e por
+`test_travas_entrada.py`. O regex do auditor barrava `a9.` — corrigido.
+
+| símbolo | L | status |
+|---|---:|---|
+| `AdaptadorSessaoA9` | 37 | **manter**: implementa `EstrategiaBase` (`98cdb33`); tem consumidor de teste que prova o contrato |
+| `mt5_unico.lock_segurado_por_filho_do_python` | 9 | sem chamador; **documentado como tal** na docstring. Remoção na próxima rodada |
+| `mt5_unico.terminal_exe` | 4 | única fonte do caminho do terminal |
+| `a9.amplitude_percentual` | 6 | testado isoladamente; a `sessao` usa `decisao_entrada` |
+| `coletor.zerar_recuperacao_para_teste` | 4 | helper de teste |
+| `cliente_ws.tentar_conectar` | 17 | coberto por `test_ws_servidor_recusa` |
+| ~~`adaptadores/mt5._agora_ns`~~ | 3 | **removido** — zero referência em código e teste |
 
 ## Como foi medido
 

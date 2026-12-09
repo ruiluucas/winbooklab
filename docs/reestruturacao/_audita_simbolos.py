@@ -1,23 +1,30 @@
-"""Funções/classes definidas em core/python e nunca usadas fora dos testes."""
-import ast, os, re, collections, json
+"""Funções/classes de core/python e nunca usadas fora dos testes.
+
+A versão anterior deste script deu 16 "símbolos mortos"; 4 eram falso positivo:
+as travas do a9.py estão VIVAS em sessao.py:630-645 (atrás de flags False) e o
+regex da época não casava o prefixo "a9." do uso. Regra que ficou: símbolo só entra aqui se nenhum arquivo
+de produção tem o nome em qualquer contexto (chamada, atributo ou import).
+"""
+import ast, os, re, json
 
 RAIZ = "/home/rui/Projetos/winbooklab"
 PKG = os.path.join(RAIZ, "core/python")
 
-# corpus de produção: core + scripts + tools + bridge + app/src (sem tests)
-prod = {}
-for base in ("core/python", "core", "scripts", "tools", "bridge", "app/src"):
+RAIZES = ("core/python", "scripts", "tools", "bridge", "app/src")
+prod = []
+for base in RAIZES:
     for dp, dn, fn in os.walk(os.path.join(RAIZ, base)):
         if any(x in dp for x in ("__pycache__", "node_modules", "/tests", "/testes")):
             continue
         for f in fn:
-            if f.endswith((".py", ".ts", ".tsx", ".js")):
-                p = os.path.join(dp, f)
-                if os.path.basename(p).startswith("test_"):
-                    continue
-                prod[os.path.relpath(p, RAIZ)] = open(p, encoding="utf-8", errors="replace").read()
+            if not f.endswith((".py", ".ts", ".tsx", ".js")) or f.startswith("test_"):
+                continue
+            q = os.path.join(dp, f)
+            prod.append((os.path.relpath(q, RAIZ), open(q, encoding="utf-8", errors="replace").read()))
+for extra in ("core/main.py", "core/diag_entrada.py"):
+    prod.append((extra, open(os.path.join(RAIZ, extra), encoding="utf-8", errors="replace").read()))
 
-defs = []  # (modulo, nome, tipo, linhas, docstring?)
+defs = []
 for dp, dn, fn in os.walk(PKG):
     if "__pycache__" in dp:
         continue
@@ -26,45 +33,27 @@ for dp, dn, fn in os.walk(PKG):
             continue
         p = os.path.join(dp, f)
         m = os.path.relpath(p, PKG)[:-3].replace(os.sep, ".")
-        src = open(p, encoding="utf-8", errors="replace").read()
-        t = ast.parse(src)
-        for n in t.body:
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                if n.name.startswith("__") and n.name.endswith("__"):
-                    continue
-                defs.append({
-                    "modulo": m, "nome": n.name,
-                    "tipo": "class" if isinstance(n, ast.ClassDef) else "def",
-                    "linhas": (n.end_lineno or n.lineno) - n.lineno + 1,
-                })
+        for n in ast.parse(open(p, encoding="utf-8", errors="replace").read()).body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not n.name.startswith("__"):
+                defs.append({"modulo": m, "nome": n.name,
+                             "tipo": "class" if isinstance(n, ast.ClassDef) else "def",
+                             "linhas": (n.end_lineno or n.lineno) - n.lineno + 1})
 
-# quem usa cada nome em produção (fora do próprio módulo ou em outro módulo)
-uso = collections.defaultdict(list)
-for m in defs:
-    nome = m["nome"]
-    pat = re.compile(rf"(?<![\w.]){re.escape(nome)}(?![\w])")
-    for arquivo, txt in prod.items():
-        rel = arquivo
-        eh_proprio = rel.endswith(m["modulo"].replace(".", "/") + ".py")
-        achados = len(pat.findall(txt))
-        # no próprio arquivo: conta só chamadas/atribuições além da definição
-        if eh_proprio:
-            achados -= 1
+sem_uso = []
+for d in defs:
+    rel_def = d["modulo"].replace(".", "/") + ".py"
+    pat = re.compile(rf"(?<![\w]){re.escape(d['nome'])}\b")   # pega `a9.nome` e `nome(`
+    refs = []
+    for arquivo, txt in prod:
+        achados = len(pat.findall(txt)) - (1 if arquivo.endswith(rel_def) else 0)
         if achados > 0:
-            uso[(m["modulo"], nome)].append(rel)
-
-mortos = []
-for m in defs:
-    k = (m["modulo"], m["nome"])
-    refs = [r for r in uso.get(k, []) if not r.endswith(os.path.basename(PKG) + "/_.py")]
+            refs.append(arquivo)
     if not refs:
-        mortos.append(m)
+        sem_uso.append(d)
 
-mortos.sort(key=lambda x: -x["linhas"])
-print(f"símbolos públicos em core/python: {len(defs)}")
-print(f"sem uso em NENHUM arquivo de produção (só definição): {len(mortos)}")
-for m in mortos:
-    print(f"  {m['linhas']:4d}L  {m['tipo']:5s} {m['modulo']}.{m['nome']}")
-
-print(f"\ntotal de linhas em símbolos sem uso: {sum(m['linhas'] for m in mortos)}")
-json.dump(mortos, open(os.path.join(RAIZ, "docs/reestruturacao/auditoria-simbolos.json"), "w"), indent=1)
+sem_uso.sort(key=lambda x: -x["linhas"])
+print(f"públicos em core/python: {len(defs)} · sem uso fora de teste: {len(sem_uso)} "
+      f"({sum(d['linhas'] for d in sem_uso)} linhas)")
+for d in sem_uso:
+    print(f"  {d['linhas']:4d}L {d['tipo']:5s} {d['modulo']}.{d['nome']}")
+json.dump(sem_uso, open(os.path.join(RAIZ, "docs/reestruturacao/auditoria-simbolos.json"), "w"), indent=1)

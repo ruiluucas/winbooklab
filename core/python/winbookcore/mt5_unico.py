@@ -165,12 +165,19 @@ class regiao_exclusiva:
 
 
 def lock_segurado_por_filho_do_python() -> bool:
-    """True se ESTE processo ainda está dentro de `regiao_exclusiva`.
+    """True se ESTE processo já está dentro de `regiao_exclusiva`.
 
-    `start_server.sh` herdada de um Python (start.sh/stack.js) herda o fd do
-    lock: ela NÃO pode pegar o flock de novo (abrir o arquivo cria outro dono
-    e trava contra o pai) e não precisa, porque o fd herdado já segura o
-    lock. Esta função permite distinguir "alguém de fora segura" de "meu pai".
+    A `start_server.sh` herdada de um Python (`start.sh`/`stack.js`) herda o fd
+    do lock: ela NÃO pode pegar o flock de novo (abrir o arquivo cria outro
+    dono e trava contra o pai) e não precisa, porque o fd herdado já segura o
+    lock. Distingue "alguém de fora segura" de "meu pai".
+
+    NENHUM CHAMADOR HOJE (09/12/2026)
+    Quem distingue é `fd_herdado_segura_o_lock` (logo abaixo), que lê
+    `/proc/self/fd`. Esta função é o mesmo teste por estado do módulo e
+    ficou sem consumidor. Não foi removida porque `_FD` e a semântica de
+    herança continuam válidos — mas se ninguém a usar na próxima rodada de
+    desintoxicação, ela sai junto com o teste que a acompanha.
     """
     return _FD is not None
 
