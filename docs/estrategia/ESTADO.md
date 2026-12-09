@@ -1,8 +1,27 @@
-# ESTADO — snapshot único do projeto (05/12/2026)
+# ESTADO — snapshot único do projeto (09/12/2026)
 
 > Absorve `ESTADO_CONSOLIDADO` (20/11), `ESTADO_REAL_20261120` (20/11), `RESUMO_PARA_ANALISTA`
 > (20/11). Números medidos: `docs/estrategia/HISTORICO-DE-RESULTADOS.md` · método: `METODO-E-BECOS.md`.
 > Leitura para terceiro: este arquivo basta; os outros dois são para decisão.
+
+## Série de 08–09/12/2026: cinco famílias de filtro, nenhuma paga
+
+Testado em 08/12 (dia completo, 1,44 M ticks) e 09/12 (manhã, coleta limpa). Custo 5,06 pts/op.
+
+| sensor / filtro | resultado | veredito |
+|---|---|---|
+| **gatilho de agressão 30 s (a base de tudo)** | +0,36/op, t=+0,05, bootstrap IC95 [−10,15; +15,66], **percentil 64** do controle aleatório | **não carrega informação** (`c4cd515`) |
+| Kalman: resíduo do impacto do OFI (absorção) | R² = 3e-5, IM 0,0017 nats (7× o viés, mas 30× abaixo do necessário) | não prediz na escala do custo (`70c1263`) |
+| as 3 camadas da `fluxo_vp` (estrutura, direção, Kalman) | 0 de 8 combinações melhoram o gatilho cru | nenhuma cria edge (`7d6422e`) |
+| as 3 travas da A9 (direcional, 2 s, nível VP) | 0 de 7 combinações; ligadas pioram de −866 para −1.021 | desligadas por flag (`08c8f34`) |
+| Hurst por DFA em volume bars | reversão (H<0,414) teve **n=3**; tendência **n=0** nos dois dias | sem amostra, não responde (`fefe48e`) |
+| **cadeia de Markov do book L1** | estado 8: **+1,76 pts** treino → **+1,10 pts** no TESTE 09/12 (n=46.001, sem reestimar) | **sinal REAL e OOS estável** — mas 3,6 pts curto |
+| fill passivo no topo do book | 91,8 % de fill (teto), corta 5 pts de custo: estado 8 sai de −8,62 para **−3,62** | ainda não paga (`ee3ea7e`) |
+
+**Conclusão da série:** o único sinal que sobrevive fora da amostra é o **desequilíbrio do book
+L1** (~1,5 pts em 15 s, ordenação idêntica nos dois dias). O custo de 5,06 pts não é coberto nem
+com fill passivo. O problema deixou de ser "achar o filtro" e passou a ser **usar o único sinal
+que existe** com custo compatível.
 
 ## Situação em cinco linhas
 
