@@ -77,18 +77,35 @@ def _consulta(cur, ini, fim):
 
 
 def trade_para_replay(t: dict, ordem: int) -> dict:
-    """Converte um trade da estrategia no formato `trades` do indice.json."""
+    """Converte um trade da estrategia no formato `trades` do indice.json.
+
+    CONTRATO MEDIDO EM `app/data/replay/20261123/indice.json` (o que o app
+    renderiza), nao suposto. Tres divergencias faziam o app DESCARTAR todos
+    os trades silenciosamente (medido 09/12/2026: replay com 75 trades no
+    JSON e ZERO no grafico):
+
+        campo        novembro (funciona)   eu escrevia (quebrava)
+        direcao      -1 / 1 (numero)       "compra" / "venda"
+        resultado    "stop" / "alvo"       "gain" / "loss"
+        ts_saida     presente              AUSENTE
+
+    `direcao` numerica e a mesma convencao do dominio (`LADO_BID`/`LADO_ASK`,
+    2 e 1 no MT5) — o app usa o sinal para escolher a cor e o lado da seta.
+    `resultado` e o MOTIVO da saida, nao lucro/prejuizo: e o que rotula a
+    marca no grafico.
+    """
     d = t["direcao"]
     return {
         "sessao_id": t["ts_sinal"].strftime("%Y-%m-%d"),
         "ordem_na_sessao": ordem,
         "ts_entrada": t["ts_sinal"].isoformat(),
-        "ts_fill": t["ts_fill"].isoformat(),
+        "ts_saida": t["ts_fill"].isoformat(),
         "entrada": float(t["preco_fill"]),
         "saida": float(t["preco_fill"] + t["bruto"] * d),
-        "direcao": "compra" if d > 0 else "venda",
-        "resultado": "gain" if t["bruto"] > 0 else "loss",
-        "motivo": t["motivo"],
+        # -1 venda / +1 compra — convencao do app (ver docstring)
+        "direcao": int(d),
+        "resultado": str(t["motivo"]),
+        "motivo": str(t["motivo"]),
         "risco_pts": round(float(t["alvo"]), 1),
         "mfe": round(float(t["mfe"]), 1),
         "mae": round(float(t["mae"]), 1),
@@ -118,9 +135,10 @@ def controle_para_replay(s, p, gaps, limite=40) -> list[dict]:
             "ts_entrada": ts.isoformat(),
             "entrada": float(s["mid"].iloc[i]),
             "saida": float(s["mid"].iloc[r["i_sai"]]),
-            "direcao": "compra" if d > 0 else "venda",
-            "resultado": "gain" if r["bruto"] > 0 else "loss",
-            "motivo": r["motivo"],
+            "direcao": int(d),          # -1/+1, igual a estrategia
+            "resultado": str(r["motivo"]),
+            "motivo": str(r["motivo"]),
+            "ts_saida": s.index[r["i_sai"]].isoformat(),
             "risco_pts": 60.0,
             "mfe": round(float(r["mfe"]), 1),
             "mae": round(float(r["mae"]), 1),
