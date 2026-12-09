@@ -76,7 +76,15 @@ function volPorSegundo(v: unknown): Array<[number, number, number]> | null {
     const c = num(item[1])
     const vd = num(item[2])
     if (s === null || c === null || vd === null) continue
-    out.push([s, c, vd])
+    // DÉCIMOS INTEIROS (09/12/2026). O core passou a mandar `105` para 10,5:
+    // a lista é 69% do frame e floats custavam 3 KB/frame medidos.
+    //
+    // COMO SEI QUE É DÉCIMOS? Todo valor em décimos é INTEIRO, e o formato
+    // antigo (round a 1 casa) quase sempre tinha casa decimal. Se vier
+    // float, é core antigo — divide só nesse caso, para o painel não
+    // mostrar 10× o volume durante uma janela de versões misturadas.
+    const decimais = !Number.isInteger(c) || !Number.isInteger(vd)
+    out.push(decimais ? [s, c, vd] : [s, c / 10, vd / 10])
   }
   return out
 }

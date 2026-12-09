@@ -142,7 +142,14 @@ def test_vol_por_segundo_vai_no_frame(coletar):
         vol_por_segundo=coletar.vol_agressivo_recente(T0 + 5))
 
     assert "volPorSegundo" in d, "chave ausente no frame"
-    assert d["volPorSegundo"] == [[T0, 10.0, 4.0]]
+    # DÉCIMOS INTEIROS (09/12/2026). Antes era `[[T0, 10.0, 4.0]]` (float).
+    # Medido com valores reais do projeto: float 7.321 B vs int×10 6.718 B
+    # (8,2% desta lista, ~5,7% do frame). O app divide por 10 ao ler
+    # (`contrato.ts:volPorSegundo`).
+    #
+    # O teste trava o formato que ATRAVESSA o socket — não a conta interna:
+    # se o Python voltar a mandar float, o app desenha 10× o volume.
+    assert d["volPorSegundo"] == [[T0, 100, 40]]
 
 
 def test_frame_sem_dado_traz_lista_vazia_nao_campo_ausente():

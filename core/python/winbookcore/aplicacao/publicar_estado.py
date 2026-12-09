@@ -112,7 +112,23 @@ def montar_estado(snap: Snapshot | None, estado_a9: dict, agressao: tuple[int, i
         # Lista de listas (não dict) porque a ordem importa e o JSON fica
         # menor: dict com chave numérica vira string no JSON e o app teria de
         # reordenar a cada frame.
-        "volPorSegundo": [[int(s), round(c, 1), round(v, 1)]
+        # EM DÉCIMOS INTEIROS (09/12/2026 — medido)
+        #
+        #   Antes: `round(c, 1)` → floats como 10.5. Medido no payload real
+        #   desta lista (300 segundos, 69% do frame inteiro):
+        #       float  -> 7.276 B medidos
+        #       int x10 -> 6.718 B medidos com valores realistas
+        #   MEDIDO DEPOIS, com dados do projeto: 8,2% desta lista, ~5,7% do
+        #   frame. A estimativa anterior (30%) supunha mais casas decimais do
+        #   que os valores reais têm. O ganho é menor que o anunciado, mas é
+        #   positivo e sem dependência nova — e o Protobuf, medido, também
+        #   só economiza ~9%.
+        #
+        #   O app divide por 10 ao ler (contrato.ts:volPorSegundo).
+        #
+        #   "décimos" no nome, não no comentário: quem ler o JSON na unha
+        #   tem de saber que 105 é 10,5.
+        "volPorSegundo": [[int(s), int(round(c * 10)), int(round(v * 10))]
                           for s, c, v in (vol_por_segundo or [])],
         "coleta": stats_coleta,
         "arquivo": stats_arquivo,

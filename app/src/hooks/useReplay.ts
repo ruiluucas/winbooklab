@@ -97,7 +97,11 @@ export function useReplay() {
     })();
   }, []);
 
+  /** Contador monotônico de requisições. Só a mais recente pinta. */
+  const seq = useRef(0);
+
   const abrirDia = useCallback(async (d: string) => {
+    seq.current += 1;   // trocar de dia invalida qualquer bloco em voo
     setCarregando(true);
     setErro(null);
     setBloco(null);
@@ -126,15 +130,29 @@ export function useReplay() {
     const chave = `${dia}/${b.arquivo}`;
     const emCache = cache.current.get(chave);
     if (emCache) {
+      // Mesmo no cache: a guarda vale, senão um clique seguido ao cache
+      // antigo pinta por cima do novo.
+      seq.current += 1;
       setBloco(b);
       setColunas(emCache);
       return;
     }
+    // GUARDA DE ORDEM (FASE 0, 09/12/2026)
+    //
+    //   `setColunas` só é aplicado se ESTA requisição ainda é a mais
+    //   recente. Sem a guarda, apertar → duas vezes rápido fazia o bloco
+    //   antigo chegar por último e a tela pintava o anterior — o usuário
+    //   clicava "próximo" e via o bloco de trás.
+    //
+    //   `seq` é `useRef` e não estado: incrementar não pode re-renderizar
+    //   nem reiniciar o callback.
+    const meu = ++seq.current;
     setCarregando(true);
     setErro(null);
     try {
       const cols = (await lerJson(dia, b.arquivo)) as Coluna[];
       cache.current.set(chave, cols);
+      if (meu !== seq.current) return;   // chegou tarde: descarta
       setBloco(b);
       setColunas(cols);
     } catch (e) {
