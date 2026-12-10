@@ -51,9 +51,9 @@ const PECAS = {
   },
   core: {
     rotulo: 'Core',
-    dica: 'Coletor + estratégia + WebSocket :8765 (docker compose).',
+    dica: 'Coletor + estratégia + canal TCP :8766 e SHM (docker compose).',
     script: null, subir: null, descer: null, statusScript: null,
-    porta: 8765,
+    porta: 8766,
   },
   db: {
     rotulo: 'Banco',
@@ -207,22 +207,85 @@ function matarWine() {
   });
 }
 
-async function sondaCore(porta = 8765, timeoutMs = 3000) {
+/** Le o estado do core pelo canal que o app usa: SHM, senao TCP.
+ *
+ * Antes esta sonda abria um WebSocket em :8765 — porta que deixou de existir
+ * quando o canal virou TCP/SHM. Resultado: o painel marcava o core como
+ * degradado com o core saudavel.
+ */
+async function sondaCore(porta = 8766, timeoutMs = 3000) {
+  const { LeitorSHM } = require('./leitor-shm.js');
+  const shm = new LeitorSHM(process.env.WBL_SHM_PATH || '/dev/shm/winbooklab');
+  if (shm.abrir()) {
+    const fim = Date.now() + timeoutMs;
+    const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    while (Date.now() < fim) {
+      const corpo = shm.ler();
+      if (corpo) {
+        shm.fechar();
+        return decodificarEstado(corpo);
+      }
+      Atomics.wait(sleeper, 0, 0, 20);
+    }
+    shm.fechar();
+    return null;
+  }
+  return sondaTcp(porta, timeoutMs);
+}
+
+/** Mesmo framing do canal: [u32 tamanho][u8 tipo][corpo], tipo 1 = estado. */
+function sondaTcp(porta, timeoutMs) {
+  const net = require('node:net');
   return new Promise((resolve) => {
-    const { WebSocket } = globalThis;
-    if (!WebSocket) { resolve(null); return; }
-    let vivo = true;
-    const fim = (r) => { if (!vivo) return; vivo = false; try { ws.close(); } catch {} resolve(r); };
-    let ws;
-    try { ws = new WebSocket(`ws://127.0.0.1:${porta}`); } catch { resolve(null); return; }
-    const t = setTimeout(() => fim(null), timeoutMs);
-    ws.onopen = () => {  };
-    ws.onerror = () => { clearTimeout(t); fim(null); };
-    ws.onmessage = (ev) => {
-      clearTimeout(t);
-      try { fim(JSON.parse(String(ev.data)).dados); } catch { fim(null); }
+    const s = net.createConnection({ host: '127.0.0.1', port: porta });
+    let buf = Buffer.alloc(0);
+    let fim = false;
+    const encerra = (r) => {
+      if (fim) return;
+      fim = true;
+      try { s.destroy() } catch { /* */ }
+      resolve(r);
     };
+    const t = setTimeout(() => encerra(null), timeoutMs);
+    s.once('connect', () => {
+      const tok = (process.env.WBL_WS_TOKEN || '').trim();
+      if (tok) s.write('T' + tok + '\n');
+    });
+    s.on('error', () => { clearTimeout(t); encerra(null) });
+    s.on('data', (d) => {
+      buf = Buffer.concat([buf, d]);
+      while (buf.length >= 5) {
+        const n = buf.readUInt32BE(0);
+        const tipo = buf.readUInt8(4);
+        if (buf.length < 5 + n) return;
+        const corpo = buf.subarray(5, 5 + n);
+        buf = buf.subarray(5 + n);
+        if (tipo !== 1) continue;
+        clearTimeout(t);
+        encerra(decodificarEstado(corpo));
+        return;
+      }
+    });
   });
+}
+
+/** Extrai os poucos campos que o painel mostra, sem depender do gerado. */
+function decodificarEstado(corpo) {
+  try {
+    const { winbook } = require('../src/nucleo/gerado/winbook.js');
+    const env = winbook.v1.Envelope.decode(new Uint8Array(corpo));
+    const e = env.estado;
+    if (!e) return null;
+    const num = (v) => (v && typeof v.toNumber === 'function' ? v.toNumber() : Number(v ?? 0));
+    return {
+      mid: e.mid ?? null,
+      ponte: e.ponte === true,
+      ponte_erro: e.ponte_erro ?? null,
+      coleta: e.coleta ? { n_tick: num(e.coleta.n_tick), n_snap: num(e.coleta.n_snap) } : null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function estado() {

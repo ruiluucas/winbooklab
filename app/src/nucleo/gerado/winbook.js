@@ -4440,6 +4440,9 @@ export const winbook = $root.winbook = (() => {
              * @instance
              */
             Coleta.prototype.reconexoes = null;
+            Coleta.prototype.latMed = null;
+            Coleta.prototype.latP95 = null;
+            Coleta.prototype.uptime = null;
 
             // OneOf field names bound to virtual getters and setters
             let $oneOfFields;
@@ -4583,6 +4586,12 @@ export const winbook = $root.winbook = (() => {
                 if (message.idadeBookS != null && $Object.hasOwnProperty.call(message, "idadeBookS"))
                     writer.uint32(/* id 14, wireType 1 =*/113).double(message.idadeBookS);
                 if (message.reconexoes != null && $Object.hasOwnProperty.call(message, "reconexoes"))
+                if (message.latMed != null && $Object.hasOwnProperty.call(message, "latMed"))
+                    writer.uint32(/* id 16, wireType 1 =*/129).double(message.latMed);
+                if (message.latP95 != null && $Object.hasOwnProperty.call(message, "latP95"))
+                    writer.uint32(/* id 17, wireType 1 =*/137).double(message.latP95);
+                if (message.uptime != null && $Object.hasOwnProperty.call(message, "uptime"))
+                    writer.uint32(/* id 18, wireType 1 =*/145).double(message.uptime);
                     writer.uint32(/* id 15, wireType 0 =*/120).uint64(message.reconexoes);
                 if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                     for (let i = 0; i < message.$unknowns.length; ++i)
@@ -4748,6 +4757,27 @@ export const winbook = $root.winbook = (() => {
                                 break;
                             message.reconexoes = reader.uint64();
                             message._reconexoes = "reconexoes";
+                            continue;
+                        }
+                    case 16: {
+                            if (wireType !== 1)
+                                break;
+                            message.latMed = reader.double();
+                            message._latMed = "latMed";
+                            continue;
+                        }
+                    case 17: {
+                            if (wireType !== 1)
+                                break;
+                            message.latP95 = reader.double();
+                            message._latP95 = "latP95";
+                            continue;
+                        }
+                    case 18: {
+                            if (wireType !== 1)
+                                break;
+                            message.uptime = reader.double();
+                            message._uptime = "uptime";
                             continue;
                         }
                     }

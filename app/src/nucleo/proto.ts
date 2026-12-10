@@ -49,24 +49,82 @@ function optNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+function campo(o: Record<string, unknown>, nome: string): unknown {
+  // O gerado expoe os campos em camelCase (latMed); a UI usa snake_case.
+  if (nome in o) return o[nome]
+  const camel = nome.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
+  return o[camel]
+}
+
+function numDe(x: unknown): number {
+  // Campos uint64 do protobufjs chegam como Long ({low, high}), nao como
+  // number. Toda contagem do estado passa por aqui.
+  if (typeof x === 'number') return Number.isFinite(x) ? x : 0
+  if (typeof x === 'string' && x.trim() !== '') {
+    const s = Number(x)
+    return Number.isFinite(s) ? s : 0
+  }
+  if (x && typeof x === 'object') {
+    const l = x as { toNumber?: () => number; low?: number; high?: number }
+    if (typeof l.toNumber === 'function') return l.toNumber()
+    if (typeof l.low === 'number') return l.low + (l.high ?? 0) * 4294967296
+  }
+  return 0
+}
+
 function ehColeta(v: unknown): T.EstadoWS['coleta'] {
   if (!v || typeof v !== 'object') return null
   const c = v as Record<string, unknown>
-  // Construtor protobuf põe os campos no protótipo: `'ticks' in c` é falso.
-  // O que vale é o valor — número > 0 em qualquer contador publicado.
-  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
-  const temDado = n(c.ticks) > 0 || n(c.snapshots) > 0
-    || n(c.n_tick) > 0 || n(c.n_snap) > 0
-    || n(c.rtt_p50_ms) > 0
-  return temDado ? (v as T.EstadoWS['coleta']) : null
+  // Contadores uint64 chegam como `Long` do protobufjs ({low, high}), nao
+  // como number. Devolver o objeto cru fazia o painel exibir "Long {...}"
+  // em vez do numero, entao tudo vira number aqui.
+  const tick = numDe(campo(c, 'ticks')) || numDe(campo(c, 'n_tick'))
+  const snap = numDe(campo(c, 'snapshots')) || numDe(campo(c, 'n_snap'))
+  const temDado = tick > 0 || snap > 0 || numDe(campo(c, 'rtt_p50_ms')) > 0
+    || numDe(campo(c, 'lat_p95')) > 0 || numDe(campo(c, 'uptime')) > 0
+
+  if (!temDado) return null
+
+  const erros = Array.isArray(campo(c, 'erros')) ? (campo(c, 'erros') as unknown[]).map(String) : []
+  const norma = {
+    ticks: tick,
+    snapshots: snap,
+    n_tick: numDe(campo(c, 'n_tick')) || tick,
+    n_snap: numDe(campo(c, 'n_snap')) || snap,
+    tick_ok: typeof campo(c, 'tick_ok') === 'boolean' ? campo(c, 'tick_ok') as boolean : undefined,
+    book_ok: typeof campo(c, 'book_ok') === 'boolean' ? campo(c, 'book_ok') as boolean : undefined,
+    idade_tick_s: numDe(campo(c, 'idade_tick_s')) || null,
+    idade_book_s: numDe(campo(c, 'idade_book_s')) || null,
+    rtt_p50_ms: numDe(campo(c, 'rtt_p50_ms')) || null,
+    rtt_p95_ms: numDe(campo(c, 'rtt_p95_ms')) || null,
+    lat_med: numDe(campo(c, 'lat_med')) || numDe(campo(c, 'rtt_p50_ms')) || null,
+    lat_p95: numDe(campo(c, 'lat_p95')) || numDe(campo(c, 'rtt_p95_ms')) || null,
+    uptime: numDe(campo(c, 'uptime')) || null,
+    reconexoes: numDe(campo(c, 'reconexoes')) || numDe(campo(c, 'n_reconexao')) || 0,
+    n_reconexao: numDe(campo(c, 'n_reconexao')) || numDe(campo(c, 'reconexoes')) || 0,
+    erros,
+  }
+  return norma as unknown as T.EstadoWS['coleta']
 }
 
 function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
   if (!v || typeof v !== 'object') return null
   const a = v as Record<string, unknown>
-  const temDado = Number(a.linhas) > 0 || Number(a.mb) > 0
-    || (typeof a.caminho === 'string' && a.caminho.length > 0)
-  return temDado ? (v as T.EstadoWS['arquivo']) : null
+  const linhas = numDe(a.linhas)
+  const mb = numDe(a.mb)
+  const caminho = typeof a.caminho === 'string' && a.caminho.length > 0 ? a.caminho : null
+  if (linhas <= 0 && mb <= 0 && !caminho) return null
+  return {
+    linhas,
+    mb,
+    caminho,
+    gravados: (a.gravados ?? {}) as Record<string, number>,
+    buffer: numDe(a.buffer),
+    decisoes: numDe(a.decisoes),
+    descartados: numDe(a.descartados),
+    erro: typeof a.erro === 'string' ? a.erro : null,
+    conectado: a.conectado === true,
+  } as unknown as T.EstadoWS['arquivo']
 }
 
 function paraEstado(d: Record<string, unknown>): T.EstadoWS {

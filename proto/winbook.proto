@@ -167,6 +167,13 @@ message Coleta {
   optional double idade_tick_s = 13;
   optional double idade_book_s = 14;
   optional uint64 reconexoes = 15;
+
+  // O coletor do core ja produz estes tres (coletar_snapshot.py) e o painel
+  // de captura os le. Sem eles no schema, o dado existe no core e some no
+  // caminho.
+  optional double lat_med = 16;
+  optional double lat_p95 = 17;
+  optional double uptime = 18;
 }
 
 message Arquivo {
