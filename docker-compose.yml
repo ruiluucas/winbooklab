@@ -44,6 +44,7 @@ services:
     volumes:
       - ./core:/app
       - ./scripts/health_core.py:/app/health_core.py:ro
+      - /dev/shm:/dev/shm
     user: "1000:1000"
     group_add:
       - "955"
@@ -61,6 +62,8 @@ services:
       WBL_ESTRATEGIA: ${WBL_ESTRATEGIA:-nenhuma}
       WBL_WS_HOST: ${WBL_WS_HOST:-127.0.0.1}
       WBL_TCP_PORT: ${WBL_TCP_PORT:-8766}
+      WBL_CANAL: ${WBL_CANAL:-tcp,shm}
+      WBL_SHM: ${WBL_SHM:-winbooklab}
       WBL_WS_TOKEN: ${WBL_WS_TOKEN:-}
     healthcheck:
       test:

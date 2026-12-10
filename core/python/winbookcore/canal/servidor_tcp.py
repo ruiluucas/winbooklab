@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 
 from .formato import (TIPO_ACK, TIPO_ERRO, TIPO_ESTADO, TIPO_HELLO, TIPO_PONG,
@@ -78,6 +79,9 @@ class ServidorTCP:
         self.porta = porta
         self.token = (token or "").strip()
         self.clientes: set[Conexao] = set()
+        self.shm = None          # CanalSHM, ligado quando WBL_CANAL inclui shm
+        self.canais = {c.strip() for c in
+                       os.getenv("WBL_CANAL", "tcp").split(",") if c.strip()}
         self.enviados = 0
         self.erros_envio = 0
         self.ultimo_frame = 0.0
@@ -87,6 +91,9 @@ class ServidorTCP:
         self._parar = asyncio.Event()
 
     async def iniciar(self):
+        if "shm" in self.canais:
+            from .shm import CanalSHM
+            self.shm = CanalSHM(os.getenv("WBL_SHM", "winbooklab")).abrir()
         self._servidor = await asyncio.start_server(
             self._aceitar, self.host, self.porta)
         self._tarefa_push = asyncio.create_task(self._push(), name="tcp-push")
@@ -197,22 +204,46 @@ class ServidorTCP:
     async def _push(self) -> None:
         while not self._parar.is_set():
             ini = time.monotonic()
-            if self.clientes:
-                try:
-                    dado = await asyncio.to_thread(self.provedor)
-                except Exception:  # noqa: BLE001
-                    log.exception("provedor falhou")
-                    dado = None
-                if dado is not None:
-                    for conn in list(self.clientes):
-                        self._manda_estado(conn, dado)
-                    self.ultimo_frame = time.time()
+            try:
+                dado = await asyncio.to_thread(self.provedor)
+            except Exception:  # noqa: BLE001
+                log.exception("provedor falhou")
+                dado = None
+            if dado is not None:
+                self._publica(dado)
             gasto = time.monotonic() - ini
             try:
                 await asyncio.wait_for(self._parar.wait(),
                                        timeout=max(0.0, INTERVALO_PUSH - gasto))
             except asyncio.TimeoutError:
                 pass
+
+    def _publica(self, dado: dict) -> None:
+        """Serializa uma vez e entrega a todos os canais ligados.
+
+        A SHM nao depende de ter cliente TCP: antes o push so rodava com
+        cliente conectado, entao um app que so lesse a SHM nunca receberia
+        nada.
+        """
+        try:
+            from winbookcore.servidor_ws import _bytes_proto
+            buf = _bytes_proto(dado)
+        except Exception:  # noqa: BLE001
+            log.exception("serializacao protobuf falhou")
+            for conn in list(self.clientes):
+                self._manda_json(conn, TIPO_ERRO, {"tipo": "erro", "msg": "serializacao"})
+            return
+
+        self.ultimo_frame = time.time()
+
+        if self.shm is not None:
+            self.shm.publicar(buf)
+
+        for conn in list(self.clientes):
+            if conn.enfileirar(TIPO_ESTADO, buf):
+                self.enviados += 1
+            else:
+                self.erros_envio += 1
 
     async def parar(self) -> None:
         self._parar.set()
@@ -233,8 +264,14 @@ class ServidorTCP:
             except Exception:  # noqa: BLE001
                 pass
             self._servidor = None
-        log.info("TCP parado (enviados=%d erros=%d)", self.enviados, self.erros_envio)
+        if self.shm is not None:
+            self.shm.fechar()
+            self.shm = None
+        log.info("canal parado (enviados=%d erros=%d)", self.enviados, self.erros_envio)
 
     def stats(self) -> dict:
-        return {"clientes": len(self.clientes), "enviados": self.enviados,
-                "erros_envio": self.erros_envio, "ultimo_frame": self.ultimo_frame}
+        s = {"clientes": len(self.clientes), "enviados": self.enviados,
+             "erros_envio": self.erros_envio, "ultimo_frame": self.ultimo_frame}
+        if self.shm is not None:
+            s["shm"] = self.shm.stats()
+        return s

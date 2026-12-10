@@ -18,6 +18,11 @@ export interface PonteTcp {
 
 interface GlobalTcp {
   tcp?: PonteTcp
+  shm?: {
+    abrir(caminho?: string): { ok: boolean; msg: string }
+    fechar(): void
+    stats(): Record<string, unknown>
+  }
 }
 
 export interface OpcoesTcp {
@@ -99,6 +104,21 @@ export class ClienteTcp {
     })
 
     this._muda('conectando')
+
+    // SHM primeiro: o core publica o mesmo frame protobuf nos dois canais,
+    // e a SHM nao depende de socket vivo.
+    const viaShm = (globalThis as unknown as GlobalTcp).shm
+    if (viaShm) {
+      const s = viaShm.abrir()
+      if (s.ok) {
+        this.pol.reset()
+        this._muda('conectado')
+        this.onLog('conectado via shm')
+        return
+      }
+      this.onLog('shm indisponivel: ' + s.msg)
+    }
+
     this.onLog(`abrindo tcp://${this.host}:${this.porta}`)
     const r = await ponte.abrir(this.host, this.porta, this.token)
     if (r.ok) {
@@ -134,6 +154,7 @@ export class ClienteTcp {
     this._soltar = null
     this._soltarFechou?.()
     this._soltarFechou = null
+    ;(globalThis as unknown as GlobalTcp).shm?.fechar()
     this._ponte()?.fechar()
     this._muda('desconectado')
   }

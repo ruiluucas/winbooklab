@@ -9,6 +9,7 @@
 
 const net = require('node:net');
 const { contextBridge, ipcRenderer } = require('electron');
+const { LeitorSHM } = require('./leitor-shm.js');
 
 const CAB = 5;
 const TIPO_ESTADO = 1;
@@ -91,6 +92,45 @@ function aoReceber(cb) {
   return () => { ouvintes.delete(cb) };
 }
 
+// ---- canal por memoria compartilhada ----------------------------------
+// O core escreve o mesmo frame protobuf do TCP em /dev/shm. Ler daqui nao
+// depende de socket: se a SHM estiver viva, o app recebe igual.
+let shm = null;
+let timerShm = null;
+let shmFalhas = 0;
+
+function abrirShm(caminho) {
+  fecharShm();
+  const l = new LeitorSHM(caminho);
+  if (!l.abrir()) {
+    shm = null;
+    return { ok: false, msg: l.stats().erro || 'shm indisponivel' };
+  }
+  shm = l;
+  shmFalhas = 0;
+  // Sondagem curta: a SHM nao avisa quando ha frame novo, entao perguntamos.
+  timerShm = setInterval(() => {
+    if (!shm) return;
+    const corpo = shm.ler();
+    if (corpo) {
+      for (const cb of ouvintes) {
+        try { cb({ tipo: TIPO_ESTADO, corpo }) } catch { /* */ }
+      }
+      shmFalhas = 0;
+    }
+  }, 5);
+  return { ok: true, msg: 'shm aberta' };
+}
+
+function fecharShm() {
+  if (timerShm) { clearInterval(timerShm); timerShm = null }
+  if (shm) { shm.fechar(); shm = null }
+}
+
+function statsShm() {
+  return shm ? shm.stats() : { aberta: false };
+}
+
 const ouvintesFechou = new Set();
 
 function aoFechar(cb) {
@@ -118,6 +158,7 @@ function portaMensagens(_e, porta) {
 
 ipcRenderer.on('tcp-porta', portaMensagens);
 contextBridge.exposeInMainWorld('tcp', { abrir, fechar, enviar, aoReceber, aoFechar, TIPO_ESTADO });
+contextBridge.exposeInMainWorld('shm', { abrir: abrirShm, fechar: fecharShm, stats: statsShm });
 
 contextBridge.exposeInMainWorld('tcpPorta', {
   pedir: () => new Promise((resolve) => {

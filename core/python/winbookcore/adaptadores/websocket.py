@@ -6,14 +6,16 @@ import os
 def _servidor_base():
     """Servidor do canal core -> app.
 
-    `WBL_CANAL=tcp` (padrao) usa raw TCP; `ws` mantem o WebSocket antigo,
-    util no vite dev/preview onde nao existe a ponte `window.tcp` do preload.
+    `WBL_CANAL` aceita mais de um, separado por virgula: `tcp,shm` publica nos
+    dois. `ws` mantem o WebSocket antigo, util no vite dev/preview onde nao
+    existe a ponte do preload.
     """
-    if os.getenv("WBL_CANAL", "tcp").strip().lower() == "ws":
-        from ..servidor_ws import ServidorWS
-        return ServidorWS
-    from ..canal.servidor_tcp import ServidorTCP
-    return ServidorTCP
+    canais = {c.strip().lower() for c in os.getenv("WBL_CANAL", "tcp").split(",")}
+    if canais & {"tcp", "shm"}:
+        from ..canal.servidor_tcp import ServidorTCP
+        return ServidorTCP
+    from ..servidor_ws import ServidorWS
+    return ServidorWS
 
 class PublicadorWS:
 
