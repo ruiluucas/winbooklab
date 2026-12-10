@@ -18,7 +18,7 @@ class Config(BaseSettings):
         default="/app/dados/intencoes.json", alias="WBL_INTENCOES")
 
     ws_host: str = Field(default="127.0.0.1", alias="WBL_WS_HOST")
-    ws_port: int = Field(default=8765, alias="WBL_WS_PORT_CONTAINER")
+    ws_port: int = Field(default=8765, alias="WBL_TCP_PORT")
     ws_max_msg_mb: int = Field(default=4, alias="WBL_WS_MAX_MSG")
 
     dsn: str | None = Field(default=None, alias="DSN")

@@ -60,7 +60,7 @@ services:
       MT5_ALLOW_TRADING: ${MT5_ALLOW_TRADING:-0}
       WBL_ESTRATEGIA: ${WBL_ESTRATEGIA:-nenhuma}
       WBL_WS_HOST: ${WBL_WS_HOST:-127.0.0.1}
-      WBL_WS_PORT_CONTAINER: ${WBL_WS_PORT:-8765}
+      WBL_TCP_PORT: ${WBL_TCP_PORT:-8766}
       WBL_WS_TOKEN: ${WBL_WS_TOKEN:-}
     healthcheck:
       test:

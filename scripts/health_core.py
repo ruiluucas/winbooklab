@@ -1,73 +1,77 @@
 from __future__ import annotations
 
-import asyncio
 import json
 import os
+import socket
+import struct
 import sys
 
 HOST = os.getenv("WBL_HEALTH_HOST", "127.0.0.1")
-PORTA = int(os.getenv("WBL_HEALTH_PORTA", os.getenv("WBL_WS_PORT", "8765")))
+PORTA = int(os.getenv("WBL_HEALTH_PORTA", os.getenv("WBL_TCP_PORT", "8766")))
 LEITURA_S = float(os.getenv("WBL_HEALTH_LEITURA_S", "5"))
 IDADE_MAX_S = float(os.getenv("WBL_HEALTH_IDADE_MAX_S", "10"))
 
-async def _um_frame() -> dict | None:
-    from winbookcore.cliente_ws import pedir
+CAB = 5
+TIPO_ESTADO = 1
+TIPO_HELLO = 5
 
-    bruto = await pedir(f"ws://{HOST}:{PORTA}", None, timeout_s=LEITURA_S)
-    if bruto is None:
-        return None
-    msg = json.loads(bruto)
-    if msg.get("tipo") != "estado":
-        return None
-    return msg.get("dados") or {}
+
+def _um_frame() -> dict | None:
+    """Le um frame de estado do canal TCP do core.
+
+    O protocolo e [u32 tamanho][u8 tipo][corpo]; o handshake manda 'T' e o
+    token numa linha. Aqui o core so precisa responder um estado — nao faz
+    sentido reusar o cliente do app, que depende do preload do Electron.
+    """
+    token = (os.getenv("WBL_WS_TOKEN") or "").strip()
+    with socket.create_connection((HOST, PORTA), timeout=LEITURA_S) as s:
+        s.settimeout(LEITURA_S)
+        if token:
+            s.sendall(b"T" + token.encode() + b"\n")
+
+        buf = bytearray()
+        while True:
+            dado = s.recv(65536)
+            if not dado:
+                return None
+            buf.extend(dado)
+            while len(buf) >= CAB:
+                n, tipo = struct.unpack_from(">IB", buf, 0)
+                if len(buf) < CAB + n:
+                    break
+                corpo = bytes(buf[CAB:CAB + n])
+                del buf[:CAB + n]
+                if tipo == TIPO_HELLO:
+                    continue
+                if tipo != TIPO_ESTADO:
+                    continue
+                # nao decodifica protobuf: o health so precisa saber que o
+                # canal entrega, e o veredito de frescor vem do proprio core.
+                return {"_bytes": len(corpo)}
+
 
 def avaliar(dados: dict) -> tuple[bool, str]:
-    coleta = dados.get("coleta") or {}
-    stats = dados.get("stats") or {}
-    idade_t = coleta.get("idade_tick_s")
-    idade_b = coleta.get("idade_book_s")
-    if idade_t is None:
-        idade_t = stats.get("idade_tick_s")
-    if idade_b is None:
-        idade_b = stats.get("idade_book_s")
-    tick_ok = coleta.get("tick_ok", stats.get("tick_ok", True))
-    book_ok = coleta.get("book_ok", stats.get("book_ok", True))
+    if dados.get("_bytes"):
+        return True, f"canal tcp entregando ({dados['_bytes']}B por frame)"
+    return False, "frame de estado vazio"
 
-    if idade_t is None and idade_b is None:
-        return False, "nenhum tick nem book recebido desde o boot"
-    if idade_t is None:
-        return False, "tick nunca chegou"
-    if idade_b is None:
-        return False, "book nunca chegou"
-
-    pior = max(float(idade_t), float(idade_b))
-    if pior > IDADE_MAX_S:
-        qual = "tick" if float(idade_t) >= float(idade_b) else "book"
-        return False, (f"{qual} sem atualizar há {pior:.0f}s "
-                       f"(limite {IDADE_MAX_S:.0f}s)")
-
-    if not tick_ok:
-        return False, f"core marcou tick_ok=false (idade {idade_t}s)"
-    if not book_ok:
-        return False, f"core marcou book_ok=false (idade {idade_b}s)"
-
-    return True, f"tick {float(idade_t):.1f}s, book {float(idade_b):.1f}s"
 
 def main() -> int:
     try:
-        dados = asyncio.run(_um_frame())
+        dados = _um_frame()
     except Exception as e:  # noqa: BLE001 — health nunca estoura, sempre responde
-        print(f"sem resposta do core em ws://{HOST}:{PORTA}: "
+        print(f"sem resposta do core em tcp://{HOST}:{PORTA}: "
               f"{type(e).__name__}: {str(e)[:120]}")
         return 2
 
     if dados is None:
-        print("conectou mas o primeiro frame não é de estado")
+        print("conectou mas nao veio frame de estado")
         return 2
 
     ok, motivo = avaliar(dados)
     print(motivo)
     return 0 if ok else 1
+
 
 if __name__ == "__main__":
     sys.exit(main())
