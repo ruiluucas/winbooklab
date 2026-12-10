@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMercado, useMercadoComVersao } from '../hooks/useMercado';
+import { GrupoPainel, Painel as PainelRes, AlcaPainel } from './ui/resizable';
 import { useConexao } from '../store/conexao';
 import { useGrafico } from '../store/grafico';
 import { Bookmap } from './Bookmap';
@@ -113,41 +114,47 @@ export function Layout({ config }: { config: ConfigApp }) {
         </div>
 
         {}
-        <div className="mx-auto w-full max-w-[420px] rounded-[10px] border border-panel-border bg-panel">
-          <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
-        </div>
-
-        <Painel>
-          <div className="mb-2.5 flex items-center gap-2">
-            <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
-              {}
-              <LayoutGrid className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
-              Bookmap <Info texto={DICA_BOOKMAP} />
-            </h2>
-            <span className="ml-auto font-mono text-[10px] text-panel-dim" data-testid="bookmap-status">
-              {colunas.length ? `${colunas.length} colunas` : '—'}
-            </span>
-          </div>
-          <div className="relative" ref={caixaBookmap}>
-            <Bookmap
-              colunas={colunas as Coluna[]}
-              versao={versaoBookmap}
-              janelaMin={janelaMin}
-              onJanelaChange={setJanela}
-              cadenciaMs={config.bm}
-              conectado={conectado}
-              onFaixa={aoMudarFaixa}
-            />
-            {}
-            {faixaPreco && (
-              <CamadaVP
-                micro={micro}
-                faixa={{ pMin: faixaPreco.pMin, pMax: faixaPreco.pMax, altura: faixaPreco.altura }}
-                largura={larguraBookmap}
-              />
-            )}
-          </div>
-        </Painel>
+        <GrupoPainel autoSave="wbl-livro-bookmap" className="min-h-0">
+          <PainelRes defaultSize="74" minSize="45">
+            <Painel>
+              <div className="mb-2.5 flex items-center gap-2">
+                <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
+                  {}
+                  <LayoutGrid className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
+                  Bookmap <Info texto={DICA_BOOKMAP} />
+                </h2>
+                <span className="ml-auto font-mono text-[10px] text-panel-dim" data-testid="bookmap-status">
+                  {colunas.length ? `${colunas.length} colunas` : '—'}
+                </span>
+              </div>
+              <div className="relative" ref={caixaBookmap}>
+                <Bookmap
+                  colunas={colunas as Coluna[]}
+                  versao={versaoBookmap}
+                  janelaMin={janelaMin}
+                  onJanelaChange={setJanela}
+                  cadenciaMs={config.bm}
+                  conectado={conectado}
+                  onFaixa={aoMudarFaixa}
+                />
+                {}
+                {faixaPreco && (
+                  <CamadaVP
+                    micro={micro}
+                    faixa={{ pMin: faixaPreco.pMin, pMax: faixaPreco.pMax, altura: faixaPreco.altura }}
+                    largura={larguraBookmap}
+                  />
+                )}
+              </div>
+            </Painel>
+          </PainelRes>
+          <AlcaPainel aria-label="Redimensionar bookmap e livro" />
+          <PainelRes defaultSize="26" minSize="14" maxSize="45">
+            <div className="h-full rounded-[10px] border border-panel-border bg-panel">
+              <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
+            </div>
+          </PainelRes>
+        </GrupoPainel>
 
         {metricas
           ? <Metricas posicao={metricas.posicao} pernadas={metricas.pernadas} alvo={metricas.alvo} stop={metricas.stop} stats={metricas.stats} />
