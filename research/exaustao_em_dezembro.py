@@ -1,42 +1,3 @@
-"""Teste cego da Exaustão v2 sobre 08/12 — a célula de dezembro que faltava.
-
-POR QUE ESTE SCRIPT EXISTE (08/12/2026)
-
-    A tabela de comparação de estratégias tinha dezembro VAZIO, porque só se
-    olharam os replays salvos (que são da A9). O banco tem os 1.438.634 ticks
-    brutos de 08/12 — o gatilho da Exaustão nunca foi exercitado sobre eles.
-
-    Este script roda a mecânica CONGELADA de `MECANICA-EXAUSTAO.md`:
-        uma posição por vez
-        barreira fixa -25 / +50   (STOP_TECNICO / ALVO_PTS do motor)
-        horizonte 240 s
-        custo 5,06 (só taxas — CUSTO_SEM_SPREAD)
-        mfe / mae registrados por trade
-
-    Nada aqui é otimização: a geometria e o custo vêm das constantes do motor
-    e do domínio. O script mede, não escolhe.
-
-ANTES DE RODAR: O BUG QUE ZERAVA TUDO
-
-    `carrega_book` filtrava o ASK em 5..9 (formato do coletor antigo); o
-    coletor grava 10..19. Sem ASK, `pivot_book` devolvia 0 linhas e o gatilho
-    nunca avaliava. Corrigido em 08/12/2026 (ver `test_book_mapeamento_lados`).
-    Se este script devolver 0 eventos, CONFIRME que o book tem os dois lados
-    antes de concluir "sem sinal".
-
-QUEBRA POR REGIME
-
-    `a favor` / `contra`: se o gatilho disparou na direção da perna que
-    precedeu a exaustão, ou contra ela.
-
-    razão de liquidez > 1,5 / <= 1,5: agressão dominante sobre a oposta nos
-    2 s do evento. A Exaustão v2 foi desenhada sobre "agressão secou" — se o
-    resultado só aparece de um lado da razão, o gatilho depende de liquidez,
-    não de exaustão.
-
-USO
-    DSN='...' python research/exaustao_em_dezembro.py
-"""
 from __future__ import annotations
 
 import datetime
@@ -51,8 +12,7 @@ sys.path.insert(0, os.path.join(RAIZ, "research"))
 import motor_v2_microestrutura as M  # noqa: E402
 
 DIA = "2026-12-08"
-CUSTO = None    # preenchido em `principal` a partir do domínio
-
+CUSTO = None
 
 def _carrega():
     cur = M.conecta().cursor()
@@ -65,9 +25,7 @@ def _carrega():
             "'0 eventos' por falta de dado, não por falta de sinal.")
     return ticks, book
 
-
 def _roda(s, eventos) -> list[dict]:
-    """Uma posição por vez, barreira fixa, mfe/mae por trade."""
     trades: list[dict] = []
     ocupado_ate = None
     idx = s.index
@@ -76,7 +34,7 @@ def _roda(s, eventos) -> list[dict]:
     for ev in eventos:
         t0 = ev["ts"]
         if ocupado_ate is not None and t0 <= ocupado_ate:
-            continue                      # UMA POSIÇÃO POR VEZ
+            continue
         direcao = ev["lado"]
         p0 = ev["mid"]
         fim = t0 + datetime.timedelta(seconds=M.HORIZONTE_S)
@@ -106,14 +64,12 @@ def _roda(s, eventos) -> list[dict]:
         ocupado_ate = idx[min(i0 + k, len(idx) - 1)]
     return trades
 
-
 def _razao(s, ev) -> float | None:
     r = s.iloc[ev["i"]]
     c, v = float(r["agr_2s_c"]), float(r["agr_2s_v"])
     if min(c, v) <= 0:
         return None
     return max(c, v) / min(c, v)
-
 
 def _resumo(nome: str, tr: list[dict]) -> None:
     if not tr:
@@ -126,7 +82,6 @@ def _resumo(nome: str, tr: list[dict]) -> None:
     print(f"  {nome:22s}  n={len(tr):3d}  bruto={sum(t['bruto'] for t in tr):+8.1f}"
           f"  liq={sum(p):+8.1f}  acerto={100*ac/len(p):5.1f}%"
           f"  mfe_med={statistics.median(mfe):+6.1f}  mae_med={statistics.median(mae):+6.1f}")
-
 
 def principal() -> int:
     global CUSTO
@@ -178,7 +133,6 @@ def principal() -> int:
 
     print("\n  QUEBRA POR REGIME")
     _resumo("todos", tr)
-    # a favor / contra: a entrada foi na direção do movimento anterior?
     favor, contra = [], []
     for t, e in zip(tr, [e for e in ev][:len(tr)]):
         r = s.iloc[e["i"]]
@@ -201,7 +155,6 @@ def principal() -> int:
     print("LEMBRETE: um dia não sustenta conclusão. Isto preenche a célula de")
     print("dezembro para COMPARAR com novembro, não para aprovar nada.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

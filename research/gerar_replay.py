@@ -1,37 +1,3 @@
-"""Gera um dia de REPLAY para o app a partir do banco (08/12/2026).
-
-O QUE O APP ESPERA (medido em `app/data/replay/20261126/`, não suposto)
-
-    indice.json
-      dia, symbol, gerado, origem
-      refDia   : {poc, hvn[], lvn[]}      -- perfil do dia (Volume Profile)
-      perfilDev: [{ts, poc, hvn[], lvn[]}] -- perfil a cada ~2 min
-      blocos   : [{arquivo, inicio, fim, label, colunas, celulas,
-                   precoMin, precoMax, kb}]
-      trades   : []                        -- eventos marcados
-
-    bloco_XX.json  -> uma LISTA de colunas (uma por segundo):
-      {ts, mid, celulas: [[lado, preco, volume], ...], compra, venda}
-        lado 1 = ask, 2 = bid (convenção MT5, ver dominio/lado.py)
-
-O QUE ESTE GERADOR ADICIONA
-    Os `trades` são os eventos de absorção e exaustão de
-    `research/conta_absorcao_exaustao.py`, marcados para ver no gráfico.
-
-    ATENÇÃO: o controle (`controle_absorcao.py`) mostrou que absorção dispara
-    MAIS em horários sorteados que no dado real (433 vs 157), e exaustão é
-    indistinguível (percentil 85%). Os marcadores são VISUALIZAÇÃO do
-    detector, não sinal aprovado.
-
-ESTRUTURA (07/12/2026)
-    Cada etapa é uma função — `_snapshots`, `_eventos`, `_colunas`,
-    `_perfil_dev`, `_blocos` — para a `principal()` caber em
-    `max-statements = 60` do `pyproject.toml`. Arquivo novo nasce abaixo do
-    limite; não entra na lista de dívida do Ruff.
-
-USO
-    DSN='...' python research/gerar_replay.py
-"""
 from __future__ import annotations
 
 import bisect
@@ -58,14 +24,7 @@ BLOCO_MIN = 30
 SAIDA = os.path.join(RAIZ, "app", "data", "replay", DIA)
 TZ = datetime.timezone(datetime.timedelta(hours=-3))
 
-
 def _volume_profile(pares: list[tuple[float, float]]):
-    """POC, HVN e LVN do perfil por preço.
-
-    `pares` = (preço, volume). POC é o nível de maior volume; HVN acima de 70%
-    do pico; LVN abaixo de 30%. Os cortes ficam num lugar só, para o perfil do
-    dia e o de desenvolvimento usarem a mesma régua.
-    """
     if not pares:
         return 0.0, [], []
     por_preco: dict[float, float] = defaultdict(float)
@@ -82,9 +41,7 @@ def _volume_profile(pares: list[tuple[float, float]]):
     lvn = [p for p in precos if por_preco[p] <= 0.3 * pico]
     return float(poc), hvn, lvn
 
-
 def _snapshots(brutos) -> list[Snapshot]:
-    """Agrupa as linhas de `book` em `Snapshot` com ladder ordenado."""
     por_snap: dict[int, list] = defaultdict(list)
     ts_snap: dict[int, datetime.datetime] = {}
     for t_recv, ts, lado, nivel, preco, vol in brutos:
@@ -105,9 +62,7 @@ def _snapshots(brutos) -> list[Snapshot]:
                                   bid=bid, ask=ask, ladder=ladder))
     return snaps
 
-
 def _eventos(ticks, snaps, zonas) -> list[dict]:
-    """Absorção e exaustão no formato `trades` do replay."""
     snap_ts = [s.ts.timestamp() for s in snaps]
     ofi_hist: deque = deque()
 
@@ -183,18 +138,7 @@ def _eventos(ticks, snaps, zonas) -> list[dict]:
         agressao_antes = v_compra + v_venda
     return eventos
 
-
 def _colunas(ticks, snaps) -> list[dict]:
-    """Uma coluna por segundo: mid, book do topo e agressão da fita.
-
-    Aceita duas formas de `ticks`:
-        (ts, last, volume, compra, venda)   <- consulta com lado_inferido
-        (ts, last, volume, lado)            <- consulta só com o lado
-
-    As duas aparecem em scripts diferentes deste diretório; normalizar aqui
-    evita que cada chamador repita a conversão (e é o bug que apareceu em
-    08/12/2026: `ValueError: expected 5, got 4`).
-    """
     colunas: dict[int, dict] = {}
 
     def _celula(seg: int) -> dict:
@@ -225,9 +169,7 @@ def _colunas(ticks, snaps) -> list[dict]:
                         for lado, preco, v in s.ladder]
     return [colunas[k] for k in sorted(colunas)]
 
-
 def _perfil_dev(ticks) -> list[dict]:
-    """Perfil acumulado a cada ~2 min."""
     if not ticks:
         return []
     proximo = ticks[0][0].timestamp() + 120
@@ -242,9 +184,7 @@ def _perfil_dev(ticks) -> list[dict]:
             proximo += 120
     return saida
 
-
 def _blocos(ordenadas: list[dict], destino: str) -> list[dict]:
-    """Fatia as colunas em blocos de BLOCO_MIN e grava cada um."""
     os.makedirs(destino, exist_ok=True)
     for velho in os.listdir(destino):
         if velho.endswith(".json"):
@@ -280,7 +220,6 @@ def _blocos(ordenadas: list[dict], destino: str) -> list[dict]:
             idx += 1
         ini_ep = b
     return blocos
-
 
 def principal() -> int:
     print("lendo do banco...", flush=True)
@@ -340,7 +279,6 @@ def principal() -> int:
     print(f"  POC {poc:.0f} | HVN {len(hvn)} | LVN {len(lvn)}")
     print("=" * 60)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

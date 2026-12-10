@@ -1,33 +1,3 @@
-"""Antes vs Depois das travas de entrada no replay de 08/12.
-
-O QUE COMPARA
-
-    A9 EXATO como era (as três flags desligadas) contra A9 com as travas
-    ligadas. Mesmo dia, mesmos dados, mesma latência de 100 ms, mesmo custo.
-    A única diferença é `a9.FILTRO_DIRECIONAL`, `a9.FILTRO_INSTANTANEO` e
-    `a9.EXIGIR_NIVEL_VP`.
-
-COMO AS FLAGS SÃO DESLIGADAS
-
-    `a9.decisao_entrada` e as funções de trava leem a flag do MÓDULO
-    `dominio.a9`, que as importou de `parametros` no import. Trocar em
-    `parametros` depois do import não teria efeito — é o mesmo tropo do
-    `TETO_ESPERA_S` da ponte, que já custou um bug. Aqui se troca no módulo
-    `a9` de fato, que é o que a função lê em tempo de chamada.
-
-    (`sessao._bloqueado_por_travas` também lê `a9.FILTRO_*`, então a troca
-    vale para os dois lugares.)
-
-O QUE SE QUER VER
-
-    - quantos trades sobrevivem
-    - se #30, #37 e #42 (os citados na auditoria) desaparecem, e o que
-      aconteceu com os pontos deles
-    - se o resultado líquido melhora ou piora
-
-USO
-    DSN='...' python research/ab_travas_a9.py [--data 2026-12-08]
-"""
 from __future__ import annotations
 
 import argparse
@@ -43,34 +13,20 @@ from winbookcore.dominio import a9  # noqa: E402
 from winbookcore.dominio.parametros import CUSTO_SEM_SPREAD  # noqa: E402
 
 CUSTO = float(CUSTO_SEM_SPREAD)
-#: trades citados na auditoria visual de 08/12
 ALVOS = (10, 19, 30, 37, 42)
 
-
 def roda(data: str, travas: bool):
-    """Roda a A9 no dia. Devolve (trades, sessao)."""
-    # troca efetiva no módulo que as funções leem em tempo de chamada
     a9.FILTRO_DIRECIONAL = travas
     a9.FILTRO_INSTANTANEO = travas
     a9.EXIGIR_NIVEL_VP = travas
 
-    # `_roda_a9` espera `ticks_cru` (tuplas com o LADO no campo 4) e `snaps`
-    # como objetos `Snapshot` — não o pivot do livro. Usar a pivotada como
-    # `ticks` faz `_roda_a9` ler a string do nome da coluna como `s.ts`
-    # (AttributeError: 'str' object has no attribute 'ts').
-    #
-    # `_le_banco()` não recebe dia: usa `INI`/`FIM` do módulo. Por isso este
-    # script é de UM dia — o mesmo do `gerar_replay_a9`.
     ticks_cru, brutos = R._le_banco()
     snaps = R._snapshots(brutos)
     sessao = R._roda_a9(ticks_cru, snaps)
     return list(sessao.trades), sessao
 
-
 def linhas(trades):
-    """(ts_abertura, direcao, entrada, bruto) por trade, na ordem de execução."""
     return [(t["abre"], t["direcao"], t["entrada"], t["bruto"]) for t in trades]
-
 
 def resumo(trades) -> dict:
     if not trades:
@@ -81,7 +37,6 @@ def resumo(trades) -> dict:
     return {"n": len(br), "bruto": sum(br) / len(br),
             "liq": sum(liq) / len(liq), "total": sum(liq),
             "acerto": 100.0 * sum(1 for x in liq if x > 0) / len(liq)}
-
 
 def principal() -> int:
     ap = argparse.ArgumentParser()
@@ -103,7 +58,6 @@ def principal() -> int:
               f"  bruto={m['bruto']:+7.2f}/op  líquido={m['liq']:+7.2f}/op"
               f"  total={m['total']:+9.1f}")
 
-    # ── o que aconteceu com os trades citados
     print()
     print("=" * 82)
     print("TRADES CITADOS NA AUDITORIA (índice = ordem de execução, base 1)")
@@ -128,7 +82,6 @@ def principal() -> int:
             c = "(não existe)"
         print(f"{k:>4d} | {s:>34s} | {c:>30s}")
 
-    # ── comparação por instante de entrada (não por índice, que muda)
     print()
     print("MESMOS INSTANTES — a entrada em cada ts sobreviveu?")
     ts_sem = {(ts, d): br for ts, d, _e, br in ls}
@@ -149,7 +102,6 @@ def principal() -> int:
     print("O que importa é o LÍQUIDO. Filtrar perdedor sobe; filtrar ganhador dói.")
     print("=" * 82)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

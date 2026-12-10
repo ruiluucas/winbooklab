@@ -1,17 +1,3 @@
-"""Pipeline completo com ponte falsa + Postgres real.
-
-Prova o desenho de ponta a ponta SEM MT5 aberto:
-
-    ponte RPyC falsa --> Coletor (2 threads) --> Estado --> SessaoA9
-                                                        --> ServidorWS (cliente Python)
-                                                        --> Gravador --> Postgres
-
-O que NAO prova: o MT5 de verdade (ver tests/test_integracao.py, que roda
-quando a ponte real esta viva). O que prova: todo o codigo do core, incluindo
-serializacao RPyC e escrita no banco.
-
-    cd core && python -m pytest tests/test_pipeline.py -q -s
-"""
 import asyncio
 import json
 import os
@@ -20,11 +6,6 @@ import time
 
 import pytest
 
-# MARCADO `lento` (03/12/2026) — medido em --durations=50.
-#   Este arquivo consome tempo por ESPERA (sleep/timeout/subprocesso)
-#   ou por laço O(n^2) provando a mesma propriedade muitas vezes.
-#   Continua rodando por padrão; o marker só permite a suíte rápida:
-#       pytest -m "not lento"
 pytestmark = pytest.mark.lento
 
 AQUI = os.path.dirname(__file__)
@@ -34,33 +15,26 @@ sys.path.insert(0, AQUI)
 from ponte_falsa import PonteFalsa  # noqa: E402
 from winbookcore.banco import Gravador  # noqa: E402
 from winbookcore.adaptadores.coletor import Coletor  # noqa: E402
-# SessaoA9 é o sucessor do MotorA9 (removido em 01/12/2026).
 from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.servidor_ws import ServidorWS, valida_modo  # noqa: E402
 
 SIMB = "WINZ26"
 
-
 def _porta_livre():
-    """Porta efemera: portas fixas colidiam entre arquivos de teste em paralelo
-    e com execucoes anteriores que ainda nao morreram (OSError: Address in use)."""
     import socket
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
-
 @pytest.fixture(scope="module")
 def porta_fake():
     return _porta_livre()
-
 
 @pytest.fixture(scope="module")
 def ponte(porta_fake):
     p = PonteFalsa(porta=porta_fake, preco=172_000.0).iniciar()
     yield p
     p.parar()
-
 
 @pytest.fixture
 def coletor(ponte, porta_fake):
@@ -70,8 +44,6 @@ def coletor(ponte, porta_fake):
     yield c
     c.parar()
 
-
-# --------------------------------------------------------------- coletor
 def test_coletor_le_book_de_10_niveis_da_ponte(coletor):
     t0 = time.time()
     while coletor.estado.snapshot is None and time.time() - t0 < 3:
@@ -81,23 +53,18 @@ def test_coletor_le_book_de_10_niveis_da_ponte(coletor):
     assert len(snap.ladder) == 10
     assert snap.bid < snap.ask
     assert snap.mid == (snap.bid + snap.ask) / 2
-    # `estado.ladder` saiu (02/12): fonte única é o snapshot.
     assert len(coletor.estado.snapshot.ladder_por_nivel()) == 10
     print(f"\n[coletor] primeiro snapshot em {(time.time()-t0)*1000:.0f} ms, mid {snap.mid}")
-
 
 def test_coletor_pollea_a_cerca_de_100ms(coletor):
     time.sleep(1.2)
     n = coletor.estado.n_snap
-    # 1,2 s a 10 Hz = ~12; aceita folga larga (maquina carregada)
     assert 5 <= n <= 30, f"{n} snapshots em 1,2 s"
     st = coletor.estado.stats()
     print(f"\n[coletor] {n} snaps em 1,2 s | lat med {st['lat_med']} ms p95 {st['lat_p95']} ms")
     assert st["n_tick"] >= 1
 
-
 def test_latencia_do_estado_em_memoria_e_microssegundos(coletor):
-    """O ponto do desenho: estrategia le da memoria, nao do banco."""
     time.sleep(0.5)
     motor = SessaoA9(SIMB)
     motor.ligar("paper")
@@ -108,7 +75,6 @@ def test_latencia_do_estado_em_memoria_e_microssegundos(coletor):
     us = (time.perf_counter() - t0) / 200 * 1e6
     print(f"\n[latencia] {us:.1f} us por leitura de mid da memoria")
     assert us < 500, f"leitura levou {us:.0f} us"
-
 
 def test_estrategia_enxerga_zonas_do_dado_vivo(coletor):
     time.sleep(1.5)
@@ -126,8 +92,6 @@ def test_estrategia_enxerga_zonas_do_dado_vivo(coletor):
     assert e["pernadas"] >= 0
     print(f"\n[estrategia] mid {e['mid']} zonas {len(e['zonas'])} pernadas {e['pernadas']}")
 
-
-# ------------------------------------------------------------------- WS
 def test_ws_entrega_estado_e_aceita_comandos(coletor):
     from winbookcore.cliente_ws import sessao
 
@@ -142,10 +106,6 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
             return {
                 "ts": snap.ts.timestamp() if snap else time.time(),
                 "mid": snap.mid if snap else None,
-                # Usa o `snap` já capturado acima. Reler `estado.snapshot` aqui
-                # era o padrão de leitura dupla que a remoção de
-                # `estado.ladder` foi feita para eliminar: dois instantes
-                # diferentes no mesmo dict.
                 "ladder": ([[l, p, v] for (l, p), v in
                             snap.ladder_por_nivel().items()]
                            if snap else []),
@@ -189,12 +149,10 @@ def test_ws_entrega_estado_e_aceita_comandos(coletor):
     assert all(len(x) == 3 for x in d["ladder"])
     assert isinstance(d["pernadas"], int)
     assert isinstance(d["ts"], float)
-    # servidor RECUSA real sem confirmacao e aceita com CONFIRMO
     assert out["acks"][0]["ok"] is False, out["acks"][0]
     assert out["acks"][1]["ok"] is True, out["acks"][1]
     print(f"\n[ws] {len(out['estados'])} estados, ladder {len(d['ladder'])}; "
           f"real sem confirmacao -> {out['acks'][0]['msg']}")
-
 
 def test_ws_push_tem_cadencia_de_100ms(coletor):
     from winbookcore.cliente_ws import sessao
@@ -228,15 +186,12 @@ def test_ws_push_tem_cadencia_de_100ms(coletor):
     print(f"\n[ws] {len(stamps)} frames/s, gap mediano {med:.0f} ms")
     assert 70 <= med <= 160, f"cadencia fora do alvo: {med:.0f} ms"
 
-
-# ---------------------------------------------------------------- banco
 @pytest.fixture
 def dsn():
     d = os.getenv("DATABASE_URL") or os.getenv("DSN")
     if not d:
         pytest.skip("sem DATABASE_URL/DSN")
     return d
-
 
 def test_gravador_grava_lote_e_conta(coletor, dsn):
     import psycopg2
@@ -271,9 +226,7 @@ def test_gravador_grava_lote_e_conta(coletor, dsn):
     assert snaps >= 1
     print(f"\n[banco] {n} linhas de book, {snaps} snapshots, {niveis} niveis - apagadas")
 
-
 def test_gravador_nao_bloqueia_quando_banco_cai(dsn):
-    """Banco ruim: produtor nao pode travar. Buffer tem teto e descarta."""
     from winbookcore.dominio.mercado import Snapshot
     from datetime import datetime
 
@@ -287,15 +240,13 @@ def test_gravador_nao_bloqueia_quando_banco_cai(dsn):
         dur = time.perf_counter() - t0
         st = g.stats()
         assert dur < 2.0, f"produtor bloqueou: {dur:.2f}s"
-        assert st["erro"] is not None          # banco certamente falhou
+        assert st["erro"] is not None
         assert st["conectado"] is False or st["erro"]
         print(f"\n[banco-off] 2000 snapshots em {dur*1000:.0f} ms, erro registrado")
     finally:
         g.parar()
 
-
 def test_buffer_respeita_teto():
-    """Teto de linhas: o mais antigo sai, o contador registra o descarte."""
     from winbookcore.dominio.mercado import Snapshot
     from datetime import datetime
 
@@ -308,15 +259,7 @@ def test_buffer_respeita_teto():
     assert arq == 50, arq
     assert g.descartados == 150, g.descartados
 
-
-# ------------------------------------------------- regressao: lote perdido
 def test_lote_unico_nao_e_perdido(dsn):
-    """REGRESSAO: `_corta()` sacava o lote antes de decidir gravar.
-
-    Com uma unica linha e intervalo de lote ainda nao vencido, `tem_lote` era
-    False e a linha ja tinha saido do buffer — sumia sem erro, sem descarte.
-    Medido antes do fix: 1 linha enviada, buffer 0, gravados 0, banco 0.
-    """
     import psycopg2
     from datetime import datetime
 

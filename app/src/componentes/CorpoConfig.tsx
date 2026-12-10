@@ -5,7 +5,7 @@ import { CAD_BOOKMAP, CAD_GRAFICO, DICA_WS, MEMORIAS, TIMEFRAMES, WS_VALIDO, typ
 
 export interface CorpoConfigProps {
   rascunho: ConfigApp;
-  /** "conectado"/"conectando"/"desconectado" — só para a linha de estado. */
+
   conexao: string;
   urlAtual: string;
   mudar: <K extends keyof ConfigApp>(k: K, v: ConfigApp[K]) => void;
@@ -17,16 +17,12 @@ const Secao = ({ children }: { children: string }) => (
   <div className="mb-1.5 mt-4 text-[10px] uppercase tracking-[.9px] text-panel-dim first:mt-0">{children}</div>
 );
 
-/** Campos do dialog, na ordem do index.html original. */
 export function CorpoConfig({ rascunho, conexao, urlAtual, mudar, salvar, aviso }: CorpoConfigProps) {
   const ok = conexao === 'conectado';
   return (
     <div className="px-[18px] py-4">
       <Secao>Conexão</Secao>
-      {/* `Input` do shadcn: a aparência do campo tem um dono só. Antes eram 6
-          classes repetidas aqui; duas cópias divergem na terceira edição.
-          `font-mono` fica porque é endereço de socket — o usuário confere
-          caractere por caractere. */}
+      {}
       <Campo rotulo="Endereço do WebSocket" dica="o core roda em container; esta porta vem mapeada" info={DICA_WS}>
         {(id) => (
           <Input

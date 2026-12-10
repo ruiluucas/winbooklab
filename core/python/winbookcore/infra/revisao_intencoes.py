@@ -1,29 +1,10 @@
-"""Revisão das intenções pendentes no boot — sem reenviar nada.
-
-POR QUE (02/12/2026 — P0.1)
-    Diário sem leitura é arquivo morto. O valor está em o BOOT perguntar: "há
-    ordem que tentei e nunca soube o desfecho?". Se houver, o estado virtual
-    pode estar divergente da corretora desde antes do reinício.
-
-POR QUE NÃO REENVIA
-    Com resultado desconhecido, o retry pode DUPLICAR a posição. Fechar ou
-    abrir exposição assim é decisão de operador, olhando a corretora — não de
-    um `for` no boot. Aqui só se detecta e se deixa visível.
-"""
 from __future__ import annotations
 
 import logging
 
 log = logging.getLogger("core.revisao_intencoes")
 
-
 def _revisa_intencoes_pendentes(app) -> list:
-    """Consulta a corretora sobre intenções sem desfecho. Devolve as achadas.
-
-    Nunca levanta: uma revisão que falha não pode impedir o boot. O que se
-    ganha é visibilidade; o pior desfecho aqui é "não deu para verificar",
-    que é dito explicitamente no estado.
-    """
     decidir = getattr(app, "decidir", None)
     diario = getattr(decidir, "diario", None) if decidir else None
     sessao = getattr(app, "sessao", None)
@@ -35,16 +16,6 @@ def _revisa_intencoes_pendentes(app) -> list:
     except Exception as e:  # noqa: BLE001
         log.error("[boot] nao consegui ler intencoes pendentes: %s", e)
         return []
-    # P0 (09/12/2026) — DIÁRIO LIMPO NÃO SIGNIFICA CONTA ZERADA.
-    #
-    #   Antes: `if not pendentes: return []`. Se o processo caía DEPOIS do
-    #   retcode 10009 e ANTES de `diario.atualizar`, existia posição real
-    #   aberta na corretora, o diário estava limpo, e o core subia com
-    #   `posicao=None`. A próxima entrada abria uma SEGUNDA posição —
-    #   exposição dobrada, invisível, sem nenhum erro.
-    #
-    #   Só a corretora sabe se há posição. Perguntar sempre é o único jeito
-    #   de trocar "não sei" por "sei". O custo é uma chamada no boot.
     executor = getattr(decidir, "executor", None)
     consulta = getattr(executor, "posicoes", None) if executor else None
     abertas = None
@@ -56,9 +27,6 @@ def _revisa_intencoes_pendentes(app) -> list:
             abertas = None
 
     if abertas is None:
-        # Não deu para conferir. Dizer isso é melhor que assumir zerado.
-        # Com pendentes, a mensagem fala delas; sem pendentes, a conta
-        # inteira está às cegas — e isso também tem de aparecer.
         sessao.estado_indeterminado = {
             "etapa": ",".join(sorted({p.etapa for p in pendentes})),
             "erro": (f"{len(pendentes)} intencao(oes) sem desfecho no reinicio"
@@ -76,14 +44,6 @@ def _revisa_intencoes_pendentes(app) -> list:
         return pendentes
 
     if abertas:
-        # POSIÇÃO ABERTA NA CORRETORA QUE O CORE NÃO CONHECE (09/12/2026).
-        #
-        #   Dois casos, mesma gravidade, mensagens diferentes:
-        #   (a) havia intenção pendente → provavelmente executou e a resposta
-        #       se perdeu;
-        #   (b) NÃO havia — o crash engoliu a escrita do diário. É o P0: antes
-        #       desta correção o boot nem chegava a perguntar.
-        #   Em ambos NÃO se envia nada; marca para o operador olhar.
         if pendentes:
             etapa = ",".join(sorted({p.etapa for p in pendentes}))
             erro = f"{len(pendentes)} intencao(oes) pendente(s)"
@@ -109,16 +69,9 @@ def _revisa_intencoes_pendentes(app) -> list:
         log.error("[boot] %s", sessao.ultimo_erro)
         return pendentes
 
-    # Corretora sem posição aberta E diário limpo: o caso normal de boot.
-    # Não há o que revisar e NÃO se escreve erro — mensagem de boot normal
-    # vira ruído permanente no painel (o operador lê "0 ordens sem desfecho"
-    # toda vez que sobe).
     if not pendentes:
         return []
 
-    # Corretora sem posição aberta: as pendentes não viraram posição.
-    # NÃO se assume "falharam" — pode ter aberto e fechado (aí só o histórico
-    # diria). Fecha como indeterminada, que é a leitura honesta.
     for p in pendentes:
         try:
             if p.estado == "criada":

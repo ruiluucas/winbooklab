@@ -4,7 +4,7 @@ import { fmt, fmtP, fmtSinal } from './formato';
 
 export interface PosicaoVista {
   entrada: number;
-  direcao: number; // > 0 compra, < 0 venda
+  direcao: number;
   alvoPreco?: number | null;
   stopPreco?: number | null;
 }
@@ -38,7 +38,6 @@ function Tile({ rotulo, info, children }: { rotulo: string; info: string; childr
 
 const valor = 'font-mono text-[16px] font-semibold tracking-[-.5px]';
 
-/** 6 tiles da estratégia. Só o `total` muda de cor, e só quando há trade. */
 export function Metricas({ posicao, pernadas, alvo, stop, stats }: MetricasProps) {
   const pos = posicao;
   const corPos = pos ? (pos.direcao > 0 ? 'text-bid' : 'text-ask') : 'text-panel-dim';

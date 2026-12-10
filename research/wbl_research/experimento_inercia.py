@@ -1,25 +1,3 @@
-"""H-2026-11-19 — filtro de inércia (MM curta) e saída por inércia no A9.
-
-MEDE, NÃO ESCOLHE
-    Para cada combinação (janela, limiar, sair_por_inércia) roda o A9 embrulhado
-    sobre as MESMAS sessões, com o MESMO perfil de execução, e reporta:
-    trades, pontos líquidos, R/operação, acertos, vetos e saídas por inércia.
-    O baseline é o A9 literal na mesma sessão — a diferença permitida é só a
-    hipótese.
-
-    Não há "melhor parâmetro" no relatório sem o portão: a tabela mostra o
-    bruto, e o veredito só sai com amostra suficiente (`portao.avalia`).
-    Varredura sobre 1 sessão = brinquedo, e o relatório diz isso.
-
-DUAS FONTES, DE PROPÓSITO (pedido do dono em 19/11)
-    --fonte pesquisa : `wbl-db` (book + tick de 16 a 18/11)
-    --fonte hoje     : banco da captura de 19/11 (book_seg + tick)
-    --fonte ambas    : as duas juntas, marcando a sessão de cada trade.
-
-USO
-    WBL_RESEARCH_DSN=postgresql://postgres:...@127.0.0.1:5435/mercado \
-      ../.venv/bin/python -m wbl_research.experimento_inercia --fonte ambas
-"""
 from __future__ import annotations
 
 import argparse
@@ -36,28 +14,21 @@ from .runner import RunnerDeExecucao
 from .estrategias.a9 import EstrategiaA9
 from .estrategias.a9_inercia import EstrategiaA9Inercia
 
-# Varredura: janelas em snapshots (~100 ms) -> 10 s, 30 s, 60 s
 JANELAS = (20, 50, 100)
-LIMIARES = (0.0, 0.25, 0.5, 1.0)      # pts por snapshot
+LIMIARES = (0.0, 0.25, 0.5, 1.0)
 SAIR = (False, True)
-
 
 def _carrega(fonte: str) -> dict:
     from .mercado.banco import carrega_sessao, listar_sessoes, _dsn
 
     if fonte in ("pesquisa", "ambas"):
         dsn = os.getenv("WBL_RESEARCH_DSN") or os.getenv("DATABASE_URL")
-        # `--so-dia` restringe a varredura a UMA sessão (hoje). Rodar a
-        # varredura inteira em cima de sessões misturadas esconde de onde vem
-        # o ganho (e o teste de hoje, sozinho, não mede 3 dias).
         alvo = os.getenv("WBL_RESEARCH_SO_DIA")
         ids = [alvo] if alvo else listar_sessoes(dsn)
         dados = {sid: carrega_sessao(sid, dsn) for sid in ids}
     else:
         dados = {}
     if fonte in ("hoje", "ambas"):
-        # O banco da captura usa o MESMO schema do core (book + tick), então
-        # o carregador de sessões serve: só muda o DSN.
         dsn_hoje = os.getenv("WBL_RESEARCH_DSN_HOJE")
         if not dsn_hoje:
             raise SystemExit("--fonte hoje exige WBL_RESEARCH_DSN_HOJE")
@@ -68,7 +39,6 @@ def _carrega(fonte: str) -> dict:
     if not dados:
         raise SystemExit("nenhuma sessão carregada")
     return dados
-
 
 def _roda(estrategia, dados, perfil):
     r = RunnerDeExecucao(perfil).roda(estrategia, dados)
@@ -91,13 +61,11 @@ def _roda(estrategia, dados, perfil):
                     for x in t],
     }
 
-
 def _por_sessao(trades):
     ids = sorted({x.sessao_id for x in trades})
     for sid in ids:
         g = [x for x in trades if x.sessao_id == sid]
         yield sid, sum(x.pontos_liquidos for x in g), len(g)
-
 
 def roda_varredura(dados: dict, perfil: PerfilDeExecucao) -> dict:
     base = _roda(EstrategiaA9(), dados, perfil)
@@ -113,7 +81,6 @@ def roda_varredura(dados: dict, perfil: PerfilDeExecucao) -> dict:
     return {"baseline": base, "linhas": linhas,
             "sessoes": sorted(dados),
             "perfil": asdict(perfil)}
-
 
 def imprime(s: dict) -> None:
     b = s["baseline"]
@@ -148,7 +115,6 @@ def imprime(s: dict) -> None:
         print(f"\nATENÇÃO: {n_sess} sessão(ões). O portão exige 20 — este número "
               "é bruto e NÃO aprova nada (docs/RESEARCH.md).")
 
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fonte", choices=("pesquisa", "hoje", "ambas"),
@@ -164,7 +130,6 @@ def main(argv: list[str] | None = None) -> int:
                       indent=2, ensure_ascii=False)
         print(f"\njson: {a.json}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

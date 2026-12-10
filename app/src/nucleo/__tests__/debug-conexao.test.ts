@@ -1,4 +1,4 @@
-// DIAGNOSTICO temporario: ClienteWS contra o mock real na 8765.
+
 import { test } from 'vitest'
 import { ClienteWS } from '../reconexao'
 

@@ -1,31 +1,9 @@
-// EstadoVazio.tsx — o "igual" das telas em que NÃO há dado.
-//
-// O PROBLEMA (pedido de 04/12/2026: "deixar os avisos de coisas vazias ou
-// desconectadas mais bonitinhos")
-//
-//   Cada painel inventava o próprio jeito de dizer "não tenho nada": três
-//   caixas, três tamanhos de respiro, três tons. E o texto solto não dizia se
-//   aquilo era TRANSITÓRIO (vai chegar), DEGRADADO (chega mal) ou PERMANENTE
-//   (nunca vai chegar) — que é a única pergunta que o operador faz diante de
-//   um painel vazio.
-//
-// A REGRA
-//   1. Um componente só, com ícone + título + explicação curta.
-//   2. O TOM carrega o significado. Ele é a informação, não a decoração.
-//   3. Título sempre; texto e ação opcionais.
-//   4. `papel="dica"` é o estilo discreto de rodapé, para painel que já
-//      existe (o do stack) — sem virar card dentro de card.
+
+
 import type { LucideIcon } from 'lucide-react';
 
 export type TomVazio = 'neutro' | 'warn' | 'bad' | 'ok';
 
-/**
- * Cores por tom. `titulo` pinta o texto principal; `anel` é o aro da caixa.
- *
- * `neutro` = vai chegar (aguardando). `warn` = chegando mal, desatualizado.
- * `bad` = falhou, não vai chegar sozinho. `ok` = vazio porque é o esperado
- * (ex.: nenhuma posição aberta) — não é problema.
- */
 export const TOM_VAZIO: Record<TomVazio, { titulo: string; anel: string; icone: string }> = {
   neutro: { titulo: 'text-panel-dim', anel: 'border-panel-border', icone: 'text-panel-dim/70' },
   warn: { titulo: 'text-warn', anel: 'border-warn/30', icone: 'text-warn/70' },
@@ -43,13 +21,13 @@ export function EstadoVazio({
   className = '',
   ...resto
 }: {
-  /** Ícone do lucide. Obrigatório: é o que dá o "olhar" consistente. */
+
   icone: LucideIcon;
   titulo: string;
-  /** Uma frase. Sem ponto final — é rótulo, não parágrafo. */
+
   texto?: string;
   tom?: TomVazio;
-  /** `painel` = caixa própria; `dica` = rodapé discreto dentro de um painel. */
+
   papel?: 'painel' | 'dica';
   acao?: { rotulo: string; aoClicar: () => void };
   className?: string;

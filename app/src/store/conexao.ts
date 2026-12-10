@@ -1,8 +1,5 @@
-// conexao.ts — o lado do WebSocket: estado do socket, log e envio de comandos.
-//
-// Separado de `mercado.ts` de propósito: o frame que chega a 10 Hz muda DADO
-// (mercado), enquanto `conexao` só muda em evento (abriu, caiu, reconectou,
-// comando enviado). Misturar os dois faria todo painel depender do socket.
+
+
 import { create } from 'zustand';
 import type { Comando } from '../nucleo/operacao';
 
@@ -14,15 +11,6 @@ export interface LinhaLog {
   readonly texto: string;
 }
 
-/**
- * Comando que o app manda pelo mesmo socket. O core recusa "real" sem confirmacao.
- *
- * REENVOLVE O TIPO DO NUCLEO. Existiam DUAS definicoes de `Comando`: esta
- * (cmd: 'ligar' | 'parar') e a de `nucleo/operacao.ts`. Elas divergiram na hora
- * de acrescentar `historico`, e o TypeScript passou a recusar o pedido de
- * histórico por incompatibilidade de união — o mesmo dado tinha dois tipos.
- * Agora ha uma fonte: `nucleo/operacao`.
- */
 export type { Comando };
 
 const LOG_MAX = 120;
@@ -44,9 +32,6 @@ interface ConexaoState {
   limparLog: () => void;
 }
 
-// O push é a 10 Hz: `contarRecebida` roda em toda mensagem, mas só grava no
-// store quando algo visível muda (`ultimaMensagem` no 2º decimal é o teto).
-// Sem isso cada frame re-renderizaria a titlebar.
 const PASSO_LATENCIA_MS = 100;
 
 function horaBrt(): string {
@@ -77,7 +62,7 @@ export const useConexao = create<ConexaoState>()((set, get) => ({
   contarRecebida: (agora) => {
     const { ultimaMensagem } = get();
     if (agora - ultimaMensagem < PASSO_LATENCIA_MS) {
-      // contador barato: só o número, sem arrastar o array de log
+
       set({ recebidas: get().recebidas + 1 });
       return;
     }
@@ -95,14 +80,12 @@ export const useConexao = create<ConexaoState>()((set, get) => ({
   limparLog: () => set({ log: [] }),
 }));
 
-/** O socket real. Fica fora do store: zustand guarda dado, não handle de I/O. */
 let socket: WebSocket | null = null;
 
 export function registrarSocket(ws: WebSocket | null): void {
   socket = ws;
 }
 
-/** Manda um comando pelo socket aberto. `false` = não havia conexão. */
 export function enviar(cmd: Comando): boolean {
   if (!socket || socket.readyState !== WebSocket.OPEN) return false;
   socket.send(JSON.stringify(cmd));
@@ -111,15 +94,6 @@ export function enviar(cmd: Comando): boolean {
   return true;
 }
 
-// ---- RESPOSTAS DE COMANDO (ack) -------------------------------------------
-// O contrato do WS tem dois tipos de frame: `estado` (push de 10 Hz) e `ack`
-// (resposta a um comando). Só o `estado` era tratado, então uma resposta como
-// a de `historico` — que traz centenas de candles — era descartada em silêncio
-// e o gráfico ficava vazio sem erro nenhum.
-//
-// Quem pede um comando registra um handler e o desregistra ao desmontar. O
-// handler recebe o objeto inteiro e decide pelo `cmd`. Vários podem coexistir
-// (histórico, ligar, parar) sem se pisar.
 type HandlerAck = (msg: Record<string, unknown>) => void;
 const handlersAck = new Set<HandlerAck>();
 
@@ -128,9 +102,8 @@ export function registrarAck(fn: HandlerAck): () => void {
   return () => { handlersAck.delete(fn); };
 }
 
-/** Chamado pelo `processar` quando chega frame `tipo: "ack"`. */
 export function despacharAck(msg: Record<string, unknown>): void {
   for (const fn of handlersAck) {
-    try { fn(msg); } catch { /* um handler quebrado não derruba os outros */ }
+    try { fn(msg); } catch {  }
   }
 }

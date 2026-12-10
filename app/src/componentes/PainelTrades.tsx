@@ -16,31 +16,17 @@ export interface TradeVista {
 
 export interface PainelTradesProps {
   trades: readonly TradeVista[];
-  /** `stats` do push: n, mediana, acerto. Usado só na linha de status. */
+
   n?: number;
   mediana?: number;
   sigma?: number | null;
-  /** Quantos trades caber na lista (o original mostrava 12). */
+
   limite?: number;
 }
 
 const DICA =
   'Trades fechados na sessão do core, o mais recente em cima.\nMais novo primeiro · duração em segundos';
 
-/**
- * Tabela de trades.
- *
- * POR QUE VIROU <table> E NÃO <pre> COM padStart
- *   O <pre> alinhava porque a fonte é mono — mas para o navegador era um bloco
- *   de texto corrido: leitor de tela lia as colunas emendadas, não havia
- *   cabeçalho de coluna, e cada ajuste de largura era conta de string no JS
- *   (`String(x).padStart(7)`). Com <table>, o alinhamento é do navegador,
- *   `th scope=col` dá o cabeçalho ao leitor de tela, e número alinha à direita
- *   com `tabular-nums` (dígito de largura fixa, sem o `padStart`).
- *
- *   O `data-testid="trades-out"` continua igual porque o smoke lê o texto
- *   daqui; o formato de colunas mudou de padding para alinhamento real.
- */
 export function PainelTrades({ trades, n, mediana, sigma, limite = 12 }: PainelTradesProps) {
   const lista = trades.slice(-limite).reverse();
   const total = n ?? trades.length;
@@ -53,7 +39,7 @@ export function PainelTrades({ trades, n, mediana, sigma, limite = 12 }: PainelT
     <section className="panel min-w-0 rounded-[10px] border border-panel-border bg-panel p-3.5">
       <div className="mb-2.5 flex items-center gap-2">
         <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
-          {/* Receipt: cada linha do painel é um comprovante de operação. */}
+          {}
           <Receipt className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
           Últimos trades
           <Info texto={DICA} />

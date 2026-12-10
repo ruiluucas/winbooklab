@@ -1,20 +1,5 @@
-// proto.ts — decodificador Protobuf do canal core → app.
-//
-// CONTRATO ÚNICO: proto/winbook.proto. O JSON que este arquivo consome
-// (`proto/winbook.json`) é GERADO do .proto, nunca escrito à mão.
-//
-// POR QUE EXISTE
-//   Medido em 09/12/2026: o frame JSON médio é 10.605 B, e o app DESCARTA
-//   ~87% dele (`contrato.estado` não lê microestrutura, volPorSegundo,
-//   coleta, arquivo nem motor). O Protobuf não resolve isso sozinho — o
-//   ganho de bytes é só 1,09×. O que ele resolve é CONTRATO: schema
-//   versionado, `optional` que distingue `null` de `0`, `sequencia` que
-//   detecta gap de frames (hoje o app só percebe `onclose`).
-//
-// REGRA DE OURO
-//   A saída deste módulo é o MESMO shape que `contrato.ts:estado()`.
-//   Se divergir, os painéis quebram em silêncio — foi o que aconteceu com
-//   `direcao` string vs int no replay.
+
+
 import * as protobuf from 'protobufjs'
 import contratoJson from '../../../proto/winbook.json'
 import type * as T from './tipos'
@@ -22,19 +7,12 @@ import type * as T from './tipos'
 const root = protobuf.Root.fromJSON(contratoJson as protobuf.INamespace)
 const Envelope = root.lookupType('winbook.v1.Envelope')
 
-/** Versão que este cliente sabe ler. Recusa envelope com versao maior. */
 export const VERSAO_SUPORTADA = 1
 
 export type Decodificado =
   | { tipo: 'estado'; estado: T.EstadoWS; sequencia: number }
   | { tipo: 'outro'; sequencia: number }
 
-/**
- * Decodifica um frame binário. `null` quando não dá para confiar no frame.
- *
- * Nunca lança: um frame corrompido não pode derrubar o canal inteiro. O
- * chamador trata `null` como "descarta e conta", igual ao caminho JSON.
- */
 export function decodificar(buf: ArrayBuffer | Uint8Array): Decodificado | null {
   let env: Record<string, unknown>
   try {
@@ -47,8 +25,6 @@ export function decodificar(buf: ArrayBuffer | Uint8Array): Decodificado | null 
   const versao = Number(env.versao ?? 0)
   if (versao > VERSAO_SUPORTADA) return null
 
-  // int64 chega como Long do protobufjs; converter para number é seguro
-  // para sequência e epoch em segundos (bem abaixo de 2^53).
   const sequencia = Number(env.sequencia ?? 0)
 
   const corpo = env.estado as Record<string, unknown> | undefined
@@ -58,27 +34,18 @@ export function decodificar(buf: ArrayBuffer | Uint8Array): Decodificado | null 
   return { tipo: 'estado', estado: paraEstado(corpo), sequencia }
 }
 
-/** décimos → pontos. O inverse exato de `_d()` do lado Python. */
 function pts(v: unknown): number | null {
   if (v === null || v === undefined) return null
   const n = Number(v)
   return Number.isFinite(n) ? n / 10 : null
 }
 
-/** `optional` ausente = não sei. O protobufjs omite a chave quando não set. */
 function optNum(v: unknown): number | null {
   if (v === null || v === undefined) return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
 
-/**
- * Converte `Estado` do proto para o shape que os painéis já consomem.
- *
- * Cada campo espelha `contrato.ts:estado()`. Onde o JSON usava `null`, o
- * proto usa ausência — e é por isso que `optional` importa: `0.0` medido e
- * "não medido" são coisas diferentes, e aqui elas continuam diferentes.
- */
 function paraEstado(d: Record<string, unknown>): T.EstadoWS {
   const ladder: T.Ladder = Array.isArray(d.ladder)
     ? (d.ladder as Array<Record<string, unknown>>).map((n) => [

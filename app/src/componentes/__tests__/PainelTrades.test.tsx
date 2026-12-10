@@ -1,11 +1,5 @@
-// PainelTrades.test — o painel agora é <table>, não <pre> com padStart.
-//
-// POR QUE O TESTE MUDOU
-//   Antes ele lia `trades-out.textContent` e conferia `entrada\s+saida\s+pnl`
-//   (espaços do padStart). Com <table>, o textContent emenda as células sem
-//   separador — o alinhamento deixou de ser string e passou a ser do navegador.
-//   Medir por `role` e por texto de célula é medir o que o operador e o leitor
-//   de tela recebem, e continua valendo se o layout mudar.
+
+
 import { render, screen, within } from '../../teste/setup';
 import { describe, expect, it } from 'vitest';
 import { PainelTrades } from '../PainelTrades';
@@ -25,14 +19,13 @@ describe('PainelTrades', () => {
   it('é uma tabela com cabeçalho de coluna e mais novo primeiro', () => {
     render(<PainelTrades trades={trades} n={2} mediana={30} sigma={12.4} />);
     const tabela = screen.getByRole('table');
-    // Cabeçalho de coluna de verdade: é o que o leitor de tela usa para dizer
-    // "pnl: -40" em vez de ler um bloco de texto corrido.
+
     for (const nome of ['entrada', 'saída', 'pnl', 'motivo', 'dur']) {
       expect(within(tabela).getByRole('columnheader', { name: nome })).toBeInTheDocument();
     }
-    const linhas = within(tabela).getAllByRole('row').slice(1); // sem o cabeçalho
+    const linhas = within(tabela).getAllByRole('row').slice(1);
     expect(linhas.length).toBe(2);
-    // O mais RECENTE (último do array) vem primeiro.
+
     expect(linhas[0]).toHaveTextContent('-40');
     expect(linhas[0]).toHaveTextContent('stop');
     expect(linhas[0]).toHaveTextContent('12 s');
@@ -52,7 +45,7 @@ describe('PainelTrades', () => {
     render(<PainelTrades trades={muitos} n={20} />);
     const linhas = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(linhas.length).toBe(12);
-    // O último do array (i=19) é o mais recente e aparece primeiro.
+
     expect(linhas[0]).toHaveTextContent('19 s');
   });
 

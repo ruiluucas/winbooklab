@@ -1,25 +1,3 @@
-"""Portão de aprovação — a parte que recusa.
-
-A SPEC DIZ: "essa capacidade de rejeitar estratégias ruins é tão importante
-quanto encontrar uma boa".
-
-Este módulo é construído para dizer NÃO. Um portão que só sabe aprovar não é
-portão. Cada critério devolve um `Veto` com o motivo, e o veredito padrão na
-dúvida é REPROVAR — nunca "aprovar com ressalvas".
-
-POR QUE A AMOSTRA INSUFICIENTE REPROVA (e não passa com aviso)
-    Com 3 sessões de dados não existe base de cauda. Aprovar seria afirmar
-    uma probabilidade de ruína que os dados não sustentam. O portão exige
-    `MIN_SESSOES` e `MIN_TRADES` e reprova abaixo disso, mesmo que o lucro
-    seja grande — porque lucro grande em amostra pequena é justamente o
-    ruído que a spec quer impedir.
-
-DEFLAÇÃO POR MÚLTIPLOS TESTES
-    Buscar 200 combinações e escolher a melhor infla a estatística. O portão
-    exige que o resultado sobreviva a uma correção pelo número de tentativas
-    do JOURNAL (não do último plano): a busca é contínua e o denominador é
-    tudo que já foi tentado.
-"""
 from __future__ import annotations
 
 import math
@@ -27,9 +5,8 @@ from dataclasses import dataclass, field
 
 MIN_SESSOES = 20
 MIN_TRADES = 100
-MIN_R = 0.10          # expectativa líquida mínima em R por operação
-MIN_T = 2.0           # estatística t mínima crua (antes da deflação)
-
+MIN_R = 0.10
+MIN_T = 2.0
 
 @dataclass(frozen=True)
 class Veto:
@@ -39,26 +16,19 @@ class Veto:
     def __str__(self) -> str:
         return f"[{self.criterio}] {self.motivo}"
 
-
 @dataclass
 class Evidencia:
-    """Tudo que o portão pode olhar. Campos ausentes = veto."""
 
     n_sessoes: int
     n_trades: int
     expectancia_r: float
     desvio_r: float
-    mc: object | None = None                # ResultadoMonteCarlo
-    limites: object | None = None           # LimitesDeRisco
+    mc: object | None = None
+    limites: object | None = None
     tentativas_declaradas: int = 1
-    resultado_vs_baseline: float | None = None   # delta em R/operação
+    resultado_vs_baseline: float | None = None
     regime_estavel: bool | None = None
-    #: Média de R POR SESSÃO (uma entrada por pregão). É a unidade correta
-    #: do t: trades do mesmo dia não são independentes (FASE 0, 09/12/2026).
-    #: `None` = quem chamou não agregou por sessão — cai no cálculo antigo,
-    #: que é registrado como observação para não passar despercebido.
     medias_por_sessao: list[float] | None = None
-
 
 @dataclass
 class Veredito:
@@ -74,31 +44,20 @@ class Veredito:
             linhas += ["observações:", *[f"  - {o}" for o in self.observacoes]]
         return "\n".join(linhas)
 
-
 def _t_estatistica(media: float, desvio: float, n: int) -> float:
     if n < 2 or desvio <= 0:
         return 0.0
     return media / (desvio / math.sqrt(n))
 
-
 def limiar_deflacionado(t_cru: float, tentativas: int) -> float:
-    """Limiar t exigido depois de `tentativas` tentativas de busca.
-
-    Aproximação conservadora ao ajuste de múltiplos testes (família
-    Bonferroni-normal): para `k` tentativas, o máximo de `k` normais padrão
-    tem média ~sqrt(2·ln k). Exigimos superar esse máximo esperado do ruído.
-    """
     if tentativas <= 1:
         return t_cru
     return max(t_cru, math.sqrt(2.0 * math.log(tentativas)))
 
-
 def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa: PLR0912
-    """Aplica todos os critérios. Qualquer veto reprova."""
     vetos: list[Veto] = []
     obs: list[str] = []
 
-    # 6 — amostra suficiente para concluir algo estatisticamente.
     if ev.n_sessoes < MIN_SESSOES:
         vetos.append(Veto(
             "amostra_sessoes",
@@ -110,18 +69,6 @@ def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa:
             f"{ev.n_trades} operações; o mínimo é {MIN_TRADES}. Com menos, "
             "a expectativa medida é dominada por ruído de amostra."))
 
-    # 1 — expectativa líquida positiva com incerteza avaliada.
-    #
-    # UNIDADE DO t (correção de 09/12/2026, FASE 0)
-    #   Antes: `_t_estatistica(expectancia, desvio, n_TRADES)`. Trades do
-    #   mesmo pregão compartilham regime e caminho de preço; tratá-los como
-    #   amostras independentes infla o t em ~√(n_trades/n_sessoes) — com 65
-    #   trades numa sessão, até ~8×. Foi assim que um "alpha +0,65" apareceu
-    #   e sumiu com n grande.
-    #
-    #   Agora a unidade é a SESSÃO, quando quem chama agregou. Sem a série,
-    #   usa-se o cálculo antigo MAS isso vira observação explícita: um
-    #   número inflado não pode passar em silêncio.
     obs_unidade = ""
     if ev.medias_por_sessao:
         n_s = len(ev.medias_por_sessao)
@@ -162,7 +109,6 @@ def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa:
                    f"{ev.tentativas_declaradas} tentativas "
                    f"(limiar {t_necessario:.2f})")
 
-    # 5 — sobrevivência (Monte Carlo dentro dos limites).
     if ev.mc is None:
         vetos.append(Veto("montecarlo", "sem simulação de sobrevivência. "
                                          "Caixa-preta não passa."))
@@ -188,13 +134,11 @@ def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa:
                 "margem", f"folga mínima {mc.folga_margem_minima:.2f}x < "
                           f"{lim.folga_margem_min:.2f}x exigido"))
 
-    # 2 — consistência entre períodos/regimes.
     if ev.regime_estavel is False:
         vetos.append(Veto(
             "regime", "resultado não se sustenta entre os períodos "
                       "avaliados."))
 
-    # 7 — contribuição incremental sobre a baseline.
     if exigir_baseline:
         if ev.resultado_vs_baseline is None:
             vetos.append(Veto(
@@ -208,7 +152,6 @@ def avalia(ev: Evidencia, *, exigir_baseline: bool = True) -> Veredito:  # noqa:
                 "baseline; não é contribuição."))
 
     return Veredito(aprovado=not vetos, vetos=vetos, observacoes=obs)
-
 
 __all__ = ["Evidencia", "Veredito", "Veto", "avalia", "limiar_deflacionado",
            "MIN_SESSOES", "MIN_TRADES"]

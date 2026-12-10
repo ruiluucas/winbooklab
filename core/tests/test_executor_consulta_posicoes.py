@@ -1,16 +1,3 @@
-"""O guardião recebe o EXECUTOR: ele precisa saber consultar posições.
-
-POR QUE (03/12/2026 — defeito medido ao vivo)
-    `posicoes()` e `negocios()` estavam só em `FonteMT5`. O guardião recebe o
-    `ExecutorMT5`, então `getattr(executor, "posicoes")` devolvia None.
-
-    Efeito no painel real: `risco.permitido = false` com
-    `fonte = "indisponivel"`, apesar de a ponte estar saudável
-    (`last_error = Success`). A proteção bloqueava tudo — silenciosamente
-    errada, mas pelo menos fechada.
-
-    Este teste falha se a delegação sumir.
-"""
 from __future__ import annotations
 
 import sys
@@ -21,9 +8,7 @@ sys.path.insert(0, str(CORE / "python"))
 
 from winbookcore.adaptadores.mt5 import ExecutorMT5  # noqa: E402
 
-
 class FonteFalsa:
-    """Imita `FonteMT5`: só os métodos de consulta e a ordem."""
 
     def __init__(self, posicoes=None, deals=None):
         self._pos = list(posicoes or [])
@@ -35,21 +20,17 @@ class FonteFalsa:
     def negocios(self, de, ate, symbol=None):
         return [dict(d) for d in self._deals]
 
-
 def test_executor_delega_posicoes():
     ex = ExecutorMT5(FonteFalsa(posicoes=[{"ticket": 1, "volume": 1.0}]))
     assert ex.posicoes() == [{"ticket": 1, "volume": 1.0}], (
         "ExecutorMT5 nao sabe consultar posicoes — o guardiao conclui "
         "'P&L indisponivel' com a ponte saudavel")
 
-
 def test_executor_delega_negocios():
     ex = ExecutorMT5(FonteFalsa(deals=[{"ticket": 9, "profit": -10.0}]))
     assert ex.negocios(0, 1) == [{"ticket": 9, "profit": -10.0}]
 
-
 def test_guarda_nao_fica_cego_com_executor_real():
-    """A ligação que importa: guardião + executor de verdade."""
     from winbookcore.aplicacao.guardiao_risco import (
         MAGIC_WINBOOKLAB,
         GuardiaoDeRisco,

@@ -1,22 +1,5 @@
-// useCanvas — canvas imperativo dentro do React, fora do ciclo de render.
-//
-// POR QUE ESTE HOOK EXISTE
-//   O canvas do bookmap (e o de qualquer painel pesado) nao pode ser um
-//   `useEffect` que redesenha a cada state: o push do WS chega a 10 Hz e um
-//   setState por mensagem re-renderizaria a arvore inteira. Aqui o React so
-//   reserva o elemento; quem pinta e um laco rAF com throttle proprio, que le a
-//   ref do dado "mais novo" a cada frame. Nenhum render acontece durante o
-//   desenho.
-//
-// CONTRATO
-//   `pintar(ctx, w, h)` roda no maximo 1x por `cadenciaMs` e so apos
-//   `invalidar()`: mensagem marcadora e barata, desenho limitado pela cadencia.
-//
-// DPR E RESIZE
-//   `redimensionar()` ajusta canvas.width/height para `clientWidth*dpr` e faz
-//   `setTransform(dpr,0,0,dpr,0,0)`; o laco trata a tela em CSS px, como o
-//   `Bookmap.desenhar` original. O ResizeObserver substitui o
-//   `window.addEventListener('resize')` antigo.
+
+
 import { useCallback, useEffect, useRef } from 'react';
 import { desenho } from '../superficie';
 
@@ -28,9 +11,9 @@ export type Pintar = (
 
 export interface CanvasHandle {
   ref: React.RefObject<HTMLCanvasElement | null>;
-  /** Marca que ha dado novo; o proximo frame dentro da cadencia pinta. */
+
   invalidar: () => void;
-  /** Pinta agora, ignorando o throttle (clique, hover, troca de janela). */
+
   forcar: () => void;
 }
 
@@ -41,8 +24,7 @@ export function useCanvas(pintar: Pintar, cadenciaMs = 300): CanvasHandle {
   const sujo = useRef(false);
   const pedido = useRef(false);
   const ultimo = useRef(0);
-  // Última mensagem de erro já mostrada. Comparar evita que um pintar que
-  // falha a cada frame encha o console com milhares de linhas idênticas.
+
   const ultimoErro = useRef<string | null>(null);
 
   const redimensionar = useCallback((): CanvasRenderingContext2D | null => {
@@ -69,22 +51,11 @@ export function useCanvas(pintar: Pintar, cadenciaMs = 300): CanvasHandle {
     if (!canvas) return;
     const ctx = redimensionar();
     if (!ctx) return;
-    // SUJO SÓ DEPOIS DE PINTAR COM SUCESSO.
-    //
-    // Este era o defeito da "tela preta que pisca e apaga": `redimensionar()`
-    // zera o canvas ao trocar `canvas.width`, e se `pintar()` lançasse, o
-    // `finally` liberava `pedido` mas `sujo` continuava `true` — então o rAF
-    // tentava pintar de novo no frame seguinte, lançava de novo, e o canvas
-    // ficava permanentemente preto. O `finally` sozinho não resolvia porque
-    // ele NÃO limpa `sujo` (só a linha após o pintar bem-sucedido limpa).
-    //
-    // Agora a exceção é capturada e logada UMA vez por mensagem distinta, e o
-    // quadro não entra em laço de erro: `sujo` volta a false para o rAF dormir
-    // até o próximo dado, em vez de girar a 60 Hz contra um canvas morto.
+
     try {
       pintarRef.current(ctx, canvas.clientWidth, canvas.clientHeight);
       ultimo.current = Date.now();
-      desenho.frames++; // prova de rAF vivo para o smoke E2E (ver superficie.ts)
+      desenho.frames++;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== ultimoErro.current) {
@@ -97,7 +68,6 @@ export function useCanvas(pintar: Pintar, cadenciaMs = 300): CanvasHandle {
     }
   }, [redimensionar]);
 
-  // Laco: um unico rAF vivo. Fica dormindo (sem custo) ate alguem invalidar.
   useEffect(() => {
     let raf = 0;
     let vivo = true;
@@ -121,7 +91,6 @@ export function useCanvas(pintar: Pintar, cadenciaMs = 300): CanvasHandle {
     };
   }, [cadenciaMs, desenhar]);
 
-  // Resize (inclusive o primeiro layout, via observer) marca sujo.
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;

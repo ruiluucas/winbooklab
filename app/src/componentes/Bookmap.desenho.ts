@@ -1,15 +1,12 @@
-// Bookmap.desenho — a passada de pintura (imperativa, sem React).
-//
-// Recebe o ctx ja com DPR aplicado e as colunas visiveis; desenha heatmap, mid e
-// volume agressivo, e delega eixos/legenda/crosshair/tooltip a `eixos.ts`. So as
-// colunas visiveis sao pintadas: o custo e proporcional a tela, nao ao historico.
+
+
 import { TICK, geometria, mL, mT } from './Bookmap.geometria';
 import { pintarEixos, pintarLegenda, pintarOverlay } from './Bookmap.eixos';
 import { corDe, rgb, tetoDeCor } from './Bookmap.paleta';
 import type { Coluna, Hit } from './Bookmap.tipos';
 
 export interface Desenho {
-  colunas: Coluna[]; // colunas da janela visivel
+  colunas: Coluna[];
   pMin: number;
   pMax: number;
   hover: Hit | null;
@@ -100,12 +97,7 @@ function pintarVolume(
     ctx.fillText('volume agressivo: o core ainda não manda', mLx + 8, yVol + ghVol / 2);
     return;
   }
-  // CLIPPING NO P95, não no máximo.
-  // Medido: um único segundo com agressão atípica (abertura, leilão, notícia)
-  // chega a 10x a mediana e, com `vmax = max`, achata todas as outras barras
-  // em nada — o painel fica vazio com um pico solitário, que é ilegível.
-  // Usar o p95 da janela visível normaliza pela distribuição real e deixa o
-  // pico estourar o topo do painel (ele é raro, é ele que deve saltar).
+
   const picoDe = (v: number[]) =>
     v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * 0.95))] : 1;
   const vmaxVolP95 = Math.max(1, picoDe(cols.map((c) => Math.max(c.compra, c.venda))));
@@ -115,8 +107,7 @@ function pintarVolume(
   for (let k = 0; k < cols.length; k++) {
     const c = cols[k];
     const x = mLx + k * cwVis;
-    // clip no teto: a barra que passa do p95 encosta no topo em vez de
-    // reescalar todo o painel
+
     const hc = Math.min(c.compra / vmaxVolP95, 1) * meiaAlt;
     const hv = Math.min(c.venda / vmaxVolP95, 1) * meiaAlt;
     if (hc > 0.4) { ctx.fillStyle = 'rgba(63,185,80,0.85)'; ctx.fillRect(x, meio - hc, Math.max(1, cwVis), hc); }

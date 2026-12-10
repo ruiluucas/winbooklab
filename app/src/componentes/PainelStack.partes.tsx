@@ -1,35 +1,7 @@
-// PainelStack.partes — o desenho do painel: peça compacta e ações inline.
-//
-// POR QUE ENCOLHEU
-//   A versão anterior gastava uma faixa inteira da tela: `<Painel>` com padding,
-//   cabeçalho, grade de 4 células em duas linhas (no mobile) e uma barra de
-//   ações embaixo. Numa tela de 1000 px de altura isso custava ~110 px por algo
-//   que é diagnóstico, não operação.
-//
-//   Agora é UMA linha: as peças são pills pequenas e as ações ficam ao lado.
-//   Continua mostrando o que importa (quais estão fora, quais degradadas) e o
-//   clique na peça que está fora ainda sobe só ela.
+
+
 import type { NomePeca, PecaEstado } from '../ipc/stack';
 
-/**
- * Mensagem do "subir tudo" — a regra de QUANDO falar.
- *
- * O DEFEITO (05/12/2026, apontado pelo usuário)
- *   Depois de subir, o card mostrava a saída crua:
- *
- *       mt5: ok · ponte: ok · core: ok
- *
- *   enquanto as pílulas ao lado já mostravam as mesmas três peças com bolinha
- *   verde. Três vezes a mesma informação. E a linha FICAVA para sempre: não
- *   era um toast, era estado permanente que nunca envelhecia — o operador
- *   lia "ok" de uma subida de horas atrás como se fosse o agora.
- *
- * A REGRA
- *   Sucesso  -> `null`. As pílulas falam; mensagem que repete vira ruído e
- *               rouba espaço da única coisa que importa quando algo falha.
- *   Falha    -> só o que FALHOU. Nomear o que deu certo ao lado de uma falha
- *               dilui o sinal.
- */
 export function mensagemDaSubida(
   passos: readonly { peca: string; ok: boolean }[],
   ok: boolean,
@@ -37,7 +9,7 @@ export function mensagemDaSubida(
   const falharam = passos.filter((p) => !p.ok).map((p) => p.peca);
   if (ok && falharam.length === 0) return null;
   if (falharam.length === 0) {
-    // Falhou sem dizer QUAL peça: não inventa nome, avisa o fato.
+
     return { texto: 'a subida falhou — veja o diagnóstico', ruim: true };
   }
   return {
@@ -46,7 +18,6 @@ export function mensagemDaSubida(
   };
 }
 
-/** Bolinha: verde = no ar, âmbar = no ar sem dado, vermelha = fora. */
 export function Cor({ noAr, degradada }: { noAr: boolean; degradada?: boolean }) {
   const cor = !noAr
     ? 'bg-bad/70'
@@ -56,14 +27,6 @@ export function Cor({ noAr, degradada }: { noAr: boolean; degradada?: boolean })
   return <span aria-hidden className={`inline-block h-1.5 w-1.5 flex-none rounded-full ${cor}`} />;
 }
 
-/**
- * Peça em pill. Fora do ar, o pill inteiro é o botão de subir.
- *
- * TRÊS estados, não dois: no ar · no ar mas degradada · fora.
- * "No ar mas degradada" é o caso que enganou o operador em 19/11: o core
- * escutava em 8765 e não conseguia ler o MT5. Verde cheio ali mentia; vermelho
- * cheio escondia que o processo estava vivo.
- */
 export function CelulaPeca({ nome, p, desabilitado, onSubir }: {
   nome: NomePeca;
   p: PecaEstado | undefined;
@@ -98,7 +61,6 @@ export function CelulaPeca({ nome, p, desabilitado, onSubir }: {
   );
 }
 
-/** Ações + última mensagem, na mesma linha das peças. */
 export function BarraAcoes({
   faltando, tudoOk, busy, msg, onSubirTudo, onDerrubar, onAbrirApp,
 }: {
@@ -108,7 +70,7 @@ export function BarraAcoes({
   msg: { texto: string; ruim: boolean } | null;
   onSubirTudo: () => void;
   onDerrubar: () => void;
-  /** Abre o app quando esta janela NÃO é ele (dev). Invisível no app real. */
+
   onAbrirApp?: () => void;
 }) {
   return (

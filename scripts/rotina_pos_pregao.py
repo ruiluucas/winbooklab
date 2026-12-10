@@ -1,33 +1,3 @@
-"""Rotina de pós-pregão: audita o dia e acumula o controle pareado.
-
-POR QUE UM SCRIPT E NÃO TRÊS
-    Ao fim de cada pregão a mesma pergunta se repete: "o dado de hoje serve ou
-    vai para o lixo?". Responder isso exige três passos que, feitos à mão,
-    divergem: auditar a qualidade, rodar o controle pareado e decidir se o dia
-    entra na amostra.
-
-    Aqui é um comando. Ele imprime o veredito e ANEXA o resultado em
-    `docs/historico_pareado.jsonl` — uma linha por pregão, append-only, para
-    acumular os ≥10 dias sem depender de memória.
-
-CRITÉRIO DE APTO (congelado)
-    1. `flags_tick > 0` em >= 90% dos negócios
-       -> sem isso a agressão é INFERÊNCIA, e toda a medição de absorção
-          herda o erro do `lado_inferido`.
-    2. book e tick cobrindo o dia (>= 80% de sobreposição por segundo)
-       -> foi o que matou 19/11: book parado com fita correndo.
-    3. nenhuma queda longa de ponte (rtt p99 < 500 ms)
-       -> ponte travando distorce a janela de 1 s do OFI.
-    4. pelo menos 100 eventos de absorção+exaustão no dia
-       -> menos que isso não dá controle pareado com poder.
-
-    Falhou qualquer um -> DESCARTADO. O dia continua no banco (o dado bruto
-    nunca se apaga), só não entra na amostra estatística.
-
-USO
-    env -u PYTHONPATH python scripts/rotina_pos_pregao.py --data 2026-11-16
-    env -u PYTHONPATH python scripts/rotina_pos_pregao.py        # hoje
-"""
 from __future__ import annotations
 
 import argparse
@@ -49,13 +19,11 @@ MIN_COBERTURA = 0.80
 MAX_RTT_P99_MS = 500.0
 MIN_EVENTOS = 100
 
-
 def _conecta():
     import psycopg2
     dsn = (os.getenv("WBL_RESEARCH_DSN") or os.getenv("DATABASE_URL")
            or DSN_PADRAO)
     return psycopg2.connect(dsn)
-
 
 def _pct(dados, p):
     if not dados:
@@ -63,23 +31,7 @@ def _pct(dados, p):
     d = sorted(dados)
     return d[min(int(len(d) * p), len(d) - 1)]
 
-
 def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
-    """Qualidade da coleta de uma FAIXA de horas do dia.
-
-    JANELA DE PROPÓSITO (`h_ini`/`h_fim`)
-        A coleta desenhada é 1–2 h/dia por 21–28 dias (menos horas, mais dias:
-        `n_eff` manda no desenho amostral — ver `docs/legado/ETAPA12_TETO.md`).
-        dia inteiro quando só se capturou a manhã faz o critério de cobertura
-        reprovar dia bom: o book tem 24 h de histórico e o tick só 2 h, então
-        `cobertura = min/max` cairia para ~8% e todo dia seria DESCARTADO.
-
-        O padrão 0–24 mantém o comportamento antigo (dia inteiro). Quando o
-        chamador passa 9–11, os percentuais são calculados DENTRO da janela:
-        cobertura, flags e latência passam a medir a sessão que existiu.
-
-    `ts` está em horário local (BRT); `h_ini`/`h_fim` são horas locais.
-    """
     ini = datetime.combine(dia, datetime.min.time()) + timedelta(hours=h_ini)
     fim = datetime.combine(dia, datetime.min.time()) + timedelta(hours=h_fim)
     r: dict[str, object] = {"data": str(dia), "janela": f"{h_ini:02d}:00-{h_fim:02d}:00"}
@@ -100,7 +52,6 @@ def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
     r["n_cross"] = cross or 0
     r["n_sem_flag"] = zero or 0
 
-    # rajadas
     cur.execute("""
         select count(*), coalesce(max(n), 0) from (
           select time_msc, count(*) n from tick
@@ -108,7 +59,6 @@ def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
           group by 1 having count(*) > 1) x""", (SYM, ini, fim))
     r["n_rajadas"], r["maior_rajada"] = cur.fetchone()
 
-    # latência
     cur.execute("""
         select rtt_ponte_ns, (t_commit_ns - t_recv_ns) from tick
         where symbol=%s and ts>=%s and ts<%s
@@ -121,7 +71,6 @@ def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
             v = _pct(dados, {"p50": .5, "p95": .95, "p99": .99}[q])
             r[f"{nome}_{q}_ms"] = round(v / 1e6, 2) if v is not None else None
 
-    # leilões
     cur.execute("""
         select count(*) from book where symbol=%s and ts>=%s and ts<%s
           and lado=1 and nivel=0 and preco <= (
@@ -130,7 +79,6 @@ def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
                 (SYM, ini, fim))
     r["n_leilao_snap"] = cur.fetchone()[0] or 0
 
-    # cobertura book+tick por segundo
     cur.execute("""
         select count(distinct date_trunc('second', ts)) from book
         where symbol=%s and ts>=%s and ts<%s""", (SYM, ini, fim))
@@ -147,15 +95,7 @@ def audita(cur, dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
         r["cobertura"] = 0.0
     return r
 
-
 def pareado(dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
-    """Roda o controle pareado só para o dia (e a janela) e devolve o consolidado.
-
-    A janela é aplicada DEPOIS do processamento: `cp.processa` precisa do dia
-    inteiro para montar o Volume Profile (POC/VAH/VAL da sessão) e para sortear
-    controles válidos. Filtrar eventos por hora é o que muda o resultado — o
-    perfil é contexto, não amostra.
-    """
     import random
     import calibrar_microestrutura as cal
     import controle_pareado_microestrutura as cp
@@ -167,8 +107,6 @@ def pareado(dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
     rng = random.Random(cp.SEMENTE)
     linhas = cp.processa(cur, data, rng) or []
     if (h_ini, h_fim) != (0, 24):
-        # `x["ts"]` é EPOCH (float), não datetime — `cp.processa` devolve o
-        # instante do disparo como segundos. Converter antes de olhar a hora.
         def dentro(x) -> bool:
             t = x.get("ts")
             if t is None:
@@ -196,7 +134,6 @@ def pareado(dia: date, h_ini: int = 0, h_fim: int = 24) -> dict:
         out["por_tipo"][tipo] = {"n": len(sub), **h}
     return out
 
-
 def veredito(a: dict) -> tuple[bool, list[str]]:
     razoes = []
     if a["n_tick"] == 0:
@@ -217,18 +154,12 @@ def veredito(a: dict) -> tuple[bool, list[str]]:
             f"{a.get('n_eventos', 0)} eventos (< {MIN_EVENTOS}) — amostra fraca")
     return (not razoes), razoes
 
-
 def anexa(a: dict) -> None:
     os.makedirs(os.path.dirname(HISTORICO), exist_ok=True)
     with open(HISTORICO, "a", encoding="utf-8") as f:
         f.write(json.dumps(a, default=str, ensure_ascii=False) + "\n")
 
-
 def _grava_ancoras(simbolo: str, dia) -> dict | None:
-    """Grava Ajuste/Fechamento em `sessao_ref`. Devolve a linha, ou None.
-
-    Nunca levanta: âncora é importante, mas não pode derrubar o relatório.
-    """
     try:
         import gravar_ancoras as G  # noqa: PLC0415
 
@@ -244,14 +175,7 @@ def _grava_ancoras(simbolo: str, dia) -> dict | None:
         print(f"   ({type(e).__name__}: {e})")
         return None
 
-
 def _mostra_ancoras(simbolo: str, dia) -> None:
-    """Grava e imprime as âncoras D-1. Nunca derruba o relatório.
-
-    O ajuste do dia é a âncora do pregão SEGUINTE. Gravar aqui, depois do
-    fechamento, é a última chance: o MT5 só serve ~20 min de histórico, e um
-    ajuste não gravado não tem como ser reconstruído.
-    """
     anc = _grava_ancoras(simbolo, dia)
     print("\n0. ÂNCORAS DE SESSÃO (D-1)")
     if anc:
@@ -261,7 +185,6 @@ def _mostra_ancoras(simbolo: str, dia) -> None:
     else:
         print("   AVISO não gravadas — ponte fora, ou sem os campos de sessão.")
         print("   Este pregão ficará SEM âncora para o dia seguinte.")
-
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -294,7 +217,6 @@ def main() -> int:
     cur = _conecta().cursor()
     aud = audita(cur, dia, h_ini, h_fim)
 
-    # ─── ÂNCORAS D-1 (08/12/2026) — ver `_mostra_ancoras` ─────────────────
     _mostra_ancoras(SYM, dia)
 
     print("\n1. QUALIDADE DA COLETA")
@@ -344,7 +266,6 @@ def main() -> int:
     else:
         print("\nnão anexado (use --forcar para registrar mesmo assim)")
     return 0 if apto else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

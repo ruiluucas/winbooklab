@@ -1,17 +1,3 @@
-"""Prova que `limpeza_gap_polars` == `limpeza_gap` (pandas).
-
-O QUE ESTÁ SENDO COMPARADO
-    Só as funções puras de detecção e janelamento. As medições (`mede_ativos`)
-    delegam ao motor, que ainda é pandas: comparar mediria o motor, não o port.
-
-    Sobre o fixture determinístico (seed 20261201, com gap de 90 s e leilão
-    embutidos), as duas implementações têm de produzir:
-
-      - a MESMA lista de gaps (mesmos instantes, mesma duração);
-      - a MESMA resposta de `cruza_gap` para toda janela testada;
-      - as MESMAS posições em `searchsorted`, inclusive no instante exato do
-        fim da quarentena (o caso de borda que mais costuma divergir).
-"""
 from __future__ import annotations
 
 import os
@@ -31,7 +17,6 @@ import limpeza_gap as pd_impl            # noqa: E402
 import limpeza_gap_polars as pl_impl     # noqa: E402
 from fixture_mercado import gera_ticks   # noqa: E402
 
-
 @pytest.fixture(scope="module")
 def dados():
     tk = gera_ticks()
@@ -39,7 +24,6 @@ def dados():
     serie_pl = pl.from_pandas(tk.reset_index()[["ts"]])
     ts_pl = serie_pl["ts"]
     return serie_pd, ts_pl
-
 
 def test_mesma_lista_de_gaps(dados):
     serie_pd, ts_pl = dados
@@ -56,14 +40,11 @@ def test_mesma_lista_de_gaps(dados):
         assert a["dur"] == pytest.approx(b["dur"], abs=1e-9)
         assert a["fim_quarentena"] == b["fim_quarentena"]
 
-
 def test_gap_do_fixture_tem_90s(dados):
     serie_pd, _ = dados
     gaps = pd_impl.detecta_gaps(serie_pd)
     maior = max(g["dur"] for g in gaps)
-    # geramos 90 linhas ausentes => 91 s entre a última antes e a primeira depois
     assert maior == pytest.approx(91.0, abs=1.0)
-
 
 def test_cruza_gap_concorda_em_toda_janela(dados):
     serie_pd, ts_pl = dados
@@ -72,7 +53,7 @@ def test_cruza_gap_concorda_em_toda_janela(dados):
 
     base = serie_pd.index[0]
     fork = 0
-    for k in range(0, 3600, 7):          # passos de 7 s por 1 hora
+    for k in range(0, 3600, 7):
         t = base + timedelta(seconds=k)
         for h in (5.0, 60.0, 240.0):
             a = pd_impl.cruza_gap(g_atual, t, h)
@@ -81,7 +62,6 @@ def test_cruza_gap_concorda_em_toda_janela(dados):
             if a is not None:
                 assert a["ini"] == b["ini"]
                 fork += 1
-
 
 def test_searchsorted_mesma_posicao(dados):
     serie_pd, ts_pl = dados

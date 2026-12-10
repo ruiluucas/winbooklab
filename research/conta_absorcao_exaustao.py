@@ -1,31 +1,3 @@
-"""Conta absorção e exaustão no dado real de 08/12 (09:30–16:00).
-
-O QUE ESTE SCRIPT FAZ — E O QUE ELE NÃO FAZ
-    Conta OCORRÊNCIAS com os detectores de `dominio/microestrutura.py`,
-    calibrados em dado real em 21/11. Não inventa limiar.
-
-    NÃO afirma EV, direção, nem que o evento "funciona". Um dia não sustenta
-    conclusão — a regra herdada do projeto exige 5+ sessões com controle
-    pareado por horário. Aqui só se mede FREQUÊNCIA e onde acontece.
-
-SCHEMA (medido, não suposto — três erros custaram tempo)
-    1. `tick.lado_inferido`: 1 = compra, -1 = venda, 0 = indefinido.
-    2. `book` é LONGO: uma linha por nível. `LADO_BID = 2`, `LADO_ASK = 1`
-       (convenção MT5, ver `dominio/lado.py`).
-    3. **`nivel` NÃO é 0 para os dois lados**: o bid ocupa 0–9 e o ask 10–19.
-       Filtrar `nivel = 0` devolve `ask = NULL` e o script relata 0 eventos
-       sem levantar erro. O topo do ask é `nivel = 10`.
-
-O OFI
-    `exaustao()` exige `ofi_1s != 0`. Preencher com 0 por omissão faz o
-    detector devolver None SEMPRE — foi o que aconteceu na primeira execução:
-    155 absorções e 0 exaustões. Aqui o OFI é calculado de verdade com
-    `micro.ofi(anterior, atual)`, acumulado na janela de 1 s.
-
-USO
-    DSN='host=127.0.0.1 port=5435 dbname=mercado user=postgres password=...' \
-      python research/conta_absorcao_exaustao.py
-"""
 from __future__ import annotations
 
 import bisect
@@ -41,12 +13,11 @@ from winbookcore.dominio import microestrutura as micro  # noqa: E402
 from winbookcore.dominio.lado import Lado  # noqa: E402
 from winbookcore.dominio.mercado import Snapshot  # noqa: E402
 
-JANELA_S = 3.0          # janela curta do domínio (calibrada 21/11)
-OFFI_S = 1.0            # janela do OFI (JANELAS_OFI do domínio)
-PERNADA_MIN_PTS = 50.0  # FILTRO_ZIG do A9
+JANELA_S = 3.0
+OFFI_S = 1.0
+PERNADA_MIN_PTS = 50.0
 INI = "2026-12-08 09:30:00-03"
 FIM = "2026-12-08 16:00:00-03"
-
 
 def _conecta():
     import psycopg
@@ -55,9 +26,7 @@ def _conecta():
         raise SystemExit("DSN não definido no ambiente")
     return psycopg.connect(dsn)
 
-
 def _zonas(mids: list[float]) -> list[float]:
-    """Extremos de pernadas >= PERNADA_MIN_PTS — a vassoura do A9."""
     if not mids:
         return []
     extremos: list[float] = []
@@ -80,7 +49,6 @@ def _zonas(mids: list[float]) -> list[float]:
                 fundo = m
     return extremos
 
-
 def _dist_zona(preco: float, zonas: list[float]) -> float:
     if not zonas:
         return 1e9
@@ -92,9 +60,7 @@ def _dist_zona(preco: float, zonas: list[float]) -> float:
         cand.append(abs(zonas[i - 1] - preco))
     return min(cand)
 
-
 def _le_banco():
-    """Ticks com lado inferido e o book completo do pregão."""
     with _conecta() as con, con.cursor() as cur:
         print("lendo ticks...", flush=True)
         cur.execute("""
@@ -117,9 +83,7 @@ def _le_banco():
         print(f"  {len(brutos):,} níveis", flush=True)
     return ticks, brutos
 
-
 def _monta_snaps(brutos) -> list[Snapshot]:
-    """Um Snapshot por t_recv_ns, com o ladder ordenado (bid->ask, topo 1º)."""
     por_snap: dict[int, list] = defaultdict(list)
     ts_snap: dict[int, datetime.datetime] = {}
     for t_recv, ts, lado, nivel, preco, vol in brutos:
@@ -141,9 +105,7 @@ def _monta_snaps(brutos) -> list[Snapshot]:
     print(f"  {len(snaps):,} snapshots utilizáveis", flush=True)
     return snaps
 
-
 def _conta_eventos(ticks, snaps, zonas) -> dict:
-    """Conta absorção/exaustão por lado, por hora, e guarda exemplos."""
     snap_ts = [s.ts.timestamp() for s in snaps]
     ofi_hist: deque = deque()
 
@@ -203,7 +165,6 @@ def _conta_eventos(ticks, snaps, zonas) -> dict:
         st["agressao_antes"] = v_compra + v_venda
     return st
 
-
 def _registra_abs(st, ts, p_fim, d, hh, leitura, v_compra, v_venda, p_ini,
                   agora) -> None:
     a = micro.absorcao(leitura, d)
@@ -217,7 +178,6 @@ def _registra_abs(st, ts, p_fim, d, hh, leitura, v_compra, v_venda, p_ini,
             f"  ABS {a:6s} {ts:%H:%M:%S} px={p_fim:.0f} zc={d:.0f} "
             f"vc={v_compra:.0f} vv={v_venda:.0f} dp={p_fim - p_ini:+.0f}")
     st["ultima_abs"] = agora
-
 
 def _registra_exa(st, ts, p_fim, d, hh, leitura, v_compra, v_venda,
                   agora) -> None:
@@ -233,7 +193,6 @@ def _registra_exa(st, ts, p_fim, d, hh, leitura, v_compra, v_venda,
             f"ag_antes={st['agressao_antes']:.0f} agora={v_compra + v_venda:.0f} "
             f"ofi={leitura.ofi_1s:+.0f}")
     st["ultima_exa"] = agora
-
 
 def _relatorio(ticks, st) -> None:
     dur_min = (ticks[-1][0].timestamp() - ticks[0][0].timestamp()) / 60.0
@@ -262,7 +221,6 @@ def _relatorio(ticks, st) -> None:
     print()
     print("LEMBRETE: isto é FREQUÊNCIA, não EV. Um dia não sustenta conclusão.")
 
-
 def principal() -> int:
     ticks, brutos = _le_banco()
     snaps = _monta_snaps(brutos)
@@ -273,7 +231,6 @@ def principal() -> int:
     st = _conta_eventos(ticks, snaps, zonas)
     _relatorio(ticks, st)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

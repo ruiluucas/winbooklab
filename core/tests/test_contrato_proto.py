@@ -1,12 +1,3 @@
-"""Contrato Protobuf — o schema é a fonte, e a tradução não pode perder dado.
-
-POR QUE ESTES TESTES EXISTEM
-    O ponto fraco de qualquer migração de formato é silencioso: o frame sai,
-    o app desserializa e desenha menos coisa, e ninguém percebe. Foi assim
-    que 75 trades viraram 0 no replay (`direcao` string vs int).
-
-    Cada teste abaixo falha se a tradução perder ou inventar informação.
-"""
 from __future__ import annotations
 
 import os
@@ -44,13 +35,7 @@ ESTADO = {
     "sem_dado_s": 0.3,
 }
 
-
 def test_round_trip_preserva_campos_criticos() -> None:
-    """Todo campo que o app desenha tem de voltar igual.
-
-    Se `pnl` ou `entrada` mudarem de valor no caminho, o gráfico mente sobre
-    dinheiro — que é o pior erro possível num painel de operação.
-    """
     volta = PP.estado_para_dict(PP.estado_de_dict(ESTADO))
 
     assert volta["mid"] == ESTADO["mid"]
@@ -62,14 +47,7 @@ def test_round_trip_preserva_campos_criticos() -> None:
     assert volta["posicao"]["entrada"] == ESTADO["posicao"]["entrada"]
     assert volta["volPorSegundo"] == ESTADO["volPorSegundo"]
 
-
 def test_none_nao_vira_zero() -> None:
-    """`None` = não sei. `0.0` = medido zero.
-
-    O JSON não distingue campo ausente de `null`; o proto com `optional`
-    distingue. Se esta asserção falhar, o painel vai mostrar "0.0" onde
-    deveria mostrar "não medido" — e o operador decide em cima disso.
-    """
     d = dict(ESTADO, mid=None, sigma=None, ponte_erro=None)
     volta = PP.estado_para_dict(PP.estado_de_dict(d))
 
@@ -77,9 +55,7 @@ def test_none_nao_vira_zero() -> None:
     assert volta["sigma"] is None
     assert volta["ponte_erro"] is None
 
-
 def test_zero_medido_nao_vira_none() -> None:
-    """O inverso: zero de verdade tem de sobreviver como zero."""
     d = dict(ESTADO, mid=0.0, sigma=0.0)
     volta = PP.estado_para_dict(PP.estado_de_dict(d))
 
@@ -88,56 +64,30 @@ def test_zero_medido_nao_vira_none() -> None:
     assert volta["mid"] is not None
     assert volta["sigma"] is not None
 
-
 def test_preco_vai_em_decimos_no_wire() -> None:
-    """167.475 tem de virar 1674750, não 167475.
-
-    Se alguém trocar o ×10 por truncamento, o preço no painel desloca 5 pts
-    e todo alvo/stop fica errado por meio spread.
-    """
     e = PP.estado_de_dict(ESTADO)
-    # ladder[0] é 167472.5 → 1674725. NÃO é 1674750 (esse é o mid).
     assert e.ladder[0].preco == 1674725
-    assert e.alvo == 60.0  # alvo é em PONTOS de distância, não preço absoluto
-
+    assert e.alvo == 60.0
 
 def test_volume_por_segundo_usa_decimos_e_nao_double() -> None:
-    """Medido: com `double` esta lista fica MAIOR que o JSON (8.103 vs 7.276 B).
-
-    O teste trava o tipo: se virar double, o campo nem existe neste nome.
-    """
     e = PP.estado_de_dict(ESTADO)
     primeiro = e.vol_por_segundo[0]
-    assert primeiro.compra_decimos == 105  # 10,5 × 10
-    assert primeiro.venda_decimos == 32    # 3,2 × 10
-
+    assert primeiro.compra_decimos == 105
+    assert primeiro.venda_decimos == 32
 
 def test_envelope_carrega_versao_e_sequencia() -> None:
-    """Sem versão e sequência não há como detectar gap nem recusar schema novo."""
     env = PP.envelope_de_estado(ESTADO, sequencia=42, ts_envio_ns=1_765_300_000)
     assert env.versao == PP.VERSAO_SCHEMA
     assert env.sequencia == 42
     assert env.HasField("estado")
 
-
 def test_bytes_sao_menores_que_o_dict_json() -> None:
-    """Protobuf tem de caber, não inflar.
-
-    Não é o motivo da migração (o ganho medido é 1,09×), mas se o schema
-    ficar maior que o JSON, algo saiu errado na escolha de tipos.
-    """
     import json
     bruto = PP.bytes_de_estado(ESTADO, 1, 1765300000000000000)
     como_json = len(json.dumps(ESTADO, separators=(",", ":")).encode())
     assert len(bruto) < como_json, f"proto {len(bruto)} B >= json {como_json} B"
 
-
 def test_js_consegue_ler_o_que_python_escreve() -> None:
-    """O consumidor real é o TypeScript. Serializar bonito não basta.
-
-    Só roda se `node` e `protobufjs` existirem — sem eles o teste é pulado
-    com motivo declarado, nunca aprovado por omissão.
-    """
     node = subprocess.run(["which", "node"], capture_output=True, text=True)
     if node.returncode != 0:
         pytest.skip("node ausente: não há como provar o lado consumidor")
@@ -165,7 +115,6 @@ console.log(JSON.stringify({
         fh.write(binario)
         caminho_bin = fh.name
     try:
-        # node precisa resolver `protobufjs` do node_modules do repo.
         out = subprocess.run(
             ["node", "-e", script, proto_json, caminho_bin],
             capture_output=True, text=True, cwd=raiz_repo, timeout=60,
@@ -183,12 +132,7 @@ console.log(JSON.stringify({
     finally:
         os.unlink(caminho_bin)
 
-
 def test_schema_json_esta_sincronizado_com_o_proto() -> None:
-    """`proto/winbook.json` é GERADO. Se divergir do .proto, o TS lê outro contrato.
-
-    Compara os nomes de mensagem do .proto com os do JSON consumido pelo app.
-    """
     raiz_repo = os.path.dirname(RAIZ)
     proto = os.path.join(raiz_repo, "proto", "winbook.proto")
     json_path = os.path.join(raiz_repo, "proto", "winbook.json")

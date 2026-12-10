@@ -1,44 +1,3 @@
-"""A ponte SERIALIZA o MT5 explicitamente e recusa rápido em vez de empilhar.
-
-POR QUE (07/12/2026 — incidente medido, ver docs/arquitetura/BUGS.md B2)
-    O `ThreadedServer` do rpyc 6.0.2 faz, por conexão aceita:
-
-        spawn(self._authenticate_and_serve_client, sock)
-            -> self._serve_client(...) -> conn.serve_all()      # BLOQUEIA
-        finally:
-            sock.shutdown(SHUT_RDWR); closing(sock)             # só se retornar
-
-    O `serve_all` executa o handler NA THREAD DA CONEXÃO. Uma chamada presa
-    dentro do MT5 (`copy_ticks_range` varrendo 30 min) impede o retorno, o
-    `finally` não roda, o socket do servidor fica em CLOSE-WAIT e a fila de
-    recebimento enche.
-
-    MEDIDO: `ping` em 0,00 s, `symbol_info_tick` estourando 30-90 s, 9 de 9
-    CLOSE-WAIT com dono=bridge e `Recv-Q > 0`, 86 CLOSE-WAIT ao todo, captura
-    parada 16+4+3 min. O paralelismo de threads não comprava nada porque o
-    MT5 é estado de MÓDULO — serializa sozinho, de forma invisível.
-
-O QUE ESTES TESTES PROVAM (e o que eles MORRERIAM no código antigo)
-    1. `test_segunda_chamada_recebe_ocupado_em_vez_de_esperar`
-       Duas chamadas concorrentes, a primeira trava o MT5 por 1,5 s. Sem o
-       gate, a segunda fica presa o mesmo tempo (comportamento do
-       `ThreadedServer` antigo: ambas dentro do mesmo lock invisível). Com o
-       gate, ela volta em ~`TETO` com `servidor_ocupado`.
-    2. `test_gate_e_reentrante_no_mesmo_dono`
-       Um handler que chama outro handler (grid do rpyc reentra) não pode
-       deadlockar. `threading.Lock` puro morreria aqui.
-    3. `test_ping_nao_passa_pelo_gate`
-       `ping` continua respondendo enquanto o MT5 está ocupado — é a ÚNICA
-       evidência de que a ponte está viva. (Medido no incidente: 0,00 s.)
-    4. `test_ocupado_e_json_e_nao_excecao`
-       Erro é dado: o cliente precisa distinguir "ocupado" de "caído". Um
-       `TimeoutError` derruba a conexão e dispara reconexão em loop.
-    5. `test_conexao_real_encerra_apos_ocupado` (boca de verdade)
-       Sobe um `ThreadedServer` REAL em porta efêmera com a conexão patcheada
-       (`_ConnectionComDreno`), segura o gate noutra thread e chama pelo
-       cliente RPyC: o servidor tem de responder `servidor_ocupado` e FECHAR
-       o socket. No código antigo o cliente estoura com timeout.
-"""
 from __future__ import annotations
 
 import json
@@ -52,12 +11,7 @@ sys.path.insert(0, str(RAIZ / "bridge"))
 
 import server  # noqa: E402
 
-
-# ---------------------------------------------------------------- utilidades
 def _limpa_gate():
-    """Estado limpo entre testes — o gate é de MÓDULO (o rpyc instancia por chamada)."""
-    # O gate é `Condition` + estado; zerar pode deixar o gate tomado se o
-    # teste anterior morreu no meio. Libera o que estiver tomado.
     with server._GATE_MUTEX:
         server._GATE_DONO.clear()
         server._GATE_POSSE_INI.clear()
@@ -69,21 +23,16 @@ def _limpa_gate():
     server._GATE_ATIVO[0] = True
     server._GATE_ESPERAS[:] = [0, 0]
 
-
 def _servico():
     return server.MT5Service.__new__(server.MT5Service)
 
-
-# ------------------------------------------------------------------- testes
 def test_segunda_chamada_recebe_ocupado_em_vez_de_esperar():
-    """MORDE: no código antigo a 2ª chamada espera o mesmo 1,5 s da 1ª."""
     _limpa_gate()
     demora = 1.5
     teto = 0.2
     saida = {}
 
     def _lenta():
-        # Simula o handler de dados tomado pelo MT5.
         if not server._obter_gate(5.0, "lenta"):
             saida["lenta"] = "nao_pegou"
             return
@@ -95,7 +44,7 @@ def test_segunda_chamada_recebe_ocupado_em_vez_de_esperar():
 
     t = threading.Thread(target=_lenta)
     t.start()
-    time.sleep(0.05)  # garante que a lenta pegou o gate primeiro
+    time.sleep(0.05)
 
     t0 = time.perf_counter()
     pegou = server._obter_gate(teto, "concorrente")
@@ -116,24 +65,17 @@ def test_segunda_chamada_recebe_ocupado_em_vez_de_esperar():
         f"a 2ª chamada demorou {dt:.2f}s (≈ a 1ª, {demora}s): ela ESPEROU em "
         "vez de receber 'ocupado'")
 
-
 def test_gate_e_reentrante_no_mesmo_dono():
-    """Um handler que reentra (grid do rpyc) não pode deadlockar.
-
-    `threading.Lock` puro morreria aqui — é o motivo de o gate ser por DONO.
-    """
     _limpa_gate()
     try:
         assert server._obter_gate(0.1, "externo")
-        assert server._obter_gate(0.1, "externo")  # 2 tomadas no mesmo thread
+        assert server._obter_gate(0.1, "externo")
         t0 = time.perf_counter()
-        # Reentrada: 3ª tomada no MESMO thread, sem bloquear.
         assert server._obter_gate(0.1, "interno"), (
             "a reentrada no MESMO thread falhou: deadlock no caminho do grid")
         assert time.perf_counter() - t0 < 0.05
         assert server._GATE_DONO.get(threading.get_ident()) == 3, (
             f"contagem de reentrada errada: {server._GATE_DONO}")
-        # Uma liberação NÃO pode devolver o lock: ainda há duas tomadas vivas.
         server._soltar_gate()
         assert server._GATE_DONO.get(threading.get_ident()) == 2, (
             "uma devolução liberou o lock com duas tomadas vivas")
@@ -154,11 +96,8 @@ def test_gate_e_reentrante_no_mesmo_dono():
         while threading.get_ident() in server._GATE_DONO:
             server._soltar_gate()
 
-
 def test_ping_nao_passa_pelo_gate():
-    """`ping` responde na hora mesmo com o MT5 ocupado — é o sinal de vida."""
     _limpa_gate()
-    # Ocupa o gate noutra thread e segura.
     pronto = threading.Event()
     soltar = threading.Event()
 
@@ -183,9 +122,7 @@ def test_ping_nao_passa_pelo_gate():
         soltar.set()
         t.join(timeout=3)
 
-
 def test_ocupado_e_json_e_nao_excecao():
-    """'ocupado' é DADO. Exceção derruba a conexão e vira reconexão em loop."""
     r = server._ocupado("exposed_copy_ticks_from")
     assert isinstance(r, str), (
         f"a recusa devolveu {type(r).__name__} — exceto JSON, o RPyC "
@@ -194,21 +131,12 @@ def test_ocupado_e_json_e_nao_excecao():
     assert d.get("servidor_ocupado") is True, d
     assert "ocupado" in d["erro"], d
 
-
 def test_handler_decorado_nao_espera_alem_do_teto():
-    """MORDE no código antigo: o handler decorado ANTES bloqueava sem teto.
-
-    Usa `exposed_symbol_info_tick` com um MT5 falso que dorme 1,5 s e um
-    `TETO_ESPERA_S` de 0,15 s. Sem o gate, o handler chama o MT5 e volta em
-    1,5 s; com o gate e o MT5 ocupado, volta em ~0,15 s com `servidor_ocupado`.
-    """
     _limpa_gate()
     pronto = threading.Event()
     soltar = threading.Event()
 
     def _ocupa():
-        # Contrato: devolve False se não pegou — então NÃO se solta (soltar
-        # sem ter pego liberaria o lock de outro thread).
         if not server._obter_gate(1.0, "ocupa"):
             caixa_erro.append("ocupante nao pegou o gate")
             pronto.set()
@@ -227,8 +155,6 @@ def test_handler_decorado_nao_espera_alem_do_teto():
     server.TETO_ESPERA_S = 0.15
     caixa = {}
 
-    # O handler tem de rodar NOUTRA thread: o gate é reentrante por dono, e
-    # chamar da MESMA thread do ocupante (ou do pytest) herda o gate.
     def _chama():
         try:
             caixa["r"] = _servico().exposed_symbol_info_tick("WINZ26")
@@ -257,19 +183,7 @@ def test_handler_decorado_nao_espera_alem_do_teto():
         "esperar pela vez nem recusar (é o `serve_all` preso do incidente)")
     assert dt < 1.0, f"o handler esperou {dt:.2f}s: o teto não mordeu"
 
-
 def test_trabalho_longo_nao_sequestra_o_coletor():
-    """MORDE: a varredura de intervalo não pode segurar o coletor.
-
-    É o incidente de 07/12 na forma mínima: `copy_ticks_range` (trabalho,
-    teto 15 s) rodando por segundos enquanto o coletor (curto, teto 5 s)
-    precisa do MT5.
-
-    Comportamento antigo: o coletor fica na FILA atrás da varredura — medido
-    16 min de pregão perdidos.
-    Preclusão (`PRECLUSAO_S`): o pedido de TRABALHO concorrente é recusado,
-    mas o de COLETA nunca.
-    """
     _limpa_gate()
     pronto, parar = threading.Event(), threading.Event()
     resultado = {}
@@ -280,7 +194,7 @@ def test_trabalho_longo_nao_sequestra_o_coletor():
             pronto.set()
             return
         pronto.set()
-        parar.wait(5.0)          # segura o gate por muito mais que PRECLUSAO_S
+        parar.wait(5.0)
         server._soltar_gate()
 
     t = threading.Thread(target=varredura)
@@ -288,12 +202,8 @@ def test_trabalho_longo_nao_sequestra_o_coletor():
     pronto.wait(2.0)
     try:
         assert resultado.get("varredura") != "nao_pegou"
-        # Passa de PRECLUSAO_S: a varredura está "presa há tempo".
         time.sleep(server.PRECLUSAO_S + 0.15)
 
-        # 1) Pedido CURTO (coletor) espera a sua vez com TETO — nunca é
-        #    precluído. Aqui o teto é 0,15 s; com uma varredura presa, ele
-        #    tem de ser cortado no TETO, não depois.
         t0 = time.perf_counter()
         pegou_curto = server._obter_gate(0.15, "coletor", trabalho=False)
         dt_curto = time.perf_counter() - t0
@@ -305,9 +215,6 @@ def test_trabalho_longo_nao_sequestra_o_coletor():
             "esperar a vez, ou ficou atrás da varredura (é o coletor perdendo "
             "dado durante a auditoria)")
 
-        # 2) Pedido de TRABALHO concorrente é RECUSADO na hora (precluido),
-        #    em vez de esperar os 15 s do teto. É a diferença entre o
-        #    incidente (fila) e o comportamento seguro (recusa declarada).
         t0 = time.perf_counter()
         pegou_trab = server._obter_gate(server.TETO_TRABALHO_S, "outra-varredura",
                                         trabalho=True)
@@ -322,14 +229,7 @@ def test_trabalho_longo_nao_sequestra_o_coletor():
         parar.set()
         t.join(timeout=5)
 
-
 def test_coletor_sozinho_nao_paga_pelo_gate():
-    """Custo do gate no caminho quente é ruído, não 2x.
-
-    MEDIDO (07/12/2026) numa conexão só: mediana 10,0 ms -> 9,7 ms. O limite
-    de 1,6x é folgado para máquina carregada, mas reprova qualquer coisa que
-    transforme o gate em serialização de verdade no caminho do coletor.
-    """
     _limpa_gate()
     n = 300
     lat = []
@@ -337,7 +237,7 @@ def test_coletor_sozinho_nao_paga_pelo_gate():
         t0 = time.perf_counter()
         assert server._obter_gate(server.TETO_ESPERA_S, "coletor")
         try:
-            time.sleep(0.001)   # o trabalho em si (1 ms, arbitrário)
+            time.sleep(0.001)
         finally:
             server._soltar_gate()
         lat.append((time.perf_counter() - t0) * 1000)
@@ -347,36 +247,13 @@ def test_coletor_sozinho_nao_paga_pelo_gate():
         f"o gate custou {med:.2f} ms numa chamada de 1 ms — ele está "
         "esperando alguém, não isolando")
 
-
 def test_conexao_real_encerra_apos_ocupado():  # noqa: PLR0915
-    """BOCA DE VERDADE: servidor RPyC real respondendo 'ocupado' e FECHANDO.
-
-    Sobe um `ThreadedServer` em porta efêmera com a conexão patcheada. Segura
-    o gate noutra thread e chama `exposed_symbol_info_tick` pelo cliente.
-
-    O QUE TEM DE ACONTECER (e que o código antigo NÃO faz)
-        Com o código antigo (medido neste mesmo roteiro, em 07/12/2026):
-            TimeoutError: result expired   em 0,50 s
-            sockets no servidor: 1 -> 2    (nenhum socket liberado)
-        Com o gate: resposta JSON `servidor_ocupado` em ~`TETO`, e o servidor
-        cai para ZERO sockets — o dreno levantou `EOFError`, o `serve_all`
-        retornou e o `finally` do `_authenticate_and_serve_client` fechou.
-
-    POR QUE A ASSERÇÃO É `len(clients) == 0`
-        O `Connection.__init__` do rpyc copia `server.clients` NO ACEITE, então
-        o registro do servidor nunca contém a conexão viva; um socket ali é
-        exatamente o que o servidor AINDA segura. Esperar `<= 1` passaria nos
-        dois mundos e não morderia.
-    """
     import rpyc
     from rpyc.utils.server import ThreadedServer
 
     _limpa_gate()
     assert server.Connection is not None, "rpyc indisponível"
 
-    # MT5 falso: dorme, para simular a varredura presa.
-    #   Tem de estar em `sys.modules` porque o handler roda numa THREAD do
-    #   servidor (`import MetaTrader5` acontece lá dentro).
     import types
     dormiu = []
 
@@ -448,8 +325,6 @@ def test_conexao_real_encerra_apos_ocupado():  # noqa: PLR0915
             "o handler ENTROU no MT5 com o gate ocupado em outro thread — "
             "é a chamada concorrente que empilha no lock invisível do MT5")
 
-        # O socket do servidor tem de ter sido fechado (dreno). Sem ele, o
-        # `serve_all` continua rodando e `clients` mantém o socket.
         limite = time.time() + 3.0
         while time.time() < limite and servidor.clients:
             time.sleep(0.05)

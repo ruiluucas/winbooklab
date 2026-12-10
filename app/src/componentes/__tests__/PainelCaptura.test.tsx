@@ -1,22 +1,11 @@
-// PainelCaptura — o app tem de dizer "estou capturando?" com número.
-//
-// CASO REAL QUE ORIGINOU ESTES TESTES (23/11/2026)
-//   O tick ficou 3 dias morto: o cursor pedia um segundo no futuro (fuso do
-//   servidor MT5) e `copy_ticks_from` devolvia 0. O book seguia gravando e o
-//   preço andava na tela — nada indicava problema. O frame do WebSocket já
-//   trazia `coleta` e `arquivo`; o front descartava os dois.
-//
-//   O veredito "BOOK OK / TICK MORTO" é o teste mais importante deste
-//   arquivo: é a frase que faltou no dia em que se perdeu a coleta.
+
+
 import { describe, expect, test, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { PainelCaptura } from '../PainelCaptura';
 import { useMercado } from '../../hooks/useMercado';
 import type { Arquivo, Coleta } from '../../nucleo/tipos';
 
-// O painel lê do store por `useMercado(sel)`. Aqui a gente troca o hook por
-// uma função que aplica o seletor num estado controlado — mesma técnica dos
-// outros testes de painel.
 vi.mock('../../hooks/useMercado', () => ({
   useMercado: vi.fn(),
 }));
@@ -49,7 +38,7 @@ describe('veredito', () => {
   });
 
   test('book subindo e tick ZERO = o bug de 23/11 é visível', () => {
-    // Exatamente o estado que passou 3 dias sem ninguém notar.
+
     montar({ ...COLETA_OK, n_tick: 0 });
     expect(screen.getByTestId('captura-veredito').textContent).toBe('BOOK OK / TICK MORTO');
   });
@@ -65,7 +54,7 @@ describe('veredito', () => {
   });
 
   test('erro do gravador tem precedência sobre tudo', () => {
-    // Dado chegando e não gravando é o pior caso: parece captura, não é.
+
     montar(COLETA_OK, { ...ARQUIVO_OK, erro: 'relation "tick" does not exist' });
     const t = screen.getByTestId('captura-veredito').textContent ?? '';
     expect(t).toContain('GRAVADOR COM ERRO');
@@ -97,7 +86,7 @@ describe('números', () => {
   test('mostra contadores de book e negócio', () => {
     montar(COLETA_OK);
     expect(screen.getByTestId('captura-tick').textContent).toBe('987');
-    expect(screen.getByTestId('captura-snap').textContent).toBe('4.321'); // pt-BR
+    expect(screen.getByTestId('captura-snap').textContent).toBe('4.321');
   });
 
   test('gravado soma as tabelas e lista por nome', () => {
@@ -125,9 +114,6 @@ describe('números', () => {
 });
 
 describe('saúde por fluxo (tick_ok / book_ok)', () => {
-  // INCIDENTE 23/11: o tick parou às 10:04 e o contador `n_tick` ficou em
-  // 130.520, congelado. Com `n_tick > 0` o veredito antigo dizia CAPTURANDO.
-  // Os booleanos derivam da IDADE do último dado, então pegam o congelamento.
 
   test('tick parado é detectado mesmo com contador alto', () => {
     montar({ ...COLETA_OK, n_tick: 130520, tick_ok: false, idade_tick_s: 1240 });
@@ -160,7 +146,7 @@ describe('saúde por fluxo (tick_ok / book_ok)', () => {
 
 describe('compatibilidade', () => {
   test('core antigo sem `coleta` mostra indisponível em vez de quebrar', () => {
-    // O app tem de rodar contra core velho: a Fase 1 só passou a publicar isso.
+
     (useMercado as unknown as ReturnType<typeof vi.fn>).mockImplementation((_k, sel) =>
       sel({ atual: { coleta: null, arquivo: null, semDadoS: null } }),
     );

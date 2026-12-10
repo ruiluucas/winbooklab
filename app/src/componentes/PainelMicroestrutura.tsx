@@ -1,21 +1,5 @@
-// PainelMicroestrutura — Volume Profile e fluxo de ordem ao vivo.
-//
-// O QUE ELE MOSTRA E POR QUÊ
-//   POC/VAH/VAL   onde o volume se acumulou hoje. É estrutura, não sinal.
-//   POC D-1       referência do pregão anterior; destacada enquanto
-//                 `poc_d1_virgem` (o preço ainda não tocou nela hoje).
-//   Microprice    preço justo ponderado pelo desequilíbrio do topo. Comparado
-//                 ao mid em TICKS (não em pontos): 1 tick = 5 pts no WIN.
-//   Book Skew     barra de -1 a +1 nos 5 níveis. Verde = fila de compra.
-//   OFI 1s/5s     pressão de ordem (Cont/Kukanov/Stoikov).
-//   Delta         compra agressiva menos venda na sessão.
-//   Absorção/     badges. Ligam quando o detector acende — e o DADO diz que
-//   Exaustão      absorção tem sinal CONTRA a agressão (ver
-//                 docs/CALIBRACAO_MICROESTRUTURA.md): absorção de compra
-//                 antecedeu queda de 10 pts em 5/15/30 s.
-//
-// SEM ESTADO PRÓPRIO: lê do store por `useMercado('status')`, que já tem
-// throttle. Não abre assinatura nova no WebSocket.
+
+
 import { useMercado } from '../hooks/useMercado';
 import type { Microestrutura } from '../nucleo/tipos';
 
@@ -24,7 +8,6 @@ const TICK = 5;
 const fmt = (v: number | null, d = 0) =>
   v === null || v === undefined ? '--' : v.toFixed(d);
 
-/** Microprice em ticks em relação ao mid. Positivo = acima do mid. */
 function microEmTicks(micro: Microestrutura, mid: number | null): string {
   if (micro.microprice === null || mid === null) return '--';
   const t = (micro.microprice - mid) / TICK;
@@ -32,7 +15,6 @@ function microEmTicks(micro: Microestrutura, mid: number | null): string {
   return `${sinal}${t.toFixed(1)}`;
 }
 
-/** Cor do OFI: verde comprador, vermelho vendedor, cinza neutro. */
 function corOfi(v: number): string {
   if (v > 0) return 'text-emerald-400';
   if (v < 0) return 'text-rose-400';
@@ -40,8 +22,7 @@ function corOfi(v: number): string {
 }
 
 export function PainelMicroestrutura() {
-  // `useMercado` exige o seletor: é ele que o throttle memoriza. Devolver
-  // `estado.atual` inteiro seria pintar tudo a 1 Hz; aqui só o que o painel lê.
+
   const dados = useMercado('status', (s) => ({
     m: s.atual?.microestrutura ?? null,
     mid: s.atual?.mid ?? null,
@@ -57,13 +38,12 @@ export function PainelMicroestrutura() {
     );
   }
 
-  // skew em %, -1 -> 0%, 0 -> 50%, +1 -> 100%
   const skew = m.book_skew ?? 0;
   const pctBid = Math.round(((skew + 1) / 2) * 100);
 
   return (
     <div className="flex flex-col gap-1 p-2 text-[11px]" data-testid="micro-painel">
-      {/* ---------- Volume Profile da sessão ---------- */}
+      {}
       <div className="flex items-center gap-2">
         <span className="text-panel-dim w-16">POC</span>
         <span className="font-mono text-sky-400" data-testid="micro-poc">{fmt(m.poc)}</span>
@@ -73,7 +53,7 @@ export function PainelMicroestrutura() {
         <span className="font-mono text-amber-400" data-testid="micro-val">{fmt(m.val)}</span>
       </div>
 
-      {/* ---------- POC de D-1, destacado se intocado ---------- */}
+      {}
       <div className="flex items-center gap-2">
         <span className="text-panel-dim w-16">POC D-1</span>
         <span
@@ -92,7 +72,7 @@ export function PainelMicroestrutura() {
         )}
       </div>
 
-      {/* ---------- Microprice vs mid ---------- */}
+      {}
       <div className="flex items-center gap-2">
         <span className="text-panel-dim w-16">Microprice</span>
         <span className="font-mono" data-testid="micro-microprice">
@@ -103,7 +83,7 @@ export function PainelMicroestrutura() {
         </span>
       </div>
 
-      {/* ---------- Book skew: barra bidirecional ---------- */}
+      {}
       <div className="flex items-center gap-2">
         <span className="text-panel-dim w-16">Book skew</span>
         <div className="relative h-2 w-28 overflow-hidden rounded bg-panel-line">
@@ -113,7 +93,7 @@ export function PainelMicroestrutura() {
         <span className="font-mono" data-testid="micro-skew">{skew.toFixed(2)}</span>
       </div>
 
-      {/* ---------- OFI ---------- */}
+      {}
       <div className="flex items-center gap-3">
         <span className="text-panel-dim w-16">OFI</span>
         <span className={`font-mono ${corOfi(m.ofi_1s)}`} data-testid="micro-ofi1">
@@ -124,7 +104,7 @@ export function PainelMicroestrutura() {
         </span>
       </div>
 
-      {/* ---------- Delta da sessão ---------- */}
+      {}
       <div className="flex items-center gap-2">
         <span className="text-panel-dim w-16">Delta</span>
         <span className={`font-mono ${corOfi(m.delta_total)}`} data-testid="micro-delta">
@@ -132,10 +112,7 @@ export function PainelMicroestrutura() {
         </span>
       </div>
 
-      {/* ---------- Detectores ----------
-          O rótulo diz o que o dado mostrou: absorção de compra antecedeu
-          QUEDA. Mostrar só "absorção de compra" faria o operador comprar
-          contra a estatística medida. */}
+      {}
       <div className="flex flex-wrap items-center gap-1 pt-1">
         {m.absorcao && (
           <span

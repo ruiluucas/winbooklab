@@ -1,28 +1,3 @@
-"""Controle aleatório para a contagem de absorção/exaustão de 08/12.
-
-POR QUE ISTO EXISTE
-    Contar 157 absorções e 34 exaustões não responde nada. A pergunta que o
-    método do projeto obriga (`docs/estrategia/METODO-E-BECOS.md`): **o evento
-    é distinguível do acaso?** Sem controle, 157 é só um número.
-
-    O controle é o mesmo detector rodado sobre horários SORTEADOS do mesmo dia,
-    com a mesma densidade de ticks. Se a taxa de eventos sorteados for parecida
-    com a real, o detector está medindo "mercado mexendo", não absorção.
-
-    Controle negativo, portanto — não prova que absorção funciona. Prova se
-    ela é ESPECÍFICA no tempo, que é o pré-requisito de qualquer EV.
-
-COMO
-    1. Roda o detector no dado real -> N_real.
-    2. Embaralha os instantes dos ticks (mantendo os preços na ordem em que
-       apareceram) e roda de novo, K vezes -> distribuição de N_sorteado.
-    3. Reporta o percentil de N_real nessa distribuição.
-
-    Se N_real está no meio da distribuição, o detector não distingue nada.
-
-USO
-    DSN='...' python research/controle_absorcao.py
-"""
 from __future__ import annotations
 
 import os
@@ -36,24 +11,7 @@ import conta_absorcao_exaustao as base  # noqa: E402
 
 K_EMBARALHADAS = 20
 
-
 def _instantes_sorteados(instantes: list[float], seed: int) -> list[float]:
-    """Instantes NOVOS dentro da sessão, preservando a distribuição de deltas.
-
-    Embaixar dos INSTANTES, não dos valores: preço, volume e lado ficam na
-    ordem original. Assim a "história de fluxo" some (o que o controle precisa
-    isolar), mas a distribuição marginal de preço/volume permanece.
-
-    BUG QUE ISTO CORRIGE (07/12/2026 — medido)
-        A primeira versão fazia `shuffle(instantes)` e depois `sort()` para
-        manter a monotonicidade. Sort depois de shuffle RESTAURA a sequência
-        original: os 20 controles deram todos exatamente 157 e 34, idênticos
-        ao dado real, e o script reportou "percentil 0%".
-
-        Agora os deltas são sorteados e os instantes reconstruídos a partir
-        deles. A distribuição dos intervalos é preservada; a posição no dia é
-        que muda.
-    """
     t0, t1 = instantes[0], instantes[-1]
     rnd = random.Random(seed)
     deltas = [instantes[i + 1] - instantes[i] for i in range(len(instantes) - 1)]
@@ -61,16 +19,13 @@ def _instantes_sorteados(instantes: list[float], seed: int) -> list[float]:
     novo = [t0]
     for d in deltas:
         novo.append(novo[-1] + d)
-    # Reancora para caber na sessão: se a soma desviar, escala de volta.
     span_novo, span_real = novo[-1] - novo[0], t1 - t0
     if span_novo > 0:
         f = span_real / span_novo
         novo = [t0 + (x - t0) * f for x in novo]
     return novo
 
-
 def _conta(ticks, snaps, zonas, instantes: list[float]) -> tuple[int, int]:
-    """Roda o detector do `base` com os instantes dados -> (abs, exa)."""
     import bisect
     from collections import deque
 
@@ -133,14 +88,7 @@ def _conta(ticks, snaps, zonas, instantes: list[float]) -> tuple[int, int]:
         agressao_antes = v_compra + v_venda
     return n_abs, n_exa
 
-
 def _roda(embaralhar: bool, seed: int) -> tuple[int, int]:
-    """Devolve (absorções, exaustões). `embaralhar` sorteia os instantes.
-
-    A leitura do banco e a montagem dos snapshots vêm de `base` — mesma
-    implementação do relatório principal, para o controle medir exatamente o
-    mesmo detector.
-    """
     ticks, brutos = base._le_banco()
     snaps = base._monta_snaps(brutos)
     zonas = base._zonas([(s.bid + s.ask) / 2.0 for s in snaps])
@@ -148,7 +96,6 @@ def _roda(embaralhar: bool, seed: int) -> tuple[int, int]:
     if embaralhar:
         instantes = _instantes_sorteados(instantes, seed)
     return _conta(ticks, snaps, zonas, instantes)
-
 
 def principal() -> int:
     print("rodando o dado REAL...", flush=True)
@@ -187,7 +134,6 @@ def principal() -> int:
     print("horários sorteados. Isso é especificidade temporal, não EV — ainda")
     print("falta saber se o preço anda a favor depois (5+ sessões, custo 10,06).")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

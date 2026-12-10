@@ -1,34 +1,3 @@
-"""O gatilho cru tem edge? (09/12/2026)
-
-A PERGUNTA QUE DECIDE TUDO
-
-    A ablação mostrou: gatilho de agressão de 30 s sem filtro nenhum dá
-    +0,36/op em 08/12 (n=228) sobre custo de 5,06. As três camadas pioram.
-
-    +0,36/op é indistinguível de zero? Ou é edge pequeno e real?
-
-    Este script responde com três números que a média sozinha não dá:
-
-        1  erro-padrão e t de Student — a média é significativa?
-        2  bootstrap de blocos — as observações adjacentes são correlacionadas?
-        3  controle aleatório NA MESMA GEOMETRIA — o gatilho bate o acaso?
-
-POR QUE BOOTSTRAP DE BLOCOS E NÃO O t INGÊNUO
-
-    Com 1 posição por vez, trades consecutivos compartilham o mesmo regime
-    de mercado (uma tendência de 20 min contém 5+ trades). O t de Student
-    supõe independência e por isso SUBESTIMA o erro-padrão grosseiramente —
-    é a forma mais comum de inflar a significância de uma estratégia.
-
-    Bootstrap de blocos preserva a dependência local: reamostra SEGMENTOS
-    contíguos em vez de trades soltos. Se os dois concordarem, a leitura é
-    robusta; se divergirem, o t ingênuo mentiu.
-
-O QUE NÃO É TESTADO
-
-    Não testa o dia 09/12 (coleta ainda rodando). Um dia não decide — mas um
-    dia incerto JÁ basta para não avançar.
-"""
 from __future__ import annotations
 
 import os
@@ -51,14 +20,8 @@ from winbookcore.dominio.parametros import CUSTO_SEM_SPREAD  # noqa: E402
 CUSTO = float(CUSTO_SEM_SPREAD)
 SEMENTE = 20261209
 
-
 def bootstrap_blocos(br: list[float], n_blocos: int = 2000,
                      tam: int = 10) -> tuple[float, float]:
-    """Intervalo de confiança 95% por bootstrap de BLOCOS contíguos.
-
-    Blocos de tamanho `tam` -> preserva a correlação entre trades vizinhos.
-    `tam=10` é ~meia hora de operação com cooldown de 180 s.
-    """
     rng = random.Random(SEMENTE)
     n = len(br)
     medias = []
@@ -74,15 +37,8 @@ def bootstrap_blocos(br: list[float], n_blocos: int = 2000,
     hi = medias[int(0.975 * len(medias))]
     return lo, hi
 
-
 def controle_aleatorio(s, n_trades: int, alvo: float, stop: float,
                        horizonte: int, n_rep: int = 300) -> list[float]:
-    """Mesma geometria, entradas aleatórias, mesma regra de 1 posição.
-
-    Devolve a distribuição das médias líquidas por repetição. Isso é o que o
-    gatilho tem de bater: se a média real cai dentro dessa distribuição,
-    o gatilho não carrega informação.
-    """
     rng = random.Random(SEMENTE + 1)
     idx = list(range(6, len(s) - 2))
     medias = []
@@ -101,7 +57,6 @@ def controle_aleatorio(s, n_trades: int, alvo: float, stop: float,
             medias.append(statistics.fmean(br) - CUSTO)
     return medias
 
-
 def principal() -> int:
     cur = M.conecta().cursor()
     dia = "2026-12-08"
@@ -114,7 +69,6 @@ def principal() -> int:
                                     side="right") - 1, 0, len(ticks) - 1)
     poc, vah, val = poc_t.to_numpy()[pos], vah_t.to_numpy()[pos], val_t.to_numpy()[pos]
 
-    # gatilho cru: nenhuma camada
     pars = F.ParametrosFluxo(usar_camada1=False, usar_camada2=False,
                              usar_camada3=False)
     tr = A.roda_um(s, poc, vah, val, 168_100.0, pars)
@@ -133,12 +87,10 @@ def principal() -> int:
     print(f"  desvio      : {sd:7.2f}")
     print(f"  acerto      : {100 * sum(1 for x in liq if x > 0) / n:5.1f}%")
 
-    # 1) t de Student ingênuo (supõe independência — otimista)
     ep = sd / (n ** 0.5)
     print(f"\n  ERRO-PADRÃO INGÊNUO: {ep:.2f}   t = {med / ep:+.2f}")
     print("  (supõe trades independentes — provavelmente otimista)")
 
-    # 2) bootstrap de blocos
     lo, hi = bootstrap_blocos(br)
     print(f"\n  BOOTSTRAP DE BLOCOS (tam=10): IC95 = [{lo:+.2f}, {hi:+.2f}]")
     if lo > 0:
@@ -148,7 +100,6 @@ def principal() -> int:
     else:
         print("  -> cruza zero: a média NÃO é distinguível de zero")
 
-    # 3) controle aleatório na mesma geometria
     print("\n  controle aleatório (mesma geometria, 300 repetições)…", flush=True)
     ctrl = controle_aleatorio(s, n, pars.alvo_pts, pars.stop_pts,
                               pars.horizonte_s)
@@ -163,7 +114,6 @@ def principal() -> int:
     print()
     print("=" * 72)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

@@ -1,7 +1,5 @@
-// Bookmap.eixos — eixos, legendas e a camada por cima (crosshair + tooltip).
-//
-// Ordem de pintura: eixos de preco (direita) e tempo (embaixo, BRT), legenda de
-// cor (duas rampas) e, por ultimo, crosshair e tooltip, que cobrem tudo.
+
+
 import { LADO_ASK, LADO_BID } from '../nucleo/tipos';
 import { mL, mB, mT, TICK } from './Bookmap.geometria';
 import { corDe, rgb } from './Bookmap.paleta';
@@ -92,7 +90,7 @@ function pintarTooltip(ctx: CanvasRenderingContext2D, hv: Hit, w: number, h: num
   ctx.font = '11px ui-monospace, monospace';
   const larg = Math.max(...linhas.map((l) => ctx.measureText(l).width)) + 14;
   const alt = linhas.length * 14 + 8;
-  // Posiciona no lado oposto ao cursor para nao cobrir o dado.
+
   let bx = hv.x + 14;
   let by = hv.y + 14;
   if (bx + larg > w - 6) bx = hv.x - larg - 14;

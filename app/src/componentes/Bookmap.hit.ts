@@ -1,9 +1,5 @@
-// Bookmap.hit — coordenada de tela -> coluna/preco -> celula.
-//
-// A mesma coluna pode ter bid e ask no mesmo preco (mercado travado); somar
-// mistura parede de compra com parede de venda, entao o tooltip mostra os dois
-// lados. Sem nivel exato, mostra o mais proximo (ate 2 ticks) marcado como
-// "(proximo)".
+
+
 import { LADO_BID } from '../nucleo/tipos';
 import { TICK, geometria, mL, mT } from './Bookmap.geometria';
 import type { Coluna, Hit } from './Bookmap.tipos';

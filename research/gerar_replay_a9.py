@@ -1,47 +1,3 @@
-"""Roda a A9 real sobre um dia do banco e gera o REPLAY do app (08/12/2026).
-
-O QUE O APP PRECISA PARA MOSTRAR ENTRADA E SAÍDA
-    `indice.json.trades[]` com, por operação:
-        ts_entrada, entrada, saida, direcao, resultado, motivo,
-        risco_pts, mfe, mae, pontos_liquidos, origem
-
-    O app desenha seta de entrada, linha de alvo/stop e pino de saída.
-
-COMO A A9 É EXERCITADA
-    `SessaoA9` é a MESMA classe do core ao vivo. Aqui é alimentada em ordem
-    cronológica com o book e a fita do banco.
-
-    TRÊS COISAS QUE FALTAVAM E FAZIAM O RESULTADO MENTIR (medido 07/12/2026)
-
-      1. `passo()` NUNCA ERA CHAMADO.
-         O docstring dele diz "deve ser chamado no mesmo ritmo do coletor
-         (~10/s)", e nenhum ponto do código o chama. Sem ele a sessão liga,
-         acumula mid e NUNCA decide — o "0 trades" não era mercado parado.
-
-      2. PREENCHIMENTO NO MID.
-         Sem `latencia_execucao_ms`, `_procura_entrada` abre no MID. Mid não é
-         preço tocável: numa venda o book oferece o bid, ~2,5 pts abaixo.
-
-      3. RELÓGIO REAL EM VEZ DO RELÓGIO DO DADO.
-         A latência agenda a execução em `agora + 100 ms` usando o relógio da
-         sessão. Com `time.time()`, os eventos de 08/12 ficavam meses no
-         passado e o preenchimento no futuro: 659 sinais, 0 execuções.
-
-    Efeito dos três juntos, medida sobre o banco de 08/12:
-        mid  : 68 trades,  -578,3 pts,  -8,50/op, 42,6% acerto
-        bid  : 65 trades, -1194,0 pts, -18,37/op, 36,9% acerto
-
-    A diferença NÃO é um deslocamento constante: muda quais sinais disparam e
-    quais stops são tocados. Por isso o resultado de cada operação muda.
-
-ESTRUTURA
-    As etapas de montagem de colunas/blocos vêm de `gerar_replay.py` — mesmo
-    formato de arquivo, uma implementação só. Aqui fica o que é exclusivo: a
-    rodada da A9 e a conversão dos trades.
-
-USO
-    DSN='...' python research/gerar_replay_a9.py
-"""
 from __future__ import annotations
 
 import datetime
@@ -61,10 +17,7 @@ from gerar_replay import (  # noqa: E402
 from winbookcore.aplicacao.sessao import SessaoA9  # noqa: E402
 from winbookcore.dominio.parametros import CUSTO  # noqa: E402
 
-# Latência de execução — MESMO valor do core ao vivo (`infra/wiring.py`).
-# Replay, pesquisa e produção têm de medir o mesmo sistema.
 LATENCIA_MS = 100
-
 
 def _le_banco():
     with contador._conecta() as con, con.cursor() as cur:
@@ -83,13 +36,8 @@ def _le_banco():
         brutos = cur.fetchall()
     return ticks, brutos
 
-
 def _roda_a9(ticks, snaps) -> SessaoA9:
-    """Sessão da A9 com relógio determinístico, sobre book + fita."""
     sessao = SessaoA9("WINZ26", modo="paper", latencia_execucao_ms=LATENCIA_MS)
-    # Relógio = instante do evento corrente. `_procura_entrada` agenda a
-    # execução em `agora + latência`; sem isto a sessão usaria `time.time()`,
-    # os eventos do dia ficariam no passado e o preenchimento, no futuro.
     sessao._relogio = lambda _t=0.0: _t
     sessao.ligar("paper", None)
 
@@ -104,15 +52,13 @@ def _roda_a9(ticks, snaps) -> SessaoA9:
         sessao._relogio = lambda _t=t: _t  # noqa: B023 — default amarra o t
         if tipo == "snap":
             sessao.empurra_snapshot(obj, t)
-            sessao.passo()          # quem AVALIA entrada e saída
+            sessao.passo()
         else:
             lado, vol = obj
             sessao.empurra_tick(t, lado or 0, vol)
     return sessao
 
-
 def _para_replay(trades, fuso) -> list[dict]:
-    """Converte `sessao.trades` no formato `trades` do indice.json."""
     def iso(t_ep: float) -> str:
         return datetime.datetime.fromtimestamp(t_ep, fuso).isoformat()
 
@@ -129,7 +75,7 @@ def _para_replay(trades, fuso) -> list[dict]:
             "direcao": t.get("direcao"),
             "resultado": t.get("motivo", "-"),
             "motivo": t.get("motivo", "-"),
-            "risco_pts": None,      # a A9 usa alvo/stop em pct da pernada
+            "risco_pts": None,
             "mfe": 0.0,
             "mae": 0.0,
             "pontos_liquidos": t.get("pnl"),
@@ -139,7 +85,6 @@ def _para_replay(trades, fuso) -> list[dict]:
             "origem": "A9",
         })
     return saida
-
 
 def _resumo(trades, fuso) -> None:
     pnls = [t.get("pnl") or 0.0 for t in trades]
@@ -160,15 +105,7 @@ def _resumo(trades, fuso) -> None:
     if pnls:
         print(f"  melhor   : {max(pnls):+.1f}  pior: {min(pnls):+.1f}")
 
-
 def _normaliza_ticks(ticks) -> list[tuple]:
-    """(ts, last, volume, lado) -> (ts, last, volume, compra, venda).
-
-    As funções de montagem (`_colunas`, `_perfil_dev`, `_volume_profile`) vêm
-    de `gerar_replay.py` e esperam o formato de 5 campos. Esta consulta traz 4.
-    Normalizar aqui deixa a assinatura das funções compartilhada com uma forma
-    só — o contrário foi o `ValueError: expected 5, got 4` de 08/12/2026.
-    """
     saida = []
     for linha in ticks:
         if len(linha) >= 5:
@@ -180,7 +117,6 @@ def _normaliza_ticks(ticks) -> list[tuple]:
         saida.append((ts, last, vol, compra, venda))
     return saida
 
-
 def principal() -> int:
     print("lendo do banco...", flush=True)
     ticks_cru, brutos = _le_banco()
@@ -191,10 +127,6 @@ def principal() -> int:
     print(f"  {len(snaps):,} snapshots", flush=True)
 
     print(f"rodando a A9 (latência {LATENCIA_MS} ms)...", flush=True)
-    # `_roda_a9` precisa do LADO (campo 4 cru) — depois de `_normaliza_ticks`
-    # esse campo vira `compra`, e passar a lista normalizada faria a sessão
-    # ler 4.0 como se fosse lado. Foi o que produziu 139 trades em vez de 65
-    # em 08/12/2026: agressão completamente distorcida.
     sessao = _roda_a9(ticks_cru, snaps)
     trades = sessao.trades
     print(f"  {len(trades)} trades fechados", flush=True)
@@ -229,7 +161,6 @@ def principal() -> int:
     print(f"  {len(trades_out)} trades da A9 marcados")
     print(f"  POC {poc:.0f} | HVN {len(hvn)} | LVN {len(lvn)}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

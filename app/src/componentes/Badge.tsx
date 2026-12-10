@@ -10,7 +10,6 @@ const TONS: Record<Tom, string> = {
   accent: 'bg-accent/13 text-accent border-accent/35',
 };
 
-/** Etiqueta curta em mono. O tom é decisão do painel, nunca do texto. */
 export function Badge({
   children,
   tom = 'neutro',
@@ -29,7 +28,6 @@ export function Badge({
   );
 }
 
-/** Ponto de estado das pílulas do header. */
 export function Ponto({ on, tom = 'ok' }: { on: boolean; tom?: 'ok' | 'bad' | 'warn' }) {
   const cor = !on
     ? 'bg-[#3a4256]'

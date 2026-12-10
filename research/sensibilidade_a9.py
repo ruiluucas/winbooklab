@@ -1,42 +1,3 @@
-"""Sensibilidade da A9 aos parâmetros de alvo e stop, sobre o dia 08/12.
-
-POR QUE ISTO EXISTE (08/12/2026)
-
-    A A9 em 08/12, com preenchimento correto no bid/ask:
-        65 trades | -1194,0 pts | -18,37/op | 36,9% acerto
-        t-stat da média = -1,78  -> NÃO distinguível de zero a 95%
-
-    Um dia com 65 trades não sustenta conclusão. E o banco tem SÓ esse dia: não
-    existe segundo dia de `tick`/`book` para rodar. Então a pergunta que resta e
-    que os dados AINDA permitem responder é:
-
-        o resultado é sensibilidade a parâmetro, ou é a estratégia?
-
-    Se mexer em alvo/stop muda o sinal do resultado, é lá que está a fragilidade.
-    Se o resultado fica negativo em toda a vizinhança dos parâmetros ATUAIS
-    (ALVO_PCT=60, STOP_PCT=30), a evidência aponta para a estratégia, não para a
-    calibragem.
-
-O QUE ESTE SCRIPT **NÃO** FAZ
-
-    Não busca a melhor configuração. Escolher o máximo de uma grade sobre 65
-    trades é overfitting puro: com 25 combinações, uma vai parecer boa por sorte.
-    O que se reporta é o SINAL e a FAIXA, não o ótimo.
-
-    Também não muda `PERNADAS_MIN`, `CAMPO` nem `FATOR_AGRESSAO`: esses definem
-    QUANDO entra, não quanto arrisca. Mexer neles muda a amostra inteira e exigiria
-    controle próprio.
-
-MEDIDA
-
-    Para cada (alvo_pct, stop_pct) na grade:
-        - roda a SessaoA9 real sobre o dia, com latência de execução
-        - coleta trades, total, média, acerto
-    Reporta quantas combinações fecham com média > 0.
-
-USO
-    DSN='...' python research/sensibilidade_a9.py
-"""
 from __future__ import annotations
 
 import datetime
@@ -56,11 +17,8 @@ from winbookcore.dominio.parametros import CUSTO  # noqa: E402
 
 LATENCIA_MS = 100
 
-# A grade. O centro dela são os valores ATUAIS de produção (60/30, em
-# `dominio/parametros.py`). Não é uma busca: é um mapa da vizinhança.
 GRADE_ALVO = [40, 50, 60, 70, 80]
 GRADE_STOP = [20, 30, 40, 50, 60]
-
 
 def _le_banco():
     with contador._conecta() as con, con.cursor() as cur:
@@ -79,14 +37,7 @@ def _le_banco():
         brutos = cur.fetchall()
     return ticks, brutos
 
-
 def _roda(ticks, snaps, alvo_pct: int, stop_pct: int) -> list[dict]:
-    """Uma passada da A9 com (alvo_pct, stop_pct) fixados.
-
-    Os percentis são CONSTANTES do módulo `sessao` (importadas no topo). Em vez
-    de alterar `parametros.py`, substitui-se o valor no módulo da sessão — o
-    único lugar que o consome.
-    """
     antigo_alvo = modulo_sessao.ALVO_PCT
     antigo_stop = modulo_sessao.STOP_PCT
     modulo_sessao.ALVO_PCT = alvo_pct
@@ -116,7 +67,6 @@ def _roda(ticks, snaps, alvo_pct: int, stop_pct: int) -> list[dict]:
         modulo_sessao.ALVO_PCT = antigo_alvo
         modulo_sessao.STOP_PCT = antigo_stop
 
-
 def _resumo(trades) -> dict:
     pnls = [t.get("pnl") or 0.0 for t in trades]
     n = len(pnls)
@@ -132,7 +82,6 @@ def _resumo(trades) -> dict:
         "acerto": 100.0 * sum(1 for x in pnls if x > 0) / n,
         "t": t_stat,
     }
-
 
 def principal() -> int:
     print(f"lendo o banco ({DIA_ISO})...", flush=True)
@@ -173,7 +122,6 @@ def principal() -> int:
     print("fecha, ela NÃO foi escolhida por ser a melhor — foi apenas vista, e")
     print("escolhê-la sobre 65 trades seria overfitting.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

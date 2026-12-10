@@ -1,8 +1,5 @@
-// Primitivas do contrato: num, texto, lado, zones, trade, stats, posicao, mids.
-// Separado de contrato.test.ts, que cobre o payload completo e o envelope.
-//
-// A armadilha central aqui e `Number(null) === 0`: se null virasse zero, um
-// preco ausente entraria no grafico como se fosse dado.
+
+
 import { describe, expect, test } from 'vitest'
 import { envelope, estado, lado, mids, num, posicao, stats, texto, trade, zonas, LADO_ASK, LADO_BID } from '../contrato'
 
@@ -11,7 +8,7 @@ describe('contrato (tipos e armadilhas)', () => {
     expect(num(null)).toBeNull()
     expect(num('')).toBeNull()
     expect(num(undefined, 7)).toBe(7)
-    expect(num(0)).toBe(0) // zero explicito do servidor continua zero
+    expect(num(0)).toBe(0)
     expect(num('abc')).toBeNull()
     expect(num('12.5')).toBe(12.5)
   })
@@ -62,8 +59,7 @@ describe('contrato (tipos e armadilhas)', () => {
   })
 
   test('envelope rejeita frame SEM tipo — mesmo trazendo dados validos', () => {
-    // `{dados: {ts}}` (dado solto) e aceito por `estado()`, nao por `envelope()`:
-    // envelope existe para o frame cru, que sempre declara o tipo.
+
     expect(envelope({ tipo: 'estado', dados: { ts: 2 } })?.dados.ts).toBe(2)
     expect(envelope({ dados: { ts: 3 } })).toBeNull()
     expect(envelope(null)).toBeNull()

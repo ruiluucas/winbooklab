@@ -1,34 +1,3 @@
-"""Backtest do A9 pós-correção do zigzag — 16/11 e 18/11.
-
-CABEÇALHO
-    fonte    : postgres 127.0.0.1:5435, db `mercado`, tabelas `book` e `tick`
-    janela   : 09:00–12:15 America/Sao_Paulo (mesma janela de db.py / audita_a9_core.py)
-    gerado   : 18/11/2026, medição pós-correção do zigzag (direção explícita em
-               core/python/winbookcore/dominio/a9.py)
-    custo    : 7,5 pts por round trip (spread 5 + corretagem 2,5)
-    regra    : mid a <= 10 pts da borda de uma zona E agressão dos últimos 30 s
-               >= 1,5x o lado oposto; uma posição por vez.
-
-O QUE ESTE SCRIPT *NÃO* FAZ
-    Não reimplementa o A9. Importa `SessaoA9` (aplicacao/sessao.py) e as funções
-    puras do domínio. Se o domínio mudar, o backtest muda junto — é o ponto.
-
-DOIS MODOS, PORQUE A REFERÊNCIA NÃO É O MESMO MODELO QUE O PRODUÇÃO RODA
-    --motor  : SessaoA9 completo, recálculo a CADA snapshot (o que o WS faz).
-               Agressão = 1 unidade por tick, como coletor/main.py.
-    --ref    : replica a contabilidade de grade_frequencia.py (win-estrategia),
-               que é de onde saíram +1.595 / +914: alvo/stop congelados a partir
-               do zigzag causal com recálculo a cada N snapshots, agressão por
-               VOLUME na janela, sem AGRESSAO_MIN, saída por fim de dia.
-               Usa o MESMO `a9.zigzag` / `a9.zonas_de` / `a9.arredonda_tick`
-               corrigidos — só a contabilidade difere.
-
-USO
-    ~/Projetos/quant-lab/.venv/bin/python scripts/auditoria/backtest_a9.py 2026-11-16 --motor
-    ~/Projetos/quant-lab/.venv/bin/python scripts/auditoria/backtest_a9.py 2026-11-16 --ref
-    ... --ref --filtro 48      (param do repo de pesquisa; core usa 50)
-    ... --sem-custo            (comparação com a referência, que desconta 7,5)
-"""
 from __future__ import annotations
 
 import argparse
@@ -52,7 +21,6 @@ from winbookcore.dominio.parametros import (  # noqa: E402
 
 INI, FIM = "09:00", "17:00"
 
-
 def _senha() -> str:
     env = RAIZ / ".env"
     if env.exists():
@@ -61,26 +29,13 @@ def _senha() -> str:
                 return linha.split("=", 1)[1].strip().strip('"').strip("'")
     raise SystemExit("DB_PASSWORD nao encontrado em .env")
 
-
 def conexao():
     cn = psycopg2.connect(host="127.0.0.1", port=5435, user="postgres",
                           dbname="mercado", password=_senha())
     cn.set_session(readonly=True, autocommit=True)
     return cn
 
-
 def carrega_mids(dia: str):
-    """Uma linha por snapshot: (ts, mid, bid, ask).
-
-    POR QUE DEVOLVE BID E ASK (07/12/2026)
-        Antes devolvia só o mid, e o backtest alimentava a sessão com
-        `empurra(mid)` — que preenche a ordem NO MID. Mid não é preço tocável:
-        numa venda o book oferece o bid, ~2,5 pts abaixo.
-
-        Guardar bid e ask permite alimentar `empurra_snapshot`, que com
-        `latencia_execucao_ms > 0` preenche no lado certo do livro, como o
-        core ao vivo faz.
-    """
     q = """
       SELECT ts,
              max(CASE WHEN lado = 2 THEN preco END) AS bid,
@@ -95,7 +50,6 @@ def carrega_mids(dia: str):
     return [(r[0], (float(r[1]) + float(r[2])) / 2.0, float(r[1]), float(r[2]))
             for r in rows if r[1] is not None and r[2] is not None]
 
-
 def carrega_ticks(dia: str):
     q = """
       SELECT ts, volume, lado_inferido
@@ -108,8 +62,6 @@ def carrega_ticks(dia: str):
         rows = cur.fetchall()
     return [(r[0], float(r[1] or 0), int(r[2] or 0)) for r in rows]
 
-
-# ---------------------------------------------------------------- resumo
 def resumo(trades, motivo_fim="fim"):
     pnls = [t["pnl"] for t in trades]
     n = len(pnls)
@@ -128,13 +80,11 @@ def resumo(trades, motivo_fim="fim"):
         fim=sum(1 for t in trades if t["motivo"] == motivo_fim),
     )
 
-
 def por_hora(trades, campo="hora"):
     out = {}
     for t in trades:
         out.setdefault(t[campo], []).append(t)
     return {h: resumo(v) for h, v in sorted(out.items())}
-
 
 def fmt(r):
     if not r["n"]:
@@ -143,22 +93,7 @@ def fmt(r):
             f"acerto {r['acerto']:4.1f}% | alvo {r['alvo']:>2d} stop {r['stop']:>2d} "
             f"fim {r.get('fim', 0):>2d}")
 
-
-# ------------------------------------------------------- modo MOTOR
 def roda_motor(dia, snaps, ticks, filtro=FILTRO_ZIG, custo=CUSTO):
-    """SessaoA9 real; relógio = ts do snapshot (o motor é causal).
-
-    LATÊNCIA DE EXECUÇÃO (07/12/2026 — medido)
-        Antes esta função fazia `ses.empurra(mid, t)`, que alimenta só o mid e
-        preenche a ordem NO MID. Mid não é preço tocável.
-
-        Agora recebe o Snapshot completo (bid/ask) por `empurra_snapshot`, com
-        `latencia_execucao_ms=100`: a ordem sai e só é preenchida no ask
-        (compra) ou bid (venda) do instante de execução — o mesmo caminho do
-        core ao vivo (`infra/wiring.py`).
-
-        Medido em 08/12: mid -> 68 trades / -578,3 pts; bid -> 65 / -1194,0.
-    """
     from winbookcore.dominio.mercado import Snapshot
 
     hora0 = snaps[0][0].hour
@@ -171,9 +106,6 @@ def roda_motor(dia, snaps, ticks, filtro=FILTRO_ZIG, custo=CUSTO):
                    latencia_execucao_ms=100)
     ses.ligar("paper")
 
-    # o custo nunca é parametrizável no domínio (CUSTO constante, de propósito).
-    # Para a linha de comparação `--sem-custo` aplicamos o ajuste na contabilidade
-    # final, não no motor: assim o motor roda exatamente como em produção.
     j = 0
     for ts, mid, bid, ask in snaps:
         t = ts.timestamp()
@@ -211,25 +143,14 @@ def roda_motor(dia, snaps, ticks, filtro=FILTRO_ZIG, custo=CUSTO):
     )
     return trades, aberta_pnl, meta
 
-
 _MAPA_TS = {}
 
-
 def _hora_de(tr):
-    """Hora local da entrada a partir do timestamp epoch do trade."""
     from datetime import datetime, timezone, timedelta
     tz = timezone(timedelta(hours=-3))
     return datetime.fromtimestamp(tr["abre"], tz).strftime("%Hh")
 
-
-# --------------------------------------------------------- modo REF
 def zonas_tempo(mids, ts_list, densidade=1.5, minimo=3):
-    """`db.zonas_de` do repo de pesquisa: densidade por TEMPO, não por contagem.
-
-    Diferente de `a9.zonas_de` (contagem de mids, limiar 1.5x a média, largura
-    mínima 2 ticks). Este é o que gerou as zonas usadas na referência +1.595/+914,
-    então a replicação PRECISA dele para comparar maçã com maçã.
-    """
     preco = [a9.arredonda_tick(m) for m in mids]
     acum = {}
     prev = None
@@ -251,27 +172,7 @@ def zonas_tempo(mids, ts_list, densidade=1.5, minimo=3):
         zonas.append(atual)
     return [z for z in zonas if len(z) >= minimo]
 
-
 def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO, zz=None):  # noqa: PLR0915, PLR0912
-    # DÍVIDA PRÉ-EXISTENTE, NÃO INTRODUZIDA AQUI (07/12/2026 — medido no HEAD
-    # de c3d6e6f): 90 statements / 25 branches contra 60/12 do pyproject.
-    # É réplica FIEL de `grade_frequencia.py` de outro repositório. Quebrar em
-    # funções menores aqui deixaria de ser réplica — e a réplica é o controle
-    # que autoriza comparar. Fica a dívida, com `noqa` por linha (não
-    # `per-file-ignores`, que daria permissão permanente ao arquivo inteiro).
-    """Réplica fiel de `grade_frequencia.py` (win-estrategia), zigzag CORRIGIDO.
-
-    Modelo de entrada: EPISÓDIO de borda, não `decisao_entrada`.
-      1. zonas por densidade de TEMPO (db.zonas_de), recalculadas a cada 60 s
-         sobre o passado — janela expansiva, nunca futura;
-      2. episódio = série de >=8 snapshots com mid a <=CAMPO de uma borda, com
-         gap <=45 s entre eles, duração entre 20 e 120 s;
-      3. agressão = volume por lado na FITA durante o episódio; exige
-         comp+vend >= 50; direção = lado com mais volume;
-      4. entrada no mid do fim do episódio; alvo/stop = p60/p30 das pernadas
-         CAUSAIS (recalculadas a cada `passo` snapshots).
-    Sai por alvo, stop, ou fim do dia (grade_frequencia conta 'fim').
-    """
     import bisect
     from datetime import datetime, timezone, timedelta
     tz = timezone(timedelta(hours=-3))
@@ -280,7 +181,6 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
     amps = amplitudes_causais(mids, passo, filtro, zz)
     tick_ts = [t.timestamp() for t, _, _ in ticks]
 
-    # volume na fita por (índice inicial, final) -> soma por lado
     def agressao_intervalo(t0, t1):
         lo = bisect.bisect_left(tick_ts, t0)
         hi = bisect.bisect_right(tick_ts, t1)
@@ -292,11 +192,8 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
                 v += vol
         return c, v
 
-    # zonas expansivas recalculadas a cada 60 s (janela expansiva, nunca futura).
-    # O prospeco só usa o passado; ainda assim o custo é O(n) por recálculo, então
-    # recalculamos a cada 60 s como o original.
     ts_list_all = [s[0] for s in snaps]
-    zonas_ref = []  # (t_ref, [(lo, hi), ...])
+    zonas_ref = []
     prox = 0.0
     for i, (ts, _m, _b, _a) in enumerate(snaps):
         if ts.timestamp() < prox:
@@ -308,14 +205,12 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
                                                     ts_list_all[:i + 1])]
         zonas_ref.append((ts.timestamp(), zs))
 
-    # busca binária no t_ref em vez de varrer a lista
     zr_t = [t for t, _ in zonas_ref]
 
     def zona_vigente(t):
         k = bisect.bisect_right(zr_t, t)
         return zonas_ref[k - 1][1] if k > 0 else []
 
-    # episódios
     ts_list = [s[0] for s in snaps]
     episodios = []
     alvo_anterior = None
@@ -329,12 +224,10 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
         for lo, hi in zs:
             episodios.append((i, t, lo, hi))
 
-    # agrupa episódios contíguos por borda
     cand = []
     for i, t, lo, hi in episodios:
         cand.append((i, t, lo, hi))
 
-    # Detecta sequências (>=8 snaps, gap <=45 s, dur 20..120 s)
     agrup = {}
     for i, t, lo, hi in cand:
         for nome, borda in (("hi", hi), ("lo", lo)):
@@ -405,17 +298,7 @@ def roda_ref_origem(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,
                 alvo=None, stop=None, zonas=len(zonas_ref))
     return trades, None, meta
 
-
-
-# --------------------------------------------------- variante do zigzag
 def zigzag_defeituoso(mid, limiar=FILTRO_ZIG):
-    """O porte LITERAL do estrategia.js — com o defeito original.
-
-    `tend` começa em 0 e DOIS `if` independentes rodam na mesma barra
-    (`tend >= 0` e `tend <= 0`), então o ramo de baixa rebaixa o extremo
-    durante toda a fase de alta até a primeira perna ser detectada.
-    É a versão que gerou +1.595 / +914 na referência.
-    """
     n = len(mid)
     if n < 3:
         return []
@@ -445,9 +328,7 @@ def zigzag_defeituoso(mid, limiar=FILTRO_ZIG):
             amps.append(d)
     return amps
 
-
 def zigzag_corrigido(mid, limiar=FILTRO_ZIG):
-    """Direção explícita (+1/-1) e seções exclusivas — a correção proposta."""
     n = len(mid)
     if n < 3:
         return []
@@ -477,7 +358,6 @@ def zigzag_corrigido(mid, limiar=FILTRO_ZIG):
             amps.append(d)
     return amps
 
-
 def escolhe_zigzag(nome):
     if nome == "corrigido":
         return zigzag_corrigido
@@ -487,9 +367,7 @@ def escolhe_zigzag(nome):
         return a9.zigzag
     raise SystemExit("zigzag invalido")
 
-
 def amplitudes_causais(mids, passo, filtro, zz=None):
-    """Amplitudes disponíveis em cada índice, recalculando a cada `passo`."""
     n = len(mids)
     out = [None] * n
     cache = []
@@ -501,20 +379,8 @@ def amplitudes_causais(mids, passo, filtro, zz=None):
         out[i] = cache
     return out
 
-
 def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,  # noqa: PLR0915, PLR0912
              forcar_fim=True):
-    # DÍVIDA PRÉ-EXISTENTE (07/12/2026 — medida no HEAD de c3d6e6f): 68
-    # statements / 14 branches. Mesma razão do `roda_ref_origem`: réplica fiel,
-    # não se refatora sem perder a fidelidade que a torna útil como controle.
-    """Contabilidade de grade_frequencia.py, com o zigzag CORRIGIDO do core.
-
-    Diferenças assumidas em relação ao original (documentadas, não escondidas):
-      - `zonas_de` é o do core (TICK*2 de gap, largura mínima TICK*2) em vez do
-        `db.zonas_de` do repo de pesquisa. O core é a fonte de verdade agora.
-      - agressão: volume acumulado por lado nos 30 s anteriores, sem AGRESSAO_MIN
-        (o original também não tinha).
-    """
     from datetime import datetime, timezone, timedelta
     tz = timezone(timedelta(hours=-3))
 
@@ -522,7 +388,6 @@ def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,  # noq
     ts_list = [s[0] for s in snaps]
     amps = amplitudes_causais(mids, passo, filtro)
 
-    # agressão por volume, janela rolante de 30 s, alinhada por tick
     cum_c = []
     cum_v = []
     ac = av = 0
@@ -549,8 +414,6 @@ def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,  # noq
     trades = []
     livre_ate = None
     posicao = None
-    # zonas recalculadas a cada 10 s (o SessaoA9 recalcula toda hora; aqui é
-    # cache de desempenho, verificado depois contra recálculo a cada passo)
     _cache_z = {}
     PASSO_ZONA = 10.0
 
@@ -612,8 +475,6 @@ def roda_ref(dia, snaps, ticks, passo=60, filtro=FILTRO_ZIG, custo=CUSTO,  # noq
                 med=a9.pct(pern, 50), alvo=None, stop=None, zonas=None)
     return trades, aberta_pnl, meta
 
-
-# ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dia")
@@ -677,7 +538,6 @@ def main():
             print(f"   alvo mediano {a9.pct(alvos,50):.0f} | stop mediano "
                   f"{a9.pct(stops,50):.0f} | R:R "
                   f"{a9.pct(alvos,50)/a9.pct(stops,50):.2f}")
-
 
 if __name__ == "__main__":
     main()

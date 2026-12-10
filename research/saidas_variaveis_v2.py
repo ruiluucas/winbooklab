@@ -1,55 +1,3 @@
-"""Saídas variáveis na Exaustão v2 — 08/12 (08/12/2026).
-
-A PERGUNTA
-
-    A grade de escala (`644a3ff`) mostrou que sair do stop de 25 pts muda tudo.
-    Mas a melhor célula (V2-Rev 150/75/900, cooldown 600s/80pt: +27,21 líq/op,
-    n=86) usa geometria FIXA. Fixo ignora o que o mercado está fazendo: em dia
-    de 1.720 pts de amplitude, 150/75 é outra coisa que em dia de 400.
-
-    Três modelos de saída que se ADAPTAM, todos causais, todos com o mesmo
-    gatilho V2-Rev e o mesmo cooldown 600s/80pt:
-
-        A  stop = clip(1,5 × ATR15m, 50, 150) · alvo = 2,0 × stop · 900 s
-        B  stop no extremo da exaustão (3 min) +15 · alvo até VWAP/POC
-           (filtrado: não entra se alvo < 1,8 × stop)
-        C  trailing 1,5 × ATR15m a favor do MFE · alvo longo 3,0 × stop · 900 s
-
-    Referência: o fixo 150/75/900.
-
-POR QUE ATR DE 15 MIN E NÃO 5 OU 60
-
-    15 min é a janela que o usuário fixou, e ela casa com o horizonte de 900 s:
-    o stop dimensiona-se pela volatilidade do MESMO período em que o trade vai
-    viver. ATR de 5 min daria stop apertado dentro do ruído (o erro do 25 pts);
-    de 60 min, stop largo demais para um trade de 15 min.
-
-CAUSALIDADE — O PONTO QUE MAIS PODE MATAR ESTE EXPERIMENTO
-
-    `atr_15m[i]` usa SÓ barras de 1 min ANTERIORES a `i`. Nenhuma barra que
-    contenha o próprio `i`. A barra corrente está aberta quando o sinal dispara:
-    incluir a máxima dela seria saber o futuro por até 60 s.
-
-    Mesma coisa no extremo de 3 min do Modelo B e no POC/VWAP: todos usam
-    `s.index[i]` como corte, nunca `i+1`.
-
-    `estruturas_progressivas()` é o POC vivo do motor — histograma acumulado
-    tick a tick, sem repintura. É o que B usa.
-
-CUSTO
-
-    5,06 pts/op (`CUSTO_SEM_SPREAD`) — saída compara contra o mid, só metade
-    do spread é paga. Mesma régua do A/B e da grade.
-
-O QUE ESTE SCRIPT NÃO FAZ
-
-    Não escolhe o vencedor como "a configuração". Quatro modelos sobre UM dia
-    também é receita de sobreajuste. O que decide é a ORDEM entre eles e se a
-    diferença sobrevive em 09/12 e dias direcionais.
-
-USO
-    DSN='...' python research/saidas_variaveis_v2.py [--data 2026-12-08]
-"""
 from __future__ import annotations
 
 import argparse
@@ -76,7 +24,6 @@ COOLDOWN_FAIXA = 80.0
 
 HORIZONTE_S = 900
 
-#: ATR de 15 min em barras de 1 min. Causal: só barras FECHADAS antes de `i`.
 ATR_MIN = 15
 STOP_MIN, STOP_MAX = 50.0, 150.0
 MULT_STOP = 1.5
@@ -86,40 +33,17 @@ FOLGA_EXTREMO = 15.0
 EXTREMO_MIN = 3
 PAYOFF_MIN_B = 1.8
 
-#: referência
 FIXO = (150.0, 75.0, 900)
 
-
-# ═══════════════════════════════════════════════════════ ATR causal
 def atr_15m(ticks: pd.DataFrame, grade: pd.DatetimeIndex) -> np.ndarray:
-    """ATR de 15 barras de 1 min, alinhado ao índice `grade` (por segundo).
-
-    CAUSALIDADE (08/12/2026)
-        `barras` são buckets de 1 min do `last`. Para cada instante `t` da
-        grade, uso apenas as barras cujo bucket TERMINOU antes de `t`
-        (`fim < t`). A barra que contém `t` está aberta e É EXCLUÍDA.
-
-        Sem isso: o ATR do sinal das 10:03:20 incluiria a barra 10:03:00–10:03:59,
-        que ainda não aconteceu — look-ahead de até 60 s num stop que decide o
-        resultado do trade.
-
-    ATR = média de (high − low) das últimas 15 barras fechadas. True Range
-    clássico incluiria o fechamento anterior; aqui uso high−low puro porque a
-    barra é de 1 min e o gap entre barras do WIN intradiário é ~0, então a
-    diferença é nula e high−low é mais simples de auditar.
-    """
-    # bucket de 1 min; `fim` = instante em que a barra fecha
     idx = pd.DatetimeIndex(ticks["ts"])
     bucket = idx.floor("min")
     g = ticks.groupby(bucket)["last"]
     alta = g.max().to_numpy()
     baixa = g.min().to_numpy()
     rng = alta - baixa
-    # `.unique()` de índice com tz devolve array de Timestamp (dtype object);
-    # somar timedelta64 num object estoura. Passar por DatetimeIndex normaliza.
     fim = (pd.DatetimeIndex(bucket.unique()) + pd.Timedelta(seconds=60)).to_numpy()
 
-    # para cada `t` da grade: quantas barras terminaram ANTES de t
     t = grade.to_numpy()
     n_fechadas = np.searchsorted(fim, t, side="right")
 
@@ -131,27 +55,7 @@ def atr_15m(ticks: pd.DataFrame, grade: pd.DatetimeIndex) -> np.ndarray:
         atr[k] = float(np.mean(rng[n - ATR_MIN:n]))
     return atr
 
-
-# ═══════════════════════════════════════════════════════ gatilho V2-Rev
 def gatilho_rev(s: pd.DataFrame) -> list[dict]:
-    """V2-Rev: exaustão de verdade (entra CONTRA a perna que secou).
-
-    `agr_2s_c` seca -> exige `agr_2s_v > agr_2s_c` -> entra SHORT (direcao −1)
-    `agr_2s_v` seca -> exige `agr_2s_c > agr_2s_v` -> entra LONG  (direcao +1)
-
-    IDÊNTICO a `escala_horizonte_v2.gatilho(s, "rev")` — inclusive na FILA de
-    referência, que é o lado OPOSTO ao que secou:
-
-        secou a compra  ->  fila monitorada é `qask0` (o lado vendedor)
-        secou a venda   ->  fila monitorada é `qbid0`
-
-    DIVERGÊNCIA CORRIGIDA (08/12/2026)
-        A 1ª versão deste arquivo checava a fila do MESMO lado que secou
-        (`qbid0` quando secou compra). Resultou em 3.626 eventos contra os
-        1.632 da grade, e n=89 em vez de 86 — a comparação deixaria de ser
-        pareada com o benchmark `644a3ff`. O que importa é a fila do lado
-        que PODE reagir, ou seja a oposta.
-    """
     ev = []
     armado = None
     agr_c = s["agr_2s_c"].to_numpy()
@@ -176,15 +80,14 @@ def gatilho_rev(s: pd.DataFrame) -> list[dict]:
 
         i0, secou = armado
         c, v = agr_c[i], agr_v[i]
-        # fila do lado OPOSTO ao que secou
         if secou == "compra":
             fila, fila0 = qask[i], qask[i0]
-            agride = v > c          # V2-Rev: espera o vendedor dominar
-            direcao = -1            # entra short
+            agride = v > c
+            direcao = -1
         else:
             fila, fila0 = qbid[i], qbid[i0]
             agride = c > v
-            direcao = 1             # entra long
+            direcao = 1
 
         if fila > fila0 and agride:
             ev.append({"ts": idx[i], "i": i, "mid": float(mid[i]),
@@ -194,15 +97,7 @@ def gatilho_rev(s: pd.DataFrame) -> list[dict]:
             armado = None
     return ev
 
-
 def trava(ev: list[dict]) -> list[dict]:
-    """Mesma regra de `M.trava_espacial`, mas com cooldown 600 s / 80 pts.
-
-    Não reuso `M.trava_espacial`: ele lê `COOLDOWN_S`/`COOLDOWN_FAIXA` do
-    MÓDULO (180/35) e não aceita parâmetro. Copiar a regra aqui é o certo —
-    o motor não pode ser alterado, e mexer nos módulo-globais vazaria para
-    outras funções.
-    """
     saida, ultimos = [], []
     for e in ev:
         bloqueado = False
@@ -223,26 +118,16 @@ def trava(ev: list[dict]) -> list[dict]:
                    if (e["ts"] - u[0]).total_seconds() <= COOLDOWN_S]
     return saida
 
-
-# ═══════════════════════════════════════════════════════ execução
 def _janela(s: pd.DataFrame, i0: int, horizonte: int):
     ts = s.index
     fim = ts[i0] + datetime.timedelta(seconds=horizonte)
     i_fim = ts.searchsorted(fim, side="right")
     return i_fim
 
-
 def executa_fixo(s, i0, direcao, alvo, stop, horizonte) -> dict:
-    """Barreira fixa. Mesma lógica de `mede()`."""
     return executa_fixo_i(s, i0, direcao, alvo, stop, horizonte)[0]
 
-
 def executa_fixo_i(s, i0, direcao, alvo, stop, horizonte) -> tuple[dict, int]:
-    """Barreira fixa. Devolve (resultado, índice de saída).
-
-    O índice de saída é o que permite ocupar a posição pelo tempo REAL, não
-    pelo horizonte inteiro (bug corrigido em 08/12/2026).
-    """
     i_fim = _janela(s, i0, horizonte)
     p0 = float(s["mid"].iloc[i0])
     if i_fim <= i0:
@@ -263,35 +148,12 @@ def executa_fixo_i(s, i0, direcao, alvo, stop, horizonte) -> tuple[dict, int]:
     return ({"bruto": float(mov[-1]), "motivo": "tempo", "mfe": mfe,
              "mae": mae}, i_fim - 1)
 
-
 def executa_trailing(s, i0, direcao, stop_ini, alvo_longo, dist, horizonte) -> dict:
-    """Trailing: stop anda com o MFE, mantendo `dist` do pico favorável."""
     return executa_trailing_i(s, i0, direcao, stop_ini, alvo_longo, dist,
                               horizonte)[0]
 
-
 def executa_trailing_i(s, i0, direcao, stop_ini, alvo_longo, dist,
                        horizonte) -> tuple[dict, int]:
-    """Trailing: stop anda com o MFE, mantendo `dist` do pico favorável.
-
-    REGRA
-        pico = max favorável até agora. O stop fica em `pico - dist`.
-        Só anda PARA CIMA (nunca recua). Se o preço chegar ao alvo longo,
-        fecha por alvo. Se voltar até `pico - dist`, fecha por trailing com o
-        ganho que o pico já garantiu.
-
-    CAUSALIDADE
-        No instante `j`, o pico é `max(mov[0:j+1])` — inclui `j`. O stop é
-        comparado com `mov[j]`. Ambos no MESMO instante: o pico em `j` é o
-        pico até `j`, sem futuro.
-
-    `dist` é fixo no valor do sinal (1,5 × ATR). Trailing com ATR atualizando
-    a cada segundo mudaria a definição a cada tick e tornaria a série não
-    estacionária; o modelo pedido é distância constante do pico.
-
-    Devolve (resultado, índice de saída) — o índice é o que libera a próxima
-    entrada pelo tempo REAL (ver o bug de ocupação em `roda_backtest`).
-    """
     i_fim = _janela(s, i0, horizonte)
     p0 = float(s["mid"].iloc[i0])
     mov = (s["mid"].iloc[i0:i_fim].to_numpy() - p0) * direcao
@@ -304,8 +166,8 @@ def executa_trailing_i(s, i0, direcao, stop_ini, alvo_longo, dist,
     for j in range(len(mov)):
         v = float(mov[j])
         mae = min(mae, v)
-        pico = max(pico, v)                      # pico até j, inclusive
-        stop_atual = max(stop_atual, pico - dist, -stop_ini)  # nunca recua
+        pico = max(pico, v)
+        stop_atual = max(stop_atual, pico - dist, -stop_ini)
         if v <= stop_atual:
             return ({"bruto": stop_atual, "motivo": "stop",
                      "mfe": float(pico), "mae": mae}, i0 + j)
@@ -316,15 +178,7 @@ def executa_trailing_i(s, i0, direcao, stop_ini, alvo_longo, dist,
              "mfe": float(pico) if np.isfinite(pico) else 0.0,
              "mae": mae}, i_fim - 1)
 
-
-# ═══════════════════════════════════════════════════════ Modelo B
 def extremo_3min(s: pd.DataFrame, i: int, direcao: int) -> float | None:
-    """Máxima (short) / mínima (long) dos 3 min ANTES de `i`, causal.
-
-    Para short (direcao −1) o que importa é onde a perna de alta parou: a
-    máxima. Para long, a mínima. Uso janela `(t-180s, t]` — inclui `i`, que
-    já está formado quando o sinal dispara.
-    """
     ts = s.index
     ini = ts[i] - datetime.timedelta(seconds=60 * EXTREMO_MIN)
     a = int(ts.searchsorted(ini, side="left"))
@@ -333,14 +187,7 @@ def extremo_3min(s: pd.DataFrame, i: int, direcao: int) -> float | None:
         return None
     return float(jan.max()) if direcao < 0 else float(jan.min())
 
-
 def alvo_estrutural(s, i, direcao, poc, vwap) -> float | None:
-    """Distância até VWAP ou POC, o mais próximo NA DIREÇÃO do trade.
-
-    Causal: `poc[i]` (estruturas_progressivas) e `vwap[i]` são do instante do
-    sinal. Para short (direcao −1), alvo é um nível ABAIXO do preço; para long,
-    acima. Nível do lado errado é descartado.
-    """
     p = float(s["mid"].iloc[i])
     cand = []
     for v in (float(poc[i]) if np.isfinite(poc[i]) else None,
@@ -354,51 +201,22 @@ def alvo_estrutural(s, i, direcao, poc, vwap) -> float | None:
         return None
     return min(cand)
 
-
-# ═══════════════════════════════════════════════════════ contabilidade
 def roda_backtest(s, ev, poc, vwap, atr) -> dict:
-    """Cada modelo com o SEU PRÓPRIO backtest de uma posição por vez.
-
-    POR QUE UM LAÇO POR MODELO (08/12/2026)
-        Duas versões anteriores erraram aqui:
-
-        1ª: ocupação até o FIM DO HORIZONTE. 130 eventos → 21 trades. Era
-            "1 posição por 15 min", não "1 posição por vez".
-
-        2ª: ocupação pela saída MAIS CURTA entre os modelos. Isso dava ao
-            FIXO uma política que ele não tem (fechar em 300 s por causa do
-            trailing do C, e aceitar a próxima entrada). Resultado: 89
-            entradas para o fixo contra 86 da grade `644a3ff`.
-
-        A comparação honesta é: cada modelo opera SOZINHO na conta, e a
-        ocupação dele é a SUA própria saída. É assim que se responde "como o
-        FIXO teria operado" contra "como o TRAILING teria operado" a partir
-        dos mesmos sinais.
-
-    Todos os modelos partem da MESMA lista `ev` (gatilho + trava espacial),
-    então a diferença entre eles é só a regra de saída.
-    """
     out: dict = {"fixo": [], "A": [], "B": [], "C": []}
     out["filtrados_b"] = 0
 
-    # ── FIXO: barreira 150/75/900
     out["fixo"] = _roda_um(s, ev, atr, "fixo", poc, vwap)
 
-    # ── A: stop 1,5×ATR clip, alvo 2×stop
     out["A"] = _roda_um(s, ev, atr, "A", poc, vwap)
 
-    # ── B: extremo 3 min + folga, alvo estrutural, filtro de payoff
     trades_b, filtrados = _roda_um(s, ev, atr, "B", poc, vwap, conta_filtro=True)
     out["B"] = trades_b
     out["filtrados_b"] = filtrados
 
-    # ── C: trailing 1,5×ATR do pico
     out["C"] = _roda_um(s, ev, atr, "C", poc, vwap)
     return out
 
-
 def _roda_um(s, ev, atr, modelo, poc, vwap, conta_filtro=False):
-    """Backtest de UM modelo, uma posição por vez, ocupando pela SUA saída."""
     trades = []
     filtrados = 0
     ocupado_ate = None
@@ -430,10 +248,10 @@ def _roda_um(s, ev, atr, modelo, poc, vwap, conta_filtro=False):
             alvo_b = alvo_estrutural(s, i, d, poc, vwap)
             if alvo_b is None or alvo_b < PAYOFF_MIN_B * stop_b:
                 filtrados += 1
-                continue          # filtrado NÃO ocupa a conta
+                continue
             r, i_saida = executa_fixo_i(s, i, d, alvo_b, stop_b, HORIZONTE_S)
 
-        else:  # "C"
+        else:
             dist_c = float(np.clip(MULT_STOP * a, STOP_MIN, STOP_MAX))
             alvo_longo_c = MULT_ALVO_C * dist_c
             r, i_saida = executa_trailing_i(s, i, d, dist_c, alvo_longo_c,
@@ -444,11 +262,9 @@ def _roda_um(s, ev, atr, modelo, poc, vwap, conta_filtro=False):
 
     return (trades, filtrados) if conta_filtro else trades
 
-
 def _dur(s, i0, r, horizonte) -> int:
     i_fim = _janela(s, i0, horizonte)
     return i_fim
-
 
 def out_dur(s, i0, i_fim, horizonte) -> "pd.Timestamp":
     return s.index[min(i_fim, len(s) - 1)]
@@ -480,7 +296,6 @@ def resumo(trades: list[dict]) -> dict:
         "mae": statistics.median(t["mae"] for t in trades),
     }
 
-
 def principal() -> int:
     ap = argparse.ArgumentParser(
         description="Saídas variáveis (ATR / estrutural / trailing) na Exaustão v2.")
@@ -500,15 +315,11 @@ def principal() -> int:
     s = M.monta_sensores(ticks, M.pivot_book(book))
     print(f"  sensores {len(s):,}", flush=True)
 
-    # ATR causal em grade por segundo
     atr = atr_15m(ticks, s.index)
     print(f"  ATR15m: {np.isfinite(atr).sum():,} válidos de {len(atr):,}"
           f" | p10={np.nanpercentile(atr,10):.1f} p50={np.nanmedian(atr):.1f}"
           f" p90={np.nanpercentile(atr,90):.1f} max={np.nanmax(atr):.1f}",
           flush=True)
-    # DIAGNÓSTICO DO TETO (08/12/2026)
-    #   MULT_STOP=1.5 sobre ATR p50 157 dá 236 pts — acima de STOP_MAX=150.
-    #   Se a maioria dos stops bater no teto, o "adaptativo" vira constante.
     bruto_stop = MULT_STOP * atr[np.isfinite(atr)]
     pct_teto = 100.0 * float((bruto_stop >= STOP_MAX).mean())
     pct_piso = 100.0 * float((bruto_stop <= STOP_MIN).mean())
@@ -516,14 +327,10 @@ def principal() -> int:
           f"{pct_teto:.1f}% batem no teto {STOP_MAX:.0f} | "
           f"{pct_piso:.1f}% no piso {STOP_MIN:.0f}", flush=True)
 
-    # POC vivo (causal) — `estruturas_progressivas` devolve índice POSICIONAL
-    # (RangeIndex sobre as linhas de `ticks`), não timestamp. Alino por posição
-    # com `searchsorted` sobre o índice de ticks, que é o que o motor referencia.
     print("  POC progressivo…", flush=True)
     poc_t, _vah_t, _val_t = M.estruturas_progressivas(ticks)
     ts_ticks = pd.DatetimeIndex(ticks["ts"])
     ts_grade = pd.DatetimeIndex(s.index)
-    # posição, dentro de `ticks`, do último tick com ts <= ts_grade[k]
     pos = ts_ticks.searchsorted(ts_grade, side="right") - 1
     pos = np.clip(pos, 0, len(ticks) - 1)
     poc = poc_t.to_numpy()[pos]
@@ -567,7 +374,6 @@ def principal() -> int:
     print("dia direcional antes de qualquer conclusão. n pequeno em todos.")
     print("=" * 108)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

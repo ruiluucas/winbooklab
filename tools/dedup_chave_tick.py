@@ -1,18 +1,3 @@
-"""Quanto do tape o de-dup ANTES do COPY come, com a chave que `banco.py` usa hoje.
-
-Lê `tick` do banco de produção (read-only) e reaplica a chave do `_grava`
-(posições 1,2,9 -> symbol, time_msc, t_recv_ns) POR LOTE de `lote_seg`.
-
-POR QUE A DIVISÃO EM LOTES IMPORTA: o de-dup do `banco.py` roda em `_grava`,
-sobre `LOTE_MAX=500` linhas, a cada `LOTE_SEG=0.1 s`. O tape do WINZ26 tem
-rajadas de 9 mil negócios por minuto: num lote de 100 ms caem ~15 ticks, e
-todos podem ter o MESMO `time_msc` do MT5. O de-dup então colapsa a rajada.
-
-Fonte única das chaves: `winbookcore.banco` (não duplicar a tupla aqui além
-do necessário).
-
-Uso:  PYTHONPATH= .venv-audit/bin/python tools/dedup_chave_tick.py
-"""
 import sys
 
 sys.path.insert(0, "/home/rui/Projetos/winbooklab/core/python")
@@ -20,7 +5,6 @@ import psycopg  # noqa: E402
 
 from winbookcore.banco import _sem_repetidos  # noqa: E402
 
-# Mesma chave de `banco._grava`: (symbol, time_msc, t_recv_ns) por posição.
 CHAVE_TICK = (1, 2, 9)
 
 senha = open("/home/rui/Projetos/winbooklab/.env").read() \

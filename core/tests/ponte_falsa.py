@@ -1,20 +1,3 @@
-"""Ponte MT5 falsa, servida por RPyC, para rodar o core sem o MT5 aberto.
-
-POR QUE ISTO EXISTE
-    O core fala com o MT5 por `rpyc.classic`: ele acessa `conn.modules["MetaTrader5"]`.
-    Um servidor RPyC que exponha um modulo com a MESMA API (initialize,
-    symbol_select, market_book_add, market_book_get, symbol_info_tick) exercita
-    o caminho de codigo real do coletor — serializacao RPyC, socket, as duas
-    threads, o Estado, a estrategia e o WebSocket. O que NAO e testado e o MT5
-    em si (isso so a ponte real prova).
-
-    E o que permite rodar este repositorio em CI sem Windows, Wine nem MT5.
-
-Uso (pelo teste de integracao):
-    servidor = PonteFalsa(porta=18813).iniciar()
-    ... ClienteMT5("127.0.0.1", 18813) ...
-    servidor.parar()
-"""
 from __future__ import annotations
 
 import math
@@ -29,7 +12,6 @@ from rpyc.utils.server import ThreadedServer
 LADO_ASK = 1
 LADO_BID = 2
 
-# Flags do MT5 (mesmos valores de `dominio/lado.py` e `bridge/server.py`).
 TICK_FLAG_LAST = 8
 TICK_FLAG_BUY = 32
 TICK_FLAG_SELL = 64
@@ -37,16 +19,7 @@ TICK_FLAG_SELL = 64
 BookInfo = namedtuple("BookInfo", "type price volume name")
 Tick = namedtuple("Tick", "time bid ask last volume time_msc flags volume_real")
 
-
 class Mt5Falso:
-    """API minima do MetaTrader5, com preco que anda (random walk limitado).
-
-    `recusando=True` faz `initialize()` devolver False, como o terminal real
-    antes de logar: o `ClienteMT5` levanta `ErroPonte` e o `Coletor.prepara`
-    nunca abre. É o estado "só a ponta foi desligada / MT5 ainda subindo", que
-    o teste do botão precisa poder produzir — com a ponte sempre respondendo,
-    qualquer código passaria.
-    """
 
     def __init__(self, simbolo="WINZ26", preco=172_000.0, passo=5.0, seed=1,
                  flag=None):
@@ -59,19 +32,9 @@ class Mt5Falso:
         self._t0 = time.time()
         self._tick_ant = 0
         self.initialize_chamadas = 0
-        # `initialize` é chamado pelo processo REMOTO (o core): o recusa não
-        # pode vir de atributo local deste processo. Por isso o estado mora num
-        # arquivo (existe = recusa) que os DOIS processos enxergam.
         self._flag = flag
 
     def _flag_ativa(self) -> bool:
-        """O arquivo-flag existe? (existe = `initialize` recusa)
-
-        Lido por `open`, não por `os.path.exists`: o processo do core passou
-        ~40 s fazendo stat num diretório e pode ficar com a entrada em cache
-        (O_DIRECTORY negativa). O open revalida o diretório e vê o arquivo que
-        o processo de teste acabou de apagar.
-        """
         if not self._flag:
             return False
         try:
@@ -111,8 +74,6 @@ class Mt5Falso:
         if not self._book_add:
             return None
         m = int(self._anda())
-        # bid: PIOR preco primeiro (descendente); ask: PIOR primeiro (ascendente).
-        # Essa e a ordem crua que o coletor v5 documentou — o ClienteMT5 ordena.
         niveis = []
         for i in range(5, 0, -1):
             niveis.append(BookInfo(LADO_BID, float(m - i * 5), float(50 + i * 7), ""))
@@ -125,7 +86,6 @@ class Mt5Falso:
         self._tick_ant = int(time.time() * 1000)
         bid = m - 2.5
         ask = m + 2.5
-        # um a cada 3 ticks e agressivo
         r = self._rng.inteiro(3)
         last = ask if r == 0 else (bid if r == 1 else m)
         flags = TICK_FLAG_BUY if r == 0 else (TICK_FLAG_SELL if r == 1
@@ -134,28 +94,7 @@ class Mt5Falso:
                     float(self._rng.inteiro(20) + 1))
 
     def copy_ticks_from(self, symbol, from_epoch_s, count, flags):
-        """Janela de negócios desde `from_epoch_s` — imita o MT5 de verdade.
-
-        MEIA-NOITE QUANDO PEDEM DESDE 0
-            O MT5 real devolve, no máximo, o histórico que tem. Aqui `count`
-            limita e a janela é de 1 s sintético: cada chamada gera negócios
-            novos com `time_msc` crescente, para exercitar o cursor.
-
-        RAJADA NO MESMO MS — 32, NÃO 3 (corrigido 07/12/2026)
-            Antes: 3 negócios no mesmo `time_msc` a cada 5 chamadas, isto é,
-            UM ms empatado a cada ~100 ms de fita. O `MARGEM_FECHAMENTO_MS`
-            (120 ms) do cursor classifica empatados dentro da janela como
-            negócio NOVO — o dublê nunca exercitava a fronteira e, com o
-            mesmo ms em dois polls seguidos, `novos()` podia descartar o lote
-            INTEIRO e a thread ficava girando para sempre (`n_tick` 0 em
-            `test_coletor_pollea_a_cerca_de_100ms`, medido).
-
-            32 cabem no teto de `COUNT_TICKS` (600): o dublê não inflava o
-            lote a ponto de acionar a pagina e devolver o MESMO lote
-            saturado em todos os polls.
-        """
         if str(flags) == "2" and not self._book_add:
-            # COPY_TICKS_TRADE funciona sem market_book_add; o MT5 também.
             pass
         self._n_chamadas_ticks = getattr(self, "_n_chamadas_ticks", 0) + 1
         m = self._anda()
@@ -178,13 +117,6 @@ class Mt5Falso:
         return linhas[:int(count)]
 
     def copy_ticks_range(self, de_epoch_s, ate_epoch_s, flags=2):
-        """Intervalo fechado — o caminho da RECUPERAÇÃO (07/12/2026).
-
-        Devolve vazio: este dublê gera fita no PRESENTE e não guarda
-        histórico. Teste que precisa de histórico usa `FonteQueCai`
-        (`test_coletor_recupera_buraco.py`). Um `[]` aqui é o caso honesto
-        de "a ponte não tem aquele trecho": quem chama declara a lacuna.
-        """
         return []
 
     def order_send(self, req):
@@ -192,7 +124,6 @@ class Mt5Falso:
 
     def version(self):
         return (5000, 600000, "falsa")
-
 
 class _Rng:
     def __init__(self, seed):
@@ -203,16 +134,9 @@ class _Rng:
         return self.s % max(1, n)
 
     def escolhe(self):
-        return self.inteiro(5) - 2      # -2..+2 passos de 5 pts
-
+        return self.inteiro(5) - 2
 
 class _Servico(rpyc.utils.classic.SlaveService):
-    """SlaveService: o que `rpyc.classic.connect` espera do lado servidor.
-
-    Fornece `getmodule`, `eval`, `execute` — exatamente o que o `mt5server.exe`
-    real expoe e o que `conn.modules['MetaTrader5']` usa. O servico apenas
-    instala o modulo falso em `sys.modules` ANTES de o cliente perguntar.
-    """
 
     def __init__(self, modulo):
         super().__init__()
@@ -227,36 +151,14 @@ class _Servico(rpyc.utils.classic.SlaveService):
         pass
 
     def exposed_agora_servidor(self, simbolo: str = "") -> int:
-        """Relógio UTC do servidor, como `bridge/server.py` expõe.
-
-        Recebe `simbolo` porque `ClienteMT5._chama("agora_servidor",
-        self.simbolo)` passa o símbolo em TODA chamada — uniformidade do
-        adaptador. O parâmetro é ignorado aqui: o relógio do servidor não
-        depende do símbolo.
-
-        POR QUE ESTE MÉTODO FALTAVA (07/12/2026)
-            Sem ele, `c.agora_servidor()` levantava `ErroPonte("sem conexao")`
-            e o coletor caía no relógio local. E `n_tick` ficava 0 no teste
-            de pipeline, que parecia defeito do coletor — era a ponte falsa
-            incompleta. Um fake que não imita a interface inteira testa a si
-            mesmo, não o sistema.
-        """
         import time as _t
         return int(_t.time())
 
-
 class PonteFalsa:
-    """Sobe um RPyC ThreadedServer cujo `modules['MetaTrader5']` e `Mt5Falso`."""
 
     def __init__(self, porta=18813, atraso_s=0.0, flag=None, **kw):
         self.porta = porta
-        # Caminho do arquivo-flag repassado ao módulo falso. Precisa ser
-        # parâmetro: `os.getenv` aqui leria o ambiente do PROCESSO DE TESTE,
-        # não o do core — o core não fala com a ponte por variável de ambiente.
         self.flag = flag
-        # `atraso_s`: a porta só começa a escutar depois disso. É o que o
-        # terminal real faz ao subir (Wine + login); sem essa janela, um teste
-        # que precisa ver o core "tentando de novo" veria tudo instantâneo.
         self.atraso_s = atraso_s
         self.mt5 = Mt5Falso(flag=flag, **kw)
         self._servidor = None
@@ -283,7 +185,6 @@ class PonteFalsa:
         if self._thread is not None:
             self._thread.join(timeout=3)
             self._thread = None
-
 
 def _espera_porta(porta, prazo):
     import socket

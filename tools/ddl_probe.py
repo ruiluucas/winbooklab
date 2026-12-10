@@ -1,10 +1,3 @@
-"""Mede o custo real do DDL de boot de `banco.py` contra o banco de produção.
-
-Read-only do ponto de vista de dados: só cria SAVEPOINTs, faz SELECTs e
-`ROLLBACK` no fim. Nenhum DDL é efetivamente aplicado.
-
-Uso:  .venv-audit/bin/python ddl_probe.py
-"""
 import os
 import re
 import sys
@@ -29,8 +22,6 @@ for cmd in banco.DDL_COMANDOS:
 t_pre = (time.perf_counter() - t0) * 1000
 print(f"{len(banco.DDL_COMANDOS)} comandos: {pulados} pulados por _ja_aplicado em {t_pre:.1f} ms")
 
-# custo de um ADD COLUMN IF NOT EXISTS sobre tabela que JÁ tem a coluna
-# (é o caminho que o laço tomava antes da correção de 07/12)
 t0 = time.perf_counter()
 for cmd in [c for c in banco.DDL_COMANDOS if "ADD COLUMN IF NOT EXISTS" in c][:6]:
     cur.execute("SAVEPOINT p")
@@ -43,7 +34,6 @@ for cmd in [c for c in banco.DDL_COMANDOS if "ADD COLUMN IF NOT EXISTS" in c][:6
 t_add = (time.perf_counter() - t0) * 1000
 print(f"6x ADD COLUMN IF NOT EXISTS (nada a fazer) = {t_add:.1f} ms")
 
-# custo de consultar o catálogo para os 2 índices únicos
 for cmd in banco.DDL_INDICES_UNICOS:
     nome = cmd.split("IF NOT EXISTS")[1].split("ON")[0].strip()
     t0 = time.perf_counter()

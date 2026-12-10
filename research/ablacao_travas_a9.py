@@ -1,26 +1,3 @@
-"""Ablaçãa das travas: qual delas, isolada, melhora o líquido?
-
-O PROBLEMA
-
-    As três juntas deram -17,60/op contra -13,33 sem trava. Piorou.
-    Mas "as três juntas" mistura efeitos: uma pode ajudar e outra atrapalhar.
-    E com 1 posição por vez há EFEITO CASCATA: barrar uma entrada muda quais
-    entradas acontecem depois, então o resultado nunca é a simples soma.
-
-    Este script roda cada trava SOZINHA, e depois pares, para separar:
-
-        base       nenhuma
-        d          direcional (EMA)
-        i          instantâneo (2 s)
-        n          nível VP
-        d+i, d+n, i+n, d+i+n
-
-    Se NENHUMA isolada melhora, a conclusão é que as travas não pagam — e é
-    isso que se reporta. Não se escolhe a melhor combinação para justificar.
-
-USO
-    DSN='...' python research/ablacao_travas_a9.py
-"""
 from __future__ import annotations
 
 import itertools
@@ -37,16 +14,13 @@ from winbookcore.dominio.parametros import CUSTO_SEM_SPREAD  # noqa: E402
 
 CUSTO = float(CUSTO_SEM_SPREAD)
 
-
 def roda(flags: dict) -> list[dict]:
-    """Roda a A9 com as flags dadas. Troca no MÓDULO `a9`, que é o lido."""
     a9.FILTRO_DIRECIONAL = bool(flags.get("d"))
     a9.FILTRO_INSTANTANEO = bool(flags.get("i"))
     a9.EXIGIR_NIVEL_VP = bool(flags.get("n"))
     ticks_cru, brutos = R._le_banco()
     snaps = R._snapshots(brutos)
     return list(R._roda_a9(ticks_cru, snaps).trades)
-
 
 def metr(tr: list[dict]) -> dict:
     if not tr:
@@ -56,9 +30,7 @@ def metr(tr: list[dict]) -> dict:
     return {"n": len(br), "liq": sum(liq) / len(liq), "total": sum(liq),
             "acerto": 100.0 * sum(1 for x in liq if x > 0) / len(liq)}
 
-
 def principal() -> int:
-    # carrega os dados UMA vez: `_le_banco` é o custo dominante
     print("lendo do banco (uma vez)…", flush=True)
 
     combos = []
@@ -68,7 +40,6 @@ def principal() -> int:
 
     rot = {"d": "direcional", "i": "instant.", "n": "nivelVP"}
 
-    # patch: `roda` relê o banco a cada chamada; aqui reaproveitamos
     ticks_cru, brutos = R._le_banco()
     snaps = R._snapshots(brutos)
 
@@ -112,7 +83,6 @@ def principal() -> int:
     print("trades barrados — é o resultado de uma sequência diferente.")
     print("=" * 70)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

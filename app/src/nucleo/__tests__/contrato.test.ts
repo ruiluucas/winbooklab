@@ -1,4 +1,4 @@
-// Porte 1:1 de tests/nucleo.test.js — casos do contrato + os novos tipos.
+
 import { describe, expect, test } from 'vitest'
 import { envelope, estado, ladder } from '../contrato'
 
@@ -63,7 +63,7 @@ describe('contrato (paridade com nucleo.test.js)', () => {
   test('ativo so vira true com booleano; ponte ausente/vazia = fora', () => {
     const e = estado({ ts: 1, ativo: 'sim', ponte: '' })!
     expect(e.ativo).toBe(false)
-    expect(e.ponte).toBe(false) // '' e ausente: nunca "ligada" por engano
+    expect(e.ponte).toBe(false)
   })
 
   test('ladder tolera linha quebrada sem derrubar o resto', () => {

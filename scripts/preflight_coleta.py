@@ -1,25 +1,3 @@
-"""Preflight da coleta — rodar antes das 09:00 do pregão.
-
-POR QUE ANTES E NÃO DEPOIS
-    Coleta perdida não se recupera. Em 19/11 o book parou às 9h e só se
-    descobriu olhando o dado horas depois; o dia inteiro foi para o lixo.
-    Cinco segundos de checagem antes da abertura custam menos que um pregão.
-
-O QUE TESTA (alvo: < 5 s total)
-    1. TimescaleDB na 5435, hypertables e políticas de compressão ativas.
-    2. Ponte RPyC (bridge/server.py no Wine): `ping` e `copy_ticks_from`
-       respondem, com RTT medido.
-    3. WebSocket :8765 — livre (ninguém escutando) ou ativo com contrato
-       JSON íntegro.
-
-CADA CHECAGEM TEM TIMEOUT PRÓPRIO
-    Um preflight que trava não serve: se a ponte não responde em 3 s, ela
-    não vai responder em 30. Responde NÃO e segue para a próxima.
-
-USO
-    env -u PYTHONPATH python scripts/preflight_coleta.py
-    env -u PYTHONPATH python scripts/preflight_coleta.py --simbolo WINZ26
-"""
 from __future__ import annotations
 
 import argparse
@@ -45,10 +23,8 @@ CAMPOS_MICRO = {
     "absorcao", "exaustao",
 }
 
-
 def _ok(v):
     return "OK   " if v else "FALHA"
-
 
 def porta_aberta(host, porta, timeout=1.0) -> bool:
     try:
@@ -57,21 +33,7 @@ def porta_aberta(host, porta, timeout=1.0) -> bool:
     except OSError:
         return False
 
-
-# ------------------------------------------------------------- 1. banco
 def _dsn_do_env() -> str | None:
-    """DSN montado a partir do `.env` do projeto, se ele existir.
-
-    POR QUE (08/12/2026)
-        `DSN_PADRAO` tem a senha MASCARADA (`***`) de propósito — não pode
-        haver senha em código versionado. Só que isso fazia o pré-voo falhar
-        com "DSN não definido" a menos que alguém exportasse a senha na mão,
-        e o passo de pré-voo das 08:50 morria antes de checar a ponte.
-
-        Aqui a senha é LIDA do `.env` (chmod 600, fora do git) na hora, e
-        nunca impressa. Se o arquivo não existir, devolve None e o check
-        reporta o que falta — em vez de tentar um DSN inválido.
-    """
     caminho = os.path.join(AQUI, "..", ".env")
     try:
         with open(caminho, encoding="utf-8") as fh:
@@ -84,7 +46,6 @@ def _dsn_do_env() -> str | None:
     except OSError:
         return None
     return None
-
 
 def check_banco() -> bool:
     print("\n1. TIMESCALEDB")
@@ -119,7 +80,6 @@ def check_banco() -> bool:
         print("   -> ALTER TABLE ... SET (timescaledb.compress) + "
               "add_compression_policy")
 
-    # crescimento: sem retenção, o disco é o risco
     cur.execute("select pg_size_pretty(pg_database_size(current_database()))")
     tam = cur.fetchone()[0]
     print(f"   banco: {tam}")
@@ -129,30 +89,7 @@ def check_banco() -> bool:
     conn.close()
     return bool(hts) and bool(pol)
 
-
-# ------------------------------------------------------------- 2. ponte
 def check_ponte(simbolo: str) -> bool:
-    """Verifica a ponte RPyC restrita.
-
-    `classic.connect` NÃO SERVE (08/12/2026 — o erro voltou no pré-voo)
-        Este check usava `rpyc.classic.connect` + `conn.modules["MetaTrader5"]`,
-        que exige `getmodule`/`eval` do servidor. A ponte restrita não expõe
-        nenhum dos dois de propósito, então o check falhava com
-
-            FALHA falhou: cannot access 'getmodule'
-
-        enquanto `exposed_ping` respondia `pong` e `exposed_symbol_info`
-        devolvia o símbolo normalmente. Ou seja: a ponte estava BOA e o
-        pré-voo dizia que não — o pior tipo de falso negativo, porque trava a
-        coleta por um problema que não existe.
-
-        Pior: em 07/12 esse mesmo caminho gerou 14.921 conexões aceitas na
-        ponte (~90 a cada 24 s) e a soterrou (ver docstring de
-        `exposed_ping` em `bridge/server.py`).
-
-    O que este check faz agora: usa `exposed_*`, igual a `ClienteMT5`. Se a
-    ponte for ANTIGA (sem `exposed_ping`), avisa e não insiste.
-    """
     print(f"\n2. PONTE MT5 (RPyC {MT5_HOST}:{MT5_PORTA})")
     if not porta_aberta(MT5_HOST, MT5_PORTA):
         print(f"   {_ok(False)} porta fechada")
@@ -176,7 +113,6 @@ def check_ponte(simbolo: str) -> bool:
         print(f"   {_ok(raiz.exposed_ping() == 'pong')} conectado em "
               f"{rtt_conexao_ms:.0f} ms")
 
-        # O símbolo existe e o terminal o conhece?
         bruto = raiz.exposed_symbol_info(simbolo)
         if bruto is None:
             conn.close()
@@ -188,18 +124,12 @@ def check_ponte(simbolo: str) -> bool:
               f"spread={info.get('spread', '?')} "
               f"close={info.get('session_close', '?')}")
 
-        # A fita responde? (NÃO chama copy_ticks: fora do pregão devolve 0 e
-        # isso é normal, não é falha — e é o que o check antigo confundia.)
         tick = raiz.exposed_symbol_info_tick(simbolo)
         if tick is None:
             print(f"   {_ok(False)} symbol_info_tick = None "
                   f"(terminal fechado ou sem login)")
             conn.close()
             return False
-        # A ponte serializa TODO retorno composto como JSON (ver docstring de
-        # `exposed_symbol_info`): um dict atravessaria como netref e `.get()`
-        # seria recusado. Fora do pregão o último tick vem com bid/ask = 0 —
-        # isso é normal, não é falha.
         tick = json.loads(tick) if isinstance(tick, str) else tick
         print(f"   {_ok(True)} último tick: bid={tick.get('bid')} "
               f"ask={tick.get('ask')}")
@@ -210,8 +140,6 @@ def check_ponte(simbolo: str) -> bool:
         print(f"   {_ok(False)} falhou: {str(e)[:110]}")
         return False
 
-
-# ---------------------------------------------------------------- 3. WS
 def check_ws(porta=WS_PORTA) -> bool | None:
     print(f"\n3. WEBSOCKET (:{porta})")
     aberto = porta_aberta("127.0.0.1", porta)
@@ -220,8 +148,6 @@ def check_ws(porta=WS_PORTA) -> bool | None:
         print("         (esperado antes de ligar a ponta)")
         return None
     print(f"   {_ok(True)} porta ativa — conferindo o contrato")
-    # picows (05/12/2026): decisão de arquitetura — uma só pilha de WS no
-    # projeto. `websockets` era uma segunda implementação do mesmo protocolo.
     try:
         from winbookcore.cliente_ws import pedir_json_sync
     except ImportError:
@@ -245,10 +171,6 @@ def check_ws(porta=WS_PORTA) -> bool | None:
         print(f"   {_ok(not faltando)} microestrutura completa"
               f"{(' — faltando ' + str(sorted(faltando))) if faltando else ''}")
         return tem_estado and not faltando
-    # DISTINÇÃO IMPORTANTE: porta ocupada por um servidor de sessão ANTERIOR
-    # responde "estado" com contrato velho (sem microestrutura) e parece
-    # saudável. Se não há processo do winbookcore rodando, é servidor órfão —
-    # e ligar o coletor novo vai dar "address already in use".
     vivo = _tem_winbookcore()
     if not vivo:
         print("   FALHA porta ocupada por servidor ÓRFÃO (sem processo "
@@ -259,9 +181,7 @@ def check_ws(porta=WS_PORTA) -> bool | None:
           "(core antigo ou motor ainda não ligado)")
     return tem_estado
 
-
 def _tem_winbookcore() -> bool:
-    """Existe processo do core rodando? Sem isso, quem escuta é órfão."""
     import subprocess
     try:
         r = subprocess.run(["pgrep", "-f", "winbookcore"],
@@ -270,13 +190,7 @@ def _tem_winbookcore() -> bool:
     except Exception:  # noqa: BLE001
         return False
 
-
 def _grava_ancoras(simbolo: str) -> str | None:
-    """Grava Ajuste/Fechamento em `sessao_ref`. Devolve o dia, ou None.
-
-    Nunca levanta: âncora é importante, mas não pode derrubar o preflight —
-    a coleta de tick/book é o que decide se está tudo pronto.
-    """
     try:
         sys.path.insert(0, AQUI)
         import gravar_ancoras as G  # noqa: PLC0415
@@ -292,7 +206,6 @@ def _grava_ancoras(simbolo: str) -> str | None:
     except Exception as e:          # noqa: BLE001 — preflight nunca cai por âncora
         print(f"  (âncoras D-1 não gravadas: {type(e).__name__}: {e})")
         return None
-
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -311,18 +224,8 @@ def main() -> int:
     }
 
     dur = time.perf_counter() - t0
-    # ─── ÂNCORAS D-1 (08/12/2026) ─────────────────────────────────────────
-    #   Grava o Ajuste e o Fechamento em `sessao_ref` ANTES de ligar a captura.
-    #   É perecível: o MT5 só serve ~20 min de histórico, então um pregão que
-    #   fecha sem isto não tem como ser reconstruído depois.
-    #
-    #   NÃO é crítico para o veredito: se a ponte não expõe os campos, avisa e
-    #   segue — a coleta de tick/book é o que decide "PRONTO PARA COLETAR".
-    #   Mas o aviso é explícito, porque silêncio aqui é perda permanente.
     ancoras = _grava_ancoras(a.simbolo)
     print("\n" + "=" * 66)
-    # `False` no WS significa SERVIDOR ÓRFÃO ocupando a porta — também impede
-    # coletar. `None` (porta livre) é o esperado antes de ligar a ponta.
     criticos = [k for k in ("banco", "ponte", "ws") if r[k] is False]
     if not criticos:
         print(f"PRONTO PARA COLETAR  ({dur:.1f} s)")
@@ -337,7 +240,6 @@ def main() -> int:
     if dur > 5.0:
         print(f"  AVISO o preflight levou {dur:.1f} s (alvo < 5 s)")
     return 0 if not criticos else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

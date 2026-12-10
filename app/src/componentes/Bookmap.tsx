@@ -1,10 +1,5 @@
-// Bookmap — heatmap de profundidade em <canvas>; React so reserva o elemento.
-//
-// X = tempo (uma coluna por snapshot), Y = preco, cor = volume parado.
-// O React so monta o <canvas> e guarda o dado em ref; zoom, pan e hover ficam em
-// `useBookmap` e o desenho em `useCanvas` (rAF + throttle). Nada re-renderiza no
-// desenho, e nao ha <div> por celula (~2000 nos a 300 ms travaria).
-// Gestos: scroll = zoom, arrastar = pan, duplo clique = enquadrar.
+
+
 import { useEffect, useRef } from 'react';
 import { useBookmap } from '../hooks/useBookmap';
 import { useCanvas } from '../hooks/useCanvas';
@@ -16,13 +11,7 @@ export type { Coluna, Status } from './Bookmap.tipos';
 
 export interface BookmapProps {
   colunas: Coluna[];
-  /**
-   * Contador de atualizações vindas do store.
-   *
-   * `colunas` é mutado no lugar (mesma referência entre pushes), então o
-   * React não re-renderiza por mudança de prop. A versão muda a cada push
-   * e é o que dispara a repintura do canvas — sem copiar o array.
-   */
+
   versao?: number;
   janelaMin: number;
   cadenciaMs?: number;
@@ -30,32 +19,12 @@ export interface BookmapProps {
   onStatus?: (s: Status) => void;
   onJanelaChange?: (m: number) => void;
   className?: string;
-  /**
-   * Altura do canvas. Opcional porque o padrão serve o layout ao vivo, onde o
-   * bookmap divide a tela com outros 4 painéis e precisa caber. Telas onde ele
-   * é o elemento principal (modo replay) pedem mais.
-   *
-   * Não use `flex-1` aqui: o canvas é medido por `clientHeight` e desenhado
-   * nesse tamanho — com altura indefinida o pai cresce junto com o canvas, que
-   * cresce com o pai, e a página inteira rola sozinha (já ocorreu).
-   */
+
   altura?: string;
-  /**
-   * Publica a janela realmente visível depois de cada zoom/pan.
-   *
-   * Existe para quem desenha POR CIMA do canvas (o modo replay desenha setas de
-   * entrada, círculos de saída e linhas de POC/HVN). Antes esse overlay usava a
-   * faixa do bloco inteiro, então ao dar zoom as marcações continuavam no lugar
-   * antigo enquanto o gráfico se movia — o usuário via "os trades não
-   * acompanham".
-   *
-   * Só é chamado quando a faixa MUDA (comparação com a última), porque o
-   * desenho roda em rAF e publicar a cada quadro causaria setState em série.
-   */
+
   onFaixa?: (f: FaixaVisivel) => void;
 }
 
-/** O que está na tela agora: intervalo de tempo e de preço, em unidades reais. */
 export interface FaixaVisivel {
   tIni: number;
   tFim: number;
@@ -75,9 +44,7 @@ export function Bookmap({
   estado.current = { janelaMin, conectado, onStatus, onFaixa };
 
   const pintarAtual = useRef<((ctx: CanvasRenderingContext2D, w: number, h: number) => void) | null>(null);
-  // Guarda a última faixa publicada para não disparar re-render a cada quadro:
-  // o desenho roda em rAF (~throttle de `cadenciaMs`), mas o zoom só muda em
-  // gesto. Comparar antes de chamar `onFaixa` evita centenas de setState/s.
+
   const ultimaFaixa = useRef<FaixaVisivel | null>(null);
 
   const { ref, invalidar } = useCanvas((ctx, w, h) => {
@@ -97,8 +64,6 @@ export function Bookmap({
     desenharBookmap(ctx, w, h, { colunas: visiveis, pMin, pMax, hover: gestos.hover.current, conectado: on });
     cb?.({ colunas: visiveis.length, faixa: `${Math.round(pMin)}–${Math.round(pMax)}` });
 
-    // Publica a janela visível para quem desenha por cima (overlay). Só quando
-    // muda de fato: comparar contra a última evita setState a cada quadro.
     if (pub && visiveis.length) {
       const tIni = visiveis[0].ts;
       const tFim = visiveis[visiveis.length - 1].ts;
@@ -111,20 +76,12 @@ export function Bookmap({
     }
   };
 
-  // `versao` entra aqui DE PROPÓSITO: quando o conteúdo muda mantendo a
-  // referência, é o único sinal de que há dado novo para pintar.
   useEffect(() => { invalidar(); }, [invalidar, colunas, janelaMin, versao]);
 
   return (
     <div className="flex h-full min-h-[320px] w-full flex-col">
       <Cabecalho janelaMin={janelaMin} onJanelaChange={onJanelaChange} />
-      {/* ALTURA FIXA, NÃO `flex-1`. O canvas é medido por clientHeight e
-          desenhado nesse tamanho; com `flex-1` dentro de um grid de altura
-          indefinida o pai crescia junto com o canvas, que crescia com o pai —
-          realimentação que levava o bookmap a 1000px num viewport de 437 e
-          fazia a página inteira "rolar sozinha" (o scroll acompanhava o
-          documento crescendo). Uma altura explícita corta o ciclo porque
-          deixa de depender do conteúdo. O valor vem da prop `altura`. */}
+      {}
       <div className="relative" style={{ height: altura }}>
         <canvas
           ref={ref}
@@ -141,10 +98,6 @@ export function Bookmap({
   );
 }
 
-/**
- * Só os controles de janela. O título "BOOKMAP" NÃO fica aqui: o <Layout> já
- * desenha o cabeçalho do painel, e os dois juntos apareciam duplicados na tela.
- */
 function Cabecalho({ janelaMin, onJanelaChange }: {
   janelaMin: number;
   onJanelaChange?: (m: number) => void;

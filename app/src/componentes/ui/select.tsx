@@ -1,16 +1,5 @@
-// select.tsx — Select do shadcn (Radix), adaptado ao tema do app.
-//
-// POR QUE NÃO O <select> NATIVO
-//   O nativo abre o menu do SISTEMA: no Electron/Linux ele ignora o tema
-//   escuro, aparece com fonte e altura do GTK, e não aceita estilo nenhum. Num
-//   painel de trading onde tudo é desenhado, o menu do sistema parece outro
-//   programa. O Radix desenha a lista em portal, com o nosso tema.
-//
-//   Ganho de teclado que o nativo só tinha parcialmente: setas, Home/End,
-//   busca por digitação (typeahead) e Escape — tudo do Radix.
-//
-// A API do app (`<Select valor aoMudar opcoes/>`) é preservada pelo wrapper no
-// fim do arquivo: os 6 usos do CorpoConfig não mudam.
+
+
 import * as SelectPrimitive from '@radix-ui/react-select';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
@@ -47,7 +36,6 @@ function SelectTrigger({
   );
 }
 
-/** A lista. `z-[9998]` fica abaixo do tooltip (9999) e acima do dialog (50). */
 function SelectContent({
   className,
   children,

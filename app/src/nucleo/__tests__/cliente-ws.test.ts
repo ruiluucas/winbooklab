@@ -1,26 +1,5 @@
-// ClienteWS: ciclo conectar/queda/reconexao sobre um socket falso.
-// A politica de backoff tem teste proprio em reconexao.test.ts.
-//
-// Servidor WebSocket de verdade (node tem WebSocket global): prova que a fachada
-// nao mudou em relacao ao nucleo JS original.
-//
-// AMBIENTE `node` NESTE ARQUIVO (07/12/2026 — medido)
-//   O vitest.config.mts roda o projeto inteiro em `jsdom`. O jsdom substitui o
-//   global `Event` por uma classe própria, e o `WebSocket` do undici (o nativo
-//   do Node) faz `super.dispatchEvent(new Event(...))` checando a instância
-//   contra a classe do Node. Resultado:
-//
-//       TypeError: The "event" argument must be an instance of Event.
-//       Received an instance of Event
-//       ERR_INVALID_ARG_TYPE  em WebSocket.dispatchEvent
-//
-//   O erro não estava no teste nem no ClienteWS — estava em misturar dois
-//   runtimes num arquivo que só usa `node:http`, `node:crypto` e `node:net`.
-//   Em ambiente `node` o `Event` é o mesmo dos dois lados.
-//
-//   A alternativa (passar o `Event` do Node de volta ao global antes de rodar)
-//   foi descartada: remexer globais do jsdom afeta os outros testes do worker.
-// @vitest-environment node
+
+
 import { afterAll, describe, expect, test } from 'vitest'
 import { ClienteWS } from '../reconexao'
 import { servidorFalso, type ServidorFalso } from './servidor-falso'
@@ -51,7 +30,6 @@ describe('ClienteWS', () => {
     expect(cliente.enviar({ cmd: 'parar' })).toBe(true)
     expect(cliente.enviadas).toBe(1)
 
-    // queda -> desconectado -> volta sozinho (base 2 s)
     srv.derruba()
     await new Promise((r) => setTimeout(r, 60))
     expect(estados.includes('desconectado')).toBe(true)
@@ -76,8 +54,7 @@ describe('ClienteWS', () => {
   })
 
   test('sem WebSocket no runtime: loga e nao estoura', () => {
-    // node 26 ja tem WebSocket global; forcar o absurdo aqui e o jeito de
-    // exercitar o caminho "sem implementacao" que existe no Electron antigo.
+
     const logs: string[] = []
     const stub = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket')
     Object.defineProperty(globalThis, 'WebSocket', { value: undefined, configurable: true })
@@ -109,9 +86,8 @@ describe('ClienteWS', () => {
     const Ctor = function () { throw new Error('recusou') } as unknown as new (u: string) => never
     const c = new ClienteWS('ws://x', { WebSocketImpl: Ctor, onEstado: (e) => estados.push(e) })
     c.conectar()
-    expect(c.timer).not.toBeNull() // agendou o retry
-    // o construtor estourou: o estado ficou 'conectando'; encerrar leva a
-    // 'desconectado' UMA vez e cancela o timer pendente.
+    expect(c.timer).not.toBeNull()
+
     c.encerrar()
     expect(estados).toEqual(['conectando', 'desconectado'])
     expect(c.parado).toBe(true)

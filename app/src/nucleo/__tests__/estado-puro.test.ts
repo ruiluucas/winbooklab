@@ -1,5 +1,5 @@
-// Imutabilidade e acoes do estado: `aplicar()` nunca muta o recebido.
-// A paridade com renderer/estado.js tem teste proprio em estado.test.ts.
+
+
 import { describe, expect, test } from 'vitest'
 import {
   aplicar, colunasDaJanela, estadoInicial, limparDados, redimensionarBuffer, trocarTimeframe,
@@ -36,11 +36,11 @@ describe('estado (puro: nada e mutado no lugar)', () => {
     const t = trocarTimeframe(s, 300)
     expect(t.candles.bucketSeg).toBe(300)
     expect(t.candles.tamanho).toBe(1)
-    // `volume`/`nTicks` desde 04/12 (P0): sem agressão no frame, `null`.
+
     expect(t.candles.ultimo).toEqual({ time: 0, open: 10, high: 14, low: 10, close: 14, midOpen: 10, midHigh: 14, midLow: 10, midClose: 14,
                                        volume: null, nTicks: 0 })
     expect(t.sujo.chart).toBe(true)
-    expect(s.candles.bucketSeg).toBe(60) // o antigo continua intacto
+    expect(s.candles.bucketSeg).toBe(60)
   })
 
   test('redimensionarBuffer reintegra as colunas que cabem', () => {
@@ -49,7 +49,7 @@ describe('estado (puro: nada e mutado no lugar)', () => {
     expect(r.buffer.capacidade).toBe(3)
     expect([0, 1, 2].map((i) => r.buffer.em(i)?.ts)).toEqual([3, 4, 5])
     expect(r.buffer.em(0)?.celulas).toEqual([[2, 3, 1]])
-    expect(redimensionarBuffer(r, 3)).toBe(r) // mesmo tamanho: nada a fazer
+    expect(redimensionarBuffer(r, 3)).toBe(r)
   })
 
   test('colunasDaJanela sai da cadencia observada e limita ao tamanho', () => {
@@ -57,7 +57,7 @@ describe('estado (puro: nada e mutado no lugar)', () => {
     expect(colunasDaJanela(s, 10)).toBe(3)
     expect(colunasDaJanela(estadoInicial(), 5)).toBe(0)
     const grosso = alimentar([0, 60, 120, 180].map((ts) => ({ ts, mid: 1, ladder: [] })))
-    expect(colunasDaJanela(grosso, 1)).toBe(2) // 60 s de span, 1 ponto/20 s
+    expect(colunasDaJanela(grosso, 1)).toBe(2)
   })
 
   test('limparDados zera dado e suja tudo, mas mantem conexao e contador', () => {
@@ -71,6 +71,6 @@ describe('estado (puro: nada e mutado no lugar)', () => {
     expect(l.sujo).toEqual({ bm: true, book: true, chart: true, painel: true, status: true })
     expect(l.recebidas).toBe(1)
     expect(l.conexao).toBe('desconectado')
-    expect(s.buffer.tamanho).toBe(1) // o estado recebido nao foi tocado
+    expect(s.buffer.tamanho).toBe(1)
   })
 })

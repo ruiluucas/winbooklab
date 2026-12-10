@@ -1,5 +1,5 @@
-// useBookmap — zoom, pan e hover do bookmap, em refs (zero re-render).
-// A conta do zoom vive em Bookmap.zoom.ts, pura e testável.
+
+
 import { useCallback, useEffect, useRef } from 'react';
 import { colunasDaJanela, geometria, janela } from '../componentes/Bookmap.geometria';
 import { aplicarZoom, fracDoCursor } from '../componentes/Bookmap.zoom';
@@ -59,15 +59,7 @@ export function useBookmap(
       const jan = janela(cols.length, nJan, zoom.current, pan.current);
       const visiveis = Math.max(1, jan.i1 - jan.i0);
       const porPixel = gwT / visiveis;
-      // DIREÇÃO DO ARRASTO.
-      // Arrastar para a DIREITA puxa o PASSADO para a tela — como pegar o papel
-      // e trazer para o lado: a janela recua (pan aumenta). Arrastar para a
-      // ESQUERDA avança (pan diminui).
-      //
-      // A versão anterior usava `(arrastouX - p.x)`, que é o sinal CONTRÁRIO:
-      // arrastar para a direita gerava dCols negativo, `pan` já era 0, e o
-      // `max(0, ...)` zerava tudo — o arrasto não fazia nada. Verificado com o
-      // bloco real: `dCols = round(-380 * 0.70) = -266`, `pan` travado em 0.
+
       const dCols = Math.round((p.x - arrastouX.current) * porPixel);
       if (dCols !== 0) {
         const maxPan = Math.max(0, cols.length - visiveis);
@@ -90,8 +82,6 @@ export function useBookmap(
     if (ref.current) ref.current.style.cursor = 'grabbing';
   }, [pos, ref]);
 
-  // Listener NAO-PASSIVO (useEffect abaixo): `onWheel` do React é passivo,
-  // `preventDefault()` é ignorado e a página rolava junto com o zoom.
   const noWheel = useCallback((ev: { clientX: number; clientY: number; deltaY: number }) => {
     const el = ref.current;
     const cols = dados.current ?? [];
@@ -118,7 +108,6 @@ export function useBookmap(
   const enquadrar = useCallback(() => { zoom.current = null; pan.current = 0; invalidar(); }, [invalidar]);
   const limparHover = useCallback(() => { hover.current = null; invalidar(); }, [invalidar]);
 
-  // `passive: false`: única forma de o preventDefault valer.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

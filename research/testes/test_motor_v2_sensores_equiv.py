@@ -1,19 +1,3 @@
-"""Prova que o pivot e os sensores da v2 em Polars == os pandas.
-
-ESTE É O TESTE MAIS LARGO DA MIGRAÇÃO ATÉ AGORA
-    Compara o DataFrame inteiro de sensores, coluna por coluna, sobre o
-    fixture: `bid/ask/mid/spread`, `ofi_norm`, `delta_microprice`,
-    `vol_compra/venda`, `agr_2s`, `z_agressao`, `impacto_preco`,
-    `reload_ask/bid` e `vwap`.
-
-    NaN e null são tratados como o MESMO estado "ausente". O pandas usa NaN,
-    o Polars usa null; comparar `NaN != NaN` produziria 10.000 falhas falsas.
-
-O TESTE DO BUG MEDIDO
-    `test_agressao_nao_fica_zero`: se o `floor("s")` sumir, a agressão fica 0
-    em 100% das linhas. Esse bug já aconteceu no original e está documentado
-    no cabeçalho de `monta_sensores`. Aqui ele é travado nos dois lados.
-"""
 from __future__ import annotations
 
 import os
@@ -41,7 +25,6 @@ COLUNAS = [
     "z_agressao", "impacto_preco", "reload_ask", "reload_bid", "vwap",
 ]
 
-
 @pytest.fixture(scope="module")
 def dados():
     tk = gera_ticks()
@@ -53,21 +36,17 @@ def dados():
     sens_pl = sn_pl.monta_sensores(pl.from_pandas(tk), pivot_pl)
     return pivot_pd, sens_pd, pivot_pl, sens_pl
 
-
 def test_pivot_mesmas_linhas(dados):
     pivot_pd, _, pivot_pl, _ = dados
     assert len(pivot_pd) == len(pivot_pl), (
         f"linhas: pandas {len(pivot_pd)}, polars {len(pivot_pl)}")
     assert list(pivot_pd.index) == pivot_pl["ts"].to_list()
 
-
 def _para_numpy(col_pd, col_pl):
     a = np.asarray(col_pd, dtype=float)
     b = np.asarray(col_pl.to_numpy(), dtype=float).astype(float)
-    # null do Polars vira NaN aqui; compara ausência com ausência
     b = np.where(pd.isna(col_pl.to_numpy().astype(object)), np.nan, b)
     return a, b
-
 
 def test_sensores_identicos_coluna_a_coluna(dados):
     _, sens_pd, _, sens_pl = dados
@@ -93,18 +72,14 @@ def test_sensores_identicos_coluna_a_coluna(dados):
                 problemas.append((c, f"max diff {d.max():.6g}"))
     assert not problemas, f"divergências: {problemas}"
 
-
 def test_agressao_nao_fica_zero(dados):
-    """O bug do floor: sem `truncate('1s')` a agressão seria 0 em tudo."""
     _, sens_pd, _, sens_pl = dados
     assert sens_pd["agr_2s"].sum() > 0
     assert float(sens_pl["agr_2s"].sum()) > 0
     assert float(sens_pl["agr_2s"].sum()) == pytest.approx(
         float(sens_pd["agr_2s"].sum()), rel=1e-12)
 
-
 def test_z_agressao_tem_nulos_no_comeco(dados):
-    """`min_samples=60`: os primeiros 59 s não têm regime — nos dois lados."""
     _, sens_pd, _, sens_pl = dados
     a = sens_pd["z_agressao"].isna()
     b = sens_pl["z_agressao"].is_null().to_numpy()

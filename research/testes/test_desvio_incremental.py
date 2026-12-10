@@ -1,18 +1,9 @@
-"""Equivalência do desvio incremental contra `sessao._desvio`.
-
-Igualdade EXATA do valor arredondado. Se divergir, `sigma` muda e o estado
-do A9 no modo rápido deixa de ser o mesmo do modo lento.
-"""
 import json
 import os
 import random
 import sys
 import pytest
 
-# MARCADO `lento` (03/12/2026) — medido em --durations=50.
-#   Consome tempo por laço O(n^2): prova o mesmo invariante milhares de
-#   vezes sobre janela crescente. Continua rodando por padrão; o marker
-#   só permite a suíte rápida:  pytest -m "not lento"
 pytestmark = pytest.mark.lento
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -24,18 +15,12 @@ from wbl_research.desvio_incremental import DesvioIncremental  # noqa: E402
 
 from winbookcore.aplicacao.sessao import _desvio  # noqa: E402
 
-
 def _dia():
     caminho = os.path.join(_raiz_do_repo(), "core", "tests", "fixtures",
                            "mids_dia_completo.json")
     return json.load(open(caminho))["mids"]
 
-
 def test_igualdade_no_dia_real():
-    # AMOSTRA 4.000 (03/12/2026) — era 20.000 e custava 10,3 s.
-    #   `_desvio` é O(n) por chamada dentro de um laço de n iterações: O(n^2).
-    #   A igualdade é exata e verificada a cada mid; com 4.000 já se atravessa
-    #   a janela inteira de saturação (JAN_DIA) várias vezes.
     mids = _dia()[:4_000]
     d = DesvioIncremental()
     janela: list[float] = []
@@ -43,7 +28,6 @@ def test_igualdade_no_dia_real():
         janela.append(m)
         got = d.amostra(janela)
         assert got == _desvio(janela), f"no mid {i}: {got} vs {_desvio(janela)}"
-
 
 def test_igualdade_em_casos_aleatorios_variados():
     rng = random.Random(1)
@@ -57,7 +41,6 @@ def test_igualdade_em_casos_aleatorios_variados():
             janela.append(v)
             assert d.amostra(janela) == _desvio(janela)
 
-
 def test_casos_degenerados():
     casos = [[], [1.0], [0.0, 0.0], [0.1] * 50, [1.0, 2.0], [5.0, -5.0],
              [1e9, 1e9 + 1e-5]]
@@ -67,7 +50,6 @@ def test_casos_degenerados():
         for v in seq:
             janela.append(v)
             assert d.amostra(janela) == _desvio(janela), f"caso {seq[:3]}"
-
 
 def test_aceita_deque_com_maxlen():
     rng = random.Random(4)
@@ -79,12 +61,7 @@ def test_aceita_deque_com_maxlen():
         dq.append(p)
         assert d.amostra(dq) == _desvio(list(dq)), f"após {i}"
 
-
 def test_e_mais_rapido():
-    # AMOSTRA 2.000 (03/12/2026) — era 8.000/12.000 e custava até 6,1 s.
-    #   A razão incremental/lento cresce com n e já é >=35x em 2.000, contra
-    #   um limiar de 5x no assert: folga de 7x. A propriedade testada não
-    #   muda — só deixa de pagar 4 s por commit para reconfirmá-la.
     import time
     mids = _dia()[:2_000]
     janela: list[float] = []

@@ -1,17 +1,5 @@
-// dialog.tsx — Dialog do shadcn (Radix), adaptado ao tema do app.
-//
-// POR QUE TROCAR O NOSSO
-//   `Dialogo.tsx` tinha `useEsc` + `FundoModal` feitos na mão, e o modal real
-//   acumulava as responsabilidades: Esc, devolver o foco, clique no fundo,
-//   sticky header/footer, max-height e overflow. O Radix entrega de fábrica:
-//     - Esc fecha e o FOCO VOLTA ao elemento que abriu (o nosso tentava);
-//     - foco preso dentro do dialog (o nosso não fazia — Tab escapava);
-//     - clique no fundo fecha, clique dentro não (o nosso fazia à mão);
-//     - `aria-modal`, `role=dialog` e o rótulo ligados corretamente.
-//
-// O QUE MANTEMOS
-//   Cores do painel (`panel`, `panel-border`, `panel-txt`) em vez das variáveis
-//   `background`/`foreground` do shadcn: o app tem tema próprio.
+
+
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
@@ -20,13 +8,12 @@ export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
-/** Fundo escurecido. `z-50` fica abaixo do tooltip (9999) de propósito. */
 function DialogOverlay({ className, ...props }: ComponentProps<typeof DialogPrimitive.Overlay>) {
   return (
     <DialogPrimitive.Overlay
       className={cn(
         'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]',
-        // O Radix monta/desmonta: a animação roda nos dois sentidos.
+
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
         className,
       )}
@@ -35,10 +22,6 @@ function DialogOverlay({ className, ...props }: ComponentProps<typeof DialogPrim
   );
 }
 
-/**
- * Conteúdo. `max-h` + `overflow-auto` preservam o comportamento do modal
- * antigo (560 px de largura, rolando por dentro quando passa da tela).
- */
 function DialogContent({ className, children, ...props }: ComponentProps<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Portal>
@@ -85,7 +68,6 @@ function DialogFooter({ className, ...props }: ComponentProps<'div'>) {
   );
 }
 
-/** Título. O Radix já liga ao `aria-labelledby` do Content — não precisa id. */
 function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
@@ -95,7 +77,6 @@ function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimit
   );
 }
 
-/** Descrição: obrigatória para leitor de tela quando há texto explicativo. */
 function DialogDescription({ className, ...props }: ComponentProps<typeof DialogPrimitive.Description>) {
   return <DialogPrimitive.Description className={cn('text-[11px] text-panel-dim', className)} {...props} />;
 }

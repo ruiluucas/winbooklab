@@ -1,7 +1,5 @@
-// BarraOperacao.partes — rótulos, cores e dicas do botão de operação.
-//
-// Separado do componente de propósito: é tudo tabela, sem estado nem efeito, e
-// sai do caminho de quem lê a lógica do clique.
+
+
 import type { EstadoOperacao, Operacao } from '../nucleo/operacao';
 import type { MercadoState } from '../store/mercado';
 
@@ -33,7 +31,6 @@ export const selOperacao = (s: MercadoState) => ({
   modo: s.atual ? s.atual.modo : 'paper',
 });
 
-/** Dica do tooltip em linhas: título, subtítulo, detalhe (convenção do Tooltip). */
 export function dicaDe(op: Operacao, modo: string): string[] {
   if (op.estado === 'ligado') {
     return [`Operação ligada em ${modo}`, 'Ponta: lendo o MT5. Regra: autorizada a decidir.',

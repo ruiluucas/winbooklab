@@ -1,4 +1,3 @@
-"""Sobe a ponte falsa standalone, para testar main.py como processo separado."""
 import sys
 import time
 

@@ -1,6 +1,5 @@
-// estado.ts portado: sem singleton, `aplicar(estado, frame)` devolve estado novo.
-// Os casos abaixo foram confirmados contra a implementacao (inclusive os que
-// parecem "errados" — eles documentam uma armadilha real, ver cada comentario).
+
+
 import { describe, expect, test } from 'vitest'
 import { aplicar, estadoInicial, type EstadoLocal } from '../estado'
 import { derivar } from '../operacao'
@@ -47,8 +46,7 @@ describe('estado (paridade com renderer/estado.js)', () => {
   })
 
   test('sessao e ligada so com ponte E ativo; modo ausente preserva o anterior', () => {
-    // 1) push que NAO fala de modo nao derruba o 'real' ja confirmado
-    // 2) modo: null explicito volta ao padrao do contrato ('paper')
+
     const s = alimentar([
       { ts: 1, modo: 'real', ponte: true, ativo: true },
       { ts: 2, ponte: true, ativo: false },
@@ -63,8 +61,7 @@ describe('estado (paridade com renderer/estado.js)', () => {
     const s = alimentar([{ ts: 1, mid: null }, { ts: 2, mid: 100 }])
     expect(s.raw).toEqual([[2, 100]])
     expect(s.candles.tamanho).toBe(1)
-    // o chart chega sujo do estadoInicial (primeira pintura); mid null NAO
-    // re-suja depois que a tela foi desenhada
+
     const limpo: EstadoLocal = { ...estadoInicial(), sujo: { bm: false, book: false, chart: false, painel: false, status: false } }
     expect(aplicar(limpo, frame({ ts: 3, mid: null })).sujo.chart).toBe(false)
   })
@@ -84,7 +81,7 @@ describe('estado (paridade com renderer/estado.js)', () => {
     expect(s.buffer.ultima()?.ts).toBe(5)
     expect(s.buffer.ultima()?.celulas).toEqual([[2, 99, 3]])
     expect(s.sessao).toBe('ligada')
-    // `derivar` normaliza `ponte` sozinho: aqui ela vem boolean (contrato).
+
     expect(derivar({ ponte: true, ativo: true }).estado).toBe('ligado')
   })
 })

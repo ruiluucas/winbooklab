@@ -1,10 +1,5 @@
-// Bookmap.paleta — escala de cor do heatmap.
-//
-// Duas rampas: BID (compra, abaixo do mid) e ASK (venda, acima). Pintar os dois
-// com a mesma cor esconde a informacao mais util: onde esta cada parede.
-// Percentil 98 das celulas VISIVEIS (nao o maximo) + raiz quarta: profundidade
-// tem cauda longa (uma parede sozinha domina) e escala linear vira bloco
-// laranja uniforme.
+
+
 import { LADO_BID } from '../nucleo/tipos';
 import type { Coluna } from './Bookmap.tipos';
 
@@ -21,7 +16,7 @@ const N_PAL = 8;
 export function corDe(valor: number, vmax: number, lado: number): number[] {
   const P = lado === LADO_BID ? PAL_BID : PAL_ASK;
   if (!(valor > 0)) return P[0].slice();
-  let x = Math.sqrt(Math.sqrt(valor / vmax)); // raiz quarta: prof. tem cauda longa
+  let x = Math.sqrt(Math.sqrt(valor / vmax));
   if (x > 1) x = 1;
   const f = x * N_PAL;
   const i = Math.min(N_PAL - 1, Math.floor(f));
@@ -39,7 +34,6 @@ export function rgb(c: number[]): string {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
-// Teto de cor: percentil 98 das celulas visiveis, com amostragem acima de 12k.
 export function tetoDeCor(colunas: Coluna[]): number {
   const vals: number[] = [];
   for (const c of colunas) for (const cel of c.celulas) vals.push(cel[2]);

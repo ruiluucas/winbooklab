@@ -1,12 +1,5 @@
-// PainelMicroestrutura, CamadaVP e o store de microestrutura.
-//
-// O QUE SE FIXA
-//   - payload vazio (`null`) mostra "indisponível", nunca número inventado;
-//   - microprice é comparado ao mid em TICKS (5 pts), não em pontos;
-//   - skew vira barra de 0-100% com 50% = equilíbrio;
-//   - absorção de compra é pintada de VERDE-VENDIDO (o dado mostra queda);
-//   - `poc_d1_virgem` ganha destaque e rótulo próprio;
-//   - a camada VP filtra linhas fora da faixa visível.
+
+
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { PainelMicroestrutura } from '../PainelMicroestrutura';
@@ -25,8 +18,6 @@ const BASE: Microestrutura = {
   dist_zona: 10,
 };
 
-// `useMercado` é substituído por um stub: o teste é do COMPONENTE, não do
-// WebSocket. O throttle e a assinatura já têm teste próprio.
 let mock: { m: Microestrutura | null; mid: number | null } = { m: BASE, mid: 171_050 };
 vi.mock('../../hooks/useMercado', () => ({
   useMercado: (_v: string, sel: (s: unknown) => unknown) =>
@@ -50,7 +41,7 @@ describe('PainelMicroestrutura', () => {
   });
 
   it('microprice é medido em ticks (5 pts) contra o mid', () => {
-    // 171.052,5 - 171.050 = 2,5 pts = 0,5 tick
+
     mock = { m: BASE, mid: 171_050 };
     render(<PainelMicroestrutura />);
     expect(screen.getByTestId('micro-microprice-ticks').textContent).toContain('+0.5');
@@ -66,7 +57,7 @@ describe('PainelMicroestrutura', () => {
     mock = { m: BASE, mid: 171_050 };
     const { container } = render(<PainelMicroestrutura />);
     expect(screen.getByTestId('micro-skew').textContent).toBe('0.00');
-    // barra em 50%
+
     const bar = container.querySelector('.bg-emerald-500') as HTMLElement;
     expect(bar.style.width).toBe('50%');
   });
@@ -85,9 +76,7 @@ describe('PainelMicroestrutura', () => {
   });
 
   it('absorção de compra é rotulada como sinal de VENDA', () => {
-    // O dado mediu: absorção de compra antecedeu queda de ~10 pts.
-    // Mostrar "absorção compra" sem a inversão faria o operador comprar
-    // contra a estatística.
+
     mock = { m: { ...BASE, absorcao: 'compra' }, mid: 171_050 };
     render(<PainelMicroestrutura />);
     const badge = screen.getByTestId('micro-absorcao');
@@ -141,8 +130,7 @@ describe('linhasVisiveis', () => {
   const f = { pMin: 170_000, pMax: 172_000, altura: 600 };
 
   it('desenha POC, VAH, VAL e D-1 quando todos cabem', () => {
-    // faixa cobre 170.000-172.100: VAH (172.065) precisa caber, senão o teste
-    // mediria o filtro em vez do desenho.
+
     const ampla = { pMin: 170_000, pMax: 172_100, altura: 600 };
     const l = linhasVisiveis(BASE, ampla);
     const rot = l.map((x) => x.rotulo);

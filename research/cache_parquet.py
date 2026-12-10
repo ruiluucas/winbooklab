@@ -1,44 +1,3 @@
-"""Cache `.parquet` dos pregões: ticks e book limpos, ts normalizado em ns.
-
-POR QUE
-
-    Cada rodada de simulação abre 2 SELECTs grandes no Postgres (tick + book)
-    e reconstrói `monta_sensores`. Medido: ~3-5 min por dia. Com 6 dias
-    isso é meia hora por experimento, e a iteração trava.
-
-    O parquet guarda o MESMO conteúdo que `M.carrega_ticks`/`M.carrega_book`
-    devolvem, sem transformação. Quem lê não precisa saber que veio de
-    parquet: `carrega_dia()` devolve os mesmos DataFrames.
-
-FORMATO
-
-    research/cache/ticks_YYYYMMDD.parquet
-        colunas de `M.carrega_ticks`: ts (ns, UTC), last, volume,
-        lado_inferido, flags_tick
-    research/cache/book_YYYYMMDD.parquet
-        colunas de `M.carrega_book`: t_recv_ns, ts (ns, UTC), lado, nivel,
-        preco, volume
-
-    Timestamps SEMPRE em `datetime64[ns]` e timezone UTC. Normalizar aqui,
-    uma vez, evita a classe de erro que já apareceu nesta série: book em
-    microssegundos e tick em nanossegundos somados na mesma conta.
-
-LIMPEZA APLICADA
-
-    Só o filtro de lacunas é aplicado DEPOIS, na leitura, porque o gap
-    depende da janela de análise — filtrar no cache esconderia o buraco.
-    O que o cache descarta é o que o banco jamais deveria ter guardado:
-    tick com `last <= 0` ou `volume <= 0` (o mesmo filtro de
-    `gerar_replay`) e tick fora do pregão (09:00-18:25), que o MT5 emite
-    por lapso próprio.
-
-USO
-    DSN='...' python research/cache_parquet.py                       # todos
-    DSN='...' python research/cache_parquet.py --dias 2026-11-23 ...
-    # depois, nos experimentos:
-    from cache_parquet import carrega_dia
-    ticks, book = carrega_dia('2026-11-23')
-"""
 from __future__ import annotations
 
 import argparse
@@ -56,42 +15,31 @@ import motor_v2_microestrutura as M  # noqa: E402
 
 CACHE = os.path.join(RAIZ, "research", "cache")
 
-#: pregões que existem no banco e foram auditados como limpos
 DIAS_PADRAO = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26",
                "2026-12-08", "2026-12-09"]
 
-#: B3: o MT5 emite tick fora do pregão por lapso próprio (fuso está CERTO,
-#: não investigar). Descartar aqui é o filtro documentado na doutrina.
 ABRE, FECHA = datetime.time(9, 0), datetime.time(18, 25)
-
 
 def _chave(dia: str) -> str:
     return dia.replace("-", "")
 
-
 def caminho_ticks(dia: str) -> str:
     return os.path.join(CACHE, f"ticks_{_chave(dia)}.parquet")
-
 
 def caminho_book(dia: str) -> str:
     return os.path.join(CACHE, f"book_{_chave(dia)}.parquet")
 
-
 def _normaliza_ns(df: pd.DataFrame, col: str) -> pd.DataFrame:
-    """ts -> datetime64[ns] em UTC. Uma vez, aqui."""
     s = pd.to_datetime(df[col], utc=True)
     df[col] = s.astype("datetime64[ns, UTC]")
     return df
-
 
 def _filtra_pregao(df: pd.DataFrame, col: str = "ts") -> pd.DataFrame:
     t = df[col].dt.tz_convert("America/Sao_Paulo").dt.time
     m = (t >= ABRE) & (t <= FECHA)
     return df[m].reset_index(drop=True)
 
-
 def grava_dia(cur, dia: str) -> dict:
-    """Le do banco e grava os dois parquets. Devolve o resumo."""
     os.makedirs(CACHE, exist_ok=True)
     print(f"  {dia}: lendo banco…", flush=True)
     ticks = M.carrega_ticks(cur, dia)
@@ -119,14 +67,7 @@ def grava_dia(cur, dia: str) -> dict:
           f"tick descartado {n_t - len(ticks):,}", flush=True)
     return res
 
-
 def carrega_dia(dia: str):
-    """Le do cache. Devolve (ticks, book) no MESMO formato do banco.
-
-    Use isto nos experimentos no lugar de `M.carrega_ticks`/`M.carrega_book`.
-    Levanta se o dia nunca foi cacheado — preferir erro explícito a cair no
-    banco sem avisar (que é o custo que o cache existe para evitar).
-    """
     for p in (caminho_ticks(dia), caminho_book(dia)):
         if not os.path.exists(p):
             raise FileNotFoundError(
@@ -135,7 +76,6 @@ def carrega_dia(dia: str):
     ticks = pd.read_parquet(caminho_ticks(dia))
     book = pd.read_parquet(caminho_book(dia))
     return ticks, book
-
 
 def principal() -> int:
     ap = argparse.ArgumentParser(description="Cache parquet dos pregões.")
@@ -170,7 +110,6 @@ def principal() -> int:
         print("-" * 78)
         print(f"{'TOTAL':12s} {'':>9s} {'':>10s} {'':>9s} {tot:>8.1f} MB")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

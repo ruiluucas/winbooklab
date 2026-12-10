@@ -1,20 +1,5 @@
-// A mensagem do "subir tudo" não repete o que as pílulas já dizem.
-//
-// O DEFEITO (05/12/2026, apontado pelo usuário)
-//
-//   Depois de "subir tudo", o card mostrava a saída crua da operação:
-//
-//       mt5: ok · ponte: ok · core: ok
-//
-//   enquanto, ao lado, as pílulas já mostravam mt5/ponte/core com bolinha
-//   verde. Três vezes a mesma informação: (1) a bolinha, (2) o token "ok",
-//   (3) o "." separador. Pior: a linha FICAVA para sempre — não era um toast,
-//   era estado permanente que nunca envelhecia.
-//
-// A REGRA
-//   - Sucesso de "subir tudo" → mensagem NÃO aparece (as pílulas falam).
-//   - Falha → mensagem aparece, e só com o que falhou.
-//   - "subindo…" transitório continua aparecendo (é progresso, não resultado).
+
+
 import { describe, expect, it } from 'vitest'
 
 import { mensagemDaSubida } from './PainelStack.partes'

@@ -1,45 +1,3 @@
-"""Escala temporal e espacial da Exaustão v2 — 08/12 (08/12/2026).
-
-A PERGUNTA
-
-    O A/B provou que o edge bruto existe (~+4 pts/op) e que o custo (5,06)
-    come tudo. Mas ele usava a geometria CONGELADA 50/25/240s, com o stop a
-    25 pts — 5 ticks. O controle aleatório mostrou mediana -25,00: isso é o
-    ruído normal de 4 minutos do WIN estopando a operação antes de o edge se
-    desenvolver.
-
-    Este script testa se o sinal ESCALA quando o stop sai de dentro do ruído —
-    alvos de 100 a 250 pts, horizontes de 10 a 30 min, custo cheio de 5,06.
-
-O QUE ELE NÃO FAZ
-
-    Não escolhe a melhor célula como "a configuração". Uma grade de 5 geometrias
-    x 2 variantes x 3 cooldowns = 30 células sobre UM dia é receita de
-    overfitting. O que se reporta é:
-        - quantas células fecham positivas (de quantas)
-        - se o sinal é MONOTÔNICO (melhora suave) ou aleatório (pula)
-        - o alpha contra entradas aleatórias NA MESMA GEOMETRIA
-
-    Monotonicidade é o que separa sinal de sorte. Um pico isolado é ruído.
-
-GEOMETRIAS
-
-    alvo / stop / horizonte
-     50 /  25 /  240 s   (baseline congelado)
-    100 /  50 /  600 s
-    150 /  75 /  900 s
-    200 / 100 / 1800 s
-    250 / 100 / 1800 s   (payoff 2,5:1)
-
-OVER_TRADING
-
-    `COOLDOWN_S` 180 -> 600 s e `COOLDOWN_FAIXA` 35 -> 80 pts: bloqueia novo
-    disparo na MESMA região de preço por mais tempo. A hipótese é que boa parte
-    dos 351 trades é repetição na mesma zona — cada repetição paga 5,06.
-
-USO
-    DSN='...' python research/escala_horizonte_v2.py
-"""
 from __future__ import annotations
 
 import datetime
@@ -76,17 +34,8 @@ COOLDOWNS = [
     (600.0, 80.0, "600s/80pt"),
 ]
 
-
-# ══════════════════════════════════════════ medição com horizonte parametrizado
 def mede_h(precos, i0: int, direcao: int, alvo: float, stop: float,
            horizonte_s: int) -> tuple[float, int] | None:
-    """`mede()` com geometria parametrizada. Devolve (bruto, i_saida).
-
-    Reimplementa a barreira de `mede()` para variar horizonte — a função do
-    motor lê `HORIZONTE_S` do módulo, não de parâmetro. A lógica é a MESMA:
-    recorte por `searchsorted`, primeira barreira tocada vence, `mov[-1]` se
-    nenhuma. Ver `mede()` em `motor_v2_microestrutura.py:536`.
-    """
     if i0 >= len(precos):
         return None
     ts = precos.index
@@ -107,9 +56,7 @@ def mede_h(precos, i0: int, direcao: int, alvo: float, stop: float,
         return (float(-stop), i0 + k_s)
     return (float(mov[-1]), i_fim - 1)
 
-
 def gatilho(s, variante: str) -> list[dict]:
-    """Mesmo gatilho do A/B: 'cont' = código hoje, 'rev' = comentários."""
     ev: list[dict] = []
     armado = None
     agr_c = s["agr_2s_c"].to_numpy()
@@ -151,9 +98,7 @@ def gatilho(s, variante: str) -> list[dict]:
             armado = None
     return ev
 
-
 def trava(ev: list[dict], cooldown_s: float, faixa: float) -> list[dict]:
-    """`trava_espacial` com cooldown parametrizado."""
     saida, ultimos = [], []
     for e in ev:
         bloqueado = False
@@ -173,9 +118,7 @@ def trava(ev: list[dict], cooldown_s: float, faixa: float) -> list[dict]:
                    if (e["ts"] - u[0]).total_seconds() <= cooldown_s]
     return saida
 
-
 def mede_eventos(s, ev, alvo, stop, horizonte) -> list[dict]:
-    """Uma posição por vez + geometria dada. Guarda o bruto e a direção."""
     out, ocupado_ate = [], None
     for e in ev:
         if ocupado_ate is not None and e["ts"] <= ocupado_ate:
@@ -188,9 +131,7 @@ def mede_eventos(s, ev, alvo, stop, horizonte) -> list[dict]:
         out.append({"bruto": bruto, "direcao": e["direcao"]})
     return out
 
-
 def drift(s, alvo, stop, horizonte, n=N_ALEATORIO) -> dict:
-    """Alpha de referência: entradas aleatórias na MESMA geometria."""
     rng = random.Random(SEMENTE)
     idx = list(range(len(s) - 1))
     out = {}
@@ -202,7 +143,6 @@ def drift(s, alvo, stop, horizonte, n=N_ALEATORIO) -> dict:
                 vals.append(r[0])
         out[nome] = statistics.fmean(vals) if vals else 0.0
     return out
-
 
 def resumo(tr: list[dict], dr: dict) -> dict:
     if not tr:
@@ -219,7 +159,6 @@ def resumo(tr: list[dict], dr: dict) -> dict:
         "acerto": 100.0 * sum(1 for x in liq if x > 0) / len(liq),
         "alpha": statistics.fmean(br) - base,
     }
-
 
 def principal() -> int:
     import argparse
@@ -283,7 +222,6 @@ def principal() -> int:
     print("  suavemente com alvo/horizonte maiores, há sinal. Se pula de")
     print("  negativo a positivo e volta, é ruído de 30 células sobre UM dia.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

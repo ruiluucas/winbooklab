@@ -1,7 +1,5 @@
-// Bookmap.tipos — o que o bookmap precisa ver de um snapshot.
-//
-// `Coluna` e o formato do ring (`buffer.ts`) apos `estado.ts` montar a ladder:
-// cada coluna = um snapshot do WS, sem agregar. O bookmap so le; nao constroi.
+
+
 import type { LadoMT5 } from '../nucleo/tipos';
 
 export interface Coluna {
@@ -12,7 +10,6 @@ export interface Coluna {
   venda: number;
 }
 
-// Celula sob o cursor (crosshair/tooltip).
 export interface Hit {
   idx: number;
   preco: number;

@@ -1,23 +1,9 @@
-// scroll-area.tsx — ScrollArea do shadcn (Radix), adaptado ao tema do app.
-//
-// POR QUE
-//   Os painéis de log e trades usam `overflow-auto`, que entrega a barra do
-//   Chromium dentro do elemento — e a barra do Chromium, dentro de um painel
-//   escuro, é aquele trilho claro de 15 px. O `styles.css` já estiliza
-//   `::-webkit-scrollbar` no documento, mas isso não resolve o elemento com
-//   scroll próprio nem o caso do track aparecendo sobre o conteúdo.
-//
-//   O Radix desenha a barra como elemento próprio (uma div posicionada), então
-//   ela tem estilo consistente, não ocupa largura do conteúdo e não depende de
-//   pseudo-elemento de engine.
-//
-// O `ScrollArea` do shadcn usa `ScrollAreaPrimitive.Type` (só vertical por
-// padrão aqui). O horizontal existe atrás de prop quando precisar.
+
+
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Barra: polegar discreto, some quando ocioso (Radix controla por estado). */
 function ScrollBar({
   className,
   orientation = 'vertical',
@@ -41,12 +27,6 @@ function ScrollBar({
   );
 }
 
-/**
- * `tipo="always"` mantém a barra visível mesmo ociosa. O padrão do Radix
- * (`hover`) esconde a barra quando o mouse sai — em painel de log isso é
- * confuso, porque some a única pista de que há mais conteúdo. Preferimos
- * "sempre", com polegar discreto.
- */
 function ScrollArea({
   className,
   children,

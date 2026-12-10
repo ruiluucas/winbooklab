@@ -1,4 +1,4 @@
-// Porte 1:1 dos casos de buffer de tests/nucleo.test.js + tipos.
+
 import { describe, expect, test } from 'vitest'
 import { BufferColunas, deEstado } from '../buffer'
 import { estado } from '../contrato'
@@ -7,9 +7,9 @@ describe('buffer (paridade)', () => {
   test('push mantem ordem e descarta repetido e atrasado', () => {
     const b = new BufferColunas(10)
     expect(b.push({ ts: 3, mid: 10, ladder: [[2, 5, 1]] })).toBe(true)
-    expect(b.push({ ts: 3, mid: 10, ladder: [[2, 5, 1]] })).toBe(true) // mesmo ts = atualiza
+    expect(b.push({ ts: 3, mid: 10, ladder: [[2, 5, 1]] })).toBe(true)
     expect(b.tamanho).toBe(1)
-    expect(b.push({ ts: 2, mid: 9, ladder: [] })).toBe(false) // atrasado
+    expect(b.push({ ts: 2, mid: 9, ladder: [] })).toBe(false)
     expect(b.descartes).toBe(1)
     expect(b.push({ ts: 4, mid: 11, ladder: [[1, 6, 2]] })).toBe(true)
     expect(b.tamanho).toBe(2)
@@ -86,17 +86,13 @@ describe('buffer (invariantes)', () => {
     const e = estado({ ts: 9, mid: 100, ladder: [['bid', 99, 3]], volAgressivo: { compra: 1, venda: 2 } })!
     expect(deEstado(e)).toEqual({
       ts: 9, mid: 100, ladder: [[2, 99, 3]], volAgressivo: { compra: 1, venda: 2 },
-      volPorSegundo: null,   // core antigo não manda: fica null, não undefined
+      volPorSegundo: null,
     })
   })
 
-  // VOLUME DISCRETO POR SEGUNDO (23/11/2026)
-  // O bookmap plotava a janela móvel de 30 s em cada coluna: rampa
-  // decrescente e vazio à direita. Agora cada coluna pega o balde do SEU
-  // segundo.
   test('coluna usa o volume do SEU segundo, não a janela móvel', () => {
     const b = new BufferColunas(10)
-    // três segundos, volumes bem diferentes
+
     b.push({ ts: 100.2, volPorSegundo: [[100, 50, 10], [101, 5, 40], [102, 99, 1]] })
     b.push({ ts: 101.4, volPorSegundo: [[100, 50, 10], [101, 5, 40], [102, 99, 1]] })
     b.push({ ts: 102.7, volPorSegundo: [[100, 50, 10], [101, 5, 40], [102, 99, 1]] })
@@ -108,7 +104,7 @@ describe('buffer (invariantes)', () => {
 
   test('segundo sem negócio pinta zero, não herda o anterior', () => {
     const b = new BufferColunas(10)
-    // o segundo 101 não existe na lista: ninguém agrediu ali
+
     b.push({ ts: 101.0, volPorSegundo: [[100, 50, 10], [102, 99, 1]] })
     const c = b.ultima()!
     expect([c.compra, c.venda]).toEqual([0, 0])

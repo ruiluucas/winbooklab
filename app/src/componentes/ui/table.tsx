@@ -1,14 +1,5 @@
-// table.tsx — Table do shadcn, adaptado ao tema do app.
-//
-// POR QUE NÃO BASTA CONVERTER O <pre>
-//   O PainelTrades desenha colunas com `padStart`/`padEnd` dentro de um <pre>.
-//   Isso alinha porque a fonte é mono, mas não é tabela: leitor de tela lê um
-//   bloco de texto corrido, não consegue ordenar, e cada pixel de ajuste de
-//   coluna é conta de string no JS.
-//
-//   Com <table>, o alinhamento é do navegador, o cabeçalho é <th> (com `scope`),
-//   o número alinha à direita por `tabular-nums`, e o responsivo vem de graça
-//   com um wrapper que rola na horizontal.
+
+
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 

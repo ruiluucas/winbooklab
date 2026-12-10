@@ -1,17 +1,5 @@
-// Tooltip.test — o CONTRATO do balão (agora Radix/shadcn), não a implementação.
-//
-// O QUE MUDOU AO TROCAR O MOTOR
-//   O tooltip caseiro escutava `mouseEnter` num <span> em volta do filho, e o
-//   balão era um <div> com spans dentro. Com o Radix:
-//     - o gatilho é o PRÓPRIO filho (`asChild`), não um span extra;
-//     - o evento é de PONTEIRO (`pointerenter`), disparado pelo userEvent;
-//     - o conteúdo do balão é embrulhado pelo Radix, então contar
-//       `children` diretos media a árvore dele, não a nossa. O que importa é
-//       que as três linhas existam e que a 2ª seja mono (o subtítulo).
-//
-//   `userEvent.hover` dispara a sequência real do navegador. É o teste certo:
-//   se o motor mudar de novo, ele continua medindo a mesma coisa — que o
-//   operador vê o texto ao passar o mouse.
+
+
 import { render, screen, waitFor } from '../../teste/setup';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -28,13 +16,7 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     await u.hover(screen.getByText('alvo'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('título');
-    // FECHAR PELO TECLADO, NÃO PELO MOUSE.
-    // O Radix fecha em `pointerleave`, e no jsdom o elemento não tem geometria:
-    // não há coordenada de onde "sair", então `unhover`/`hover(body)` não
-    // entregam o leave e o balão fica aberto — o teste falha sem o componente
-    // estar errado. `Escape` é o mesmo caminho de fechamento do Radix e não
-    // depende de layout. O fechar-por-mouse é coberto no smoke (Electron real,
-    // com pixels), que é onde ele pode ser medido de verdade.
+
     await u.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
@@ -48,8 +30,7 @@ describe('Tooltip', () => {
     );
     await u.hover(screen.getByText('p'));
     const tip = await screen.findByRole('tooltip');
-    // As três linhas do `texto` viram três <span>; o Radix embrulha em volta,
-    // então buscamos os spans que carregam o nosso conteúdo.
+
     const linhas = [...tip.querySelectorAll('span')].filter((s) => s.textContent?.trim());
     expect(linhas.length).toBe(3);
     expect(linhas[0]).toHaveTextContent('WebSocket — conectado');
@@ -67,8 +48,7 @@ describe('Tooltip', () => {
     await u.tab();
     const balao = await screen.findByRole('tooltip');
     expect(balao).toHaveTextContent('dica');
-    // O Radix liga o gatilho ao balão por aria-describedby no PRÓPRIO botão
-    // (não num wrapper): leitor de tela lê o texto ao focar o elemento real.
+
     const botao = screen.getByRole('button', { name: 'foco' });
     expect(botao).toHaveAttribute('aria-describedby', balao.id);
   });

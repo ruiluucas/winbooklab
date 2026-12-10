@@ -1,16 +1,3 @@
-"""Mede o efeito do filtro 1.5x sobre os numeros do A9, sem o motor completo.
-
-Por que existe: o `roda_motor` do backtest_a9 é O(n*z) no `zona_vigente` e leva
-~20 min por execucao. Aqui a pergunta e mais estreita e pode ser respondida
-rapido: quantos episodios de borda sobrevivem ao filtro 1.5x, e o P&L deles
-difere dos que sobrevivem so com comp>vend?
-
-O modelo e o mesmo do `roda_ref_origem`: episodio de borda (>=8 snaps a <=CAMPO
-de uma borda, 20-120s), alvo/stop = p60/p30 do dia, saida por alvo/stop.
-
-Uso:
-    python scripts/auditoria/filtro_15x.py
-"""
 from __future__ import annotations
 
 import sys
@@ -25,9 +12,7 @@ import backtest_a9 as bt  # noqa: E402
 
 SESSOES = ["2026-11-16", "2026-11-18"]
 
-
 def episodios(snaps, zonas, campo):
-    """Episodios de borda: serie de >=8 snaps a <=campo de uma borda, 20-120s."""
     mids = [m for _, m in snaps]
     ts = [t for t, _ in snaps]
     agrup = {}
@@ -51,13 +36,11 @@ def episodios(snaps, zonas, campo):
     return mids, ts, [(n, b, bl) for n, b, bl in eps
                       if len(bl) >= 8 and 20 <= (bl[-1][1] - bl[0][1]).total_seconds() <= 120]
 
-
 def simula(mids, ts, eps, agressao, alvo, stop, custo, fator):
-    """Roda os episodios com uma posicao por vez. fator=None desliga o 1.5x."""
     trades = []
     livre = None
     for i in range(1, len(mids)):
-        pass  # placeholder para manter assinatura legivel
+        pass
     for nome, borda, bl in eps:
         i_fim = bl[-1][0]
         t_ini, t_fim = bl[0][1], bl[-1][1]
@@ -66,11 +49,9 @@ def simula(mids, ts, eps, agressao, alvo, stop, custo, fator):
         comp, vend = agressao(t_ini, t_fim)
         if comp + vend < P.AGRESSAO_MIN:
             continue
-        # direcao pelo lado com mais volume
         if comp == vend:
             continue
         dirn = 1 if comp > vend else -1
-        # FILTRO EM TESTE
         if fator is not None:
             favor = comp if dirn > 0 else vend
             contra = vend if dirn > 0 else comp
@@ -92,7 +73,6 @@ def simula(mids, ts, eps, agressao, alvo, stop, custo, fator):
         trades.append(pnl - custo)
         livre = t_sai
     return trades
-
 
 def main():
     print(f"{'sessao':<12} {'zonas':<7} {'filtro':<8} {'n':>4} {'total':>10} {'mediana':>9} {'acerto':>7}")
@@ -133,7 +113,6 @@ def main():
                 ac = (sum(1 for x in tr if x > 0) / n * 100) if n else 0
                 print(f"{dia:<12} {modo:<7} {'1.5x' if fator else 'livre':<8} "
                       f"{n:>4} {tot:>10.1f} {med:>9.1f} {ac:>6.1f}%")
-
 
 if __name__ == "__main__":
     main()

@@ -26,9 +26,9 @@ describe('formato', () => {
     const r = separarLadder(
       [
         [2, 100, 10],
-        [2, 99, 999], // 2º bid fica fora — não pode ditar a régua
+        [2, 99, 999],
         [1, 101, 50],
-        [3 as unknown as 1 | 2, 98, 5], // lado inválido sai
+        [3 as unknown as 1 | 2, 98, 5],
       ],
       1,
     );

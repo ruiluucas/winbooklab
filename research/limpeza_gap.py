@@ -1,38 +1,4 @@
 #!/usr/bin/env python3
-"""limpeza_gap.py — detector automático de lacunas + re-medição honesta.
-
-RODAR
-    env -u PYTHONPATH ~/Projetos/quant-lab/.venv/bin/python \\
-        research/limpeza_gap.py --dias 2026-11-23,2026-11-24,2026-11-25,2026-11-26
-
-═══════════════════════════════════════════════════════════════════════════
- POR QUE ESTE SCRIPT EXISTE
-═══════════════════════════════════════════════════════════════════════════
- A v2 e a v3 mediram retorno sobre o mid bruto, com uma lista `BURACOS`
- escrita à mão que tinha 2 intervalos. O dia 26/11 tem 5 lacunas. Resultado:
- eventos com "MFE +635" classificados como stop, porque a janela de medição
- atravessava minutos sem coleta e o salto de preço era, na verdade, o
- intervalo vazio.
-
- DIAGNÓSTICO DO RUI, que corrigiu o rumo: salto pequeno de preço é mercado e
- pode ser sinal; o que não pode é o relógio andar sem dado. Portanto o
- critério de invalidação é TEMPO, não magnitude de preço.
-
-     gap = Δt entre observações consecutivas > GAP_ALERTA_S
-
- E ainda: 10 s de quarentena após cada retomada, porque a reconexão do book
- pode trazer snapshots de transição.
-
- REGRA DE INVALIDAÇÃO
-   Um evento (ou controle pareado) é INVÁLIDO se a janela de medição
-   [t_evento, t_evento + horizonte] contiver qualquer gap.
-   horizonte = 240 s (barreira da v2) ou 180 s (janela de MFE).
-   Usamos 240 s porque é o maior — mais conservador.
-
-   Não se ajusta o evento para começar depois do gap: a barreira "+50 antes
-   de −25" mede a ordem dos acontecimentos, e com um buraco no meio não há
-   ordem observável. O evento morre, não se recicla.
-"""
 from __future__ import annotations
 
 import argparse
@@ -52,24 +18,14 @@ import experimento_v3_exaustao as V3      # noqa: E402
 
 GAP_ALERTA_S = 3.0
 QUARENTENA_S = 10.0
-HORIZONTE_VALIDACAO = 240.0   # maior horizonte usado (v2 barreira)
-# CUSTO VEM DO DOMÍNIO (08/12/2026 — era 7,50 literal)
-# Retorno medido como deslocamento de preço, sem cruzar o book -> round-trip
-# inteiro (10,06). O literal 7,50 cobrava 2,56 a menos.
+HORIZONTE_VALIDACAO = 240.0
 from winbookcore.dominio.parametros import CUSTO as CUSTO_ATIVO  # noqa: E402
 CUSTO_PASSIVO = 2.5
 N_CONTROLE = 30
 SEMENTE = 20261126
 SAIDA = Path(__file__).resolve().parent / "visual_v3"
 
-
-# ═══════════════════════════════════════════════ detecção de gap
 def detecta_gaps(s: pd.DataFrame):
-    """Lacunas temporais nas observações. Retorna lista de dicts.
-
-    Um `gap` aqui é ausência de dado, não movimento de preço. Os dois
-    produzem "salto no mid" e só o relógio distingue.
-    """
     ts = s.index.to_series()
     dt = ts.diff().dt.total_seconds()
     gaps = []
@@ -79,26 +35,19 @@ def detecta_gaps(s: pd.DataFrame):
         dur = float((fim - ini).total_seconds())
         gaps.append({
             "ini": ini, "fim": fim, "dur": dur,
-            # quarentena: nada é confiável até 10 s depois da retomada
             "fim_quarentena": fim + timedelta(seconds=QUARENTENA_S),
         })
     return gaps
 
-
 def cruza_gap(gaps, t0: pd.Timestamp, horizonte_s: float) -> dict | None:
-    """A janela [t0, t0+h] toca alguma lacuna? Devolve o gap ou None."""
     t1 = t0 + timedelta(seconds=horizonte_s)
     for g in gaps:
-        # sobreposição de [t0,t1] com [gap.ini, gap.fim_quarentena]
         if t0 <= g["fim_quarentena"] and t1 >= g["ini"]:
             return g
     return None
 
-
-# ═══════════════════════════════════════════════ medição
 def mede_ativos(s, i0, lado):
     return M.mede(s, i0, lado, None, None)
-
 
 def controle_horario(s, ts0, lado, rng, gaps):
     vals = []
@@ -114,7 +63,6 @@ def controle_horario(s, ts0, lado, rng, gaps):
             vals.append(v)
     return float(np.mean(vals)) if vals else np.nan
 
-
 def controle_drift(s, lado, rng, gaps, n=20):
     vals = []
     tentativas = 0
@@ -128,14 +76,11 @@ def controle_drift(s, lado, rng, gaps, n=20):
             vals.append(v)
     return float(np.mean(vals)) if vals else np.nan
 
-
 def mede_dia(cur, dia: str, verbose=True):
     tk = M.carrega_ticks(cur, dia)
     bk = M.carrega_book(cur, dia)
     if tk.empty or bk.empty:
         return None
-    # ── ATENÇÃO: aqui NÃO se aplica mais o BURACOS manual.
-    # `recorta_buraco` existe, mas o detector automático o substitui.
     s = M.monta_sensores(tk, M.pivot_book(bk))
     gaps = detecta_gaps(s)
 
@@ -167,7 +112,6 @@ def mede_dia(cur, dia: str, verbose=True):
                "drift": controle_drift(s, lado, rng, gaps),
                "hora": ts0.hour, "dia": dia}
 
-        # execução passiva, só se a janela de fill também estiver limpa
         if quotes is not None and not cruza_gap(gaps, ts0, 5.0):
             f = V3.simula_passiva(s, i, lado, 5, ticks=quotes)
             if f is not None:
@@ -181,7 +125,6 @@ def mede_dia(cur, dia: str, verbose=True):
             row["pass"] = np.nan
             row["fill"] = 0
 
-        # força da pernada (5 min antes) — mesmo critério da v3
         i0 = max(0, i - 300)
         janela = s["mid"].iloc[i0:i + 1]
         row["esticada"] = float(janela.max() - janela.min()) if len(janela) else 0.0
@@ -192,7 +135,6 @@ def mede_dia(cur, dia: str, verbose=True):
               f"{len(descartados)} | válidos: {len(linhas)}")
     return {"dia": dia, "eventos": linhas, "gaps": gaps, "s": s,
             "descartados": descartados}
-
 
 def main() -> int:  # noqa: PLR0915
     ap = argparse.ArgumentParser()
@@ -221,7 +163,6 @@ def main() -> int:  # noqa: PLR0915
             print(f"    {x['ini']:%H:%M:%S} → {x['fim']:%H:%M:%S}  "
                   f"{x['dur']:>8.1f}s")
 
-    # ── inventário de gaps
     print("\n" + "=" * 84)
     print("INVENTÁRIO DE LACUNAS")
     print("=" * 84)
@@ -234,7 +175,6 @@ def main() -> int:  # noqa: PLR0915
           f"soma {sum(g['dur'] for g in todos_gaps):.0f}s "
           f"({sum(g['dur'] for g in todos_gaps)/60:.1f} min)")
 
-    # ── descartes
     print("\n" + "=" * 84)
     print("EVENTOS DESCARTADOS POR CRUZAR GAP")
     print("=" * 84)
@@ -255,7 +195,6 @@ def main() -> int:  # noqa: PLR0915
     print(f"{'TOTAL':<12}{tot_g:>10}{tot_d:>13}{tot_v:>10}"
           f"{100*tot_d/tot_g if tot_g else 0:>11.1f}%")
 
-    # ── re-medição
     linhas = [x for r in resultados.values() for x in r["eventos"]]
     if not linhas:
         print("\nnenhum evento válido")
@@ -321,7 +260,6 @@ def main() -> int:  # noqa: PLR0915
               f"{d['pass'].mean()-CUSTO_PASSIVO:>+11.2f}{alpha:>+9.2f}")
     print(f"\n  dias positivos (passiva): {dias_pos_p}/{df['dia'].nunique()}")
 
-    # ── comparação com o número antigo
     print("\n" + "=" * 84)
     print("ANTES vs DEPOIS DA LIMPEZA")
     print("=" * 84)
@@ -331,7 +269,6 @@ def main() -> int:  # noqa: PLR0915
     print(f"    exaustão ativa ... n={len(df)}  bruto {df['ret'].mean():+.2f}  "
           f"líquido {df['ret'].mean()-CUSTO_ATIVO:+.2f}")
 
-    # ── salvar
     SAIDA.mkdir(parents=True, exist_ok=True)
     out = {
         "gerado": pd.Timestamp.now().isoformat(timespec="seconds"),
@@ -348,7 +285,6 @@ def main() -> int:  # noqa: PLR0915
                                    orient="records", date_format="iso")
     print(f"\n  gaps.json + eventos_validos.json em {SAIDA}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""Relatório da sessão: preço × book × agressão × trades, num HTML só (sem servidor).
-
-LÊ SÓ. Não grava no banco, não fala com o core. Sai tudo do arquivo morto.
-
-DE ONDE VEM CADA COISA
-    preço/mid     `book`      (snapshots crus; média do mid por segundo)
-    book por lado `book_seg`  (agregado de 1 s: mid, vol_bid, vol_ask)
-    agressão      `tick`      (volume por lado usando `lado_inferido` — a MESMA
-                               inferência do core: last>=ask compra, last<=bid venda)
-    trades        `trade`     (round trip: entrada, saída, bruto, líquido, motivo)
-
-POR QUE HTML E NÃO PNG
-    O stdout esquece o detalhe. No HTML dá para passar o mouse e ler cada
-    scheduled: preço, volume dos dois lados, agressão daquele segundo e o
-    trade aberto naquele instante.
-
-USO
-    python scripts/analisa_sessao.py                      # o dia de hoje
-    DATABASE_URL=postgresql://... python scripts/analisa_sessao.py --dia 2026-11-19
-    ... --saida /tmp/sessao.html
-
-Dependência: psycopg2 (já no .venv do repositório).
-"""
 from __future__ import annotations
 
 import argparse
@@ -37,17 +14,14 @@ except ImportError:  # pragma: no cover
     sys.exit("psycopg2 não instalado (use o .venv do repositório)")
 import psycopg2.extras
 
-
 def _dsn_do_ambiente() -> str:
     return (os.getenv("WBL_SESSAO_DSN") or os.getenv("DATABASE_URL")
             or os.getenv("DSN") or "")
-
 
 def carrega(dsn: str, dia: date, simbolo: str) -> dict:
     with psycopg2.connect(dsn) as conn:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
 
-        # 1) mid + volume dos dois lados, por segundo (agregado pronto)
         cur.execute("""
             SELECT ts, mid, vol_bid, vol_ask
               FROM book_seg
@@ -58,7 +32,6 @@ def carrega(dsn: str, dia: date, simbolo: str) -> dict:
                 "vb": float(r["vol_bid"] or 0), "va": float(r["vol_ask"] or 0)}
                for r in cur.fetchall()]
 
-        # 2) agressão por segundo, da FITA: volume por lado inferido
         cur.execute("""
             SELECT date_trunc('second', ts) AS s,
                    sum(CASE WHEN lado_inferido = 1 THEN volume ELSE 0 END) AS compra,
@@ -73,7 +46,6 @@ def carrega(dsn: str, dia: date, simbolo: str) -> dict:
                                     "n": int(r["n"])}
                for r in cur.fetchall()}
 
-        # 3) trades do dia
         cur.execute("""
             SELECT aberto_em, fechado_em, modo, direcao, entrada, saida,
                    bruto, liq, motivo, duracao_s
@@ -93,7 +65,6 @@ def carrega(dsn: str, dia: date, simbolo: str) -> dict:
         a = agr.get(s["t"], {"c": 0, "v": 0, "n": 0})
         s.update(compra=a["c"], venda=a["v"], n_ticks=a["n"])
     return {"seg": seg, "trades": trades, "dia": str(dia), "simbolo": simbolo}
-
 
 def resumo(d: dict) -> dict:
     seg, trades = d["seg"], d["trades"]
@@ -116,7 +87,6 @@ def resumo(d: dict) -> dict:
         "dur_media": round(sum(t["dur"] for t in trades) / len(trades)) if trades else 0,
         "vol_negociado": round(sum(s["compra"] + s["venda"] for s in seg)),
     }
-
 
 def _html(d: dict, r: dict) -> str:
     dados = json.dumps({"seg": d["seg"], "trades": d["trades"], "resumo": r})
@@ -258,7 +228,6 @@ D.trades.forEach(t => {{
 }});
 </script></body></html>"""
 
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dia", default=str(date.today()))
@@ -282,7 +251,6 @@ def main() -> int:
     print(json.dumps(r, indent=2, ensure_ascii=False))
     print(f"\nhtml: {saida}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

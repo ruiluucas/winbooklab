@@ -1,53 +1,3 @@
-"""QUEBRADO POR DECISÃO (09/12/2026) — não roda mais.
-
-    `winbookcore.dominio.filtros_kalman` foi removido por não ter consumidor de
-    produção. Este script importa `KalmanBeta`/`KalmanNivel` dele e agora
-    levanta `ImportError` na linha do import.
-
-    O resultado que ele produziu está preservado em
-    `docs/estrategia/ESTADO.md`: R² = 3e-5, IM 0,0017 nats — 30× abaixo do
-    necessário. A implementação está em `git show 0e801fb`.
-
-    Se for reabrir a família, restaure o módulo daquele commit em vez de
-    reescrever o filtro do zero.
-
-O resíduo do Kalman prediz? (09/12/2026)
-
-A PERGUNTA, DEPOIS DO VEREDITO DO GATILHO
-
-    `research/edge_gatilho_cru.py` mostrou que o gatilho de agressão de 30 s
-    dá percentil 64 contra o acaso — não carrega informação sobre os próximos
-    15 min. Todas as camadas construídas sobre ele herdaram o defeito.
-
-    O `KalmanBeta` está pronto e OCIOSO desde `0e801fb`. Ele estima
-
-        ΔP_t = beta_t * OFI_t + e_t
-
-    e expõe o resíduo NORMALIZADO z_t. Se z mede absorção/iniciativa de
-    verdade, então z DEVE predizer o movimento seguinte — e o movimento
-    seguinte é o que o trade precisa.
-
-    Este script mede isso DIRETO, sem constituir uma estratégia:
-
-        1  informação mútua / correlação entre z_t e o retorno futuro
-        2  retorno médio condicionado a faixas de z
-        3  a mesma estatística para o sinal de comparação (OFI cru)
-
-    Se z tiver poder preditivo onde o OFI não tem, há uma fonte de sinal novo
-    e vale construir em cima dela. Se não, o problema é o dado, e eu paro.
-
-O QUE ESTE SCRIPT NÃO FAZ
-
-    Não monta estratégia, não escolhe limiar, não otimiza. Medir poder
-    preditivo é ANTES de escolher regra — escolher a regra primeiro e medir o
-    resultado depois é como uma estratégia nasce sobreajustada.
-
-CAUSALIDADE
-
-    z_t é calculado com dado até t. O retorno futuro é de t até t+H, com
-    H em 60, 300 e 900 s. O alinhamento é estrito (`t+H > t`), nunca
-    `t >= t+H`.
-"""
 from __future__ import annotations
 
 import datetime
@@ -64,31 +14,19 @@ import numpy as np  # noqa: E402
 import motor_v2_microestrutura as M  # noqa: E402
 from winbookcore.dominio.filtros_kalman import KalmanBeta  # noqa: E402
 
-#: barra de volume para o Kalman (contratos). 500 = ~1 barra por 10-60 s.
 BARRA_CONTRATOS = 500.0
 Q = 1e-5
 R = 0.05
 
 HORIZONTES = (60, 300, 900)
 
-
 def serie_z(ticks, s) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Roda o KalmanBeta sobre o dia. Devolve (ts, z, ofi) na grade de `s`.
-
-    A barra fecha por VOLUME acumulado, não por relógio: às 9:30 um fluxo de
-    500 contratos move muito mais que às 15:00, então a barra de volume
-    normaliza o "tamanho do passo".
-
-    Causal: `z` da barra é emitido quando a barra FECHA; usamos o valor de
-    z que está disponível em `s.index[i]`, carregado para frente por ffill.
-    """
     k = KalmanBeta(Q=Q, R=R)
     ofi = s["ofi_norm"].to_numpy()
     mid = s["mid"].to_numpy()
     vol = s["agr_2s"].to_numpy()
 
-    # acumula barras de volume
-    ts_fech = []          # instante em que a barra fechou
+    ts_fech = []
     z_fech = []
     ofi_fech = []
 
@@ -115,9 +53,7 @@ def serie_z(ticks, s) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return (np.array(ts_fech, dtype="datetime64[ns]"), np.array(z_fech),
             np.array(ofi_fech))
 
-
 def retorno_futuro(s, ts_grade_ns, horizonte_s: int) -> np.ndarray:
-    """Retorno do mid de t até t+H. NaN quando não há H segundos à frente."""
     mid = s["mid"].to_numpy()
     idx = s.index
     out = np.full(len(mid), np.nan)
@@ -129,9 +65,7 @@ def retorno_futuro(s, ts_grade_ns, horizonte_s: int) -> np.ndarray:
         out[i] = mid[j] - mid[i]
     return out
 
-
 def classe_por_pontos(v: np.ndarray, pontos: int) -> np.ndarray:
-    """Discretiza em `pontos` faixas por quantil (só onde não é NaN)."""
     fin = np.isfinite(v)
     out = np.full(len(v), -1, dtype=int)
     if fin.sum() < pontos * 3:
@@ -140,9 +74,7 @@ def classe_por_pontos(v: np.ndarray, pontos: int) -> np.ndarray:
     out[fin] = np.searchsorted(cortes, v[fin])
     return out
 
-
 def info_mutua(x: np.ndarray, y: np.ndarray, nx: int, ny: int) -> float:
-    """Informação mútua em NATS entre duas variáveis discretizadas."""
     ok = (x >= 0) & (y >= 0)
     x, y = x[ok], y[ok]
     if len(x) < 10:
@@ -157,7 +89,6 @@ def info_mutua(x: np.ndarray, y: np.ndarray, nx: int, ny: int) -> float:
         termo = pxy * np.log(pxy / (px * py))
     return float(np.nansum(termo))
 
-
 def principal() -> int:
     cur = M.conecta().cursor()
     dia = "2026-12-08"
@@ -171,7 +102,6 @@ def principal() -> int:
     print(f"  barras de {BARRA_CONTRATOS:.0f} contratos: {len(z_fech):,}",
           flush=True)
 
-    # alinha z ao índice de `s`: z vigente em cada segundo (ffill)
     ts_ns = np.array(s.index.values, dtype="datetime64[ns]")
     pos = np.searchsorted(ts_fech, ts_ns, side="right") - 1
     z_grade = np.where(pos >= 0, z_fech[np.clip(pos, 0, len(z_fech) - 1)], np.nan)
@@ -220,7 +150,6 @@ def principal() -> int:
     print("  corr é linear e subestima relação não-linear; a IM cobre isso.")
     print("=" * 88)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

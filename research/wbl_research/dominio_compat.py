@@ -1,33 +1,11 @@
-"""Camada de compatibilidade do harness com o `core`.
-
-POR QUE ESTA INDIRECAO EXISTE
-    O harness de pesquisa NÃO pode importar `winbookcore` pelo caminho normal:
-    o `core` roda dentro do container e o `research` roda na máquina de
-    pesquisa. Acoplar os dois por `PYTHONPATH` faz o harness depender do
-    ambiente do coletor — e um dia o harness "passar" porque importou uma
-    versão diferente do A9.
-
-    Aqui o caminho é explícito (variável de ambiente) e o hash da versão
-    entra no experimento. Se o caminho não existir, o harness diz isso
-    claramente em vez de importar silenciosamente outra coisa.
-
-A ALTERNATIVA REJEITADA
-    Copiar o A9 para dentro de `research/`. Duplicar a regra cria duas
-    verdades: a pesquisada e a operada. O A9 é a baseline justamente porque
-    é o mesmo código que roda em produção — se o harness usasse uma cópia, o
-    resultado medido não seria o resultado executável.
-"""
 from __future__ import annotations
 
 import os
 import sys
 
-
 def _raiz_do_repo() -> str:
-    # .../<raiz>/research/wbl_research/dominio_compat.py -> .../<raiz>
     return os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))))
-
 
 def _abre_caminho_core() -> None:
     caminho = os.getenv("WBL_CORE_PATH") or os.path.join(
@@ -38,7 +16,6 @@ def _abre_caminho_core() -> None:
             "a partir da raiz do repositório com core/python presente.")
     if caminho not in sys.path:
         sys.path.insert(0, caminho)
-
 
 _abre_caminho_core()
 
@@ -66,12 +43,10 @@ except Exception as e:  # noqa: BLE001
             return -1
         return 0
 
-
 def exigir_core() -> None:
     if not DISPONIVEL:
         raise RuntimeError(
             "o core não pôde ser importado: " + str(MOTIVO_INDISPONIVEL))
-
 
 __all__ = ["LADO_BID", "LADO_ASK", "a9", "Lado", "Snapshot", "Tick", "SessaoA9",
            "parametros", "lado_inferido", "exigir_core", "DISPONIVEL"]

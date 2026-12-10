@@ -1,17 +1,4 @@
-// ReplayTrade — modo de análise: bookmap de um dia, com trades e VP.
-//
-// POR QUE REUSA O `Bookmap.tsx`
-//    Zoom, pan, hover, crosshair e o desenho em canvas já estão prontos e
-//    testados lá. Este componente só monta o dado certo, desenha as camadas
-//    extras (trades e Volume Profile) e dá a navegação por blocos. Reescrever
-//    o canvas seria duplicar 6 arquivos para ganhar nada.
-//
-// O QUE ELE ACRESCENTA
-//    - seletor de dia e bloco (o dado vem de disco, não do WebSocket)
-//    - trades do A9 desenhados: moldura, seta de entrada, círculo de saída,
-//      linhas de stop e alvo
-//    - POC / HVN / LVN do dia anterior, com toggle
-//    - lista lateral de trades: clicar pula para o bloco onde ele ocorreu
+
 
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmap } from '../componentes/Bookmap';
@@ -31,40 +18,19 @@ export function ReplayTrade() {
     carregando, erro, abrirDia, abrirBloco, anterior, proximo,
   } = useReplay();
 
-  /** Perfil do dia anterior (fixo) — contexto histórico, tracejado. */
   const [mostrarVP, setMostrarVP] = useState(false);
-  /**
-   * Perfil DESENVOLVIDO (móvel) — ligado por padrão.
-   *
-   * É o que responde "onde o volume se acumulou ATÉ AGORA". Muda a cada ~30 s
-   * conforme o dia se forma, sem nunca olhar para frente. O fixo (`mostrarVP`)
-   * ficou desligado por padrão: é contexto do pregão anterior e, na mesma
-   * escala do móvel, só poluía.
-   */
+
   const [mostrarDev, setMostrarDev] = useState(true);
   const [mostrarTrades, setMostrarTrades] = useState(true);
-  /**
-   * Janela de tempo visível, em minutos.
-   *
-   * PADRÃO 15, NÃO 30 — e isso importa. Os blocos exportados têm 30 min de
-   * dado. Se a janela também for de 30 min, `janela()` calcula `base = 0` e
-   * `visiveis = total`: não sobra coluna fora da tela, o pan não tem para onde
-   * irar e arrastar não faz nada (mesmo com a conta corrigida). Com 15 min, o
-   * bloco tem sempre o dobro do necessário e o arrasto funciona desde o início.
-   * O usuário também pode escolher 1/5/15/30/60 no cabeçalho.
-   */
+
   const [janelaMin, setJanelaMin] = useState(15);
-  // Faixa que o Bookmap está mostrando AGORA (após zoom/pan). Sem isso, o
-  // overlay desenhava na escala do bloco inteiro e as marcações não
-  // acompanhavam o zoom — o gráfico movia, as setas ficavam.
+
   const [faixa, setFaixa] = useState<FaixaVisivel | null>(null);
 
-  // abre o dia mais recente na primeira carga
   useEffect(() => {
     if (!dia && dias.length) void abrirDia(dias[dias.length - 1]);
   }, [dias, dia, abrirDia]);
 
-  // trades que caem neste bloco
   const tradesDoBloco = useMemo(() => {
     if (!bloco || !mostrarTrades) return [];
     const t0 = tsDe(bloco.inicio);
@@ -80,7 +46,7 @@ export function ReplayTrade() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4">
-      {/* ─────────── barra de controles */}
+      {}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
           Replay
@@ -166,15 +132,9 @@ export function ReplayTrade() {
       )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_260px]">
-        {/* ─────────── bookmap + camadas */}
+        {}
         <Painel className="min-h-0">
-        {/* O `Bookmap` fixa a altura do canvas em `clamp(220px,38vh,420px)`
-            porque no layout ao vivo ele divide a tela com 4 painéis. Aqui não:
-            ele é o protagonista. Medido: 218 px para 665 pontos de preço vira
-            uma tarja preta ilegível.
-            Em vez de sobrepor CSS por fora, o `Bookmap` ganhou a prop
-            `altura` — quem usa decide o tamanho, e a lógica de `canvas` /
-            medição / gestos continua num lugar só. */}
+        {}
         <div className="relative">
           <Bookmap
             colunas={colunas as Coluna[]}
@@ -196,7 +156,7 @@ export function ReplayTrade() {
         </div>
         </Painel>
 
-        {/* ─────────── lista de trades */}
+        {}
         <Painel className="min-h-0 overflow-auto">
           <div className="mb-2 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
             Trades do bloco ({tradesDoBloco.length})

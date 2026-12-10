@@ -1,58 +1,4 @@
 #!/usr/bin/env python3
-"""exp_queue_reactive.py — decomposição Queue-Reactive da fila L1 + filtro de reposição.
-
-O QUE ESTE SCRIPT DECOMPÕE (Huang–Lehalle–Rosenbaum, "Simulating and analyzing
-order book data: the queue-reactive model", JASA 2015)
-
-    No topo do livro, cada lado é uma FILA de N contratos. Entre dois snapshots,
-    a fila muda por:
-
-        ADD     — novas ordens passivas entram no nível    (Δq > 0)
-        CANCEL  — ordens são retiradas                      (Δq < 0)
-
-    (A execução do agressor também tira contratos do nível; esta coleta grava o
-    book a ~10 Hz sem o preço do agressor no microssegundo da execução, então
-    separar execuçao de cancelamento dentro da janela não é seguro. Por isso a
-    decomposição é líquida: `add = max(Δq,0)`, `cancel = max(-Δq,0)`. Ver a nota
-    "MÉTRICA SEM EXECUÇÃO" no fim.)
-
-A TES E MEDIDA
-
-    Nos estados de imbalance extremo (8 = LONG, 0 = SHORT), o sinal do markov
-    (+1,76 pts treino / +1,10 pts OOS em 15 s, `fefe48e`) pode estar ligado a um
-    lado REPONDO de fato a fila (o nível aguenta) enquanto o outro CANCELA (a
-    fila é fugaz, o imbalance "parece" mas não existe).
-
-    Filtro: só entrar no estado se a fila FAVORITA (a que sustenta a apostA) tiver
-    ADD recente E o lado OPOSO tiver CANCEL recente, na janela anterior. Se a
-    reposição é real, o filtro deve melhorar a métrica condicionada; se é ruído
-    de snapshot, o filtro remove alpha.
-
-SINAIS
-
-    LONG   (estado 8): compra; retorno = mid[t+h] − mid[t].
-    SHORT  (estado 0): venda;  retorno = mid[t] − mid[t+h]  (próprio quando o
-                       preço CAI). Se o preço cai 1,65 pts, bruto = +1,65.
-
-CAUSALIDADE
-
-    - O filtro olha só o snapshot anterior (i-1 para trás). Entrar no mid[i] é o
-      preço de suporte; o retorno é t+h.
-    - Janela que cruza gap de coleta > 3 s é excluída.
-
-VEREDITO
-
-    Uma célula "supera 2,56 líquido" quando bruto/op − 2,56 > 0 no horizonte de
-    15 s com n_val ≥ 30. O script imprime o veredito por célula.
-
-USO
-
-    cd /home/rui/Projetos/winbooklab
-    PW=$(rg --no-config '^DB_PASSWORD=' .env | head -1 | cut -d= -f2-) && \\
-      env PYTHONPATH=core/python:research \\
-          DSN="host=127.0.0.1 port=5435 dbname=mercado user=postgres password=${PW}" \\
-          .venv-audit/bin/python research/exp_queue_reactive.py --data 2026-12-08
-"""
 from __future__ import annotations
 
 import argparse
@@ -68,48 +14,29 @@ import pandas as pd  # noqa: E402
 
 import motor_v2_microestrutura as M  # noqa: E402
 
-# ── régua de custo — MEDIDA para esta conta (BTG/RLP, corretagem zero) ────
-# 2,56 = emolumentos + registro B3 round-trip, sem corretagem, cenário PASSIVO.
-# NÃO 5,06 (que embutia 2,50 de corretagem que não existe nesta conta).
 CUSTO_PASSIVO = 2.56
-CUSTO_MERCADO = 7.56          # 2,56 + 5,00 de spread, cenário a mercado
+CUSTO_MERCADO = 7.56
 
-# ── estados L1 do book — congelados de 08/12 (NÃO reestimar em 09/12) ────
 BORDAS_IMB = np.array([0.239, 0.418, 0.583, 0.755])
-SPREAD_1TICK_PTS = 7.5        # spread <= 7,5 => 1 tick (spread_sx = 0)
+SPREAD_1TICK_PTS = 7.5
 
-# ── latch de reposição: janela para o snapshot anterior ────────────────────
-JANELA_LATCH_S = 1.0          # segundos para trás
-KADD_ADIC = 10.0              # ≥ 10 contratos adicionados na fila no lado
-KCANC_CAN = 50.0              # ≥ 50 contratos cancelados no lado oposto
+JANELA_LATCH_S = 1.0
+KADD_ADIC = 10.0
+KCANC_CAN = 50.0
 
-# ── janelas ─────────────────────────────────────────────────────────────────
 HORIZONTES_S = (5, 15, 30)
 H_PRINCIPAL = 15
 GAP_MAX_S = 3.0
 HORA_INI = 9
 HORA_FIM = 17
-N_MIN = 30                    # amostra mínima para julgar uma célula
-# A abertura de qualquer pregão tem um surto de vol/preço nos primeiros minutos:
-# 08/12 abre 09:30 e desce ~120 pts nos primeiros 2 min; 09/12 abre 09:04 (pré-
-# abertura) e salta. Medir um estado nessa janela é medir o surto de abertura,
-# não o sinal — descartamos as primeiras 5 min do book.
+N_MIN = 30
 WARMUP_MIN = 5
 
-
-# ═══════════════════════════════════════════════════════════════ dados
 def carrega(dia: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Ticks (com lado) e book cru, pelos carregadores do motor."""
     cur = M.conecta().cursor()
     return M.carrega_ticks(cur, dia), M.carrega_book(cur, dia)
 
-
 def serie_book(book: pd.DataFrame) -> pd.DataFrame:
-    """Pivota o book e normaliza o índice em NANOSSEGUNDO.
-
-    O `pivot_book` devolve índice em MICROssegundo (asi8 de μs); comparar com
-    o tick em ns dá razão 1000x e nada casa. `.as_unit("ns")` corrige.
-    """
     b = M.pivot_book(book).sort_index()
     b.index = pd.DatetimeIndex(b.index).as_unit("ns")
     b["mid"] = (b["bid0"] + b["ask0"]) / 2.0
@@ -117,10 +44,7 @@ def serie_book(book: pd.DataFrame) -> pd.DataFrame:
     b["ask"] = b["ask0"]
     return b
 
-
-# ═══════════════════════════════════════════════════════ estados + fila
 def estados(b: pd.DataFrame) -> np.ndarray:
-    """Estado L1 congelado de 08/12: faixa*2 + spread_sx (0..9)."""
     qb = b["qbid0"].to_numpy(float)
     qa = b["qask0"].to_numpy(float)
     tot = qb + qa
@@ -130,9 +54,7 @@ def estados(b: pd.DataFrame) -> np.ndarray:
     sx = np.where(spread <= SPREAD_1TICK_PTS, 0, 1)
     return (faixa * 2 + sx).astype(np.int64)
 
-
 def filas(b: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Δq por snapshot: (add_bid, add_ask, can_bid, can_ask), em contratos."""
     qb = b["qbid0"].to_numpy(float)
     qa = b["qask0"].to_numpy(float)
     dqb = np.diff(qb, prepend=np.nan)
@@ -143,39 +65,23 @@ def filas(b: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarr
     can_ask = np.where(np.isnan(dqa), 0.0, np.maximum(-dqa, 0.0))
     return add_bid, add_ask, can_bid, can_ask
 
-
 def soma_janela_anterior(x: np.ndarray, ts_ns: np.ndarray, janela_s: float) -> np.ndarray:
-    """Soma de `x` sobre snapshots em [t_i - janela, t_i) — o passado, nunca o presente."""
     prefixo = np.concatenate([[0.0], np.cumsum(x)])
     lo = np.searchsorted(ts_ns, ts_ns - int(janela_s * 1e9), side="left")
-    hi = np.searchsorted(ts_ns, ts_ns, side="left")   # exclui os próprios t_i
+    hi = np.searchsorted(ts_ns, ts_ns, side="left")
     return prefixo[hi] - prefixo[lo]
 
-
-# ════════════════════════════════════════════════════ retornos futuros
 def idx_ns(b: pd.DataFrame) -> np.ndarray:
     return pd.DatetimeIndex(b.index).as_unit("ns").asi8
 
-
 def retorno(b: pd.DataFrame, i0: np.ndarray, h_s: int, direcao: int) -> np.ndarray:
-    """Retorno do mid em pontos, do snapshot `i0` ao MID em `i0 + h_s`.
-
-    `direcao=+1` (LONG)  = mid_fim − mid_ini.
-    `direcao=-1` (SHORT) = mid_ini − mid_fim.
-
-    Teste sintético em `_teste_sinal_short`: com mid_ini=100, mid_fim=98,35
-    (queda de 1,65), o SHORT devolve +1,65 — prova que `preco_entrada −
-    preco_saida` está correto.
-    """
     ns = idx_ns(b)
     mid = b["mid"].to_numpy(float)
     alvo = ns[i0] + int(h_s * 1e9)
     j = np.minimum(np.searchsorted(ns, alvo, side="left"), len(ns) - 1)
     return (mid[j] - mid[i0]) * direcao
 
-
 def sem_gap(b: pd.DataFrame, i0: np.ndarray, h_s: int) -> np.ndarray:
-    """True se o intervalo [t_i, t_i+h] não contém buraco de coleta > GAP_MAX_S."""
     ns = idx_ns(b)
     dt = np.diff(ns, prepend=ns[0]) / 1e9
     quebra = (dt > GAP_MAX_S).astype(np.int64)
@@ -184,16 +90,7 @@ def sem_gap(b: pd.DataFrame, i0: np.ndarray, h_s: int) -> np.ndarray:
     hi = np.minimum(np.searchsorted(ns, ns[i0] + int(h_s * 1e9), side="left"), len(ns) - 1)
     return (prefixo[hi + 1] - prefixo[lo + 1]) == 0
 
-
-# ════════════════════════════════════════════════════════ medição
 def subamostra_nao_sobreposta(idxs: np.ndarray, ns: np.ndarray, h_s: int) -> np.ndarray:
-    """Seleciona índices separados ≥ h_s segundos (janelas não sobrepostas).
-
-    Necessário para IC honesto: com snapshots a ~10 Hz, amostras a cada 0,1 s
-    NÃO são independentes — a n de 46 k é, na prática, ~1,3 k observações de
-    15 s. O IC sobre todas as amostras subestima σ em ~√(150) vezes e faz
-    qualquer +2,5 parecer significativo.
-    """
     if len(idxs) == 0:
         return idxs
     saida = []
@@ -206,15 +103,8 @@ def subamostra_nao_sobreposta(idxs: np.ndarray, ns: np.ndarray, h_s: int) -> np.
             ultimo = t
     return np.array(saida, dtype=np.int64)
 
-
 def avalia_celula(mid_traj: dict, idxs: np.ndarray, h_s: int, direcao: int,
                   sem_gap_mask: np.ndarray) -> dict:
-    """bruto/op, líquido/op, mfe/mae medianos para `idxs` no horizonte `h_s`.
-
-    mfe/mae são vetorizados: para cada amostra, o máximo/fator mínimo do mid
-    no intervalo [i, i+h], já multiplicado pela `direcao`. Custo é O(n·h) por
-    consulta de janela; como h ≈ 150 snapshots e n ≈ 46 k, cabe em segundos.
-    """
     if len(idxs) == 0:
         return {"n_val": 0, "bruto": float("nan"), "liq": float("nan"),
                 "mfe_med": float("nan"), "mae_med": float("nan"),
@@ -227,11 +117,9 @@ def avalia_celula(mid_traj: dict, idxs: np.ndarray, h_s: int, direcao: int,
                 "ic95": (float("nan"), float("nan")),
                 "ic95_ni": (float("nan"), float("nan")), "n_ni": 0}
     ns = mid_traj["ns"]
-    mid = mid_traj["mid"] * direcao       # já com sinal do lado
+    mid = mid_traj["mid"] * direcao
     j = np.minimum(np.searchsorted(ns, ns[idxs] + int(h_s * 1e9), side="left"), len(ns) - 1)
     ret = mid[j] - mid[idxs]
-    # mfe/mae via máximos/mínimos de prefixo por janela: para h=15 s (~150
-    # snapshots), se usa apply em blocos; aqui uma janela deslizante manual.
     mfe = np.empty(len(idxs)); mae = np.empty(len(idxs))
     for k, (i0, jj) in enumerate(zip(idxs, j, strict=False)):
         if jj <= i0:
@@ -249,7 +137,6 @@ def avalia_celula(mid_traj: dict, idxs: np.ndarray, h_s: int, direcao: int,
     mu = float(np.mean(ret))
     sd = float(np.std(ret, ddof=1)) if len(ret) > 1 else 0.0
     semi = 1.96 * sd / np.sqrt(len(ret)) if len(ret) > 1 else float("nan")
-    # IC honesto: amostras NÃO sobrepostas (h_s de separação)
     idx_ni = subamostra_nao_sobreposta(idxs, ns, h_s)
     j_ni = np.minimum(np.searchsorted(ns, ns[idx_ni] + int(h_s * 1e9), side="left"),
                       len(ns) - 1)
@@ -269,15 +156,12 @@ def avalia_celula(mid_traj: dict, idxs: np.ndarray, h_s: int, direcao: int,
         "ic95_ni": ic_ni, "n_ni": n_ni,
     }
 
-
 def avalia_dia(b: pd.DataFrame, dia: str) -> list[dict]:
-    """Tabela: estado 8 (LONG) e estado 0 (SHORT) × 3 recortes × horizontes."""
     est = estados(b)
     add_bid, add_ask, can_bid, can_ask = filas(b)
     ts_ns = idx_ns(b)
     traj = {"ns": ts_ns, "mid": b["mid"].to_numpy(float)}
 
-    # filtros por lado (janela anterior)
     rep_bid = soma_janela_anterior(add_bid, ts_ns, JANELA_LATCH_S) >= KADD_ADIC
     rep_ask = soma_janela_anterior(add_ask, ts_ns, JANELA_LATCH_S) >= KADD_ADIC
     canb = soma_janela_anterior(can_bid, ts_ns, JANELA_LATCH_S) >= KCANC_CAN
@@ -285,8 +169,6 @@ def avalia_dia(b: pd.DataFrame, dia: str) -> list[dict]:
 
     hh = pd.DatetimeIndex(b.index).hour
     dentro = (hh >= HORA_INI) & (hh < HORA_FIM)
-    # warm-up: junto com o filtro de hora, exclui os primeiros WARMUP_MIN min do
-    # book (o surto de abertura) e os últimos WARMUP_MIN (fechamento sem retorno).
     idx_ts = pd.DatetimeIndex(b.index)
     t_first = idx_ts[0] + pd.Timedelta(minutes=WARMUP_MIN)
     t_last = idx_ts[-1] - pd.Timedelta(minutes=WARMUP_MIN)
@@ -298,16 +180,13 @@ def avalia_dia(b: pd.DataFrame, dia: str) -> list[dict]:
         (0, False, -1, "estado 0 SHORT"),
     ):
         base = dentro & (est == alvo)
-        # lado favorito repôs E o oposto cancelou (reposição real, não pavio)
         rep_fav = rep_bid if favor_bid else rep_ask
         can_opp = cana if favor_bid else canb
-        # recorte (a): todos do estado; (b) favor repôs; (c) favor repôs + oposto cancelou
         filtros = {
             "(a) todos": np.ones_like(base),
             "(b) favor repôs": rep_fav,
             "(c) rep+oposto canc": rep_fav & can_opp,
         }
-        # máscara sem gap por horizonte
         gap_ok = {h_s: sem_gap(b, np.arange(len(b)), h_s) for h_s in HORIZONTES_S}
         for h_s in HORIZONTES_S:
             for rot, mask in filtros.items():
@@ -322,9 +201,7 @@ def avalia_dia(b: pd.DataFrame, dia: str) -> list[dict]:
                 })
     return linhas
 
-
 def resumo_fila(b: pd.DataFrame, dia: str) -> None:
-    """Taxa de ADD/CANCEL da fila por estado — o núcleo do queue-reactive."""
     est = estados(b)
     add_bid, add_ask, can_bid, can_ask = filas(b)
     ts_ns = idx_ns(b)
@@ -345,9 +222,7 @@ def resumo_fila(b: pd.DataFrame, dia: str) -> None:
               f"{add_bid[m].sum()/tim:>10.1f}{can_bid[m].sum()/tim:>11.1f}"
               f"{add_ask[m].sum()/tim:>10.1f}{can_ask[m].sum()/tim:>11.1f}")
 
-
 def por_hora(b: pd.DataFrame) -> None:
-    """Recorte (c) do estado 8/0 h=15 s por hora — o edge sobrevive em subperíodos?"""
     est = estados(b)
     add_bid, add_ask, can_bid, can_ask = filas(b)
     ts_ns = idx_ns(b)
@@ -386,7 +261,6 @@ def por_hora(b: pd.DataFrame) -> None:
         print(f"  {nome}: " + " | ".join(linha))
     print("    (formato hora n_ni bruto_sobreposto/bruto_ni)")
 
-
 def imprime_tabela(linhas: list[dict], dia: str) -> None:
     print(f"\n  ── {dia} ──")
     print(f"  {'estado / recorte':<28}{'h':>3}{'n_est':>7}{'n_fill':>7}{'taxa':>6}"
@@ -402,9 +276,7 @@ def imprime_tabela(linhas: list[dict], dia: str) -> None:
               f"{l['n_fill']:>7d}{l['taxa']:>5.1f}%{l['bruto']:>+9.2f}{l['liq']:>+8.2f}"
               f"{l['mfe_med']:>+7.1f}{l['mae_med']:>+7.1f}{ic_s:>19}{icn_s:>20}")
 
-
 def veredito(linhas: list[dict]) -> bool:
-    """Julga a célula pelo IC NÃO sobreposto: o sobreposto é ilusório a 10 Hz."""
     print("\n" + "─" * 112)
     print(f"VEREDITO — célula (h={H_PRINCIPAL}s, n_ni ≥ {N_MIN}) supera 2,56 líquido com "
           "IC95 NÃO-SOBREPOSTO > 0?")
@@ -437,31 +309,19 @@ def veredito(linhas: list[dict]) -> bool:
     print("  candidata a ruído de subperíodo, não edge. Repetir com ≥6 dias.")
     return ganha
 
-
-# ═══════════════════════════════════════════════════ teste do sinal
 def _teste_sinal_short() -> None:
-    """Prova que retorno do SHORT é preco_entrada − preco_saida.
-
-    Usa 2 valores sintéticos: mid cai de 100,00 para 98,35 (queda de 1,65) e
-    sobe para 101,65. O SHORT precisa ler +1,65 e −1,65, respectivamente.
-    Nada de banco: é aritmética pura, roda sempre.
-    """
     ns = np.array([0, 1_000_000_000], dtype=np.int64)
-    # caso 1: queda de 1,65
     mid = np.array([100.00, 98.35])
     b = pd.DataFrame({"mid": mid}, index=pd.to_datetime(ns, utc=True))
     r = retorno(b, np.array([0]), 1, -1)
     assert np.isclose(r[0], +1.65), f"SHORT com queda 1,65 lê {r[0]}, esperado +1,65"
-    # caso 2: alta de 1,65
     mid = np.array([100.00, 101.65])
     b = pd.DataFrame({"mid": mid}, index=pd.to_datetime(ns, utc=True))
     r = retorno(b, np.array([0]), 1, -1)
     assert np.isclose(r[0], -1.65), f"SHORT com alta 1,65 lê {r[0]}, esperado -1,65"
-    # LONG precisa do sinal oposto
     r = retorno(b, np.array([0]), 1, +1)
     assert np.isclose(r[0], +1.65), f"LONG com alta 1,65 lê {r[0]}, esperado +1,65"
     print("  [OK] teste do sinal do SHORT: queda +1,65 / alta −1,65 (2 valores sintéticos)")
-
 
 def principal() -> int:
     ap = argparse.ArgumentParser(
@@ -494,8 +354,6 @@ def principal() -> int:
             print(f"  {dia}: sem dados"); continue
         b = serie_book(book)
         if corte:
-            # corta em HH:MM do PRÓPRIO dia: o dia corrente está sendo gravado,
-            # sem corte o book muda a cada SELECT e nada reproduz
             corte_ts = pd.Timestamp(f"{dia} {corte}", tz=b.index.tz)
             b = b[b.index < corte_ts]
             ticks = ticks[ticks["ts"] < corte_ts]
@@ -508,7 +366,6 @@ def principal() -> int:
         todas.extend(linhas)
     veredito(todas)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

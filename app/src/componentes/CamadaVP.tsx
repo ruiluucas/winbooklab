@@ -1,27 +1,13 @@
-// Linhas de Volume Profile sobre o bookmap ao vivo.
-//
-// POR QUE CAMADA SEPARADA
-//   `Bookmap.tsx` desenha em canvas e não sabe de VP. Desenhar as linhas lá
-//   dentro acoplaria o heatmap ao motor de microestrutura. Aqui é um SVG
-//   absoluto por cima, que recebe a faixa de preço já calculada pelo canvas —
-//   mesmo padrão do `ReplayCamadas`.
-//
-// O QUE MOSTRA
-//   POC da sessão (azul, contínua) — onde o volume se acumulou hoje.
-//   VAH/VAL (âmbar, tracejadas) — as bordas da Value Area de 70%.
-//   POC de D-1 (magenta) — referência do pregão anterior. Fica GROSSA e com
-//   rótulo "intocado" enquanto `poc_d1_virgem`, ou seja, enquanto o preço de
-//   hoje ainda não tocou nela. Depois do toque, volta a ser linha fina: a
-//   informação "ainda não testada" deixa de existir.
+
+
 import type { Microestrutura } from '../nucleo/tipos';
 
 export interface FaixaPreco {
-  /** preço no topo do canvas */ pMax: number;
-  /** preço na base do canvas */ pMin: number;
-  /** altura do canvas em pixels */ altura: number;
+   pMax: number;
+   pMin: number;
+   altura: number;
 }
 
-/** Converte preço -> y do canvas. Fora da faixa devolve null (não desenha). */
 export function yDoPreco(preco: number, f: FaixaPreco): number | null {
   if (f.pMax === f.pMin) return null;
   if (preco < f.pMin || preco > f.pMax) return null;
@@ -29,7 +15,6 @@ export function yDoPreco(preco: number, f: FaixaPreco): number | null {
   return frac * f.altura;
 }
 
-/** Linhas a desenhar: só as que estão dentro da faixa visível. */
 export function linhasVisiveis(m: Microestrutura | null, f: FaixaPreco) {
   if (!m) return [];
   const out: {
@@ -43,7 +28,7 @@ export function linhasVisiveis(m: Microestrutura | null, f: FaixaPreco) {
     if (y === null) return;
     out.push({ preco, y, rotulo, cor, tracejada, grossa });
   };
-  // D-1 primeiro: fica por baixo das linhas da sessão.
+
   push(m.poc_d1, m.poc_d1_virgem ? 'POC D-1 intocado' : 'POC D-1',
        '#e879f9', true, m.poc_d1_virgem);
   push(m.val, 'VAL', '#fbbf24', true);

@@ -1,26 +1,3 @@
-"""Ordem de aquisição de `estado.lock` × `_lock_fita` NOS DOIS LADOS.
-
-POR QUE ESTE ARQUIVO EXISTE (03/12/2026)
-    O achado C4 da Rodada 2 dizia que WS e coleta adquiriam os dois locks em
-    ordem OPOSTA — deadlock clássico. Antes de "consertar", medi.
-
-    RESULTADO: **C4 NÃO SE CONFIRMA.**
-
-        coleta (`aplicar_tick`): estado -> fita
-        WS     (`snapshot_estado`): estado -> fita
-
-    `snapshot_estado` já pega `self.estado.lock` na PRIMEIRA linha
-    (wiring.py:188, para copiar o snapshot) antes de qualquer chamada à
-    sessão. Logo `stats()` nunca é o primeiro lock do lado do WS.
-
-    O auditor olhou `self.sessao.agressao()` e `self.estado.stats()` como
-    argumentos de `montar_estado` e inferiu a ordem deles — mas esqueceu o
-    `with self.estado.lock` do topo da função, que vem antes.
-
-    Este teste trava a propriedade: a PRIMEIRA aquisição de cada lado é a
-    mesma. Se alguém rearranjar `snapshot_estado` e quebrar isso, o teste
-    falha — que é exatamente o papel de um teste de invariante.
-"""
 from __future__ import annotations
 
 import collections
@@ -43,9 +20,7 @@ from winbookcore.dominio.mercado import Tick  # noqa: E402
 
 SIMB = "WINZ26"
 
-
 class Espiao:
-    """Envolve um lock real e anota cada aquisição, em ordem."""
 
     def __init__(self, real, nome, balde):
         self._real, self._nome, self._balde = real, nome, balde
@@ -67,13 +42,7 @@ class Espiao:
     def release(self):
         return self._real.release()
 
-
 def _app_para_snapshot(estado, sessao):
-    """`Aplicacao` mínima — só o que `snapshot_estado` toca.
-
-    `__new__` porque os `field(default_factory=...)` (deque de ciclos e o
-    lock dele) não existem fora do `__init__`, e criamos só o necessário.
-    """
     from winbookcore.infra.wiring import Aplicacao
 
     app = Aplicacao.__new__(Aplicacao)
@@ -91,7 +60,6 @@ def _app_para_snapshot(estado, sessao):
     app._ciclos = 0
     return app
 
-
 def _sequencia_coleta(estado, sessao) -> list[str]:
     seq: list[str] = []
     e_orig, f_orig = estado.lock, sessao._lock_fita
@@ -107,7 +75,6 @@ def _sequencia_coleta(estado, sessao) -> list[str]:
         estado.lock, sessao._lock_fita = e_orig, f_orig
     return seq
 
-
 def _sequencia_ws(estado, sessao) -> list[str]:
     seq: list[str] = []
     e_orig, f_orig = estado.lock, sessao._lock_fita
@@ -119,9 +86,7 @@ def _sequencia_ws(estado, sessao) -> list[str]:
         estado.lock, sessao._lock_fita = e_orig, f_orig
     return seq
 
-
 def test_c4_a_primeira_aquisicao_e_a_mesma_nos_dois_lados():
-    """O invariante: coleta e WS começam pelo MESMO lock."""
     e = EstadoDeMercado(SIMB)
     s = SessaoA9(SIMB)
 
@@ -137,13 +102,7 @@ def test_c4_a_primeira_aquisicao_e_a_mesma_nos_dois_lados():
         f"  WS    : {ws}\n"
         f"Ordens opostas = deadlock quando as janelas coincidem.")
 
-
 def test_c4_o_ws_pega_estado_antes_de_fita():
-    """Documenta POR QUE o C4 não se confirma: o topo de `snapshot_estado`.
-
-    Se alguém mover o `with self.estado.lock:` do topo para baixo, a ordem
-    muda e este teste acusa antes de virar travamento em produção.
-    """
     e = EstadoDeMercado(SIMB)
     s = SessaoA9(SIMB)
 
@@ -152,9 +111,7 @@ def test_c4_o_ws_pega_estado_antes_de_fita():
     assert ws.index("estado") < ws.index("fita"), (
         f"o WS adquiriu `fita` antes de `estado`: {ws}")
 
-
 def test_c4_coleta_pega_estado_antes_de_fita():
-    """O outro lado do invariante — a coleta é a referência."""
     e = EstadoDeMercado(SIMB)
     s = SessaoA9(SIMB)
 

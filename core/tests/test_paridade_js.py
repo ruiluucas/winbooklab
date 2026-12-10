@@ -1,13 +1,3 @@
-"""Paridade JS x Python sobre o dia real.
-
-O contrato do porte e: mesma serie de mids -> mesmas pernadas, mesmas zonas,
-mesmo alvo/stop. Este script calcula as tres coisas nos DOIS lados e compara.
-
-    cd core && python -m pytest tests/test_paridade_js.py -q
-
-Por que vale: o A9 foi validado com o codigo JS. Se o Python divergir em um
-ponto, todo o historico de resultados das hipoteses deixa de valer para o core.
-"""
 import json
 import os
 import shutil
@@ -28,11 +18,9 @@ JS = os.path.join(
 JS = os.path.normpath(JS)
 DIA = json.load(open(os.path.join(AQUI, "fixtures", "mids_dia_completo.json")))
 
-
 pytestmark = pytest.mark.skipif(
     not (shutil.which("node") and os.path.exists(JS)),
     reason="node ou estrategia.js ausente")
-
 
 def _js(mids, limiar):
     programa = f"""
@@ -52,7 +40,6 @@ process.stdout.write(JSON.stringify({{
         pytest.fail(f"node falhou: {r.stderr[:500]}")
     return json.loads(r.stdout)
 
-
 def test_paridade_pernadas_zonas_percentis_no_dia_inteiro():
     esperado = _js(DIA["mids"], FILTRO_ZIG)
 
@@ -66,9 +53,7 @@ def test_paridade_pernadas_zonas_percentis_no_dia_inteiro():
     assert round(pct(amps_py, ALVO_PCT), 6) == round(esperado["p60"], 6)
     assert round(pct(amps_py, STOP_PCT), 6) == round(esperado["p30"], 6)
 
-
 def test_paridade_zonas_com_ruido_sintetico():
-    """Varios desenhos de distribuicao: a paridade tem de valer em todos."""
     casos = {
         "uniforme": [172_000 + i * 5 for i in range(400)],
         "um_pico": [172_000] * 300 + [172_000 + i * 5 for i in range(100)],
@@ -82,11 +67,9 @@ def test_paridade_zonas_com_ruido_sintetico():
         assert zonas_de(mids[-6000:]) == esperado["zonas"], f"zonas diferem em {nome}"
         assert zigzag(mids, FILTRO_ZIG) == esperado["amps"], f"pernadas diferem em {nome}"
 
-
 def test_paridade_pct_em_varios_tamanhos():
     for n in (1, 2, 3, 7, 50, 999):
         amostra = [(i * 37) % 211 for i in range(n)]
-        # compara direto via node em uma chamada so
         programa = f"""
 const {{pct}} = require({json.dumps(JS)});
 const a = JSON.parse(require('fs').readFileSync(0,'utf8'));

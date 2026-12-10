@@ -3,7 +3,7 @@ import { ScrollArea } from './ui/scroll-area';
 import { ScrollText } from 'lucide-react';
 
 export interface PainelLogProps {
-  /** Uma entrada por linha. O componente não guarda histórico: o store manda. */
+
   linhas: readonly string[];
   aoLimpar: () => void;
   maxAltura?: string;
@@ -12,7 +12,6 @@ export interface PainelLogProps {
 const DICA =
   'Eventos do cliente: conexão, quedas, reconexões e comandos enviados.\nServe para saber se o problema é a rede ou o core.';
 
-/** Diagnóstico: <pre> rolável + botão de limpar. Não parseia, só mostra. */
 export function PainelLog({ linhas, aoLimpar, maxAltura = '300px' }: PainelLogProps) {
   const id = useId();
   const vazio = linhas.length === 0;
@@ -24,7 +23,7 @@ export function PainelLog({ linhas, aoLimpar, maxAltura = '300px' }: PainelLogPr
     >
       <div className="mb-2.5 flex items-center gap-2">
         <h2 className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[.7px] text-panel-dim">
-          {/* ScrollText: o painel é o log rolável do sistema. */}
+          {}
           <ScrollText className="h-3 w-3 flex-none opacity-80" strokeWidth={2} aria-hidden />
           Diagnóstico
           <span
@@ -52,11 +51,7 @@ export function PainelLog({ linhas, aoLimpar, maxAltura = '300px' }: PainelLogPr
         </button>
       </div>
 
-      {/* ScrollArea do Radix no lugar de `overflow-auto`: a barra do Chromium
-          dentro do painel escuro é trilho claro de 15 px, e ainda come largura
-          do texto. A do Radix é uma div estilizada, não ocupa o conteúdo e não
-          depende de pseudo-elemento de engine. `aria-live` fica no miolo para
-          o leitor de tela anunciar linha nova. */}
+      {}
       <ScrollArea
         className="min-h-[54px] rounded-[7px] border border-panel-border bg-bg"
         style={{ maxHeight: maxAltura }}

@@ -1,5 +1,5 @@
-// Politica de backoff (2 s -> 30 s). O ciclo do ClienteWS tem teste proprio
-// em cliente-ws.test.ts.
+
+
 import { describe, expect, test } from 'vitest'
 import { PoliticaReconexao } from '../reconexao'
 

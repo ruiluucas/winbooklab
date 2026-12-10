@@ -1,28 +1,3 @@
-"""Ablação da Fluxo+VP: qual camada contribui? (09/12/2026)
-
-POR QUE NÃO SE AVALIA A ESTRATÉGIA EMPILHADA
-
-    A primeira rodada deu n=154, −12,24/op. Isso é o resultado de TRÊS
-    filtros ligados ao mesmo tempo, e não diz nada sobre qual deles age:
-
-        camada 1 (estrutura)   decide SE existe nível
-        camada 2 (direção)     decide SE está alinhado agora
-        camada 3 (Kalman+parede) decide SE o book sustenta
-
-    Um filtro pode ser bom sozinho e ruim em companhia (ou o contrário).
-    Medir as combinações é a única forma de saber — e já custou caro nesta
-    série não fazer isso: três travas da A9 juntas pioraram, e a ablação
-    mostrou que cada uma isolada também piorava, por motivos diferentes.
-
-    Este script roda 8 combinações (2^3) e separa por modo.
-
-COMO
-    Reusa `fluxo_vp` inteiro, mudando só as flags de camada. Não reimplementa
-    nada: se a estratégia mudar, a ablação acompanha.
-
-USO
-    DSN='...' python research/ablacao_fluxo_vp.py --data 2026-12-08
-"""
 from __future__ import annotations
 
 import argparse
@@ -44,16 +19,7 @@ from winbookcore.dominio.parametros import CUSTO_SEM_SPREAD  # noqa: E402
 
 CUSTO = float(CUSTO_SEM_SPREAD)
 
-
 def roda_um(s, poc, vah, val, fech, pars):  # noqa: PLR0912, PLR0915
-    """Percorre o dia com as flags de `pars`. Devolve a lista de trades.
-
-    `noqa` de propósito: este laço é a cópia EXATA do de `fluxo_vp.principal`,
-    e a ablação só vale se as duas versões ficarem idênticas. Quebrá-lo em
-    funções menores agora arriscaria divergência silenciosa entre o script de
-    medição e a estratégia medida — o erro que já custou caro nesta série.
-    Os comentários da versão canônica são a fonte; esta é a réplica.
-    """
     est = F._Estado()
     trades = []
     ocupado = None
@@ -97,10 +63,6 @@ def roda_um(s, poc, vah, val, fech, pars):  # noqa: PLR0912, PLR0915
                 if modo is None:
                     continue
             else:
-                # SEM estrutura não há como classificar modo. A camada 3 só
-                # age em `reversao`/`continuacao`, então com c1 desligada ela
-                # fica inerte por construção — é por isso que `--1` == `---`
-                # e `-11` == `-1-`. Não é bug: é a dependência declarada.
                 modo = "sem_estrutura"
 
             if pars.usar_camada2:
@@ -142,7 +104,6 @@ def roda_um(s, poc, vah, val, fech, pars):  # noqa: PLR0912, PLR0915
             break
     return trades
 
-
 def metr(tr):
     if not tr:
         return {"n": 0, "liq": 0.0, "acerto": 0.0, "total": 0.0}
@@ -151,7 +112,6 @@ def metr(tr):
     return {"n": len(br), "liq": statistics.fmean(liq),
             "acerto": 100.0 * sum(1 for x in liq if x > 0) / len(liq),
             "total": sum(liq)}
-
 
 def principal() -> int:
     ap = argparse.ArgumentParser()
@@ -193,8 +153,6 @@ def principal() -> int:
 
     print()
     print(f"MELHOR ENTRE AS COM ESTRUTURA: ", end="")
-    # `---` (nenhuma camada) não é configuração válida: é o gatilho cru, e
-    # não classifica modo nenhum. Reportado só como referência do gatilho.
     validas = [(k, v) for k, v in totais.items() if k[0] == "1"]
     validas.sort(key=lambda kv: kv[1], reverse=True)
     k, v = validas[0]
@@ -209,7 +167,6 @@ def principal() -> int:
     print()
     print("REFERÊNCIA: A9 em 08/12 deu -866,4 total (-13,33/op, n=65).")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

@@ -1,15 +1,3 @@
-"""Mede o custo do filtro 1.5x e da janela curta de zonas NO CORE (motor real).
-
-Contexto: o `04-HIPOTESES.md` descreve o filtro `agressao >= 1.5x o lado oposto`
-como parte da hipotese A9. Mas o codigo que mediu +1.595 nunca aplicou esse
-filtro — ele entra no core e reduz a contagem de trades de 55 para 13.
-
-Este script roda o MOTOR de producao com e sem o filtro, e com zonas do dia e
-zonas curtas, para atribuir o custo a cada mudanca isoladamente.
-
-Uso:
-    python scripts/auditoria/custo_filtro_core.py
-"""
 from __future__ import annotations
 
 import sys
@@ -25,9 +13,7 @@ import backtest_a9 as bt  # noqa: E402
 
 SESSOES = ["2026-11-16", "2026-11-18"]
 
-
 def roda(dia, fator, zonas_curta):
-    """Roda o motor SessaoA9 com parametro alterado. Devolve stats."""
     orig_fator = P.FATOR_AGRESSAO
     orig_bt = bt.zonas_tempo
     P.FATOR_AGRESSAO = fator
@@ -55,7 +41,6 @@ def roda(dia, fator, zonas_curta):
         a9.FATOR_AGRESSAO = orig_fator
         bt.zonas_tempo = orig_bt
 
-
 def main():
     print(f"{'sessao':<12} {'zonas':<7} {'fator':<6} {'n':>4} {'total':>10} {'mediana':>9} {'acerto':>7}")
     print("-" * 62)
@@ -68,7 +53,6 @@ def main():
                           f"{r['n']:>4} {r['total']:>10.1f} {r['mediana']:>9.1f} {r['acerto']:>6.1f}%")
                 except Exception as e:
                     print(f"{dia:<12} {'curta' if curta else 'dia':<7} {fator:<6.1f} ERRO: {e}")
-
 
 if __name__ == "__main__":
     main()

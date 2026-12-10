@@ -1,49 +1,3 @@
-"""A/B: o gatilho é CONTINUAÇÃO ou REVERSÃO? (08/12/2026)
-
-A PERGUNTA QUE ESTE SCRIPT RESOLVE
-
-    A auditoria read-only achou uma divergência no `gatilho_exaustao`:
-
-        if r["agr_2s_c"] < DESACELERA * ...:
-            armado = (i, 1, r["qbid0"])     # alta exausta -> short
-        ...
-        contra = r["agr_2s_v"] > r["agr_2s_c"] if lado == -1 \\
-            else r["agr_2s_c"] > r["agr_2s_v"]
-
-    O comentário diz "short" mas `lado = +1` vira `direcao = +1` em `mede()`
-    (lucro na alta = LONG). E a condição `contra` exige que a MESMA agressão
-    que acabou de secar volte a dominar — o que é continuação, não exaustão.
-
-    Em vez de "consertar" no escuro, este script roda as duas leituras lado a
-    lado sobre o MESMO dado e mede qual delas tem edge.
-
-DENIÇÃO DAS VARIANTES
-
-    V2-Cont (o que o CÓDIGO faz hoje)
-        agr_2s_c seca  ->  exige agr_2s_c > agr_2s_v  ->  direcao = +1 (long)
-        agr_2s_v seca  ->  exige agr_2s_v > agr_2s_c  ->  direcao = -1 (short)
-
-    V2-Rev (o que os COMENTÁRIOS descrevem)
-        agr_2s_c seca  ->  exige agr_2s_v > agr_2s_c  ->  direcao = -1 (short)
-        agr_2s_v seca  ->  exige agr_2s_c > agr_2s_v  ->  direcao = +1 (long)
-
-    Nas duas, o piso de fila (`fila > q0`) e o desarme de 300 s são iguais:
-    o que muda é SÓ a condição de agressão e o lado da posição.
-
-O QUE NÃO É ALTERADO
-
-    `motor_v2_microestrutura.py` não é tocado. `mede()` é chamada direto.
-    `trava_espacial` é a do motor. Uma posição por vez. Nenhuma coleta.
-
-DRIFT PASSIVO
-
-    O retorno médio em 240 s de entradas aleatórias, separado por lado, é o
-    que qualquer estratégia precisa vencer. Sem ele, um dia que subiu 500 pts
-    faz qualquer long parecer gênio. É o controle de drift.
-
-USO
-    DSN='...' python research/ab_continuacao_vs_reversao.py
-"""
 from __future__ import annotations
 
 import datetime
@@ -65,12 +19,9 @@ from winbookcore.dominio.parametros import CUSTO_SEM_SPREAD  # noqa: E402
 DIA = "2026-12-08"
 CUSTO = float(CUSTO_SEM_SPREAD)
 SEMENTE = 20261208
-N_ALEATORIO = 3000      # entradas aleatórias por lado, para o drift
+N_ALEATORIO = 3000
 
-
-# ══════════════════════════════════════════ 1. contexto direcional do dia
 def contexto(ticks: pd.DataFrame) -> dict:
-    """Abertura, máxima, mínima, fechamento e variação em pontos."""
     preco = ticks["last"].to_numpy(dtype=float)
     return {
         "abertura": float(preco[0]),
@@ -84,15 +35,8 @@ def contexto(ticks: pd.DataFrame) -> dict:
         "fim": ticks["ts"].iloc[-1],
     }
 
-
 def drift_aleatorio(s: pd.DataFrame, n: int = N_ALEATORIO,
                     semente: int = SEMENTE) -> dict:
-    """Retorno médio em HORIZONTE_S de entradas aleatórias, por lado.
-
-    É o controle de DRIFT: se o dia subiu, `long` aleatório ganha e `short`
-    aleatório perde, sem nenhuma estratégia. Sem esta linha de base, qualquer
-    resultado positivo de um lado só reflete o dia.
-    """
     rng = random.Random(semente)
     idx = list(range(len(s) - 1))
     out: dict[str, dict] = {}
@@ -111,19 +55,7 @@ def drift_aleatorio(s: pd.DataFrame, n: int = N_ALEATORIO,
         }
     return out
 
-
-# ══════════════════════════════════════════ 2. gatilhos A/B
 def gatilho(s: pd.DataFrame, variante: str) -> list[dict]:
-    """Gera eventos nas duas leituras. `variante`: 'cont' ou 'rev'.
-
-    A ÚNICA diferença entre as duas está na condição de agressão e no sinal
-    da posição. Piso de fila (`fila > q0`) e desarme (300 s) são idênticos.
-
-        cont : c seca -> exige c > v -> direcao +1
-               v seca -> exige v > c -> direcao -1
-        rev  : c seca -> exige v > c -> direcao -1
-               v seca -> exige c > v -> direcao +1
-    """
     if variante not in ("cont", "rev"):
         raise ValueError(f"variante inválida: {variante}")
 
@@ -136,7 +68,6 @@ def gatilho(s: pd.DataFrame, variante: str) -> list[dict]:
         if not np.isfinite(s["z_agressao"].iloc[i]):
             continue
 
-        # ── ARMA: uma das duas agressões secou ────────────────────────────
         seca_compra = agr_c[i] < M.DESACELERA * agr_c[max(0, i - 5):i].max()
         seca_venda = agr_v[i] < M.DESACELERA * agr_v[max(0, i - 5):i].max()
         if armado is None:
@@ -152,7 +83,6 @@ def gatilho(s: pd.DataFrame, variante: str) -> list[dict]:
         r = s.iloc[i]
         c, v = agr_c[i], agr_v[i]
 
-        # ── DISPARA: a fila do lado oposto cresceu E há agressão ──────────
         lado_fila = -1 if secou == "compra" else 1
         fila = float(r["qask0"]) if lado_fila == -1 else float(r["qbid0"])
         fila0 = float(s["qask0"].iloc[i0]) if lado_fila == -1 \
@@ -160,11 +90,9 @@ def gatilho(s: pd.DataFrame, variante: str) -> list[dict]:
         fila_cresceu = fila > fila0
 
         if variante == "cont":
-            # exige a MESMA agressão que secou voltar a dominar
             agride = (c > v) if secou == "compra" else (v > c)
             direcao = 1 if secou == "compra" else -1
-        else:  # rev
-            # exige a agressão OPOSTA dominar: a perna morreu e virou
+        else:
             agride = (v > c) if secou == "compra" else (c > v)
             direcao = -1 if secou == "compra" else 1
 
@@ -178,15 +106,7 @@ def gatilho(s: pd.DataFrame, variante: str) -> list[dict]:
             armado = None
     return ev
 
-
-# ══════════════════════════════════════════ 3. medição
 def _uma_por_vez(s: pd.DataFrame, ev: list[dict]) -> list[dict]:
-    """Entra respeitando `mede()` de uma posição por vez.
-
-    O bloqueio usa o instante de SAÍDA estimado: se o próximo sinal cair
-    enquanto a posição anterior estaria aberta, ele é descartado. Sem isto a
-    contagem soma posições simultâneas — foi o defeito do `+3,01` de 20/11.
-    """
     saida: list[dict] = []
     ocupado_ate = None
     for e in ev:
@@ -195,7 +115,6 @@ def _uma_por_vez(s: pd.DataFrame, ev: list[dict]) -> list[dict]:
         r = M.mede(s, e["i"], e["direcao"], None, None)
         if r is None:
             continue
-        # quanto tempo a posição ficou aberta, para travar a próxima
         fim = e["ts"] + datetime.timedelta(seconds=M.HORIZONTE_S)
         i_fim = s.index.searchsorted(fim, side="right")
         if i_fim > e["i"]:
@@ -212,14 +131,12 @@ def _uma_por_vez(s: pd.DataFrame, ev: list[dict]) -> list[dict]:
         saida.append({**e, "bruto": float(r)})
     return saida
 
-
 def _resumo(tr: list[dict], drift: dict | None) -> dict:
     if not tr:
         return {"n": 0}
     br = [t["bruto"] for t in tr]
     liq = [x - CUSTO for x in br]
     ac = sum(1 for x in liq if x > 0)
-    # alpha vs drift do MESMO lado
     alpha = None
     if drift:
         base = statistics.fmean(
@@ -235,14 +152,12 @@ def _resumo(tr: list[dict], drift: dict | None) -> dict:
         "alpha": alpha,
     }
 
-
 def _linha(nome: str, r: dict) -> str:
     if not r or not r.get("n"):
         return f"  {nome:26s}  n=  0"
     a = "—" if r["alpha"] is None else f"{r['alpha']:+6.2f}"
     return (f"  {nome:26s}  n={r['n']:3d}  bruto={r['bruto_op']:+7.2f}"
             f"  liq={r['liq_op']:+7.2f}  acerto={r['acerto']:5.1f}%  alpha={a}")
-
 
 def principal() -> int:
     print(f"carregando {DIA}…", flush=True)
@@ -307,7 +222,6 @@ def principal() -> int:
     print("  Positivo = a estratégia bate o dia; ~0 = é só o dia andando.")
     print("  Um dia não decide: isto separa CONTINUAÇÃO de REVERSÃO, não aprova.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(principal())

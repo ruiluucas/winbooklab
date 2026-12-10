@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-"""Desenha a sessão (preço × book × agressão × trades) como PNG, sem dependências.
-
-POR QUE PNG FEITO À MÃO
-    O venv do repositório não tem matplotlib/PIL, e instalar biblioteca de
-    desenho não é motivo para mexer no ambiente. Um codificador PNG com zlib
-    e struct resolve: ~60 linhas, zero dependência, e a imagem vai para o chat
-    ou para o relatório sem servidor.
-
-    Os dados vêm de `analisa_sessao.py` (mesma consulta, mesma janela).
-
-USO
-    python scripts/grafico_sessao.py --dsn postgresql://... --dia 2026-11-19 \
-        --saida /tmp/sessao.png
-"""
 from __future__ import annotations
 
 import argparse
@@ -29,7 +15,6 @@ _spec = importlib.util.spec_from_file_location("analisa_sessao", AQUI / "analisa
 analisa = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(analisa)  # noqa: E402
 
-# ---------------------------------------------------------------- o PNG
 FUNDO = (13, 17, 23)
 GRADE = (33, 38, 45)
 TEXTO = (139, 148, 158)
@@ -39,7 +24,6 @@ VERDE = (63, 185, 80)
 VERMELHO = (248, 81, 73)
 VERDE_F = (25, 70, 40)
 VERMELHO_F = (80, 30, 34)
-
 
 class Png:
     def __init__(self, w: int, h: int):
@@ -61,7 +45,7 @@ class Png:
             i = (y * self.w + x0) * 3
             self.px[i:i + len(linha)] = linha
 
-    def linha(self, x0, y0, x1, y1, cor) -> None:  # Bresenham
+    def linha(self, x0, y0, x1, y1, cor) -> None:
         x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
         dx, dy = abs(x1 - x0), -abs(y1 - y0)
         sx = 1 if x0 < x1 else -1
@@ -79,7 +63,6 @@ class Png:
                 erro += dx
                 y0 += sy
 
-    # fonte 3x5 mínima, legível no painel
     GLIFOS = {
         '0': "111101101101111", '1': "010110010010111", '2': "111001111100111",
         '3': "111001111001111", '4': "101101111001001", '5': "111100111001111",
@@ -104,7 +87,6 @@ class Png:
         return cx
 
     def texto_inv(self, x1: int, y: int, txt: str, cor=TEXTO, esc: int = 1) -> None:
-        """"Alinha o fim do texto em x1 (rótulo de eixo à esquerda)."""
         larg = self._larg(txt, esc)
         self.texto(x1 - larg, y, txt, cor, esc)
 
@@ -126,11 +108,8 @@ class Png:
         with open(caminho, 'wb') as f:
             f.write(png)
 
-
-# ---------------------------------------------------------------- o gráfico
 LARG, MARGEM_ESQ, MARGEM_DIR = 1600, 62, 16
 ALT_PRECO, ALT_BOOK, ALT_AGRES, ESPACO = 360, 150, 140, 26
-
 
 def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
     seg, trades = d["seg"], d["trades"]
@@ -146,7 +125,6 @@ def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
               f"ampl {int(r['amplitude'])} pts  vol {r['vol_negociado']}")
     img.texto(MARGEM_ESQ, 30, resumo, TEXTO, 1)
 
-    # relógio
     def hhmm(t: float) -> str:
         import time as _t
         return _t.strftime('%H:%M', _t.localtime(t))
@@ -156,7 +134,6 @@ def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
         img.linha(x, 52, x, h_total - 30, GRADE)
         img.texto(x - 12, h_total - 22, hhmm(t), TEXTO)
 
-    # ---------- preço
     y0 = 60
     mids = [s["mid"] for s in seg]
     lo, hi = min(mids) - 15, max(mids) + 15
@@ -183,7 +160,6 @@ def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
         img.linha(X(seg[i]["t"]), Y(seg[i]["mid"]), X(seg[i + 1]["t"]), Y(seg[i + 1]["mid"]), BRANCO)
     img.texto(MARGEM_ESQ, y0 + 4, f"preço  min {int(r['min'])}  max {int(r['max'])}", TEXTO)
 
-    # ---------- book por lado
     yb = y0 + ALT_PRECO + ESPACO
     maxb = max(1.0, max(max(s["vb"], s["va"]) for s in seg))
     meio = yb + ALT_BOOK // 2
@@ -198,7 +174,6 @@ def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
     img.texto_inv(MARGEM_ESQ - 4, meio + 2, "bid", VERDE)
     img.texto(MARGEM_ESQ, yb + 2, f"book: volume PARADO por lado (máx {int(maxb)} contratos)", TEXTO)
 
-    # ---------- agressão
     ya0 = yb + ALT_BOOK + ESPACO
     maxa = max(1.0, max(max(s["compra"], s["venda"]) for s in seg))
     base = ya0 + ALT_AGRES
@@ -212,7 +187,6 @@ def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
     img.texto(MARGEM_ESQ, ya0 + 2,
               f"agressão da fITA: volume por lado (compra verde / venda vermelho) — max {int(maxa)}", TEXTO)
 
-    # faixas das posições atravessando os três painéis (alinha a leitura)
     for t in trades:
         xa, xf = int(X(t["abre"])), int(X(t["fecha"]))
         ok = t["liq"] >= 0
@@ -220,7 +194,6 @@ def desenha(d: dict, r: dict, saida: str, titulo: str) -> None:
         img.linha(xf, y0 + ALT_PRECO + 4, xf, base, (60, 60, 60))
 
     img.salva(saida)
-
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -239,7 +212,6 @@ def main() -> int:
     desenha(d, r, a.saida, f"WIN Book Lab — {a.simbolo} — sessão {a.dia}")
     print(a.saida)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

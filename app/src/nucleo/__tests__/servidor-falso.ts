@@ -1,8 +1,5 @@
-// Servidor WebSocket minimo para teste de reconexao.
-//
-// Handshake feito a mao (RFC 6455) porque nao queremos a dependencia `ws` so
-// para teste. `derruba()` mata as conexoes de proposito para exercitar o
-// backoff; `frame()` escreve um texto em todas as conexoes abertas.
+
+
 import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import type { Server, Socket } from 'node:net'
@@ -39,12 +36,12 @@ export function servidorFalso(): Promise<ServidorFalso> {
       ? Buffer.from([0x81, p.length])
       : Buffer.from([0x81, 126, p.length >> 8, p.length & 255])
     for (const s of conns) {
-      try { s.write(Buffer.concat([cab, p])) } catch { /* caiu */ }
+      try { s.write(Buffer.concat([cab, p])) } catch {  }
     }
   }
 
   srv.derruba = () => {
-    for (const s of conns) { try { s.destroy() } catch { /* ja caiu */ } }
+    for (const s of conns) { try { s.destroy() } catch {  } }
     conns.clear()
   }
 

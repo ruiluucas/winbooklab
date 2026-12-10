@@ -1,34 +1,3 @@
-"""Auditoria da coleta AO VIVO — rodar nos primeiros minutos do pregão.
-
-POR QUE ESTE SCRIPT
-    Tudo o que foi construído nas Fases 1–4 depende de dado que o histórico
-    NÃO tem:
-      - `flags_tick` é 0 em 100% dos 513 mil ticks antigos, então a agressão
-        é inferência, não medição;
-      - rajadas no mesmo `time_msc` eram perdidas pelo coletor antigo, e não
-        há como saber quanto se perdeu;
-      - a instrumentação de latência foi ligada agora e nunca rodou em
-        mercado real.
-
-    Este script responde, em segundos, se o coletor NOVO está realmente
-    produzindo o dado que os motores esperam. Roda contra o banco; não
-    precisa do app.
-
-UM TESTE POR PROMESSA
-    1. flags_tick > 0            -> a agressão é MEDIDA, não inferida
-    2. time_msc repetido         -> rajadas não são mais perdidas
-    3. rtt/commit preenchidos    -> a latência é medível
-    4. JSON microestrutura       -> o WS publica o motor
-
-CORES DO RESULTADO
-    OK    funcionando
-    FALHA o contrato foi quebrado — investigar antes de coletar
-    AVISO ainda não há dado (ex.: pouco tempo de coleta)
-
-USO
-    env -u PYTHONPATH python scripts/auditar_coleta_ao_vivo.py
-    env -u PYTHONPATH python scripts/auditar_coleta_ao_vivo.py --minutos 10
-"""
 from __future__ import annotations
 
 import argparse
@@ -46,17 +15,14 @@ DSN_PADRAO = "postgresql://postgres:wbl_local_570402@127.0.0.1:5435/mercado"
 TICK_FLAG_BUY = 32
 TICK_FLAG_SELL = 64
 
-
 def _conecta():
     import psycopg2
     dsn = (os.getenv("WBL_RESEARCH_DSN") or os.getenv("DATABASE_URL")
            or DSN_PADRAO)
     return psycopg2.connect(dsn)
 
-
 def _p(v):
     return "OK   " if v else "FALHA"
-
 
 def _pct(dados, p):
     if not dados:
@@ -65,9 +31,7 @@ def _pct(dados, p):
     i = min(int(len(d) * p), len(d) - 1)
     return d[i]
 
-
 def check_flags(cur, sym, desde):
-    """1. flags_tick > 0 e distribuição dos bits."""
     cur.execute("""
         select count(*) n,
                count(*) filter (where flags_tick is not null and flags_tick > 0) com_flag,
@@ -93,9 +57,7 @@ def check_flags(cur, sym, desde):
               "tudo; a agressão continua sendo INFERIDA.")
     return pct >= 90
 
-
 def check_rajada(cur, sym, desde):
-    """2. Existe mais de um negócio no mesmo time_msc?"""
     cur.execute("""
         select time_msc, count(*) n from tick
         where symbol=%s and ts >= %s and time_msc is not null
@@ -119,9 +81,7 @@ def check_rajada(cur, sym, desde):
         print("         coletor está no caminho antigo (symbol_info_tick).")
     return n_ms > 0
 
-
 def check_latencia(cur, sym, desde):
-    """3. rtt_ponte_ns e t_commit_ns - t_recv_ns preenchidos."""
     cur.execute("""
         select rtt_ponte_ns,
                (t_commit_ns - t_recv_ns) as commit_delta
@@ -146,16 +106,13 @@ def check_latencia(cur, sym, desde):
         print(f"   {nome:<14} p50={p50/1e6:>8.2f} ms  "
               f"p95={p95/1e6:>8.2f} ms  p99={p99/1e6:>8.2f} ms  "
               f"max={max(dados)/1e6:>8.2f} ms")
-    # RTT acima de 500 ms sugere ponte degradada
     p95 = _pct(rtt, .95)
     ruim = bool(p95 is not None and p95 > 500e6)
     if ruim:
         print("   -> p95 acima de 500 ms: ponte lenta, investigar Wine/CPU.")
     return True
 
-
 def check_book(cur, sym, desde):
-    """Book chegando? Foi o que matou 19/11."""
     cur.execute("""
         select count(distinct date_trunc('second', ts)) from book
         where symbol=%s and ts >= %s""", (sym, desde))
@@ -173,11 +130,8 @@ def check_book(cur, sym, desde):
     print("   AVISO um dos dois fluxos está vazio")
     return False
 
-
 def check_ws(porta=8765, timeout=3.0):
-    """5. O JSON microestrutura está no frame do WebSocket?"""
     print(f"\n5. PAYLOAD DO WEBSOCKET (:{porta})")
-    # picows (05/12/2026): decisão de arquitetura — uma só pilha de WS.
     try:
         from winbookcore.cliente_ws import pedir_json_sync
     except ImportError:
@@ -208,7 +162,6 @@ def check_ws(porta=8765, timeout=3.0):
     print(f"   ofi_1s={m.get('ofi_1s')}  ofi_5s={m.get('ofi_5s')}")
     print(f"   absorcao={m.get('absorcao')}  exaustao={m.get('exaustao')}")
     return not faltando
-
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -242,7 +195,6 @@ def main() -> int:
     if avisos:
         print(f"           sem dado suficiente: {', '.join(avisos)}")
     return 0 if not falhas else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,25 +1,5 @@
-// PainelCaptura — "estou capturando?" respondido com número, não com cor.
-//
-// POR QUE ELE EXISTE
-//   Em 23/11/2026 o tick ficou 3 dias morto (fuso do servidor MT5: o cursor
-//   pedia um segundo no futuro e recebia 0 negócios). O book continuava
-//   gravando, o preço andava na tela, tudo parecia saudável — e nenhum dia de
-//   dado foi salvo. O app não mostrava nada sobre a captura.
-//
-//   O frame do WebSocket JÁ trazia `coleta` e `arquivo` desde a Fase 1. O
-//   front simplesmente não os lia: `EstadoWS` não tinha os campos e o
-//   normalizador descartava os dois. Este painel fecha esse buraco.
-//
-// O QUE IMPORTA LER
-//   n_tick     > 0 e subindo. ZERO com book subindo = tick morto (o bug).
-//   n_reconexao 0 é o normal; subindo = ponte instável.
-//   lat_p95    ~a latência que o operador sente. Acima de 500 ms, o dado
-//              chega tarde para leitura de fluxo.
-//   buffer     0 é o normal (flusha a cada lote). Preso em >0 = gravador parado.
-//   erro       o caso que trava tudo em silêncio: dado chega, não grava.
-//
-// SEM ESTADO PRÓPRIO: lê do store por `useMercado('status')`, que já tem
-// throttle. Não abre assinatura nova no WebSocket.
+
+
 import { useMercado } from '../hooks/useMercado';
 import type { Arquivo, Coleta } from '../nucleo/tipos';
 
@@ -48,7 +28,6 @@ const PONTO: Record<Saude, string> = {
   parado: 'bg-rose-500',
 };
 
-/** Linha de contador com bolinha de saúde. */
 function Linha({
   rotulo, valor, saude, dica, testid,
 }: {
@@ -67,13 +46,9 @@ function Linha({
   );
 }
 
-/** Veredito em uma linha — a primeira coisa que o olho precisa achar. */
 function veredito(c: Coleta, a: Arquivo | null): { txt: string; saude: Saude } {
   if (a?.erro) return { txt: `GRAVADOR COM ERRO — ${a.erro}`, saude: 'parado' };
-  // SAÚDE POR FLUXO TEM PRECEDÊNCIA sobre os contadores.
-  // `n_tick` é acumulador: congela quando a thread morre, e congelar parece
-  // saudável. `tick_ok` é derivado da IDADE do último dado — em 23/11 o tick
-  // parou às 10:04 e o contador ficou em 130.520, mudo, por 20 minutos.
+
   if (c.tick_ok === false && c.book_ok === false) {
     return { txt: 'NADA CHEGANDO', saude: 'parado' };
   }
@@ -91,7 +66,7 @@ function veredito(c: Coleta, a: Arquivo | null): { txt: string; saude: Saude } {
       saude: 'parado',
     };
   }
-  // Core antigo (sem os booleanos): cai no critério de contador.
+
   if (c.n_tick === 0 && c.n_snap === 0) return { txt: 'NADA CHEGANDO', saude: 'parado' };
   if (c.n_tick === 0) return { txt: 'BOOK OK / TICK MORTO', saude: 'parado' };
   if (c.n_snap === 0) return { txt: 'TICK OK / BOOK MORTO', saude: 'parado' };
@@ -125,7 +100,7 @@ export function PainelCaptura() {
 
   return (
     <div className="flex flex-col gap-1 p-2 text-[11px]" data-testid="captura-painel">
-      {/* ---------- veredito ---------- */}
+      {}
       <div className="flex items-center gap-2 pb-1">
         <span className={`h-2 w-2 shrink-0 rounded-full ${PONTO[v.saude]}`} />
         <span className={`font-mono font-bold ${COR[v.saude]}`} data-testid="captura-veredito">
@@ -134,7 +109,7 @@ export function PainelCaptura() {
         <span className="text-panel-dim" data-testid="captura-uptime">{fmtS(c.uptime)}</span>
       </div>
 
-      {/* ---------- o que chega ---------- */}
+      {}
       <Linha
         rotulo="Book"
         valor={fmtN(c.n_snap)}
@@ -157,7 +132,7 @@ export function PainelCaptura() {
         testid="captura-reconexao"
       />
 
-      {/* ---------- latência ---------- */}
+      {}
       <Linha
         rotulo="Latência p95"
         valor={`${fmtN(c.lat_p95)} ms`}
@@ -166,7 +141,7 @@ export function PainelCaptura() {
         testid="captura-lat"
       />
 
-      {/* ---------- o que grava ---------- */}
+      {}
       <div className="mt-1 border-t border-panel-line pt-1">
         <div className="flex items-center gap-2">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a?.conectado ? PONTO.ok : PONTO.parado}`} />
@@ -198,8 +173,7 @@ export function PainelCaptura() {
             {a.erro}
           </div>
         )}
-        {/* Últimos erros do COLETOR (reconexão, ponte, laço). Sem isto o
-            operador vê "TICK MORTO" e não sabe por quê. */}
+        {}
         {c.erros && c.erros.length > 0 && (
           <div className="mt-1 space-y-0.5" data-testid="captura-erros-coletor">
             {c.erros.slice(-2).map((e, i) => (

@@ -1,16 +1,3 @@
-"""Compara as 4 combinacoes de (zonas, filtro de agressao) nas duas sessoes.
-
-A pergunta: "o filtro 1.5x de agressao e a janela curta de zonas — que entraram
-no core mas nunca estiveram no codigo que mediu +1.595 — custam quanto?"
-
-    A. zonas do DIA  x  sem filtro 1.5x   -> deve reproduzir a referencia
-    B. zonas do DIA  x  com filtro 1.5x   -> custo isolado do filtro
-    C. zonas CURTAS  x  sem filtro 1.5x   -> custo isolado da janela
-    D. zonas CURTAS  x  com filtro 1.5x   -> o que o core faz hoje
-
-Uso:
-    python scripts/auditoria/compara_variantes.py
-"""
 from __future__ import annotations
 
 import sys
@@ -26,18 +13,14 @@ import backtest_a9 as bt  # noqa: E402
 SESSOES = ["2026-11-16", "2026-11-18"]
 _zonas_original = bt.zonas_tempo
 
-
 def zonas_dia(mids, ts_list, **kw):
     return _zonas_original(mids, ts_list, **kw)
 
-
 def zonas_curta(mids, ts_list, **kw):
-    n = 6000                      # janela de 14 min, como o core usa hoje
+    n = 6000
     return _zonas_original(mids[-n:], ts_list[-n:], **kw)
 
-
 def roda(dia, modo_zonas, com_filtro):
-    """Roda uma variante. Devolve estatisticas agregadas."""
     bt.zonas_tempo = zonas_dia if modo_zonas == "dia" else zonas_curta
     original = a9.FATOR_AGRESSAO
     a9.FATOR_AGRESSAO = original if com_filtro else None
@@ -60,7 +43,6 @@ def roda(dia, modo_zonas, com_filtro):
         a9.FATOR_AGRESSAO = original
         bt.zonas_tempo = _zonas_original
 
-
 def main():
     print(f"{'sessao':<12} {'zonas':<7} {'1.5x':<6} {'n':>4} {'total':>10} {'mediana':>9} {'acerto':>7}  p60/p30")
     print("-" * 78)
@@ -74,7 +56,6 @@ def main():
                           f"{r['acerto']:>6.1f}%  {r['p60']:.0f}/{r['p30']:.0f}")
                 except Exception as e:
                     print(f"{dia:<12} {modo:<7} {'sim' if filtro else 'nao':<6} ERRO: {e}")
-
 
 if __name__ == "__main__":
     main()

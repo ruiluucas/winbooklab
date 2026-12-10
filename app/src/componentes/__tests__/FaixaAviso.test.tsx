@@ -1,10 +1,5 @@
-// FaixaAviso.test — a decisão de "o que dizer ao operador" é pura, então é
-// aqui que ela é testada. O componente só desenha.
-//
-// O CASO QUE MOTIVOU (medido 19/11, mercado fechado às 18:25):
-//   `ponte=true, ativo=true, mid=167567.5` e o book a 0 snapshot/s. A faixa
-//   ficava OCULTA e a tela dizia tudo verde com preço de 3 min atrás. O
-//   operador olhava um preço parado achando que era o atual.
+
+
 import { describe, expect, it } from 'vitest';
 import { derivarAviso } from '../FaixaAviso';
 
@@ -28,7 +23,6 @@ describe('derivarAviso', () => {
     expect(a.texto).toContain('timed out');
   });
 
-  // --------- o caso do mercado fechado ----------
   it('ponte LIGADA e dado parado há 30 s: avisa e mantém em alerta', () => {
     const a = derivarAviso('conectado', true, null, 'ws://x', 30);
     expect(a.oculto).toBe(false);
@@ -46,8 +40,7 @@ describe('derivarAviso', () => {
     const a = derivarAviso('conectado', true, null, 'ws://x', 360);
     expect(a.texto).toContain('provável fechamento');
     expect(a.texto).toContain('6 min');
-    // Depois de 5 min o caso provável é mercado fechado, não falha: o alerta
-    // deixa de ser vermelho para não treinar o operador a ignorar.
+
     expect(a.ruim).toBe(false);
   });
 

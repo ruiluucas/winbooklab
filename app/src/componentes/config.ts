@@ -1,15 +1,15 @@
-/** Configuração que o modal edita e que o app persiste (o CFG_PADRAO do app.js). */
+
 export interface ConfigApp {
   ws: string;
-  /** ms entre redraws do bookmap. */
+
   bm: number;
-  /** ms entre redraws do book e dos painéis. */
+
   paineis: number;
-  /** ms entre updates do gráfico. */
+
   grafico: number;
-  /** "min:bucket", ex. "30:60". */
+
   tf: string;
-  /** colunas do ring do bookmap. */
+
   cols: number;
 }
 
@@ -52,7 +52,6 @@ export const MEMORIAS: Opcao[] = [
   { valor: '5000', rotulo: '5.000' },
 ];
 
-/** Regra do original: ws:// ou wss:// com algo depois do esquema. */
 export const WS_VALIDO = /^wss?:\/\/.+/;
 
 export const DICA_WS =

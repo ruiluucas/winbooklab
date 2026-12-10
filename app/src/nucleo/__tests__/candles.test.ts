@@ -1,16 +1,14 @@
-// Porte 1:1 dos casos de candles de tests/nucleo.test.js + tipos.
+
 import { describe, expect, test } from 'vitest'
 import { AgregadorCandles } from '../candles'
 
 describe('candles (paridade)', () => {
   test('agrega por balde e fecha o candle certo', () => {
     const a = new AgregadorCandles(60)
-    a.push(100, 10); a.push(110, 12); a.push(119, 9) // balde 60..119
-    a.push(120, 15) // novo balde 120..179
+    a.push(100, 10); a.push(110, 12); a.push(119, 9)
+    a.push(120, 15)
     expect(a.tamanho).toBe(2)
-    // `volume`/`nTicks` desde 04/12 (P0): sem evento de agressão passa `null`,
-    // e `null` significa "não sei" — o candle não inventa volume.
-    // mid* desde 05/12: MESMOS valores do OHLC legado (que sempre foi mid).
+
     expect(a.lista[0]).toEqual({ time: 60, open: 10, high: 12, low: 9, close: 9,
                                 midOpen: 10, midHigh: 12, midLow: 9, midClose: 9,
                                 volume: null, nTicks: 0 })
@@ -29,7 +27,7 @@ describe('candles (paridade)', () => {
     const a = new AgregadorCandles(60)
     a.push(100, 10); a.push(110, 12); a.push(130, 14)
     const brutos: [number, number][] = [[100, 10], [110, 12], [130, 14]]
-    // trocar o balde = criar agregador novo e reconstruir do raw (Estado faz isso)
+
     const b = new AgregadorCandles(300)
     b.reconstruir(brutos)
     expect(b.tamanho).toBe(1)

@@ -12,27 +12,13 @@ export { CONFIG_PADRAO, type ConfigApp } from './config';
 export interface ModalConfigProps {
   aberto: boolean;
   config: ConfigApp;
-  /** "conectado"/"conectando"/"desconectado" — só para a linha de estado. */
+
   conexao: string;
   urlAtual: string;
   aoFechar: () => void;
   aoSalvar: (c: ConfigApp) => void;
 }
 
-/**
- * Dialog de configurações (Radix via shadcn).
- *
- * O QUE O RADIX ASSUMIU (antes era nosso)
- *   - Esc fecha e o foco volta ao botão que abriu o dialog;
- *   - foco PRESO dentro do dialog (Tab não escapa para a página de trás) —
- *     o `useEsc` caseiro não fazia isso;
- *   - clique fora fecha, clique dentro não;
- *   - `role`, `aria-modal` e `aria-labelledby` ligados ao título.
- *
- * O QUE CONTINUA NOSSO
- *   Validação do endereço e o rascunho: o pai recebe `aoSalvar` só com URL
- *   válida. Reconectar, buffer do bookmap e timeframe continuam sendo do pai.
- */
 export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSalvar }: ModalConfigProps) {
   const [rascunho, setRascunho] = useState<ConfigApp>(config);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -55,8 +41,6 @@ export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSal
   const mudar = <K extends keyof ConfigApp>(k: K, v: ConfigApp[K]) =>
     setRascunho((r) => ({ ...r, [k]: v }));
 
-  // `open` controlado: o pai manda. Sem `if (!aberto) return null` — o Radix
-  // desmonta o conteúdo sozinho e preserva a animação de saída.
   return (
     <Dialog open={aberto} onOpenChange={(v) => { if (!v) aoFechar(); }}>
       <DialogContent data-testid="modal-config" aria-describedby={undefined}>

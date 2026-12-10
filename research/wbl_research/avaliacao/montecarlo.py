@@ -1,54 +1,20 @@
-"""Monte Carlo por blocos, com métricas de sobrevivência.
-
-POR QUE NÃO BOOTSTRAP DE OPERAÇÕES INDIVIDUAIS (spec §3)
-    "Isso pode destruir a dependência temporal existente nos resultados."
-    E destrói de um jeito que ENGOLE o risco: a perda do A9 não é
-    independente — uma sequência ruim (mercado em tendência contra a
-    posição) produz perdas consecutivas correlacionadas. Reamostrar
-    operações soltas espalha essas perdas e a simulação "esquece" o
-    agrupamento. O resultado é uma probabilidade de ruína otimista e
-    silenciosa.
-
-    Aqui o blocos são CONTÍGUOS e preservam a ordem interna. O bloco é a
-    unidade reamostrada, não a operação.
-
-BLOCOS DE SESSÃO, NÃO SÓ DE OPERAÇÃO
-    `blocos_por_sessao` mantém as operações de cada dia juntas e reamostra
-    dias. É o cenário "outros três dias parecidos com estes". O modo
-    `blocos_por_operacao` é o intra-sessão, mais fino.
-
-LIMITE HONESTO
-    Com poucas sessões, o bootstrap de sessão tem poucos blocos distintos e
-    as estimativas de cauda (CVaR 99%) são instáveis. O relatório expõe
-    `n_blocos` e o portão REJEITA por amostra insuficiente em vez de
-    reportar um número preciso que não é.
-"""
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 
-VOLUME_PONTO = 0.20        # R$ por ponto do WIN, por contrato
-
+VOLUME_PONTO = 0.20
 
 @dataclass(frozen=True)
 class TradeDeSimulacao:
-    """Uma operação concluída, em pontos líquidos e em R."""
     sessao_id: str
     ordem_na_sessao: int
     pontos_liquidos: float
-    risco_pts: float        # distância do stop teórico no momento da entrada
-    # Preenchidos pelo runner quando disponíveis: o relatório de hipótese
-    # precisa do "porquê" de cada saída, não só do resultado.
+    risco_pts: float
     entrada: float = 0.0
     saida: float = 0.0
     direcao: int = 0
     motivo: str = ""
-    # Instantes da entrada e da saida. Sem eles nao da para saber QUANTO tempo
-    # a posicao durou — e a duracao e o dado que separou os dias ruins dos bons
-    # (medido: 55-57% dos trades duram <1 min nos dias negativos e 25% no dia
-    # positivo). Vem do `ts` do evento no replay, no fuso do dado (-03).
-    # Default None para nao invalidar trade gravado antes deste campo.
     ts_entrada: str | None = None
     ts_saida: str | None = None
 
@@ -58,20 +24,14 @@ class TradeDeSimulacao:
             return 0.0
         return self.pontos_liquidos / self.risco_pts
 
-
 @dataclass
 class LimitesDeRisco:
-    """Limites OBRIGATÓRIOS de sobrevivência (spec §3).
-
-    Configuráveis por experimento, mas não podem faltar — `PlanoDeExperimento`
-    recusa plano sem eles.
-    """
 
     capital_inicial: float
-    ruina_max: float = 0.01            # P(ruína) aceitável
-    drawdown_max: float = 0.20         # DD máximo tolerável (fração do capital)
-    folga_margem_min: float = 2.0      # patrimônio / margem requerida
-    margem_por_contrato: float = 12_000.0   # R$ (ordem de grandeza WIN)
+    ruina_max: float = 0.01
+    drawdown_max: float = 0.20
+    folga_margem_min: float = 2.0
+    margem_por_contrato: float = 12_000.0
     contratos_por_operacao: int = 1
 
     def __post_init__(self):
@@ -90,23 +50,13 @@ class LimitesDeRisco:
     def margem_requerida(self) -> float:
         return self.margem_por_contrato * self.contratos_por_operacao
 
-
 def _blocos(values: list, tamanho: int) -> list[list]:
     return [values[i:i + tamanho] for i in range(0, len(values), tamanho)
             if len(values[i:i + tamanho]) == tamanho]
 
-
 def reamostra_por_blocos(trades: list[TradeDeSimulacao], n_simulacoes: int,
                          rng, tamanho_bloco: int = 5,
                          modo: str = "operacao") -> list[list[TradeDeSimulacao]]:
-    """Gera sequências reamostradas preservando agrupamentos de perdas.
-
-    `modo="operacao"`: blocos contíguos de N operações, em qualquer sessão.
-    `modo="sessao"`  : blocos = sessões inteiras (preserva a curva do dia).
-
-    Em ambos, a ordem DENTRO do bloco é preservada. É isso que mantém as
-    sequências de perda que o bootstrap ingênuo destrói.
-    """
     if not trades:
         return []
     if modo == "sessao":
@@ -129,7 +79,6 @@ def reamostra_por_blocos(trades: list[TradeDeSimulacao], n_simulacoes: int,
         saida.append(seq[:len(trades)])
     return saida
 
-
 @dataclass
 class ResultadoMonteCarlo:
     n_simulacoes: int
@@ -147,16 +96,9 @@ class ResultadoMonteCarlo:
     amostra_suficiente: bool
     avisos: list[str] = field(default_factory=list)
 
-
 def simula(trades: list[TradeDeSimulacao], limites: LimitesDeRisco, rng,
            n_simulacoes: int = 2_000, tamanho_bloco: int = 5,
            modo: str = "operacao") -> ResultadoMonteCarlo:
-    """Roda o Monte Carlo e devolve as métricas de sobrevivência.
-
-    A métrica de folga de margem é medida por simulação como o MÍNIMO ao
-    longo do caminho: uma estratégia que só fica confortável no fim do dia
-    já teria sido liquidada de manhã.
-    """
     sequencias = reamostra_por_blocos(trades, n_simulacoes, rng, tamanho_bloco, modo)
     if not sequencias:
         return _vazio(n_simulacoes, avisos=["sem operações para simular"])
@@ -195,10 +137,10 @@ def simula(trades: list[TradeDeSimulacao], limites: LimitesDeRisco, rng,
             folga = patr / margem if margem > 0 else 0.0
             min_folga = min(min_folga, folga)
 
-            if patr <= capital * 0.5:          # ruína operacional
+            if patr <= capital * 0.5:
                 ruinas += 1
                 break
-            if folga < 1.0:                    # patrimônio < margem
+            if folga < 1.0:
                 margens += 1
                 break
 
@@ -227,29 +169,23 @@ def simula(trades: list[TradeDeSimulacao], limites: LimitesDeRisco, rng,
         avisos=avisos,
     )
 
-
 def _cvar(valores_ord: list[float], alpha: float) -> float:
-    """Média da cauda pior: média dos piores `alpha` da distribuição."""
     if not valores_ord:
         return 0.0
     n = max(1, int(len(valores_ord) * alpha))
     return sum(valores_ord[:n]) / n
 
-
 def _media(xs) -> float:
     return sum(xs) / len(xs) if xs else 0.0
-
 
 def _conta_blocos(trades, tamanho_bloco, modo) -> int:
     if modo == "sessao":
         return len({t.sessao_id for t in trades})
     return len(_blocos(trades, max(1, tamanho_bloco)))
 
-
 def _vazio(n, avisos) -> ResultadoMonteCarlo:
     return ResultadoMonteCarlo(n, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0,
                                0.0, 0.0, False, avisos)
-
 
 __all__ = ["TradeDeSimulacao", "LimitesDeRisco", "ResultadoMonteCarlo",
            "simula", "reamostra_por_blocos", "VOLUME_PONTO"]
