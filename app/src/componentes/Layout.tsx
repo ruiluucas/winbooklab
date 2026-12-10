@@ -4,8 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMercado, useMercadoComVersao } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
 import { useGrafico } from '../store/grafico';
-import { PainelPreco } from './PainelPreco';
-import { GrupoPainel, Painel as PainelRes, AlcaPainel } from './ui/resizable';
 import { Bookmap } from './Bookmap';
 import { LivroOfertas } from './LivroOfertas';
 import { Metricas } from './Metricas';
@@ -115,15 +113,9 @@ export function Layout({ config }: { config: ConfigApp }) {
         </div>
 
         {}
-        <GrupoPainel autoSave="wbl-preco-livro" className="min-h-0">
-          <PainelRes defaultSize="78" minSize="45">
-            <PainelPreco ativo={conectado} />
-          </PainelRes>
-          <AlcaPainel aria-label="Redimensionar preço e livro" />
-          <PainelRes defaultSize="22" minSize="14" maxSize="45">
-            <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
-          </PainelRes>
-        </GrupoPainel>
+        <div className="mx-auto w-full max-w-[420px] rounded-[10px] border border-panel-border bg-panel">
+          <LivroOfertas ladder={livro.ladder} mid={livro.mid} />
+        </div>
 
         <Painel>
           <div className="mb-2.5 flex items-center gap-2">
