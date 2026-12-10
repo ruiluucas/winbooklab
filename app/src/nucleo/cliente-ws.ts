@@ -94,12 +94,26 @@ export class ClienteWS {
       this.onLog('conectado em ' + this.url)
     }
 
+    // O WebSocket do navegador/Electron entrega binario como Blob por
+    // padrao. Sem isto, `e.data` nao e ArrayBuffer nem Uint8Array, cai no
+    // onMensagem(String(d)) -> JSON.parse('[object Blob]') -> "frame
+    // ilegivel do core" a cada push. Medido: 5 frames BIN, todos viravam
+    // ilegiveis.
+    try { ws.binaryType = 'arraybuffer' } catch { /* runtime sem a prop */ }
+
     ws.onmessage = (ev) => {
       this.recebidas++
       const d = ev.data
       if (typeof d === 'string') { this.onMensagem(d); return }
       if (d instanceof ArrayBuffer) { this.onBinario?.(d); return }
       if (d instanceof Uint8Array) { this.onBinario?.(d); return }
+      const BlobCtor = (globalThis as { Blob?: typeof Blob }).Blob
+      if (BlobCtor && d instanceof BlobCtor) {
+        d.arrayBuffer()
+          .then((buf) => this.onBinario?.(buf))
+          .catch(() => this.onLog('blob ilegivel do core'))
+        return
+      }
       this.onMensagem(String(d))
     }
 

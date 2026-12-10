@@ -8,6 +8,9 @@ export const WS_OPEN = 1
 
 export interface SocketMinimo {
   readyState: number
+  /** 'blob' (padrão do navegador) ou 'arraybuffer'. Sem setar para
+   *  arraybuffer, frame binário chega como Blob e vira "ilegível". */
+  binaryType?: string
   onopen: (() => void) | null
   onmessage: ((ev: { data: unknown }) => void) | null
   onerror: ((ev: unknown) => void) | null

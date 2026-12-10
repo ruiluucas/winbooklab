@@ -1,11 +1,14 @@
 
 
-import * as protobuf from 'protobufjs'
-import contratoJson from '../../../proto/winbook.json'
 import type * as T from './tipos'
+import { winbook } from './gerado/winbook'
 
-const root = protobuf.Root.fromJSON(contratoJson as protobuf.INamespace)
-const Envelope = root.lookupType('winbook.v1.Envelope')
+// Código GERADO de proto/winbook.proto por `pbjs -t static-module`.
+// Substitui `protobuf.Root.fromJSON(winbook.json)`, que usava `new Function`
+// e era bloqueado pela CSP (`script-src 'self'`): o app abria em branco com
+// "Evaluating a string as JavaScript violates Content Security Policy".
+// O static-module não gera código em runtime; só lê/escreve bytes.
+const Envelope = winbook.v1.Envelope
 
 export const VERSAO_SUPORTADA = 1
 
@@ -44,6 +47,26 @@ function optNum(v: unknown): number | null {
   if (v === null || v === undefined) return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
+}
+
+function ehColeta(v: unknown): T.EstadoWS['coleta'] {
+  if (!v || typeof v !== 'object') return null
+  const c = v as Record<string, unknown>
+  // Construtor protobuf põe os campos no protótipo: `'ticks' in c` é falso.
+  // O que vale é o valor — número > 0 em qualquer contador publicado.
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
+  const temDado = n(c.ticks) > 0 || n(c.snapshots) > 0
+    || n(c.n_tick) > 0 || n(c.n_snap) > 0
+    || n(c.rtt_p50_ms) > 0
+  return temDado ? (v as T.EstadoWS['coleta']) : null
+}
+
+function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
+  if (!v || typeof v !== 'object') return null
+  const a = v as Record<string, unknown>
+  const temDado = Number(a.linhas) > 0 || Number(a.mb) > 0
+    || (typeof a.caminho === 'string' && a.caminho.length > 0)
+  return temDado ? (v as T.EstadoWS['arquivo']) : null
 }
 
 function paraEstado(d: Record<string, unknown>): T.EstadoWS {
@@ -116,7 +139,7 @@ function paraEstado(d: Record<string, unknown>): T.EstadoWS {
       venda: Number(d.vol_agressivo_venda ?? 0),
     },
     volPorSegundo: vol,
-    coleta: (d.coleta ?? null) as T.EstadoWS['coleta'],
-    arquivo: (d.arquivo ?? null) as T.EstadoWS['arquivo'],
+    coleta: ehColeta(d.coleta),
+    arquivo: ehArquivo(d.arquivo),
   }
 }

@@ -1,15 +1,15 @@
 
 
 import { useEffect, useRef } from 'react';
-import { ClienteWS, PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
-import { urlComCodec, urlComToken } from '../nucleo/cliente-ws';
+import { PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
+import { ClienteTcp } from '../nucleo/cliente-tcp';
 import { envelope } from '../nucleo/contrato';
 import { decodificar } from '../nucleo/proto';
 import { useConexao, registrarSocket, despacharAck } from '../store/conexao';
 import { useStoreMercado } from '../store/mercado';
 import { derivarAnalise, limparAnalise } from '../store/analise';
 
-let cliente: ClienteWS | null = null;
+let cliente: ClienteTcp | null = null;
 
 function processar(texto: string): void {
   const c = useConexao.getState();
@@ -56,6 +56,19 @@ function processarBinario(buf: ArrayBuffer | Uint8Array): void {
 
 export function gapsDeSequenciaObservados(): number { return gapsDeSequencia; }
 
+const PORTA_TCP = 8766;
+
+function alvoTcp(url: string): { host: string; porta: number } {
+  try {
+    const u = new URL(url);
+    const porta = Number(u.port) || (u.protocol === 'wss:' ? 443 : PORTA_TCP);
+    // o WS antigo usava 8765; o TCP escuta em 8766
+    return { host: u.hostname || '127.0.0.1', porta: porta === 8765 ? PORTA_TCP : porta };
+  } catch {
+    return { host: '127.0.0.1', porta: PORTA_TCP };
+  }
+}
+
 export function conectar(url: string): void {
   cliente?.encerrar();
   const c = useConexao.getState();
@@ -66,17 +79,15 @@ export function conectar(url: string): void {
 
   c.registrarLog(`abrindo ${url}${token ? ' (com token)' : ' (sem token)'}`);
 
-  cliente = new ClienteWS(urlComCodec(urlComToken(url, token)), {
+  const { host, porta } = alvoTcp(url);
+  cliente = new ClienteTcp(host, porta, token ?? '', {
     politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
-    onMensagem: processar,
+    onTexto: processar,
     onBinario: processarBinario,
     onEstado: (e: EstadoConexao) => useConexao.getState().setEstado(e),
     onLog: (linha) => useConexao.getState().registrarLog(linha),
   });
-  registrarSocket(cliente.ws as WebSocket | null);
-  cliente.conectar();
-
-  registrarSocket(cliente.ws as WebSocket | null);
+  void cliente.conectar();
 }
 
 export function desconectar(): void {
@@ -87,7 +98,7 @@ export function desconectar(): void {
   useStoreMercado.getState().limpar();
 }
 
-export function clienteAtual(): ClienteWS | null {
+export function clienteAtual(): ClienteTcp | null {
   return cliente;
 }
 

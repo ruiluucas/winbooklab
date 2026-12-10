@@ -157,6 +157,16 @@ message Coleta {
   optional double cobertura = 6;
   optional uint32 lacunas = 7;
   optional double lacunas_s = 8;
+
+  // O painel de captura decide o veredito por estes campos: sem eles o
+  // cliente nao sabe distinguir "coletando" de "nada chegando".
+  optional bool tick_ok = 9;
+  optional bool book_ok = 10;
+  optional uint64 n_tick = 11;
+  optional uint64 n_snap = 12;
+  optional double idade_tick_s = 13;
+  optional double idade_book_s = 14;
+  optional uint64 reconexoes = 15;
 }
 
 message Arquivo {

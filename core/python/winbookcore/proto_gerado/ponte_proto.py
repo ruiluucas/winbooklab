@@ -121,11 +121,14 @@ def _preenche_infra(e: pb.Estado, d: dict) -> None:
 
 def _preenche_coleta(c: pb.Coleta, d: dict) -> None:
     for campo in ("rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "cobertura",
-                  "lacunas", "lacunas_s"):
+                  "lacunas", "lacunas_s", "tick_ok", "book_ok",
+                  "idade_tick_s", "idade_book_s", "reconexoes"):
         if campo in d and d[campo] is not None:
             setattr(c, campo, d[campo])
     c.ticks = int(d.get("ticks") or d.get("n_tick") or 0)
     c.snapshots = int(d.get("snapshots") or d.get("n_snap") or 0)
+    c.n_tick = int(d.get("n_tick") or 0)
+    c.n_snap = int(d.get("n_snap") or 0)
 
 def _preenche_arquivo(a: pb.Arquivo, d: dict) -> None:
     for campo in ("linhas", "mb", "caminho"):
