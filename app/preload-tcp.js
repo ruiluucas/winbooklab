@@ -55,7 +55,17 @@ function abrir(host, porta, token) {
       terminar(true, 'conectado');
     });
     s.on('error', (e) => terminar(false, String(e.message || e)));
-    s.on('close', () => terminar(false, 'fechado'));
+    s.on('close', () => {
+      // Depois de entregar a conexão, o close não muda a Promise: ele tem de
+      // avisar o renderer, que agenda a reconexão. Sem isto a tela fica
+      // parada com a última mid que chegou.
+      const eraAtual = sock === s
+      terminar(false, 'fechado')
+      if (eraAtual) {
+        sock = null
+        avisarFechou()
+      }
+    });
     s.setTimeout(5000, () => { s.destroy(); terminar(false, 'timeout'); });
   });
 }
@@ -81,6 +91,19 @@ function aoReceber(cb) {
   return () => { ouvintes.delete(cb) };
 }
 
+const ouvintesFechou = new Set();
+
+function aoFechar(cb) {
+  ouvintesFechou.add(cb);
+  return () => { ouvintesFechou.delete(cb) };
+}
+
+function avisarFechou() {
+  for (const cb of ouvintesFechou) {
+    try { cb() } catch { /* um ouvinte não derruba os outros */ }
+  }
+}
+
 function portaMensagens(_e, porta) {
   porta.onmessage = (ev) => {
     const d = ev.data;
@@ -94,7 +117,7 @@ function portaMensagens(_e, porta) {
 }
 
 ipcRenderer.on('tcp-porta', portaMensagens);
-contextBridge.exposeInMainWorld('tcp', { abrir, fechar, enviar, aoReceber, TIPO_ESTADO });
+contextBridge.exposeInMainWorld('tcp', { abrir, fechar, enviar, aoReceber, aoFechar, TIPO_ESTADO });
 
 contextBridge.exposeInMainWorld('tcpPorta', {
   pedir: () => new Promise((resolve) => {

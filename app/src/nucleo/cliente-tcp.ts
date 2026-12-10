@@ -13,6 +13,7 @@ export interface PonteTcp {
   fechar(): void
   enviar(obj: unknown): boolean
   aoReceber(cb: (f: { tipo: number; corpo: Uint8Array }) => void): () => void
+  aoFechar(cb: () => void): () => void
 }
 
 interface GlobalTcp {
@@ -44,6 +45,7 @@ export class ClienteTcp {
   declare recebidas: number
   declare enviadas: number
   declare private _soltar: (() => void) | null
+  declare private _soltarFechou: (() => void) | null
 
   constructor(host: string, porta: number, token: string, op: OpcoesTcp = {}) {
     this.host = host
@@ -83,11 +85,17 @@ export class ClienteTcp {
     }
 
     this._soltar?.()
-    this._soltar?.()
     this._soltar = ponte.aoReceber(({ tipo, corpo }) => {
       this.recebidas += 1
       if (tipo === 1) { this.onBinario?.(corpo); return }
       this.onTexto?.(DEC.decode(corpo))
+    })
+
+    this._soltarFechou?.()
+    this._soltarFechou = ponte.aoFechar(() => {
+      if (this.parado) return
+      this.onLog('conexao tcp caiu')
+      this.agendar()
     })
 
     this._muda('conectando')
@@ -124,6 +132,8 @@ export class ClienteTcp {
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
     this._soltar?.()
     this._soltar = null
+    this._soltarFechou?.()
+    this._soltarFechou = null
     this._ponte()?.fechar()
     this._muda('desconectado')
   }
