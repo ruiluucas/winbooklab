@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Teste de corrida: 6 subidas simultâneas devem gerar UMA ponte e UM MT5.
-# Nasceu do desastre de 07/12 (8 scopes -> 7 terminal64 -> captura perdida).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
@@ -8,7 +6,6 @@ echo "=== antes ==="
 pgrep -fc 'terminal64' || echo "terminal64: 0"
 echo "ponte up: $(ss -tln 2>/dev/null | grep -c ':18812 ' || true)"
 
-# derruba a ponte para o teste valer
 P=$(ss -tlnp 2>/dev/null | grep ':18812 ' | grep -o 'pid=[0-9]*' | cut -d= -f2 | head -1)
 [ -n "${P:-}" ] && kill -9 "$P" 2>/dev/null
 sleep 2

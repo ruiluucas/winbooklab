@@ -1,4 +1,3 @@
-# ---- Segredos / config local (PRIMEIRO: nada de .env versionado) ----
 .env
 .env.*
 !.env.example
@@ -6,8 +5,6 @@ vm.env
 *.pem
 *.key
 
-# ---- Node / Electron ----
-# sem barra final: pega tambem symlink (app/node_modules -> repo antigo)
 node_modules
 dist/
 build/
@@ -18,9 +15,9 @@ yarn-error.log*
 pnpm-debug.log*
 .npm/
 
-# ---- Python (core, venvs) ----
-.venv
+.venv*
 venv
+.n/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -28,15 +25,12 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# ---- Docker ----
-# volumes nomeados vivem no daemon, mas mounts locais e dumps ficam aqui
 .data/
 pgdata/
 mt5_config/
 docker-compose.override.yml
 *.dockerignore.bak
 
-# ---- Dados (nunca versionar: uma sessao inteira e ~800 MB) ----
 *.csv
 *.parquet
 *.feather
@@ -49,27 +43,20 @@ docker-compose.override.yml
 data/
 dados/
 
-# ---- Runtime ----
 logs/
 *.log
 *.pid
 .run/
 .tmp/
 
-# ---- Sistema / editor ----
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
 
-# ---- Vitest cache ----
 .vitest/
 
-# ---- perfil descartavel do smoke E2E ----
-# O smoke roda com --user-data-dir proprio para NAO escrever no perfil real do
-# app (~/.config/winbooklab-client). Sem isso ele gravava a porta efemera do
-# mock no localStorage do usuario e o app abria conectando em porta morta.
 .smoke-perfil/
 .rpytest/
 .rpytest-cache/

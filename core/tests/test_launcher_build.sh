@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# O launch.sh entrega o dist ATUALIZADO ao app?
-#
-# O DEFEITO (04/12/2026 — "não vejo nenhum ícone ainda")
-#   `app/launch.sh` garante o Electron instalado e abre a janela. Ele NUNCA
-#   builda o renderer. `app/dist/` está no `.gitignore` e o `main.js` serve
-#   esse `dist/` estático quando não está em modo dev.
-#
-#   Resultado: editei Titlebar/Titlebar.partes, os testes passaram, o commit
-#   foi feito — e o app abriu o bundle de 01/12. Nenhum erro, nenhum aviso:
-#   simplesmente o código velho. O usuário viu a UI antiga e disse, com razão,
-#   "não vejo nenhum ícone ainda".
-#
-# O QUE ESTE TESTE EXIGE
-#   Se algum fonte do renderer for MAIS NOVO que `dist/index.html`, o launcher
-#   tem de reconstruir antes de abrir — ou o operador fica olhando código
-#   velho sem saber.
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

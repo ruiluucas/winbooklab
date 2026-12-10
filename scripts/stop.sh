@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Derruba o stack do winbooklab.
-#
-# Ordem inversa da subida: Electron (host) -> core -> db/mt5.
-# Os volumes (mt5_config, pgdata) sao PRESERVADOS: `down` remove containers e
-# rede, nao dados. Para apagar os dados tambem: docker compose down -v.
-#
-# Uso:
-#   ./scripts/stop.sh          derruba app e stack
-#   ./scripts/stop.sh --app    derruba so o Electron (stack continua)
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,18 +17,6 @@ ok()    { printf '  \033[32m[ok]\033[0m %s\n' "$*"; }
 falha() { printf '  \033[31m[!!]\033[0m %s\n' "$*"; }
 info()  { printf '  \033[36m[..]\033[0m %s\n' "$*"; }
 
-# Electron abre filhos; encerrar so o bun deixa o renderer orfao.
-#
-# MATCH RESTRITO (02/12/2026)
-#   O padrao era `electron .*winbooklab`, que casa com QUALQUER linha de comando
-#   contendo as duas palavras — inclusive o proprio shell que chamava este
-#   script (`cd .../winbooklab && ./scripts/stop.sh`), que era morto junto.
-#   Sintoma: rodar stop.sh derrubava o terminal do operador.
-#
-#   Agora casa so com o BINARIO do Electron no node_modules do projeto:
-#     <raiz>/node_modules/electron/dist/electron
-#   Ancora no inicio do caminho e `dist/electron` no fim, sem curinga que
-#   atravesse argumentos. A raiz vem de $RAIZ (o script ja a calcula).
 mata_electron() {
   local padrao="${RAIZ}/node_modules/electron/dist/electron"
   pgrep -f -- "$padrao" >/dev/null 2>&1 || return 1
@@ -61,8 +40,6 @@ if [ "$SO_APP" = 1 ]; then
   exit 0
 fi
 
-# `docker compose ps` sem -a so mostra Running; container em estado `created`
-# (up que falhou) ficaria de fora e o stop mentiria "ja estava parado".
 if ! docker compose ps -a --format '{{.Name}}' 2>/dev/null | grep -q .; then
   ok "stack docker ja estava parado"
 else

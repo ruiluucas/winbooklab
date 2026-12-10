@@ -281,7 +281,6 @@ CREATE TABLE IF NOT EXISTS cobertura (
     versao        text                     -- hash do coletor que gravou
 );
 
-
 -- ---------------------------------------------------------- compressao ----
 -- NATIVA DO TIMESCALEDB. Sem isto o banco cresce sem teto: `book` já estava
 -- em 3,37 M linhas com 4 pregoes, ~840 mil/dia (25 M em 30 dias).

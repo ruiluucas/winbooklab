@@ -1,21 +1,8 @@
 #!/usr/bin/env bash
-# Migra os dados capturados no Postgres antigo para o banco do container.
-#
-# Por que existe: entre 16 e 18/11 foram capturadas 5,7M linhas no banco local
-# (`mercado-db`, porta 5434). Recapturar é impossível — o mercado não repete.
-# Este script move o histórico para o banco que o `docker compose` usa.
-#
-# Uso:
-#   ./scripts/migra-dados.sh                 # copia tudo
-#   ./scripts/migra-dados.sh --desde 2026-11-18   # só de uma data em diante
-#
-# É idempotente na prática: cada tabela é copiada por faixa de data, e a
-# primeira coisa que faz é remover o que já existe naquele intervalo. Rodar
-# duas vezes não duplica.
 set -euo pipefail
 
-ORIGEM="${ORIGEM:-mercado-db}"          # container antigo
-DESTINO="${DESTINO:-wbl-db}"            # container do compose
+ORIGEM="${ORIGEM:-mercado-db}"
+DESTINO="${DESTINO:-wbl-db}"
 DESDE="${1:-}"
 if [[ "${1:-}" == "--desde" ]]; then DESDE="${2:-}"; fi
 DESDE="${DESDE:-1970-01-01}"
@@ -33,12 +20,9 @@ echo "== migrando dados desde $DESDE =="
 echo "   origem:  $ORIGEM"
 echo "   destino: $DESTINO"
 
-# Ordem importa: book_delta_v2 e derivado, mas nao depende de FK, entao a
-# ordem aqui e so para o log ficar legivel.
 for TABELA in book tick book_delta_v2; do
   echo
   echo "--- $TABELA"
-  # 1. conta o que existe na origem
   N=$(docker exec "$ORIGEM" psql -U postgres -d mercado -t -A \
         -c "SELECT count(*) FROM $TABELA WHERE ts >= '$DESDE'" | tr -d ' \n')
   if [[ -z "$N" || "$N" == "0" ]]; then
@@ -47,10 +31,6 @@ for TABELA in book tick book_delta_v2; do
   fi
   echo "    $N linhas na origem"
 
-  # 2. dump comprimido da faixa.
-  # t_recv_ns existe no schema novo mas NAO no banco antigo: o dump precisa
-  # emitir NULL explicito, senao o COPY recebe menos colunas que a tabela
-  # (COPY csv omite nulos à direita).
   case "$TABELA" in
     tick) COLS="ts,symbol,time_msc,bid,ask,last,volume,lado_inferido,NULL::bigint" ;;
     *)    COLS="*" ;;
@@ -61,7 +41,6 @@ for TABELA in book tick book_delta_v2; do
   TAM=$(du -h "$TMP/$TABELA.csv.gz" | cut -f1)
   echo "    dump: $TAM"
 
-  # 3. apaga a faixa no destino (idempotencia) e copia
   docker exec "$DESTINO" psql -U postgres -d mercado \
     -c "DELETE FROM $TABELA WHERE ts >= '$DESDE'" >/dev/null
 
@@ -69,7 +48,6 @@ for TABELA in book tick book_delta_v2; do
     | docker exec -i "$DESTINO" psql -U postgres -d mercado \
         -c "\copy $TABELA FROM STDIN WITH (FORMAT csv)"
 
-  # 4. confere
   M=$(docker exec "$DESTINO" psql -U postgres -d mercado -t -A \
         -c "SELECT count(*) FROM $TABELA WHERE ts >= '$DESDE'" | tr -d ' \n')
   [[ "$M" == "$N" ]] || erro "$TABELA: origem tem $N, destino tem $M"
