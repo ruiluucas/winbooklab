@@ -26,8 +26,8 @@ services:
 
   core:
     build:
-      context: ./core
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: core/Dockerfile
     container_name: wbl-core
     restart: "no"
     stop_grace_period: 15s

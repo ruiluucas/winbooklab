@@ -13,3 +13,7 @@ venv
 logs
 out
 .run
+node_modules
+.venv*
+app
+backups

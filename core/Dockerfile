@@ -14,9 +14,9 @@ RUN apt-get update \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY python ./python
-COPY main.py ./main.py
-COPY sql ./sql
+COPY core/python ./python
+COPY core/main.py ./main.py
+COPY core/sql ./sql
 
 EXPOSE 8765
 
