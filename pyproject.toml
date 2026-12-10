@@ -11,3 +11,12 @@ select = ["PLR0915", "PLR0913", "PLR0912"]
 max-statements = 60
 max-args = 10
 max-branches = 12
+
+[tool.rpytest]
+testpaths = ["core", "research", "app/tests"]
+workers = "4"
+markers = [
+    "integracao: usa a ponte MT5 real; exige o core parado",
+    "lento: consome tempo por espera ou laco O(n^2)",
+]
+
