@@ -22,5 +22,18 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [react(), tailwindcss(), copiaReplay()],
   server: { port: 5173, strictPort: true },
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'es2022',
+    rolldownOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes('node_modules/lightweight-charts')) return 'lightweight-charts';
+          if (id.includes('node_modules/@radix-ui/')) return 'radix';
+          return undefined;
+        },
+      },
+    },
+  },
 });

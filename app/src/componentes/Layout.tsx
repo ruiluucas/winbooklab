@@ -34,6 +34,7 @@ const selLivro = (s: MercadoState) => ({
   mid: s.atual ? s.atual.mid : null,
 });
 const selBookmap = (s: MercadoState) => s.colunas;
+const selMicro = (s: MercadoState) => s.atual?.microestrutura ?? null;
 const selMetricas = (s: MercadoState) => {
   const e = s.atual;
   return e ? {
@@ -72,7 +73,7 @@ export function Layout({ config }: { config: ConfigApp }) {
   const trades = useMercado('ladder', selTrades);
   const log = useConexao((s) => s.log);
 
-  const micro = useMercado('status', (s) => s.atual?.microestrutura ?? null);
+  const micro = useMercado('status', selMicro);
   const [faixaPreco, setFaixaPreco] = useState<{ pMin: number; pMax: number; altura: number } | null>(null);
   const [larguraBookmap, setLarguraBookmap] = useState(0);
   const caixaBookmap = useRef<HTMLDivElement | null>(null);

@@ -7,9 +7,12 @@ import { temVolumeDesenhavel } from './PainelPreco.partes';
 import { useChart } from '../hooks/useChart';
 import { useMercadoComVersao } from '../hooks/useMercado';
 import { useGrafico, type Timeframe } from '../store/grafico';
+import type { MercadoState } from '../store/mercado';
 import { useHistorico } from '../hooks/useHistorico';
 import { enviar, registrarAck, useConexao } from '../store/conexao';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+
+const selCandles = (s: MercadoState) => s.analise?.candles ?? [];
 
 const TFS: readonly Timeframe[] = [
   { min: 10, bucket: 15, rotulo: '15s' },
@@ -26,7 +29,7 @@ export function PainelPreco({ ativo }: { ativo: boolean }) {
   const trocar = useGrafico((s) => s.trocar);
 
   const { valor: aoVivoBruto, versao: versaoGrafico } =
-    useMercadoComVersao('grafico', (s) => s.analise?.candles ?? []);
+    useMercadoComVersao('grafico', selCandles);
   const aoVivo = aoVivoBruto as typeof aoVivoBruto;
 
   const conectado = useConexao((s) => s.estado === 'conectado');

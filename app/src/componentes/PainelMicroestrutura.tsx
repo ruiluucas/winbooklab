@@ -2,6 +2,12 @@
 
 import { useMercado } from '../hooks/useMercado';
 import type { Microestrutura } from '../nucleo/tipos';
+import type { MercadoState } from '../store/mercado';
+
+const selMicroPainel = (s: MercadoState) => ({
+  m: s.atual?.microestrutura ?? null,
+  mid: s.atual?.mid ?? null,
+});
 
 const TICK = 5;
 
@@ -23,10 +29,7 @@ function corOfi(v: number): string {
 
 export function PainelMicroestrutura() {
 
-  const dados = useMercado('status', (s) => ({
-    m: s.atual?.microestrutura ?? null,
-    mid: s.atual?.mid ?? null,
-  }));
+  const dados = useMercado('status', selMicroPainel);
   const m = dados.m;
   const mid = dados.mid;
 

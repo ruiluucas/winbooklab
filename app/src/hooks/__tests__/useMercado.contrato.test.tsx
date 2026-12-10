@@ -116,4 +116,37 @@ describe('useMercadoComVersao — contrato de atualização', () => {
 
     expect(entregas, 'o throttle de cadencia foi perdido').toBeLessThanOrEqual(1);
   });
+
+  it('seletor que monta objeto NAO remonta quando os valores sao iguais', async () => {
+    const sel = (s: { atual: unknown }) => ({ a: 1, b: s.atual });
+    useStoreMercado.setState({
+      atual: 'X' as never,
+      versao: { ...useStoreMercado.getState().versao, status: 200 },
+    });
+
+    const fatias: unknown[] = [];
+    function Sonda() {
+      fatias.push(useMercadoComVersao('status', sel as never));
+      return null;
+    }
+
+    render(<Sonda />);
+    const antes = fatias[fatias.length - 1];
+
+    await act(async () => {
+      useStoreMercado.setState({
+        versao: { ...useStoreMercado.getState().versao, status: 201 },
+        ultimoFrame: {} as never,
+      });
+      await new Promise((r) => setTimeout(r, CADENCIA_MS.status + 50));
+    });
+
+    const depois = fatias[fatias.length - 1] as { valor: unknown; versao: number };
+    const antesF = antes as { valor: unknown; versao: number };
+    expect(
+      depois.valor,
+      'objeto novo com os mesmos valores trocou a referencia do valor — falta shallow compare',
+    ).toBe(antesF.valor);
+    expect(depois.versao).toBeGreaterThan(antesF.versao);
+  });
 });

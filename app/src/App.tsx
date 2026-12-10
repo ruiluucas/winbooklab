@@ -14,6 +14,7 @@ import { useGrafico } from './store/grafico';
 
 const CHAVE = 'winbooklab.cfg2';
 const CHAVE_MODO = 'winbooklab.modo';
+const CFG_VERSAO = 2;
 
 type Modo = 'ao-vivo' | 'replay';
 
@@ -29,8 +30,15 @@ function urlUtil(ws: string): boolean {
 
 function carregarConfig(): ConfigApp {
   try {
-    const salvo = JSON.parse(localStorage.getItem(CHAVE) || '{}') as Partial<ConfigApp>;
+    const bruto = localStorage.getItem(CHAVE);
+    if (!bruto) return { ...CONFIG_PADRAO };
+    const salvo = JSON.parse(bruto) as Partial<ConfigApp> & { v?: number };
+    if (salvo.v !== CFG_VERSAO) {
+      localStorage.removeItem(CHAVE);
+      return { ...CONFIG_PADRAO };
+    }
     const cfg = { ...CONFIG_PADRAO, ...salvo };
+    delete (cfg as { v?: number }).v;
 
     if (!urlUtil(cfg.ws)) cfg.ws = CONFIG_PADRAO.ws;
     return cfg;
@@ -81,7 +89,7 @@ export default function App() {
 
   const salvar = useCallback((novo: ConfigApp) => {
     setConfig(novo);
-    try { localStorage.setItem(CHAVE, JSON.stringify(novo)); } catch {  }
+    try { localStorage.setItem(CHAVE, JSON.stringify({ ...novo, v: CFG_VERSAO })); } catch {  }
     const [, bucket] = novo.tf.split(':').map(Number);
     const rotulo = bucket === 15 ? '15s' : bucket === 300 ? '5 min' : '1 min';
     trocar({ min: Number(novo.tf.split(':')[0]), bucket, rotulo });

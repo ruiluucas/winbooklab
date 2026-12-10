@@ -2,6 +2,13 @@
 
 import { useMercado } from '../hooks/useMercado';
 import type { Arquivo, Coleta } from '../nucleo/tipos';
+import type { MercadoState } from '../store/mercado';
+
+const selCaptura = (s: MercadoState) => ({
+  c: s.atual?.coleta ?? null,
+  a: s.atual?.arquivo ?? null,
+  semDadoS: s.atual?.semDadoS ?? null,
+});
 
 const fmtN = (v: number | null | undefined) =>
   v === null || v === undefined ? '--' : Math.round(v).toLocaleString('pt-BR');
@@ -78,11 +85,7 @@ function veredito(c: Coleta, a: Arquivo | null): { txt: string; saude: Saude } {
 }
 
 export function PainelCaptura() {
-  const dados = useMercado('status', (s) => ({
-    c: s.atual?.coleta ?? null,
-    a: s.atual?.arquivo ?? null,
-    semDadoS: s.atual?.semDadoS ?? null,
-  }));
+  const dados = useMercado('status', selCaptura);
   const c = dados.c;
   const a = dados.a;
 
