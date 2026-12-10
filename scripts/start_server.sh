@@ -10,10 +10,13 @@ PORTA="${1:-18812}"
 BIND="${WBL_PONTE_BIND:-127.0.0.1}"
 mkdir -p "$RAIZ/logs"
 
-PYTHON_GUARDA="$RAIZ/.venv-audit/bin/python"
+PYTHON_GUARDA="$RAIZ/.venv/bin/python"
 [ -x "$PYTHON_GUARDA" ] || PYTHON_GUARDA="python3"
 GATE=(-m winbookcore.mt5_unico)
-export PYTHONPATH="$RAIZ/core/python${PYTHONPATH:+:$PYTHONPATH}"
+# O patch de IAT da IPC do MT5 mora em $WINPY. Sem ele no PYTHONPATH, o
+# bridge/server.py cai no `except ImportError` e initialize() espera 30 s
+# antes de estourar timeout de IPC no Wine.
+export PYTHONPATH="$RAIZ/core/python:$WINPY${PYTHONPATH:+:$PYTHONPATH}"
 
 if [ "$PORTA" = "--status" ]; then
   if ss -ltn 2>/dev/null | rg -q ':18812 '; then echo "ponte: ativa (:18812)"; else echo "ponte: parada"; fi

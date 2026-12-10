@@ -53,6 +53,8 @@ class ClienteMT5:
         self._conn = None
         self._mt5 = None
         self._conv_fn = None
+        self._sock = None
+        self._stream = None
         self._lock = threading.Lock()
         self.ultimo_erro = None
         self.ultimo_rtt_ns = 0
@@ -75,11 +77,15 @@ class ClienteMT5:
         from rpyc.core.stream import SocketStream
         from rpyc.utils.factory import connect_stream
 
+        stream = None
         try:
             sock = socket.create_connection(
                 (self.host, self.port), timeout=5)
+            stream = SocketStream(sock)
+            self._sock = sock
+            self._stream = stream
             conn = connect_stream(
-                SocketStream(sock),
+                stream,
                 config={
                     "sync_request_timeout": TIMEOUT_HANDSHAKE_S,
                     "allow_exposed_attrs": True,
@@ -113,8 +119,10 @@ class ClienteMT5:
                     if self.com_book:
                         mt5.market_book_add(self.simbolo)
         except ErroPonte:
+            self._fecha_quieto()
             raise
         except Exception as e:  # noqa: BLE001
+            self._fecha_quieto()
             raise ErroPonte(f"conexao {self.host}:{self.port}: {e}") from e
 
         try:
@@ -158,25 +166,38 @@ class ClienteMT5:
 
         conn = getattr(self, "_conn", None)
         if conn is not None:
-            for metodo in ("close",):
-                try:
-                    fn = getattr(conn, metodo, None)
-                    if callable(fn):
-                        fn()
-                except Exception:  # noqa: BLE001
-                    pass
             try:
-                stream = getattr(conn, "_channel", None)
-                if stream is not None:
-                    s = getattr(stream, "stream", None)
-                    if s is not None:
-                        s.close()
+                fn = getattr(conn, "close", None)
+                if callable(fn):
+                    fn()
+            except Exception:  # noqa: BLE001
+                pass
+
+        # O socket CRU é a garantia: se conn.close() falhar (ou se a conexão
+        # nunca chegou a ser atribuída a self._conn), o fd vaza e a ponte
+        # acumula conexões zumbis que seguram o market_book_add. Medido:
+        # 16 abertas, 0 encerradas, e o book cai depois do 2º cliente.
+        sock = getattr(self, "_sock", None)
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+        # O rpyc guarda o stream separado do socket. Se connect_stream
+        # estourou antes de devolver `conn`, o stream segue dono do fd.
+        stream = getattr(self, "_stream", None)
+        if stream is not None:
+            try:
+                stream.close()
             except Exception:  # noqa: BLE001
                 pass
 
         self._conn = None
         self._mt5 = None
         self._conv_fn = None
+        self._sock = None
+        self._stream = None
 
     def fechar(self):
         with self._lock:
