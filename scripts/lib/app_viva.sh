@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# "O app está no ar?" numa definição só, usada por winbooklab.sh e stop.sh.
-#
-# O binário é sempre <raiz>/node_modules/electron/dist/electron, mas o argv
-# varia com a forma do launch. O que é estável é o `comm` (electron) e o fato de
-# o processo principal não ter --type= (zygote/gpu/renderer têm).
-#
-# A versão anterior checava `pgrep -x electron`: o .bin/electron é wrapper de
-# node, então o comm nunca é "electron" na primeira checagem e o lançador
-# concluía "já está aberto" e saía sem abrir nada.
+# O app está no ar? O comm estável é `electron`; o principal não tem --type=
+# (zygote/gpu/renderer têm). `pgrep -x electron` não serve: .bin/electron é
+# wrapper de node.
 
 WBL_BIN="node_modules/electron/dist/electron"
 

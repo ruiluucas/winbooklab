@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Preflight da coleta: verifica cada dependencia ANTES de subir o stack.
-# Nao sobe nada. Sai com 1 se algo que impede a coleta estiver faltando.
-#
-# Por que existe: subir o stack com a ponte quebrada deixa o core unhealthy
-# e a sessao do pregao comeca perdida — o mercado nao espera.
+# Preflight da coleta: verifica dependências antes de subir o stack. Não sobe
+# nada; sai 1 se algo que impede a coleta estiver faltando — subir com a ponte
+# quebrada queima o começo do pregão.
 
 set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -4,8 +4,7 @@ set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ" || exit 1
 DIR_LOG="$RAIZ/logs"
-# CANAL CORE->APP (10/12/2026): /dev/shm por default, WebSocket só em `ws`.
-# O antigo TCP 8766 saiu; esta variável só vale quando WBL_CANAL=ws.
+# /dev/shm por default; WebSocket só com WBL_CANAL=ws.
 CANAL="${WBL_CANAL:-shm}"
 WS_PORT="${WBL_WS_PORT:-8765}"
 SHM_NOME="${WBL_SHM:-winbooklab}"
@@ -27,10 +26,9 @@ info()  { printf '  \033[36m[..]\033[0m %s\n' "$*"; }
 
 porta_escutando() { ss -lnt 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1$"; }
 
-# O ELECTRON EM container/host precisa do mesmo /dev/shm do core. Sem isto,
-# o app abre com `--shm-size` default (64 MB) e cria o `.cmd`/`.rsp` num
-# tmpfs DIFERENTE do `/dev/shm/winbooklab` que o core lê — e os dois nunca
-# se enxergam, sem erro nenhum de um lado só.
+# O Electron no host precisa do mesmo /dev/shm do core: com o `--shm-size`
+# default (64 MB) ele cria o .cmd/.rsp num tmpfs diferente e ninguém enxerga
+# ninguém, sem erro visível.
 CANAL_MONTA_SHM=()
 if [ "${WBL_CANAL:-shm}" != "ws" ] && [ -d "/dev/shm" ]; then
   CANAL_MONTA_SHM=(--shm-size=256m)

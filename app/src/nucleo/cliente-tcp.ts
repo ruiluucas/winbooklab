@@ -1,28 +1,5 @@
-/** Cliente do canal core -> app, agora via /dev/shm (ponte `window.tcp`).
- *
- * SUBSTITUI o cliente TCP (10/12/2026). A superfície é a mesma — `conectar`,
- * `enviar`, `encerrar`, `estado` — para o resto do app não mudar. O que muda
- * é o transporte:
- *
- *   antes  socket 127.0.0.1:8766, framing [u32 tamanho][u8 tipo][corpo]
- *   agora  /dev/shm/<nome>,       anel de slots no mesmo corpo protobuf
- *
- * POR QUE O NOME DA PONTE NÃO MUDOU
- *   O preload expõe `window.tcp` como fachada do canal SHM (mesmos métodos
- *   `abrir/enviar/fechar`). Renomear custaria mudar este arquivo, os testes
- *   dele e quem o instancia, sem ganho de comportamento. Um nome, um canal.
- *
- * O QUE O SOCKET TINHA E A SHM NÃO TEM
- *   `close` avisava a queda e `agendar()` reagendava. A SHM não avisa:
- *   arquivo ausente é o sinal, e `abrir()` devolve `ok:false` com a mensagem
- *   do `LeitorSHM` ("arquivo ausente"). Não há erro de socket a traduzir —
- *   só `shm indisponivel: <motivo>`, que é exatamente o que aconteceu.
- *
- * HISTÓRICO É DO CORE, NÃO DO ARQUIVO
- *   Se o core reinicia, o arquivo é recriado e a `seq` volta a 1. O
- *   `LeitorSHM` trata (`seqGlobal < ultimaSeq` → zera o contador e relê do
- *   início). Aqui não há nada a fazer: o anel entrega o frame mais recente,
- *   e a tela é redesenho — não replay.
+/** Cliente do canal core -> app via /dev/shm (fachada `window.tcp`).
+ *  Host/porta ficam na assinatura porque o preload os aceita e ignora.
  */
 
 import type { EstadoConexao } from './politica'

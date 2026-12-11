@@ -14,8 +14,7 @@ import { useGrafico } from './store/grafico';
 
 const CHAVE = 'winbooklab.cfg2';
 const CHAVE_MODO = 'winbooklab.modo';
-/** v3 (11/12/2026): `ws` saiu da config — o canal é `/dev/shm`, não um
- *  endereço. A versão sobe para descartar o que foi salvo em v2. */
+/** v3: descarta a config v2, que tinha `ws`. */
 const CFG_VERSAO = 3;
 
 type Modo = 'ao-vivo' | 'replay';

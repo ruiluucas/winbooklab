@@ -64,7 +64,7 @@ export function gapsDeSequenciaObservados(): number { return gapsDeSequencia; }
  */
 const PORTA_LEGADO = 0;
 
-/** Rótulo que aparece no log e no modal. Não é endereço: é o canal. */
+/** Rótulo do log e do modal. */
 export const ROTULO_CANAL = 'canal: /dev/shm';
 
 export function conectar(): void {

@@ -1,16 +1,7 @@
 #!/usr/bin/env bash
-# Gera o código do protobuf para OS DOIS lados, com versões pinadas.
-#
-# Por que pinar: o `pbjs` do protobufjs-cli atual emite `decode(reader, length,
-# error, long)` com `this.ctor` — formato que o runtime 7.6.6 instalado no app
-# não decodifica (`this.ctor is not a constructor`). O JS em uso foi gerado com
-# protobufjs 6.x; regenerar com o CLI 7 quebra o decode em silêncio.
-#
-# Regenerar só quando mudar proto/winbook.proto, e sempre pelos dois lados:
-#   - TS (app):  pbjs 6.x static-module + pbts
-#   - PY (core): grpc_tools.protoc; a checagem de runtime_version do gencode é
-#     removida porque o venv local (6.33.6) é mais antigo que o gencode (7.x) e
-#     o container roda 7.x — o arquivo carrega nos dois.
+# Gera o protobuf dos dois lados. Pinar o CLI: o 2.7.1 emite `this.ctor`,
+# que o runtime do app não decodifica. Regenerar só quando mudar o .proto,
+# pelos dois lados: pbjs 2.0.0 + pbts (TS) e grpc_tools.protoc (PY).
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,10 +21,8 @@ fi
   -o "$SAIDA_JS" proto/winbook.proto
 "$CLI_DIR/node_modules/.bin/pbts" -o "$SAIDA_DTS" "$SAIDA_JS"
 
-# O pacote protobufjs é CommonJS: `import * as` no ESM devolve só `default`,
-# e o código gerado lê `$protobuf.Reader`/`$protobuf.roots` e morre em
-# "Cannot read properties of undefined (reading 'default')". Troca o import
-# por namespace explícito sem editar o gerado à mão a cada regeração.
+# protobufjs é CommonJS: `import * as` no ESM devolve só `default`, e o gerado
+# morre em "reading 'default'". Normaliza para não editar o gerado à mão.
 python3 - "$SAIDA_JS" <<'PY_PATCH'
 import sys
 p = sys.argv[1]

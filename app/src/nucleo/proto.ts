@@ -3,11 +3,8 @@
 import type * as T from './tipos'
 import { winbook } from './gerado/winbook'
 
-// Código GERADO de proto/winbook.proto por `pbjs -t static-module`.
-// Substitui `protobuf.Root.fromJSON(winbook.json)`, que usava `new Function`
-// e era bloqueado pela CSP (`script-src 'self'`): o app abria em branco com
-// "Evaluating a string as JavaScript violates Content Security Policy".
-// O static-module não gera código em runtime; só lê/escreve bytes.
+// Código gerado de proto/winbook.proto (static-module, sem eval: a CSP
+// `script-src 'self'` bloqueia `new Function`).
 const Envelope = winbook.v1.Envelope
 
 export const VERSAO_SUPORTADA = 1
@@ -144,12 +141,8 @@ function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
 }
 
 function ehMicro(v: unknown): T.EstadoWS['microestrutura'] {
-  // O percurso dict -> proto -> dict do core devolve o objeto sem `microestrutura`:
-  // `_preenche_micro` repassa as chaves do rastreador (`delta_total`, `ofi_1s`,
-  // `ofi_5s`) para campos do proto que têm outro nome (`delta`, `ofi`), e o
-  // `estado_para_dict` nem lê o campo. Resultado medido: o frame chega com
-  // `poc`/`vah`/`val`/`microprice`/`book_skew` e tudo o mais zerado.
-  // Traduzir o que veio é mais barato e menos arriscado do que mudar o schema.
+  // O percurso dict -> proto -> dict do core chega com `delta`/`ofi` zerados e
+  // sem poc_d1; aceita os dois nomes de campo e devolve só o que veio.
   if (!v || typeof v !== 'object') return null
   const m = v as Record<string, unknown>
   const daLeitura = (k: string): number | null => optNum(campo(m, k))

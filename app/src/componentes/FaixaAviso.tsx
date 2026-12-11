@@ -18,8 +18,7 @@ export function derivarAviso(
   conexao: string,
   ponte: boolean,
   ponteErro: string | null,
-  /** Mantido por compatibilidade com os chamadores/testes: a mensagem de
-   *  desconexão não cita mais endereço, porque o canal não é uma porta. */
+  /** `_url` fica por compatibilidade; não é citado. */
   _url = '',
   semDadoS: number | null = null,
 ): Aviso {
