@@ -157,6 +157,9 @@ describe('compatibilidade', () => {
   test('sem arquivo mas com coleta ainda mostra os contadores', () => {
     montar(COLETA_OK, null);
     expect(screen.getByTestId('captura-tick').textContent).toBe('987');
-    expect(screen.getByTestId('captura-gravado').textContent).toBe('0');
+    // Sem gravador publicado ("--") é honesto: zero seria mentira — o painel
+    // não sabe se gravou 0 ou se ninguém informou.
+    expect(screen.getByTestId('captura-gravado').textContent).toBe('--');
+    expect(screen.getByTestId('captura-buffer').textContent).toBe('--');
   });
 });

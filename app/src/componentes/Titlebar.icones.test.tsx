@@ -10,7 +10,7 @@ vi.mock('../hooks/useMercado', () => ({
 
 vi.mock('../store/conexao', () => ({
   useConexao: (sel: (s: { estado: string; url: string }) => unknown) =>
-    sel({ estado: 'conectado', url: 'ws://127.0.0.1:8765' }),
+    sel({ estado: 'conectado', url: 'canal: /dev/shm' }),
 }));
 
 vi.mock('../ipc/janela', () => ({

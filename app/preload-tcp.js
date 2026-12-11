@@ -66,6 +66,18 @@ function fecharShm() {
   if (shm) { shm.fechar(); shm = null; }
 }
 
+/** Fecha o canal por inteiro anunciando a queda.
+ *
+ *  `shm.fechar()` só mata o intervalo de sondagem: o renderer continua achando
+ *  que está conectado (o estado nunca muda para "desconectado") e a faixa de
+ *  aviso nunca aparece. Aqui a queda é anunciada, e o renderer reagenda a
+ *  abertura — o mesmo contrato que o socket tinha. */
+function fecharShmAnunciando() {
+  const tinha = shm !== null;
+  fecharShm();
+  if (tinha) avisarFechou();
+}
+
 function statsShm() {
   return shm ? shm.stats() : { aberta: false };
 }
@@ -168,9 +180,20 @@ contextBridge.exposeInMainWorld('tcp', {
   abrir: async () => {
     const s = abrirShm();
     if (s.ok) abrirComando();
+    // O SMOKE PRECISA LER O QUE CHEGOU À PONTE (10/12/2026)
+    //   Antes o smoke provava o canal pelo mock WebSocket. Com SHM não há
+    //   mock possível: o canal é o arquivo. Isto publica a contagem e o
+    //   último estado de abertura para o smoke distinguir "ponte ausente"
+    //   de "ponte presente e sem frame".
+    globalThis.__wblPonte = {
+      aberta: s.ok,
+      msg: s.msg,
+      frames: 0,
+      ultimo: Date.now(),
+    };
     return s;
   },
-  fechar: () => { fecharShm(); fecharComando(); },
+  fechar: () => { fecharShmAnunciando(); fecharComando(); },
   enviar,
   aoReceber,
   aoFechar,
@@ -179,7 +202,7 @@ contextBridge.exposeInMainWorld('tcp', {
 
 contextBridge.exposeInMainWorld('shm', {
   abrir: abrirShm,
-  fechar: fecharShm,
+  fechar: fecharShmAnunciando,
   stats: statsShm,
   abrirComando,
   fecharComando,
@@ -192,14 +215,20 @@ contextBridge.exposeInMainWorld('tcpPorta', {
   }),
 });
 
-contextBridge.exposeInMainWorld('__WBL_WS_TOKEN__',
-  (process.env.WBL_WS_TOKEN || '').trim());
-
 contextBridge.exposeInMainWorld('win', {
   min: () => ipcRenderer.send('win-min'),
   max: () => ipcRenderer.send('win-max'),
   close: () => ipcRenderer.send('win-close'),
   fecharCom: (modo) => ipcRenderer.send('win-close', modo),
+
+  // Fecha com limpeza esperada, sem depender do before-quit: só fecha a
+  // janela depois que o derrubar terminou (ou estourou), para o usuário ver
+  // o resultado que importa — container e MT5 fora do ar.
+  fecharTudo: async () => {
+    const r = await ipcRenderer.invoke('stack-fechar-tudo');
+    ipcRenderer.send('win-close', 'tudo');
+    return r;
+  },
   isMax: () => ipcRenderer.invoke('win-is-max'),
   onState: (cb) => {
     const h = (_e, v) => cb(v);

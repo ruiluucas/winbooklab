@@ -34,6 +34,30 @@ describe('contrato (paridade com nucleo.test.js)', () => {
     expect(e.alvo).toBeNull()
   })
 
+  test('arquivo: os contadores do gravador chegam ao painel', () => {
+    // O defeito: o core manda {buffer, decisoes, descartados, gravados,
+    // conectado} e o normalizador descartava tudo — o painel mostrava "0"
+    // em Gravado e "--" em Buffer/Descartados com o gravador ativo.
+    const e = estado({
+      ts: 1, mid: 100,
+      arquivo: {
+        buffer: 37, decisoes: 4, descartados: 2,
+        gravados: { book: 1200, tick: 880, agregado: 60, decisao: 0 },
+        conectado: true, erro: null,
+      },
+    })!
+    expect(e.arquivo?.buffer).toBe(37)
+    expect(e.arquivo?.decisoes).toBe(4)
+    expect(e.arquivo?.descartados).toBe(2)
+    expect(e.arquivo?.gravados).toEqual({ book: 1200, tick: 880, agregado: 60, decisao: 0 })
+    expect(e.arquivo?.conectado).toBe(true)
+  })
+
+  test('arquivo ausente nao inventa gravador', () => {
+    const e = estado({ ts: 1, mid: 100 })!
+    expect(e.arquivo).toBeNull()
+  })
+
   test('sem ts a mensagem e descartada (nao existe coluna sem tempo)', () => {
     expect(estado({ mid: 1 })).toBeNull()
     expect(estado({ ts: 'abc', mid: 1 })).toBeNull()

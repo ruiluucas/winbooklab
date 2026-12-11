@@ -1,7 +1,6 @@
 import { Campo } from './Campo';
 import { Select } from './Controles';
-import { Input } from './ui/input';
-import { CAD_BOOKMAP, CAD_GRAFICO, DICA_WS, MEMORIAS, TIMEFRAMES, WS_VALIDO, type ConfigApp } from './config';
+import { CAD_BOOKMAP, CAD_GRAFICO, MEMORIAS, TIMEFRAMES, type ConfigApp } from './config';
 
 export interface CorpoConfigProps {
   rascunho: ConfigApp;
@@ -9,7 +8,6 @@ export interface CorpoConfigProps {
   conexao: string;
   urlAtual: string;
   mudar: <K extends keyof ConfigApp>(k: K, v: ConfigApp[K]) => void;
-  salvar: () => void;
   aviso: string | null;
 }
 
@@ -17,28 +15,11 @@ const Secao = ({ children }: { children: string }) => (
   <div className="mb-1.5 mt-4 text-[10px] uppercase tracking-[.9px] text-panel-dim first:mt-0">{children}</div>
 );
 
-export function CorpoConfig({ rascunho, conexao, urlAtual, mudar, salvar, aviso }: CorpoConfigProps) {
+export function CorpoConfig({ rascunho, conexao, urlAtual, mudar, aviso }: CorpoConfigProps) {
   const ok = conexao === 'conectado';
   return (
     <div className="px-[18px] py-4">
       <Secao>Conexão</Secao>
-      {}
-      <Campo rotulo="Endereço do WebSocket" dica="o core roda em container; esta porta vem mapeada" info={DICA_WS}>
-        {(id) => (
-          <Input
-            id={id}
-            value={rascunho.ws}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="ws://127.0.0.1:8765"
-            onChange={(e) => mudar('ws', e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && WS_VALIDO.test(rascunho.ws.trim())) salvar();
-            }}
-            className="font-mono"
-          />
-        )}
-      </Campo>
       <div
         className={`mt-0.5 whitespace-pre-wrap rounded-[7px] border bg-[rgba(10,14,22,.45)] px-2.5 py-[7px] font-mono text-[10.5px] leading-normal ${
           ok ? 'border-[#1e4a34] text-ok' : 'border-[#4a2029] text-bad'

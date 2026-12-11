@@ -46,7 +46,7 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
           on={ligado || conectando}
           warn={conectando}
           rotulo={conectando ? 'conectando…' : ligado ? 'conectado' : 'desconectado'}
-          texto={`WebSocket — ${conectando ? 'conectando' : ligado ? 'conectado' : 'desconectado'}\n${url}\nCore = coletor + estratégia em container; o app só consome o push.`}
+          texto={`Canal — ${conectando ? 'conectando' : ligado ? 'conectado' : 'desconectado'}\n${url}\nCore = coletor + estratégia em container; o app lê o anel em /dev/shm.`}
         />
         <Pilula
           k="sessao"
@@ -62,7 +62,7 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
         <button
           type="button"
           aria-label="Configurações"
-          title="Configurações — endereço do WebSocket, cadência da tela e timeframe padrão"
+          title="Configurações — cadência da tela e timeframe padrão"
           onClick={onConfig}
           className="nao-arrasta grid h-8 w-8 place-items-center rounded-md text-panel-dim transition-colors hover:bg-panel2 hover:text-panel-txt"
         >
@@ -82,7 +82,16 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
       <ModalFechar
         aberto={perguntaFechar}
         aoCancelar={() => setPerguntaFechar(false)}
-        aoFecharTudo={() => janela.fecharCom?.('tudo')}
+        aoFecharTudo={() => {
+          // A limpeza roda no main e SÓ depois a janela fecha. Se o retorno não
+          // vier (preload antigo), cai no fecharCom e o before-quit assume.
+          const p = janela.fecharTudo?.();
+          if (p && typeof (p as Promise<unknown>).catch === 'function') {
+            (p as Promise<unknown>).catch(() => janela.fecharCom?.('tudo'));
+          } else {
+            janela.fecharCom?.('tudo');
+          }
+        }}
         aoFecharSoApp={() => janela.fecharCom?.('app')}
       />
     </header>

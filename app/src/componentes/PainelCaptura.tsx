@@ -149,7 +149,9 @@ export function PainelCaptura() {
         <div className="flex items-center gap-2">
           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a?.conectado ? PONTO.ok : PONTO.parado}`} />
           <span className="text-panel-dim w-20">Gravado</span>
-          <span className="font-mono" data-testid="captura-gravado">{fmtN(totalGravado)}</span>
+          <span className="font-mono" data-testid="captura-gravado">
+            {a ? fmtN(totalGravado) : '--'}
+          </span>
           <span className="text-panel-dim text-[10px]" data-testid="captura-por-tabela">
             {Object.entries(g)
               .filter(([, n]) => n > 0)

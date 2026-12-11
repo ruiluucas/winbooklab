@@ -1,7 +1,5 @@
 
 export interface ConfigApp {
-  ws: string;
-
   bm: number;
 
   paineis: number;
@@ -14,7 +12,6 @@ export interface ConfigApp {
 }
 
 export const CONFIG_PADRAO: ConfigApp = {
-  ws: 'ws://127.0.0.1:8765',
   bm: 300,
   paineis: 200,
   grafico: 500,
@@ -52,7 +49,3 @@ export const MEMORIAS: Opcao[] = [
   { valor: '5000', rotulo: '5.000' },
 ];
 
-export const WS_VALIDO = /^wss?:\/\/.+/;
-
-export const DICA_WS =
-  'Onde o core publica o estado.\nPadrão: ws://127.0.0.1:8765 (porta do container core mapeada no host).\nTrocar aqui reconecta na hora.';

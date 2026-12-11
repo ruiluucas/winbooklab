@@ -84,10 +84,23 @@ class CDP {
 
 function ambienteGrafico() {
   const env = { ...process.env };
+  // Mesmo critério do app/launch.sh: o socket tem de existir. DISPLAY que
+  // aponta para X morto (sessão Wayland pura) derruba o electron com
+  // "Missing X server", e o smoke falharia por motivo errado.
+  const socketX = (d) => {
+    const m = /^([^:]*):(\d+)/.exec(d || '');
+    return !!m && !m[1] && fs.existsSync('/tmp/.X11-unix/X' + m[2]);
+  };
+  const caminhoWl = env.WAYLAND_DISPLAY
+    ? (env.WAYLAND_DISPLAY.startsWith('/')
+      ? env.WAYLAND_DISPLAY
+      : (env.XDG_RUNTIME_DIR || ('/run/user/' + (process.getuid ? process.getuid() : 1000))) + '/' + env.WAYLAND_DISPLAY)
+    : '';
+  if (env.DISPLAY && !socketX(env.DISPLAY)) delete env.DISPLAY;
+  // WAYLAND_DISPLAY apontando para socket inexistente também quebra o launch.
+  if (caminhoWl && !fs.existsSync(caminhoWl)) delete env.WAYLAND_DISPLAY;
 
-  if (!env.DISPLAY && env.XDG_RUNTIME_DIR && env.WAYLAND_DISPLAY) return env;
-  if (!env.DISPLAY && !env.WAYLAND_DISPLAY) {
-
+  if (!env.WAYLAND_DISPLAY && !env.DISPLAY) {
     const dir = '/run/user/' + (process.getuid ? process.getuid() : 1000);
     try {
       const w = fs.readdirSync(dir).find((f) => /^wayland-\d+$/.test(f));
@@ -98,6 +111,10 @@ function ambienteGrafico() {
     } catch {  }
   }
   return env;
+}
+
+function caminhoShmSmoke() {
+  return process.env.WBL_SHM_PATH || `/dev/shm/${process.env.WBL_SHM || 'winbooklab'}`;
 }
 
 async function esperarLog(ler, re, prazoMs = 5000) {
@@ -114,34 +131,16 @@ async function main() {
   const env = ambienteGrafico();
   const wayland = !!env.WAYLAND_DISPLAY && !env.DISPLAY;
 
-  const mock = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', '0', '--intervalo', '100', '--ponte-fora', '--abre-cada', '12', '--rapido', '20'], {
-    cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let logMock = '';
-  let porta = null;
-  mock.stdout.on('data', (d) => {
-    logMock += d.toString();
-    const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(logMock);
-    if (m) porta = Number(m[1]);
-  });
-  mock.stderr.on('data', (d) => { logMock += d.toString(); });
-
-  for (let i = 0; i < 50 && !porta; i++) await dormir(100);
-  if (!porta) {
-    console.error('mock nao subiu:\n' + logMock);
-    mock.kill();
-    process.exit(1);
-  }
-  const url = `ws://127.0.0.1:${porta}`;
-  console.log('mock WS:', url);
-
-  const electron = path.join(APP, 'node_modules', '.bin', 'electron');
+  // node_modules NA RAIZ agora (10/12/2026): o app/ tem só o código.
+  const electron = path.join(APP, '..', 'node_modules', '.bin', 'electron');
 
   const PERFIL = path.join(APP, '.smoke-perfil');
   fs.mkdirSync(PERFIL, { recursive: true });
   const args = [
     '--no-sandbox', `--remote-debugging-port=${PORTA_CDP}`,
-    `--user-data-dir=${PERFIL}`, '.',
+    // Alvo é o ARQUIVO do main, não um diretório: sem manifest em app/, passar
+    // diretório faz o electron falhar com "Cannot find module '<raiz>'".
+    `--user-data-dir=${PERFIL}`, path.join(APP, 'main.js'),
   ];
   if (wayland) args.unshift('--ozone-platform=wayland');
   else if (env.DISPLAY) args.unshift('--ozone-platform=x11');
@@ -158,7 +157,6 @@ async function main() {
   const limpar = () => {
     try { if (cdp) cdp.fechar(); } catch {  }
     try { app.kill('SIGTERM'); } catch {  }
-    try { mock.kill('SIGTERM'); } catch {  }
   };
   process.on('exit', limpar);
 
@@ -169,7 +167,9 @@ async function main() {
         let b = ''; r.on('data', (c) => b += c); r.on('end', () => res(b));
       }).on('error', rej);
     }));
-    ok(/Electron|Chrome\
+    const txtVersao = typeof versao === 'string' ? versao : JSON.stringify(versao);
+    ok(/Electron|Chrome/.test(txtVersao), 'CDP responde e e Electron',
+      txtVersao.slice(0, 60));
 
     const abas = JSON.parse(await new Promise((res, rej) => {
       http.get(`http://127.0.0.1:${PORTA_CDP}/json/list`, (r) => {
@@ -188,7 +188,7 @@ async function main() {
       (p.exceptionDetails.exception ? p.exceptionDetails.exception.description : '')));
     cdp.on('Log.entryAdded', (p) => { if (p.entry.level === 'error') errosConsole.push(p.entry.text); });
 
-    await cdp.eval(`localStorage.setItem('winbooklab.cfg2', JSON.stringify({ ws: ${JSON.stringify(url)}, bm: 100, paineis: 100, grafico: 250, tf: '30:60', cols: 2000, bmMin: 1 }))`);
+    await cdp.eval(`localStorage.setItem('winbooklab.cfg2', JSON.stringify({ v: 3, bm: 100, paineis: 100, grafico: 250, tf: '30:60', cols: 2000, bmMin: 1 }))`);
     await cdp.cmd('Page.enable');
     await cdp.cmd('Page.reload', { ignoreCache: true });
 
@@ -206,7 +206,7 @@ async function main() {
       if (recebidas >= 10) break;
       await dormir(200);
     }
-    ok(recebidas >= 10, 'mensagens de estado recebidas pelo WS', recebidas + ' msgs');
+    ok(recebidas >= 10, 'frames de estado recebidos pela ponte', recebidas + ' msgs');
     ok(await cdp.eval('App.Estado.conexao') === 'conectado', 'estado da conexao = conectado');
 
     for (let i = 0; i < 30; i++) {
@@ -411,41 +411,41 @@ async function main() {
     fs.writeFileSync(p1, Buffer.from(shot1.data, 'base64'));
     console.log('  png ' + p1);
 
-    mock.kill('SIGTERM');
+    // A queda do core não é mais "matar o mock": o canal é o arquivo em
+    // /dev/shm. Para provar a reconexão sem depender de container, o ring é
+    // removido por ~6 s e devolvido — o preload anuncia a queda, o app agenda
+    // o retry e volta a ler quando o arquivo reaparece.
+    const ring = caminhoShmSmoke();
+    let guardado = null;
+    try { guardado = fs.readFileSync(ring); fs.unlinkSync(ring); } catch {  }
+
     let desconectou = false;
     for (let i = 0; i < 40; i++) {
       if (await cdp.eval('App.Estado.conexao') === 'desconectado') { desconectou = true; break; }
       await dormir(250);
     }
-    ok(desconectou, 'queda do servidor detectada (estado = desconectado)');
+    ok(desconectou, 'queda do canal detectada (estado = desconectado)');
     const avisoVisivel = await cdp.eval(`(() => {
       const a = document.getElementById('aviso-ws');
       return a && !a.hidden ? document.getElementById('aviso-txt').textContent : null;
     })()`);
     ok(!!avisoVisivel && /desconectado/i.test(avisoVisivel), 'aviso de desconectado na tela', avisoVisivel);
     const pillWs = await cdp.eval(`document.querySelector('.pill[data-k="ws"], [data-k="ws"]').textContent.trim()`);
-    ok(/desconectado/i.test(pillWs), 'pilula do WS diz desconectado', pillWs);
+    ok(/desconectado/i.test(pillWs), 'pilula do canal diz desconectado', pillWs);
     const shot2 = await cdp.cmd('Page.captureScreenshot', { format: 'png' });
     const p2 = path.join(SAIDA, 'desconectado.png');
     fs.writeFileSync(p2, Buffer.from(shot2.data, 'base64'));
     console.log('  png ' + p2);
 
-    const mock2 = spawn(process.execPath, [path.join(__dirname, 'mock_ws.js'), '--porta', String(porta), '--abre-cada', '12', '--rapido', '20'], {
-      cwd: APP, stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let logMock2 = '';
-    mock2.stdout.on('data', (d) => { logMock2 += d.toString(); });
-    process.on('exit', () => { try { mock2.kill('SIGTERM'); } catch {  } });
-
+    if (guardado) { try { fs.writeFileSync(ring, guardado); } catch {  } }
     let voltou = false;
     for (let i = 0; i < 60; i++) {
       if (await cdp.eval('App.Estado.conexao') === 'conectado') { voltou = true; break; }
       await dormir(250);
     }
-    ok(voltou, 'reconectou sozinho depois que o servidor voltou');
+    ok(voltou, 'reconectou sozinho depois que o canal voltou');
     const rec = await cdp.eval('App.Estado.recebidas');
     ok(rec > recebidas, 'voltou a receber push apos reconectar', `${recebidas} → ${rec}`);
-    ok(/cliente conectado/.test(logMock2), 'servidor aceitou a reconexao', logMock2.trim().split('\n')[0]);
 
     const tt = await cdp.eval(`(() => {
       const info = document.querySelector('[aria-label=informação]');

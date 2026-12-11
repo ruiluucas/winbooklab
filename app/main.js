@@ -99,6 +99,19 @@ ipcMain.handle('stack-subir', async (_e, peca) => {
 ipcMain.handle('stack-subir-tudo', () => stack.subirTudo());
 ipcMain.handle('stack-derrubar', async (_e, opcoes) => stack.derrubar(opcoes || {}));
 
+// "Fechar tudo": a limpeza roda AQUI, no main, ligada ao próprio handler.
+// Quando ela ficava só no before-quit, o close da janela decidia se ela rodava
+// — e com a janela fechando por outro caminho (ou com o `estado()` voltando
+// antes de `fecharComo` ser lido) o app sumia sem derrubar nada.
+ipcMain.handle('stack-fechar-tudo', async () => {
+  fecharComo = 'tudo';
+  try {
+    return await stack.derrubar({ tudo: true });
+  } catch (e) {
+    return { ok: false, passos: [], erro: String((e && e.message) || e) };
+  }
+});
+
 ipcMain.handle('stack-abrir-app', () => stack.abrirApp());
 
 ipcMain.handle('stack-arranque', () => stack.subirTudo());

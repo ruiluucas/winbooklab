@@ -9,11 +9,13 @@ describe('derivarAviso', () => {
     expect(a.oculto).toBe(true);
   });
 
-  it('core desconectado manda na mensagem, com a URL', () => {
-    const a = derivarAviso('desconectado', false, null, 'ws://127.0.0.1:8765', null);
+  it('core desconectado manda na mensagem, e o canal é o SHM (não uma porta)', () => {
+    const a = derivarAviso('desconectado', false, null, 'canal: /dev/shm', null);
+    expect(a.texto).toContain('/dev/shm');
     expect(a.oculto).toBe(false);
     expect(a.texto).toContain('core desconectado');
-    expect(a.texto).toContain('ws://127.0.0.1:8765');
+    // O canal saiu do WS: citar ws://<porta> manda caçar um servidor inexistente.
+    expect(a.texto).not.toContain('ws://');
     expect(a.ruim).toBe(true);
   });
 

@@ -18,12 +18,16 @@ export function derivarAviso(
   conexao: string,
   ponte: boolean,
   ponteErro: string | null,
-  url = '',
+  /** Mantido por compatibilidade com os chamadores/testes: a mensagem de
+   *  desconexão não cita mais endereço, porque o canal não é uma porta. */
+  _url = '',
   semDadoS: number | null = null,
 ): Aviso {
   if (conexao === 'desconectado') {
-    const onde = url ? ` (${url})` : '';
-    return { oculto: false, texto: `core desconectado${onde} — tentando de novo`,
+    // O canal não é mais uma porta: é o anel em /dev/shm. Citar ws://<porta>
+    // aqui manda a pessoa caçar um servidor WebSocket que não existe, e o
+    // botão "usar 8765" reabre a mesma coisa que já falhou.
+    return { oculto: false, texto: 'core desconectado — o canal é /dev/shm (anel do core); tentando de novo',
              ruim: true, tom: 'bad', icone: 'pluge' };
   }
   if (conexao === 'conectando') {
@@ -60,15 +64,12 @@ const selPonte = (s: MercadoState) => ({
   semDado: s.atual ? s.atual.semDadoS : null,
 });
 
-export function FaixaAviso({ onConfig, onRestaurar }: {
+export function FaixaAviso({ onConfig }: {
   onConfig: () => void;
-
-  onRestaurar: () => void;
 }) {
   const conexao = useConexao((s) => s.estado);
-  const url = useConexao((s) => s.url);
   const { ponte, erro, semDado } = useMercado('status', selPonte);
-  const a = derivarAviso(conexao, ponte, erro, url, semDado);
+  const a = derivarAviso(conexao, ponte, erro, '', semDado);
   const semCore = conexao === 'desconectado';
 
   return (
@@ -89,23 +90,15 @@ export function FaixaAviso({ onConfig, onRestaurar }: {
               : RefreshCw;
         return <Icone className="h-3.5 w-3.5 flex-none" strokeWidth={2} aria-hidden />;
       })()}
-      <span id="aviso-txt">{a.texto}</span>
+      <span id="aviso-txt" className="min-w-0">{a.texto}</span>
       {semCore && (
-        <span className="ml-auto flex items-center gap-1.5">
-          {}
-          <button
-            type="button"
-            onClick={onRestaurar}
-            className="rounded border border-current/40 px-2 py-[1px] text-[10.5px] font-semibold uppercase tracking-[.4px] hover:bg-white/10"
-          >
-            usar 8765
-          </button>
+        <span className="ml-auto flex flex-none items-center gap-1.5">
           <button
             type="button"
             onClick={onConfig}
             className="rounded border border-current/40 px-2 py-[1px] text-[10.5px] font-semibold uppercase tracking-[.4px] hover:bg-white/10"
           >
-            trocar endereço
+            ver stack
           </button>
         </span>
       )}

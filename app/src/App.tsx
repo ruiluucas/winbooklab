@@ -8,25 +8,17 @@ import { ReplayTrade } from './componentes/ReplayTrade';
 import { LimiteErro } from './componentes/LimiteErro';
 import { ModalConfig, CONFIG_PADRAO, type ConfigApp } from './componentes/ModalConfig';
 import { useConexao } from './store/conexao';
-import { useConexaoWS } from './hooks/useConexao';
+import { useConexaoCanal } from './hooks/useConexao';
 import { trocarBucket } from './store/analise';
 import { useGrafico } from './store/grafico';
 
 const CHAVE = 'winbooklab.cfg2';
 const CHAVE_MODO = 'winbooklab.modo';
-const CFG_VERSAO = 2;
+/** v3 (11/12/2026): `ws` saiu da config — o canal é `/dev/shm`, não um
+ *  endereço. A versão sobe para descartar o que foi salvo em v2. */
+const CFG_VERSAO = 3;
 
 type Modo = 'ao-vivo' | 'replay';
-
-function urlUtil(ws: string): boolean {
-  if (!/^wss?:\/\/.+/.test(ws)) return false;
-  try {
-    new URL(ws);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function carregarConfig(): ConfigApp {
   try {
@@ -40,7 +32,6 @@ function carregarConfig(): ConfigApp {
     const cfg = { ...CONFIG_PADRAO, ...salvo };
     delete (cfg as { v?: number }).v;
 
-    if (!urlUtil(cfg.ws)) cfg.ws = CONFIG_PADRAO.ws;
     return cfg;
   } catch {
     return { ...CONFIG_PADRAO };
@@ -62,7 +53,7 @@ export default function App() {
   const tf = useGrafico((s) => s.tf);
   const trocar = useGrafico((s) => s.trocar);
 
-  useConexaoWS(config.ws);
+  useConexaoCanal();
 
   const trocarModo = useCallback((m: Modo) => {
     setModo(m);
@@ -81,11 +72,6 @@ export default function App() {
   useEffect(() => {
     trocarBucket(tf.bucket);
   }, [tf.bucket]);
-
-  const restaurarPadrao = useCallback(() => {
-    try { localStorage.removeItem(CHAVE); } catch {  }
-    setConfig({ ...CONFIG_PADRAO });
-  }, []);
 
   const salvar = useCallback((novo: ConfigApp) => {
     setConfig(novo);
@@ -119,7 +105,7 @@ export default function App() {
         </span>
       </div>
       {modo === 'ao-vivo' && (
-        <FaixaAviso onConfig={() => setModal(true)} onRestaurar={restaurarPadrao} />
+        <FaixaAviso onConfig={() => setModal(true)} />
       )}
       {modo === 'ao-vivo'
         ? <LimiteErro onde="ao vivo"><Layout config={config} /></LimiteErro>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Tooltip } from './Tooltip';
 import { Botao } from './Controles';
 import { CorpoConfig } from './CorpoConfig';
-import { WS_VALIDO, type ConfigApp } from './config';
+import { type ConfigApp } from './config';
 import {
   Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from './ui/dialog';
@@ -29,17 +29,12 @@ export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSal
     setAviso(null);
   }, [aberto, config]);
 
-  const salvar = useCallback(() => {
-    const ws = rascunho.ws.trim();
-    if (!WS_VALIDO.test(ws)) {
-      setAviso('Endereço inválido. Use ws://host:porta (ou wss://).');
-      return;
-    }
-    aoSalvar({ ...rascunho, ws });
-  }, [rascunho, aoSalvar]);
-
   const mudar = <K extends keyof ConfigApp>(k: K, v: ConfigApp[K]) =>
     setRascunho((r) => ({ ...r, [k]: v }));
+
+  const salvar = useCallback(() => {
+    aoSalvar({ ...rascunho });
+  }, [rascunho, aoSalvar]);
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => { if (!v) aoFechar(); }}>
@@ -63,7 +58,6 @@ export function ModalConfig({ aberto, config, conexao, urlAtual, aoFechar, aoSal
           conexao={conexao}
           urlAtual={urlAtual}
           mudar={mudar}
-          salvar={salvar}
           aviso={aviso}
         />
 

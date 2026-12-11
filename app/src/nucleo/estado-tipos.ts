@@ -54,7 +54,7 @@ export interface ResultadoAplicar {
 export function estadoInicial(): EstadoLocal {
   return {
     conexao: 'desconectado',
-    url: 'ws://127.0.0.1:8765',
+    url: 'canal: /dev/shm',
     recebidas: 0,
     enviadas: 0,
     ultimaMensagem: 0,

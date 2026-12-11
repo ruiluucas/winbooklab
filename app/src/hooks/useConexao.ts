@@ -1,11 +1,11 @@
 
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
 import { ClienteTcp } from '../nucleo/cliente-tcp';
 import { envelope } from '../nucleo/contrato';
 import { decodificar } from '../nucleo/proto';
-import { useConexao, registrarSocket, despacharAck } from '../store/conexao';
+import { useConexao, despacharAck } from '../store/conexao';
 import { useStoreMercado } from '../store/mercado';
 import { derivarAnalise, limparAnalise } from '../store/analise';
 
@@ -58,24 +58,25 @@ export function gapsDeSequenciaObservados(): number { return gapsDeSequencia; }
 
 /** O canal é /dev/shm: host/porta não existem mais (10/12/2026).
  *
- * A `url` só carrega o token e um rótulo para o log. O `ClienteTcp` mantém
- * os dois campos por compatibilidade, e o preload ignora ambos — quem lê o
- * arquivo é `leitor-shm.js`, com o nome vindo de `WBL_SHM`.
+ * O `ClienteTcp` guarda `host`/`porta`/`token` porque a fachada do preload
+ * os aceita, mas o preload ignora os três — quem lê o arquivo é
+ * `leitor-shm.js`, com o nome vindo de `WBL_SHM`.
  */
 const PORTA_LEGADO = 0;
 
-export function conectar(url: string): void {
+/** Rótulo que aparece no log e no modal. Não é endereço: é o canal. */
+export const ROTULO_CANAL = 'canal: /dev/shm';
+
+export function conectar(): void {
   cliente?.encerrar();
   const c = useConexao.getState();
-  c.setUrl(url);
+  c.setUrl(ROTULO_CANAL);
   c.setEstado('conectando');
-  const token =
-    (globalThis as { __WBL_WS_TOKEN__?: string }).__WBL_WS_TOKEN__;
 
-  c.registrarLog(`abrindo ${url}${token ? ' (com token)' : ' (sem token)'}`);
+  c.registrarLog('abrindo /dev/shm (canal core → app)');
 
   const { host, porta } = { host: '127.0.0.1', porta: PORTA_LEGADO };
-  cliente = new ClienteTcp(host, porta, token ?? '', {
+  cliente = new ClienteTcp(host, porta, '', {
     politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
     onTexto: processar,
     onBinario: processarBinario,
@@ -88,7 +89,6 @@ export function conectar(url: string): void {
 export function desconectar(): void {
   cliente?.encerrar();
   cliente = null;
-  registrarSocket(null);
   limparAnalise();
   useStoreMercado.getState().limpar();
 }
@@ -97,13 +97,9 @@ export function clienteAtual(): ClienteTcp | null {
   return cliente;
 }
 
-export function useConexaoWS(url: string): void {
-  const urlAnt = useRef<string | null>(null);
+export function useConexaoCanal(): void {
   useEffect(() => {
-    if (urlAnt.current === url) return;
-    urlAnt.current = url;
-    conectar(url);
-    return () => { urlAnt.current = null; };
-  }, [url]);
-  useEffect(() => () => desconectar(), []);
+    conectar();
+    return () => { desconectar(); };
+  }, []);
 }

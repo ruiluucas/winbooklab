@@ -25,7 +25,7 @@ import { Receipt } from 'lucide-react';
 import { EstadoVazio } from './EstadoVazio';
 
 const DICA_BOOKMAP = 'Profundidade do book por preço ao longo do tempo. Cada coluna = um snapshot '
-  + 'recebido pelo WS, sem query. Azul = bid, vermelho/quente = ask. Linha branca = mid. '
+  + 'recebido pelo canal /dev/shm, sem query. Azul = bid, vermelho/quente = ask. Linha branca = mid. '
   + 'Scroll = zoom, arrastar = pan, duplo clique = enquadrar. Fuso BRT.';
 
 const selLivro = (s: MercadoState) => ({
@@ -161,7 +161,7 @@ export function Layout({ config }: { config: ConfigApp }) {
           : <EstadoVazio
               icone={Loader}
               titulo="aguardando o core"
-              texto="o painel preenche no primeiro estado que chegar pelo WebSocket"
+              texto="o painel preenche no primeiro estado que chegar pelo canal"
               tom="neutro"
             />}
 

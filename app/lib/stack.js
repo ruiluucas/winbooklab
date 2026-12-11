@@ -51,9 +51,8 @@ const PECAS = {
   },
   core: {
     rotulo: 'Core',
-    dica: 'Coletor + estratégia + canal TCP :8766 e SHM (docker compose).',
+    dica: 'Coletor + estratégia; publica estado em /dev/shm/winbooklab (docker compose).',
     script: null, subir: null, descer: null, statusScript: null,
-    porta: 8766,
   },
   db: {
     rotulo: 'Banco',
@@ -207,15 +206,37 @@ function matarWine() {
   });
 }
 
-/** Le o estado do core pelo canal que o app usa: SHM, senao TCP.
+/** Le o estado do core pelo canal que o app usa: o anel em /dev/shm.
  *
- * Antes esta sonda abria um WebSocket em :8765 — porta que deixou de existir
- * quando o canal virou TCP/SHM. Resultado: o painel marcava o core como
- * degradado com o core saudavel.
+ * Antes esta sonda abria um WebSocket em :8765 e depois um TCP em :8766 — as
+ * duas portas saíram quando o canal virou SHM. Resultado: o painel marcava o
+ * core como "down" com o core UP coletando (porta fechada = down, na régua
+ * antiga). Agora o veredito é o canal real: um frame novo em /dev/shm conta
+ * como no ar mesmo sem porta nenhuma escutando.
  */
-async function sondaCore(porta = 8766, timeoutMs = 3000) {
-  const { LeitorSHM } = require('./leitor-shm.js');
-  const shm = new LeitorSHM(process.env.WBL_SHM_PATH || '/dev/shm/winbooklab');
+/** Caminho do anel do core. O core nomeia o arquivo por WBL_SHM
+ *  (docker-compose); WBL_SHM_PATH sobrescreve para teste. */
+function caminhoShm() {
+  if (process.env.WBL_SHM_PATH) return process.env.WBL_SHM_PATH;
+  return `/dev/shm/${process.env.WBL_SHM || 'winbooklab'}`;
+}
+
+const IDADE_MAX_SHM_MS = Number(process.env.WBL_SHM_IDADE_MAX_MS) || 15000;
+
+/** mtime do SHM: o core reescreve o anel a cada ciclo, então mtime parado =
+ *  core parado. */
+function idadeShmMs(caminho) {
+  try {
+    return Date.now() - require('fs').statSync(caminho).mtimeMs;
+  } catch {
+    return Infinity;
+  }
+}
+
+async function sondaCore(timeoutMs = 3000) {
+  const { LeitorSHM } = require('../leitor-shm.js');
+  const caminho = caminhoShm();
+  const shm = new LeitorSHM(caminho);
   if (shm.abrir()) {
     const fim = Date.now() + timeoutMs;
     const sleeper = new Int32Array(new SharedArrayBuffer(4));
@@ -223,56 +244,36 @@ async function sondaCore(porta = 8766, timeoutMs = 3000) {
       const corpo = shm.ler();
       if (corpo) {
         shm.fechar();
-        return decodificarEstado(corpo);
+        return await decodificarEstado(corpo);
       }
       Atomics.wait(sleeper, 0, 0, 20);
     }
     shm.fechar();
     return null;
   }
-  return sondaTcp(porta, timeoutMs);
+  return null;
 }
 
-/** Mesmo framing do canal: [u32 tamanho][u8 tipo][corpo], tipo 1 = estado. */
-function sondaTcp(porta, timeoutMs) {
-  const net = require('node:net');
-  return new Promise((resolve) => {
-    const s = net.createConnection({ host: '127.0.0.1', port: porta });
-    let buf = Buffer.alloc(0);
-    let fim = false;
-    const encerra = (r) => {
-      if (fim) return;
-      fim = true;
-      try { s.destroy() } catch { /* */ }
-      resolve(r);
-    };
-    const t = setTimeout(() => encerra(null), timeoutMs);
-    s.once('connect', () => {
-      const tok = (process.env.WBL_WS_TOKEN || '').trim();
-      if (tok) s.write('T' + tok + '\n');
-    });
-    s.on('error', () => { clearTimeout(t); encerra(null) });
-    s.on('data', (d) => {
-      buf = Buffer.concat([buf, d]);
-      while (buf.length >= 5) {
-        const n = buf.readUInt32BE(0);
-        const tipo = buf.readUInt8(4);
-        if (buf.length < 5 + n) return;
-        const corpo = buf.subarray(5, 5 + n);
-        buf = buf.subarray(5 + n);
-        if (tipo !== 1) continue;
-        clearTimeout(t);
-        encerra(decodificarEstado(corpo));
-        return;
-      }
-    });
-  });
+/** Extrai os poucos campos que o painel mostra, sem depender do gerado.
+ *
+ * O gerado é ESM (`import`). `require()` dele num processo CommonJS levanta
+ * ERR_REQUIRE_ESM, o `catch` abaixo devolvia `null` e a sonda dizia "canal
+ * aberto, mas não responde" com o core saudável — pílula amarela sem causa
+ * real. Por isso: `import()` dinâmico, cacheado no módulo.
+ */
+let _gerado = null;
+async function carregarGerado() {
+  if (!_gerado) {
+    const caminho = path.join(__dirname, '..', 'src', 'nucleo', 'gerado', 'winbook.js');
+    const url = require('node:url').pathToFileURL(caminho).href;
+    _gerado = import(url);
+  }
+  return _gerado;
 }
 
-/** Extrai os poucos campos que o painel mostra, sem depender do gerado. */
-function decodificarEstado(corpo) {
+async function decodificarEstado(corpo) {
   try {
-    const { winbook } = require('../src/nucleo/gerado/winbook.js');
+    const { winbook } = await carregarGerado();
     const env = winbook.v1.Envelope.decode(new Uint8Array(corpo));
     const e = env.estado;
     if (!e) return null;
@@ -307,16 +308,30 @@ async function estado() {
     out[nome] = { rotulo: p.rotulo, dica: p.dica, noAr, detalhe, porta: p.porta, degradada: false };
   }
 
+  // O core não é conferido só por porta: desde que o canal virou SHM, o core
+  // saudável não abre porta nenhuma — a régua de porta declarava "down" um
+  // core UP (o botão "subir o que falta" tentava subir o que já estava).
+  // A condição NÃO depende de `PECAS.core.porta`: a chave saiu com o TCP e,
+  // com ela, o SHM deixava de ser checado (test_stack_estado.py pegou).
+  if (!PECAS.core.porta || !(await portaAberta(PECAS.core.porta))) {
+    const caminho = caminhoShm();
+    const idade = idadeShmMs(caminho);
+    if (idade <= IDADE_MAX_SHM_MS) {
+      out.core.noAr = true;
+      out.core.detalhe = `SHM atualizado há ${Math.round(idade / 1000)}s`;
+    }
+  }
+
   if (out.core.noAr) {
     const d = await sondaCore();
     if (!d) {
       out.core.degradada = true;
-      out.core.detalhe = 'porta aberta, mas não responde';
+      out.core.detalhe = 'canal aberto, mas não responde';
     } else if (!d.ponte) {
       out.core.degradada = true;
       out.core.detalhe = `no ar, sem MT5${d.ponte_erro ? ` (${d.ponte_erro})` : ''}`;
     } else {
-      out.core.detalhe = `:${out.core.porta} · mid ${d.mid ?? '—'}`;
+      out.core.detalhe = `SHM · mid ${d.mid ?? '—'}`;
     }
   }
   return out;
@@ -353,6 +368,15 @@ async function subir(nome) {
     const vivo = p.statusRotulo ? p.statusRotulo.test(s.saida) : s.ok;
     if (vivo) return { ok: true, saida: `${p.rotulo} já no ar`, jaEstava: true };
   }
+  // O core pode estar no ar sem porta: o canal é SHM. Sem esta checagem ele
+  // caía no `portaAberta` da espera e voltava "não abriu a porta" — subindo um
+  // container que já estava de pé.
+  if (nome === 'core') {
+    const caminho = caminhoShm();
+    if (idadeShmMs(caminho) <= IDADE_MAX_SHM_MS) {
+      return { ok: true, saida: `${p.rotulo} já no ar (SHM)`, jaEstava: true };
+    }
+  }
 
   let r;
   if (nome === 'core' || nome === 'db') {
@@ -368,9 +392,21 @@ async function subir(nome) {
   }
   if (!r.ok) return r;
 
-  if (p.porta) {
+  if (p.porta && nome !== 'core') {
     const abriu = await esperarPorta(p.porta, 20000);
     return { ok: abriu, saida: abriu ? `${p.rotulo} no ar` : `${p.rotulo} não abriu a porta` };
+  }
+  if (nome === 'core') {
+    // Espera o canal, não a porta: o core publica por SHM.
+    const caminho = caminhoShm();
+    const limite = Date.now() + 30000;
+    while (Date.now() < limite) {
+      if (idadeShmMs(caminho) <= IDADE_MAX_SHM_MS) {
+        return { ok: true, saida: `${p.rotulo} no ar (SHM)` };
+      }
+      await new Promise((r2) => setTimeout(r2, 500));
+    }
+    return { ok: false, saida: `${p.rotulo} subiu mas não publicou no SHM em 30s` };
   }
   return { ok: true, saida: r.saida || `${p.rotulo} iniciado` };
 }

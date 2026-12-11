@@ -52,20 +52,19 @@ estado() {
   fi
   if [ "$CANAL" = "ws" ]; then
     if porta_escutando "$WS_PORT"; then ok "WebSocket do core no host :$WS_PORT (ws://127.0.0.1:$WS_PORT)"; else falha "WebSocket :$WS_PORT nao publicado"; fi
-  elif [ -e "/dev/shm/$SHM_NOME" ]; then
+  fi
+  if [ -e "/dev/shm/$SHM_NOME" ]; then
     ok "canal SHM em /dev/shm/$SHM_NOME ($(stat -c %s "/dev/shm/$SHM_NOME" 2>/dev/null || echo '?') B)"
   else
     falha "canal SHM ausente: /dev/shm/$SHM_NOME — o core nao publicou (ou nao esta de pe)"
   fi
-  local vivo=0
-  for pid in $(pgrep -x electron 2>/dev/null); do
-    [ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" = "$RAIZ/app" ] && vivo=1 && break
-  done
-  if [ "$vivo" = 1 ]; then ok "Electron"; else info "Electron nao esta aberto"; fi
+  if app_viva "$RAIZ"; then ok "Electron"; else info "Electron nao esta aberto"; fi
   echo
 }
 
 if [ "$MODO_STATUS" = 1 ]; then estado; exit 0; fi
+
+. "$RAIZ/scripts/lib/app_viva.sh"
 
 command -v docker >/dev/null 2>&1 || { falha "docker nao encontrado"; exit 1; }
 docker compose version >/dev/null 2>&1 || { falha "docker compose (plugin v2) nao encontrado"; exit 1; }
@@ -144,23 +143,25 @@ if [ "$CANAL" != "ws" ]; then
     docker compose logs --tail=20 core | sed 's/^/     /'
     exit 1
   fi
-elif ! porta_escutando "$WS_PORT"; then
-  falha "core subiu mas o WebSocket :$WS_PORT nao esta publicado"
-  docker compose logs --tail=20 core | sed 's/^/     /'
-  exit 1
-else
-  ok "WebSocket em ws://127.0.0.1:$WS_PORT"
+fi
+if [ "$CANAL" = "ws" ]; then
+  if porta_escutando "$WS_PORT"; then
+    ok "WebSocket em ws://127.0.0.1:$WS_PORT"
+  else
+    falha "core subiu mas o WebSocket :$WS_PORT nao esta publicado"
+    docker compose logs --tail=20 core | sed 's/^/     /'
+    exit 1
+  fi
 fi
 
 if [ "$SO_APP" = 0 ]; then
   info "--no-app: Electron nao sera aberto"
-elif pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
+elif app_viva "$RAIZ"; then
   ok "Electron ja esta rodando"
-elif [ ! -f "$RAIZ/app/package.json" ]; then
-  falha "app/package.json nao existe (o agente do app ainda nao entregou)"
-elif [ ! -x "$RAIZ/app/node_modules/.bin/electron" ] && \
-     [ ! -x "$RAIZ/node_modules/.bin/electron" ]; then
-  falha "app/node_modules ausente — rode: bun install (na raiz do projeto)"
+elif [ ! -f "$RAIZ/package.json" ]; then
+  falha "package.json nao existe na raiz do projeto"
+elif [ ! -x "$RAIZ/node_modules/.bin/electron" ]; then
+  falha "node_modules ausente na raiz — rode: bun install"
   info  "o stack (core + db) está no ar; só o app não abre"
 else
   if [ -d "$RAIZ/app/src" ]; then
@@ -183,16 +184,47 @@ else
   info "abrindo Electron no host"
   ELECTRON_BIN="$RAIZ/node_modules/.bin/electron"
   [ -x "$ELECTRON_BIN" ] || ELECTRON_BIN="$RAIZ/app/node_modules/.bin/electron"
-  ( cd "$RAIZ/app" && nohup "$ELECTRON_BIN" . --ozone-platform-hint=auto \
+  # Mesmo critério do app/launch.sh: decidir pelo socket que existe. `DISPLAY`
+  # herdado apontando para X morto (Wayland puro) derruba o electron com
+  # "Missing X server"; `--ozone-platform-hint=auto` erra do mesmo jeito.
+  OZONE=x11
+  if [ -n "${DISPLAY:-}" ]; then
+    _host="${DISPLAY%%:*}"; _resto="${DISPLAY#*:}"; _num="${_resto%%.*}"
+    if [ -n "$_host" ] || [ ! -S "/tmp/.X11-unix/X$_num" ]; then
+      DISPLAY=""
+    fi
+  fi
+  if [ -z "${DISPLAY:-}" ]; then
+    _wl=""
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+      case "$WAYLAND_DISPLAY" in
+        /*) _wl="$WAYLAND_DISPLAY" ;;
+        *)  _wl="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$WAYLAND_DISPLAY" ;;
+      esac
+    fi
+    if [ -z "$_wl" ]; then
+      for w in /run/user/"$(id -u)"/wayland-[0-9]*; do
+        [ -S "$w" ] || continue
+        _wl="$w"; break
+      done
+    fi
+    if [ -n "$_wl" ] && [ -S "$_wl" ]; then
+      XDG_RUNTIME_DIR="$(dirname "$_wl")"
+      WAYLAND_DISPLAY="$(basename "$_wl")"
+      export XDG_RUNTIME_DIR WAYLAND_DISPLAY
+      OZONE=wayland
+    fi
+  fi
+  ( cd "$RAIZ/app" && nohup "$ELECTRON_BIN" "$RAIZ/app/main.js" --ozone-platform="$OZONE" \
       >>"$DIR_LOG/app.log" 2>&1 & )
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
+    if app_viva "$RAIZ"; then
       ok "Electron aberto"
       break
     fi
     sleep 1
   done
-  if ! pgrep -f 'electron .*winbooklab' >/dev/null 2>&1; then
+  if ! app_viva "$RAIZ"; then
     falha "Electron nao subiu — veja logs/app.log"
   fi
 fi

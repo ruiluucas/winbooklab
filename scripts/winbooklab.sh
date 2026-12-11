@@ -23,25 +23,22 @@ if [ "${1:-}" = "--stack" ] || [ "${1:-}" = "--no-app" ]; then
 fi
 
 abre_app() {
+  local antes status
+  antes=$(wc -l <"$LOG" 2>/dev/null || echo 0)
   ( cd "$RAIZ/app" && ./launch.sh ) >>"$LOG" 2>&1
+  status=$?
+  # O launch.sh termina com exec do electron: código != 0 é falha de launch.
+  # Sem avisar, o ícone simplesmente "não abre nada".
+  if [ "$status" -ne 0 ] || tail -n +$((antes + 1)) "$LOG" | grep -q "Error launching app\|Cannot find module"; then
+    avisa "Win Book Map não abriu" "veja $RAIZ/logs/app-launch.log"
+  fi
 }
 
-app_no_ar() {
-  local pid
-  for pid in $(/usr/bin/pgrep -x electron 2>/dev/null); do
-    [ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" = "$RAIZ/app" ] && return 0
-  done
-  return 1
-}
+. "$RAIZ/scripts/lib/app_viva.sh"
 
-if app_no_ar; then
+if app_viva "$RAIZ"; then
   exit 0
 fi
 
-( cd "$RAIZ/app" && ./launch.sh ) >>"$LOG" 2>&1
-
-espera_app() {
-  while app_no_ar; do sleep 5; done
-}
-espera_app
+abre_app
 exit 0

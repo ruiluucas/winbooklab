@@ -113,18 +113,75 @@ function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
   const linhas = numDe(a.linhas)
   const mb = numDe(a.mb)
   const caminho = typeof a.caminho === 'string' && a.caminho.length > 0 ? a.caminho : null
-  if (linhas <= 0 && mb <= 0 && !caminho) return null
+  const buffer = numDe(a.buffer)
+  const decisoes = numDe(a.decisoes)
+  const descartados = numDe(a.descartados)
+  // Cada valor do map também é uint64: chega como Long {low, high} do
+  // protobufjs. `Object.values` cru somava objetos e dava 36.327.107.580.
+  const gravados: Record<string, number> = {}
+  if (a.gravados && typeof a.gravados === 'object') {
+    for (const [k, v] of Object.entries(a.gravados as Record<string, unknown>)) {
+      gravados[k] = numDe(v)
+    }
+  }
+  const conectado = a.conectado === true
+  const temContador = buffer > 0 || decisoes > 0 || descartados > 0
+    || Object.keys(gravados).length > 0 || conectado
+  // Vazio de verdade é "sem gravador". Antes o filtro olhava só linhas/mb/caminho
+  // (campos mortos) e jogava fora os contadores reais do gravador.
+  if (linhas <= 0 && mb <= 0 && !caminho && !temContador) return null
   return {
     linhas,
     mb,
     caminho,
-    gravados: (a.gravados ?? {}) as Record<string, number>,
-    buffer: numDe(a.buffer),
-    decisoes: numDe(a.decisoes),
-    descartados: numDe(a.descartados),
+    gravados,
+    buffer,
+    decisoes,
+    descartados,
     erro: typeof a.erro === 'string' ? a.erro : null,
-    conectado: a.conectado === true,
+    conectado,
   } as unknown as T.EstadoWS['arquivo']
+}
+
+function ehMicro(v: unknown): T.EstadoWS['microestrutura'] {
+  // O percurso dict -> proto -> dict do core devolve o objeto sem `microestrutura`:
+  // `_preenche_micro` repassa as chaves do rastreador (`delta_total`, `ofi_1s`,
+  // `ofi_5s`) para campos do proto que têm outro nome (`delta`, `ofi`), e o
+  // `estado_para_dict` nem lê o campo. Resultado medido: o frame chega com
+  // `poc`/`vah`/`val`/`microprice`/`book_skew` e tudo o mais zerado.
+  // Traduzir o que veio é mais barato e menos arriscado do que mudar o schema.
+  if (!v || typeof v !== 'object') return null
+  const m = v as Record<string, unknown>
+  const daLeitura = (k: string): number | null => optNum(campo(m, k))
+  const delta = daLeitura('delta_total') ?? daLeitura('delta')
+  const ofi = daLeitura('ofi_1s') ?? daLeitura('ofi')
+  const microArr = daLeitura('microprice')
+  const skew = daLeitura('book_skew')
+  const poc = daLeitura('poc')
+  const vah = daLeitura('vah')
+  const val = daLeitura('val')
+  const absorcao = String(m.absorcao ?? '')
+  const exaustao = String(m.exaustao ?? '')
+  if (poc === null && vah === null && val === null && microArr === null
+      && skew === null && delta === null && ofi === null
+      && absorcao === '' && exaustao === '') return null
+  return {
+    poc,
+    vah,
+    val,
+    delta_total: delta ?? 0,
+    poc_d1: daLeitura('poc_d1'),
+    vah_d1: daLeitura('vah_d1'),
+    val_d1: daLeitura('val_d1'),
+    poc_d1_virgem: m.poc_d1_virgem === true,
+    microprice: microArr,
+    book_skew: skew,
+    ofi_1s: ofi ?? 0,
+    ofi_5s: daLeitura('ofi_5s') ?? 0,
+    absorcao: absorcao === 'compra' || absorcao === 'venda' ? absorcao : null,
+    exaustao: exaustao === 'alta' || exaustao === 'baixa' ? exaustao : null,
+    dist_zona: daLeitura('dist_zona'),
+  }
 }
 
 function paraEstado(d: Record<string, unknown>): T.EstadoWS {
@@ -197,6 +254,7 @@ function paraEstado(d: Record<string, unknown>): T.EstadoWS {
       venda: Number(d.vol_agressivo_venda ?? 0),
     },
     volPorSegundo: vol,
+    microestrutura: ehMicro(d.microestrutura),
     coleta: ehColeta(d.coleta),
     arquivo: ehArquivo(d.arquivo),
   }

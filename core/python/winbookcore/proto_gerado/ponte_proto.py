@@ -132,9 +132,21 @@ def _preenche_coleta(c: pb.Coleta, d: dict) -> None:
     c.n_snap = int(d.get("n_snap") or 0)
 
 def _preenche_arquivo(a: pb.Arquivo, d: dict) -> None:
-    for campo in ("linhas", "mb", "caminho"):
+    # `linhas/mb/caminho` são do desenho antigo; o gravador publica o que está
+    # abaixo. Sem isto o app recebia o campo vazio e o painel mostrava "--".
+    for campo in ("linhas", "mb", "caminho", "buffer", "decisoes",
+                  "descartados"):
         if d.get(campo) is not None:
             setattr(a, campo, d[campo])
+    if d.get("conectado") is not None:
+        a.conectado = bool(d["conectado"])
+    if d.get("erro") is not None:
+        a.erro = str(d["erro"])
+    gravados = d.get("gravados") or {}
+    if isinstance(gravados, dict):
+        for k, v in gravados.items():
+            if v is not None:
+                a.gravados[str(k)] = int(v)
 
 def _preenche_motor(mt: pb.Motor, d: dict) -> None:
     mt.ciclo_ms = float(d.get("ciclo_ms") or 0.0)
@@ -204,6 +216,15 @@ def estado_para_dict(e: pb.Estado) -> dict:
          round(v.venda_decimos / 10, 1)] for v in e.vol_por_segundo]
     d["erro"] = e.erro if e.HasField("erro") else None
     d["sem_dado_s"] = e.sem_dado_s if e.HasField("sem_dado_s") else None
+    # Arquivo: contadores do gravador. Sem isto o caminho protobuf → dict
+    # devolvia o campo vazio e quem lia o dict (testes/diagnóstico) não via nada.
+    a = e.arquivo
+    d["arquivo"] = {
+        "buffer": a.buffer, "decisoes": a.decisoes,
+        "descartados": a.descartados, "gravados": dict(a.gravados),
+        "conectado": a.conectado,
+        "erro": a.erro if a.HasField("erro") else None,
+    }
     return d
 
 __all__ = [

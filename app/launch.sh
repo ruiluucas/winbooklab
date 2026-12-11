@@ -34,40 +34,29 @@ fora() {
   exit 1
 }
 
-ELECTRON="./node_modules/electron/dist/electron"
+ELECTRON="../node_modules/electron/dist/electron"
 if [ ! -x "$ELECTRON" ]; then
   echo "instalando electron (primeira vez)..." >>"$ERROS"
-  bun install --no-audit --no-fund >>"$ERROS" 2>&1
+  # O package.json é o da RAIZ agora (10/12/2026). `bun install` de dentro de
+  # app/ não encontraria manifest e baixaria nada. Ele precisa manter o
+  # `"main": "app/main.js"` — é por ele que o electron acha o main.js na raiz.
+  ( cd .. && bun install --no-audit --no-fund ) >>"$ERROS" 2>&1
   if [ ! -f "$ELECTRON" ]; then
-    node ./node_modules/electron/install.js >>"$ERROS" 2>&1 || true
+    node ../node_modules/electron/install.js >>"$ERROS" 2>&1 || true
     ZIP=$(find ~/.cache/electron -name "electron-v*-linux-x64.zip" 2>/dev/null | sort -V | tail -1)
     if [ -n "$ZIP" ] && [ ! -f "$ELECTRON" ]; then
-      mkdir -p ./node_modules/electron/dist
-      unzip -q "$ZIP" -d ./node_modules/electron/dist
+      mkdir -p ../node_modules/electron/dist
+      unzip -q "$ZIP" -d ../node_modules/electron/dist
       chmod +x "$ELECTRON"
-      printf 'electron' > ./node_modules/electron/path.txt
+      printf 'electron' > ../node_modules/electron/path.txt
     fi
   fi
 fi
 [ -x "$ELECTRON" ] || fora "não consegui instalar o Electron — detalhes em logs/app-launch.log"
 
-RAIZ_APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# $PWD é app/ (o cd do topo); o código fica NELE, o node_modules e logs/ na raiz.
+RAIZ_APP="$PWD"
 RAIZ_PROJ="$(cd "$RAIZ_APP/.." && pwd)"
-if [ -z "${WBL_WS_TOKEN:-}" ]; then
-  for _envf in "$RAIZ_APP/.env" "$RAIZ_PROJ/.env"; do
-    [ -f "$_envf" ] || continue
-    _tok=$(sed -n 's/^WBL_WS_TOKEN=//p' "$_envf" | tail -1)
-    if [ -n "$_tok" ]; then
-      export WBL_WS_TOKEN="$_tok"
-      break
-    fi
-  done
-  unset _tok
-fi
-if [ -z "${WBL_WS_TOKEN:-}" ]; then
-  echo "AVISO: WBL_WS_TOKEN nao encontrado em app/.env nem na raiz —" \
-       "o core vai RECUSAR o WebSocket e a tela ficara vazia." >&2
-fi
 
 DIST="$PWD/dist/index.html"
 precisa_build() {
@@ -85,7 +74,7 @@ precisa_build() {
 
 if precisa_build; then
   echo "=== build do renderer ($(date -Is)) ===" >>"$ERROS"
-  if ! npx vite build >>"$ERROS" 2>&1; then
+  if ! ../node_modules/.bin/vite build --config vite.config.mts >>"$ERROS" 2>&1; then
     fora "o build do renderer falhou — detalhes em logs/app-launch.log"
   fi
 fi
@@ -95,23 +84,53 @@ ARGS=(-no-sandbox --disable-gpu --disable-gpu-sandbox)
 # `GPU process isn't usable. Goodbye.` (error_code=1002) e derruba o
 # renderer junto — a janela abre, pisca e fecha. O app desenha em canvas 2D,
 # não precisa de GPU. Se algum dia forçar aceleração: remova estas flags.
+#
+# Plataforma: decidir pelo socket que existe, não pela variável. Lançado do
+# desktop a sessão traz DISPLAY do XWayland; lançado de shell sem display
+# (teste, ssh), só há o socket wayland-*. `--ozone-platform=auto` não existe
+# (vira "Invalid ozone platform: auto" e o processo aborta).
 [ -n "${WBL_DEBUG:-}" ] && ARGS+=(--remote-debugging-port=9333)
-if [ -n "${DISPLAY:-}" ]; then
-  ARGS+=(--ozone-platform=x11)
-elif [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  ARGS+=(--ozone-platform=wayland)
-elif [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  ARGS+=(--ozone-platform=wayland)
-else
-  for w in /run/user/"$(id -u)"/wayland-[0-9]*; do
-    [ -S "$w" ] || continue
-    XDG_RUNTIME_DIR="/run/user/$(id -u)"
-    WAYLAND_DISPLAY="$(basename "$w")"
-    export XDG_RUNTIME_DIR WAYLAND_DISPLAY
-    ARGS+=(--ozone-platform=wayland)
-    break
-  done
-fi
-[ "${#ARGS[@]}" -gt 1 ] || fora "sem display gráfico (DISPLAY/WAYLAND_DISPLAY vazios)"
 
-exec "$ELECTRON" "${ARGS[@]}" . "$@" >>"$ERROS" 2>&1
+JANELA=""
+if [ -n "${DISPLAY:-}" ]; then
+  _host="${DISPLAY%%:*}"; _resto="${DISPLAY#*:}"; _num="${_resto%%.*}"
+  if [ -z "$_host" ] && [ -S "/tmp/.X11-unix/X$_num" ]; then
+    JANELA="x11"
+  fi
+fi
+if [ -z "$JANELA" ]; then
+  _wl=""
+  if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    case "$WAYLAND_DISPLAY" in
+      /*) _wl="$WAYLAND_DISPLAY" ;;
+      *)  _wl="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$WAYLAND_DISPLAY" ;;
+    esac
+  fi
+  if [ -z "$_wl" ]; then
+    for w in /run/user/"$(id -u)"/wayland-[0-9]*; do
+      [ -S "$w" ] || continue
+      _wl="$w"; break
+    done
+  fi
+  if [ -n "$_wl" ] && [ -S "$_wl" ]; then
+    XDG_RUNTIME_DIR="$(dirname "$_wl")"
+    WAYLAND_DISPLAY="$(basename "$_wl")"
+    export XDG_RUNTIME_DIR WAYLAND_DISPLAY
+    JANELA="wayland"
+  fi
+fi
+
+case "$JANELA" in
+  x11)     ARGS+=(--ozone-platform=x11) ;;
+  wayland) ARGS+=(--ozone-platform=wayland) ;;
+  *)       fora "sem display gráfico utilizável (DISPLAY/WAYLAND_DISPLAY sem socket)" ;;
+esac
+
+# Entrada do electron: o arquivo do main, não ".". Com "." (e sem o manifest
+# antigo em app/) o electron resolve o dir e falha com `Cannot find module
+# '<projeto>/app'` — a janela nunca abre. Passar app/main.js direto é estável,
+# qualquer que seja a forma do launch ou o cwd.
+ENTRADA="$RAIZ_APP/main.js"
+[ -f "$ENTRADA" ] || fora "app/main.js não encontrado em $RAIZ_APP"
+
+exec "$ELECTRON" "${ARGS[@]}" "$ENTRADA" "$@" >>"$ERROS" 2>&1

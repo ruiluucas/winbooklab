@@ -177,9 +177,19 @@ message Coleta {
 }
 
 message Arquivo {
+  // O que o gravador publica em `Gravador.stats()`. Os 3 primeiros campos são
+  // do desenho antigo (arquivo em disco) e ficaram no schema sem produtor; o
+  // app espera estes últimos e recebia sempre vazio ("--" no painel).
   optional uint64 linhas = 1;
   optional double mb = 2;
   optional string caminho = 3;
+  optional uint64 buffer = 4;
+  optional uint64 decisoes = 5;
+  optional uint64 descartados = 6;
+  optional bool conectado = 7;
+  optional string erro = 8;
+  // Gravados por tabela: book, tick, agregado, decisao.
+  map<string, uint64> gravados = 9;
 }
 
 message Motor {

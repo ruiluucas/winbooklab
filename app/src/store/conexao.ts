@@ -44,7 +44,7 @@ let seq = 0;
 
 export const useConexao = create<ConexaoState>()((set, get) => ({
   estado: 'conectando',
-  url: 'ws://127.0.0.1:8765',
+  url: 'canal: /dev/shm',
   recebidas: 0,
   enviadas: 0,
   quedas: 0,
@@ -80,17 +80,22 @@ export const useConexao = create<ConexaoState>()((set, get) => ({
   limparLog: () => set({ log: [] }),
 }));
 
-let socket: WebSocket | null = null;
-
-export function registrarSocket(ws: WebSocket | null): void {
-  socket = ws;
-}
-
+/** Envia comando ao core pelo canal `.cmd` (fachada `window.tcp` do preload).
+ *
+ * Até 11/12/2026 isto mandava `JSON.stringify` por um `WebSocket` global.
+ * Esse socket saiu com o WebSocket; o transporte real é a ponte do preload,
+ * que publica no anel de comando e espera o ACK no `.rsp`. O `enviar` da
+ * ponte é assíncrono (Promise) — o tipo de retorno continua booleano porque
+ * os chamadores só querem saber "entreguei ao canal", não "core aceitou".
+ */
 export function enviar(cmd: Comando): boolean {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-  socket.send(JSON.stringify(cmd));
-  useConexao.getState().contarEnviada();
+  const ponte = (globalThis as unknown as {
+    tcp?: { enviar(obj: unknown): boolean | Promise<unknown> };
+  }).tcp;
+  if (!ponte) return false;
   useConexao.getState().registrarLog('→ ' + JSON.stringify(cmd));
+  void ponte.enviar(cmd);
+  useConexao.getState().contarEnviada();
   return true;
 }
 
