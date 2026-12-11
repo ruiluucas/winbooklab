@@ -63,13 +63,11 @@ log = logging.getLogger("core.canal.comando")
 
 VERSAO = 1
 CABECALHO = 64
-#: cabeçalho do ANEL DE ESTADO (formato de `shm.py`): dezesseis bytes de
-#: versao/tamanho/slots/reservado, DEPOIS a sequência. 8 slots de 64 KB.
+#: cabeçalho: v1, versão/tamanho/slots/reservado, depois a sequência. Os dois
+#: anéis compartilham o prefixo; o de comando vem DEPOIS da sequência.
 CABECALHO_E = CABECALHO
 _CAB_E = struct.Struct("<IIIIQQ32x")
-#: cabeçalho do ANEL DE COMANDO (o `CanalArquivo` daqui): o mesmo prefixo,
-#: 32 slots de 16 KB. Vem DEPOIS da sequência (offset 16), então o
-#: desempacotador termina nela.
+#: cabeçalho do anel de comando: mesmo prefixo, 32 slots de 16 KB.
 CAB_SEQ_OFF = 16
 _PREFIXO_SLOT = struct.Struct("<QI")
 _CAB_SEQ = struct.Struct("<Q")
