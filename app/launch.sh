@@ -78,8 +78,8 @@ precisa_build() {
   while IFS= read -r fonte; do
     [ -n "$fonte" ] || continue
     [ "$(stat -c '%Y' "$fonte")" -gt "$mt_dist" ] && return 0
-  done < <(find src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.css' \
-              -o -name '*.html' \) 2>/dev/null; ls index.html 2>/dev/null)
+  done < <(find src -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' \
+              -o -name '*.css' -o -name '*.html' \) 2>/dev/null; ls index.html 2>/dev/null)
   return 1
 }
 
@@ -90,7 +90,11 @@ if precisa_build; then
   fi
 fi
 
-ARGS=(-no-sandbox)
+ARGS=(-no-sandbox --disable-gpu --disable-gpu-sandbox)
+# --disable-gpu: nesta máquina o processo de GPU do Electron morre com
+# `GPU process isn't usable. Goodbye.` (error_code=1002) e derruba o
+# renderer junto — a janela abre, pisca e fecha. O app desenha em canvas 2D,
+# não precisa de GPU. Se algum dia forçar aceleração: remova estas flags.
 [ -n "${WBL_DEBUG:-}" ] && ARGS+=(--remote-debugging-port=9333)
 if [ -n "${DISPLAY:-}" ]; then
   ARGS+=(--ozone-platform=x11)

@@ -56,18 +56,13 @@ function processarBinario(buf: ArrayBuffer | Uint8Array): void {
 
 export function gapsDeSequenciaObservados(): number { return gapsDeSequencia; }
 
-const PORTA_TCP = 8766;
-
-function alvoTcp(url: string): { host: string; porta: number } {
-  try {
-    const u = new URL(url);
-    const porta = Number(u.port) || (u.protocol === 'wss:' ? 443 : PORTA_TCP);
-    // o WS antigo usava 8765; o TCP escuta em 8766
-    return { host: u.hostname || '127.0.0.1', porta: porta === 8765 ? PORTA_TCP : porta };
-  } catch {
-    return { host: '127.0.0.1', porta: PORTA_TCP };
-  }
-}
+/** O canal é /dev/shm: host/porta não existem mais (10/12/2026).
+ *
+ * A `url` só carrega o token e um rótulo para o log. O `ClienteTcp` mantém
+ * os dois campos por compatibilidade, e o preload ignora ambos — quem lê o
+ * arquivo é `leitor-shm.js`, com o nome vindo de `WBL_SHM`.
+ */
+const PORTA_LEGADO = 0;
 
 export function conectar(url: string): void {
   cliente?.encerrar();
@@ -79,7 +74,7 @@ export function conectar(url: string): void {
 
   c.registrarLog(`abrindo ${url}${token ? ' (com token)' : ' (sem token)'}`);
 
-  const { host, porta } = alvoTcp(url);
+  const { host, porta } = { host: '127.0.0.1', porta: PORTA_LEGADO };
   cliente = new ClienteTcp(host, porta, token ?? '', {
     politica: new PoliticaReconexao({ base: 2000, max: 30000 }),
     onTexto: processar,

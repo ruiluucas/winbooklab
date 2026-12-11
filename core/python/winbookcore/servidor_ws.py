@@ -114,6 +114,13 @@ class ServidorWS:
         except Exception:  # noqa: BLE001
             log.exception("provedor de estado falhou")
             return
+        # O PRIMEIRO frame tem de respeitar o codec pedido. Antes mandava
+        # sempre TEXT+JSON: o cliente protobuf recebia um JSON, e a partir
+        # do 2o frame recebia binario -- o app fazia JSON.parse em bytes e
+        # registrava "frame ilegivel do core" a cada push.
+        if transport in self._proto:
+            self._manda_frame_proto(dado, [transport])
+            return
         self._manda_raw(transport, {"tipo": "estado", "dados": dado})
 
     def _manda_raw(self, transport, obj) -> None:
@@ -216,6 +223,7 @@ class ServidorWS:
                 log.warning("WebSocket recusado: %s", motivo)
                 raise PermissionError(motivo)
             codec = _codec_do_caminho(caminho)
+            log.info("handshake path=%r -> codec=%s", caminho, codec)
             cliente = _Cliente(self)
             cliente.codec = codec
             return cliente

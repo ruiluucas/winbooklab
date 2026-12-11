@@ -7,11 +7,19 @@
  * estavel do Node e nao depende do ABI do Electron.
  *
  * Layout descrito em core/python/winbookcore/canal/shm.py.
+ *
+ * REINICIO DO CORE (10/12/2026)
+ *   O core recria o arquivo a cada arranque e a sequencia volta a 1. Sem
+ *   tratar isso, o leitor veria `seqGlobal < ultimaSeq`, diria "nada novo"
+ *   para sempre e a tela congelaria contra um core novo. Por isso o
+ *   `seqGlobal < ultimaSeq` abaixo zera o contador e relê do início.
  */
 
 const fs = require('node:fs');
 
 const CABECALHO = 64;
+const OFF_TAM_SLOT = 4;
+const OFF_N_SLOTS = 8;
 const OFF_SEQ_GLOBAL = 16;
 
 class LeitorSHM {
@@ -23,10 +31,12 @@ class LeitorSHM {
     this.ultimaSeq = 0;
     this.lidos = 0;
     this.descartados = 0;
+    this.reinicios = 0;
     this.erro = null;
   }
 
   abrir() {
+    this.fechar();
     try {
       this.fd = fs.openSync(this.caminho, 'r');
     } catch (e) {
@@ -42,8 +52,8 @@ class LeitorSHM {
       return false;
     }
     const versao = cab.readUInt32LE(0);
-    this.tamanhoSlot = cab.readUInt32LE(4);
-    this.nSlots = cab.readUInt32LE(8);
+    this.tamanhoSlot = cab.readUInt32LE(OFF_TAM_SLOT);
+    this.nSlots = cab.readUInt32LE(OFF_N_SLOTS);
     if (versao !== 1 || !this.tamanhoSlot || !this.nSlots) {
       this.erro = `cabecalho invalido (versao=${versao})`;
       this.fechar();
@@ -71,7 +81,13 @@ class LeitorSHM {
       return null;
     }
     const seqGlobal = Number(cab.readBigUInt64LE(OFF_SEQ_GLOBAL));
-    if (!seqGlobal || seqGlobal === this.ultimaSeq) return null;
+    if (!seqGlobal) return null;
+    if (seqGlobal === this.ultimaSeq) return null;
+    if (seqGlobal < this.ultimaSeq) {
+      // core reiniciou: anel novo, sequencias recomeçam em 1
+      this.reinicios += 1;
+      this.ultimaSeq = 0;
+    }
 
     const slot = (seqGlobal - 1) % this.nSlots;
     const base = CABECALHO + slot * this.tamanhoSlot;
@@ -110,6 +126,7 @@ class LeitorSHM {
       caminho: this.caminho,
       lidos: this.lidos,
       descartados: this.descartados,
+      reinicios: this.reinicios,
       ultimaSeq: this.ultimaSeq,
       erro: this.erro,
     };

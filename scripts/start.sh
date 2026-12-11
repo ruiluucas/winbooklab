@@ -4,7 +4,11 @@ set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$RAIZ" || exit 1
 DIR_LOG="$RAIZ/logs"
+# CANAL CORE->APP (10/12/2026): /dev/shm por default, WebSocket só em `ws`.
+# O antigo TCP 8766 saiu; esta variável só vale quando WBL_CANAL=ws.
+CANAL="${WBL_CANAL:-shm}"
 WS_PORT="${WBL_WS_PORT:-8765}"
+SHM_NOME="${WBL_SHM:-winbooklab}"
 SO_APP=1
 MODO_STATUS=0
 
@@ -23,6 +27,15 @@ info()  { printf '  \033[36m[..]\033[0m %s\n' "$*"; }
 
 porta_escutando() { ss -lnt 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1$"; }
 
+# O ELECTRON EM container/host precisa do mesmo /dev/shm do core. Sem isto,
+# o app abre com `--shm-size` default (64 MB) e cria o `.cmd`/`.rsp` num
+# tmpfs DIFERENTE do `/dev/shm/winbooklab` que o core lê — e os dois nunca
+# se enxergam, sem erro nenhum de um lado só.
+CANAL_MONTA_SHM=()
+if [ "${WBL_CANAL:-shm}" != "ws" ] && [ -d "/dev/shm" ]; then
+  CANAL_MONTA_SHM=(--shm-size=256m)
+fi
+
 estado() {
   echo
   echo "=== winbooklab ==="
@@ -37,7 +50,13 @@ estado() {
       if [ "$st" = "running" ]; then ok "$s ($resto)"; else falha "$s ($st $resto)"; fi
     done <<<"$saida"
   fi
-  if porta_escutando "$WS_PORT"; then ok "WebSocket do core no host :$WS_PORT (ws://127.0.0.1:$WS_PORT)"; else falha "WebSocket :$WS_PORT nao publicado"; fi
+  if [ "$CANAL" = "ws" ]; then
+    if porta_escutando "$WS_PORT"; then ok "WebSocket do core no host :$WS_PORT (ws://127.0.0.1:$WS_PORT)"; else falha "WebSocket :$WS_PORT nao publicado"; fi
+  elif [ -e "/dev/shm/$SHM_NOME" ]; then
+    ok "canal SHM em /dev/shm/$SHM_NOME ($(stat -c %s "/dev/shm/$SHM_NOME" 2>/dev/null || echo '?') B)"
+  else
+    falha "canal SHM ausente: /dev/shm/$SHM_NOME — o core nao publicou (ou nao esta de pe)"
+  fi
   local vivo=0
   for pid in $(pgrep -x electron 2>/dev/null); do
     [ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" = "$RAIZ/app" ] && vivo=1 && break
@@ -65,7 +84,7 @@ fi
 
 CORE_NO_AR=0
 docker compose ps --status running --format '{{.Service}}' 2>/dev/null | grep -qx core && CORE_NO_AR=1
-if porta_escutando "$WS_PORT" && [ "$CORE_NO_AR" = 0 ]; then
+if [ "$CANAL" = "ws" ] && porta_escutando "$WS_PORT" && [ "$CORE_NO_AR" = 0 ]; then
   falha "porta $WS_PORT ja esta ocupada por outro processo (nao e o core do compose)"
   ss -lntp 2>/dev/null | awk -v p=":$WS_PORT$" '$4 ~ p' | sed 's/^/     /'
   info "ajuste WBL_WS_PORT no .env e o endereco do app"
@@ -117,12 +136,21 @@ done
 [ "$SAUDE" = "healthy" ] || [ "$SAUDE" = "sem-healthcheck" ] || { falha "core nao ficou healthy em ${LIMITE}s"; exit 1; }
 ok "core healthy"
 
-if ! porta_escutando "$WS_PORT"; then
+if [ "$CANAL" != "ws" ]; then
+  if [ -e "/dev/shm/$SHM_NOME" ]; then
+    ok "canal SHM em /dev/shm/$SHM_NOME"
+  else
+    falha "core subiu mas /dev/shm/$SHM_NOME nao existe — verifique WBL_SHM e os logs"
+    docker compose logs --tail=20 core | sed 's/^/     /'
+    exit 1
+  fi
+elif ! porta_escutando "$WS_PORT"; then
   falha "core subiu mas o WebSocket :$WS_PORT nao esta publicado"
   docker compose logs --tail=20 core | sed 's/^/     /'
   exit 1
+else
+  ok "WebSocket em ws://127.0.0.1:$WS_PORT"
 fi
-ok "WebSocket em ws://127.0.0.1:$WS_PORT"
 
 if [ "$SO_APP" = 0 ]; then
   info "--no-app: Electron nao sera aberto"

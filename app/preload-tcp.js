@@ -1,103 +1,44 @@
 'use strict';
 
-/** Preload único: janela, stack, replay e o canal TCP do core.
+/** Preload único: janela, stack, replay e os canais do core por /dev/shm.
  *
- * O renderer não abre socket: quem abre é este processo (main/preload) e
- * repassa os frames prontos por IPC. O framing (4 B tamanho + 1 B tipo) já
- * foi retirado aqui; o renderer recebe {tipo, corpo}.
+ * SEM SOCKET. Este processo:
+ *   - le o estado no anel de /dev/shm/<nome>       (`leitor-shm.js`)
+ *   - escreve comandos em /dev/shm/<nome>.cmd      (`canal-comando.js`)
+ *   - le a resposta em /dev/shm/<nome>.rsp
+ * e repassa os frames prontos ao renderer por IPC.
+ *
+ * HISTORICO: até 10/12/2026 isto abria um socket TCP 8766. O renderer nunca
+ * abriu socket — quem abria era este processo. Com a SHM entregando o mesmo
+ * frame, o socket era um segundo canal que só produzia `ECONNREFUSED`
+ * quando o core estava parado, escondendo o diagnóstico verdadeiro.
  */
 
-const net = require('node:net');
+const path = require('node:path');
 const { contextBridge, ipcRenderer } = require('electron');
 const { LeitorSHM } = require('./leitor-shm.js');
+const { EscritorCanal, LeitorCanal } = require('./canal-comando.js');
 
-const CAB = 5;
 const TIPO_ESTADO = 1;
-const TIPO_ACK = 2;
-const TIPO_HELLO = 5;
 
-let sock = null;
-let resto = Buffer.alloc(0);
+const NOME = process.env.WBL_SHM || 'winbooklab';
+const DIR = '/dev/shm';
+
 const ouvintes = new Set();
+const ouvintesFechou = new Set();
 
-function extrair() {
-  while (resto.length >= CAB) {
-    const n = resto.readUInt32BE(0);
-    const tipo = resto.readUInt8(4);
-    if (resto.length < CAB + n) return;
-    const corpo = resto.subarray(CAB, CAB + n);
-    resto = resto.subarray(CAB + n);
-    if (tipo === TIPO_HELLO) continue;
-    const copia = new Uint8Array(corpo);
-    for (const cb of ouvintes) {
-      try { cb({ tipo, corpo: copia }) } catch { /* um ouvinte não derruba os outros */ }
-    }
-  }
-}
-
-function abrir(host, porta, token) {
-  fechar();
-  resto = Buffer.alloc(0);
-
-  return new Promise((resolve) => {
-    const s = net.createConnection({ host, port: porta });
-    sock = s;
-    let resolvido = false;
-    const terminar = (ok, msg) => {
-      if (resolvido) return;
-      resolvido = true;
-      resolve({ ok, msg: msg || '' });
-    };
-
-    s.once('connect', () => { s.write('T' + (token || '') + '\n'); });
-    s.on('data', (d) => {
-      resto = Buffer.concat([resto, d]);
-      extrair();
-      terminar(true, 'conectado');
-    });
-    s.on('error', (e) => terminar(false, String(e.message || e)));
-    s.on('close', () => {
-      // Depois de entregar a conexão, o close não muda a Promise: ele tem de
-      // avisar o renderer, que agenda a reconexão. Sem isto a tela fica
-      // parada com a última mid que chegou.
-      const eraAtual = sock === s
-      terminar(false, 'fechado')
-      if (eraAtual) {
-        sock = null
-        avisarFechou()
-      }
-    });
-    s.setTimeout(5000, () => { s.destroy(); terminar(false, 'timeout'); });
-  });
-}
-
-function fechar() {
-  if (sock) {
-    try { sock.destroy(); } catch { /* */ }
-    sock = null;
-  }
-}
-
-function enviar(obj) {
-  if (!sock || sock.destroyed) return false;
-  const corpo = Buffer.from(JSON.stringify(obj), 'utf8');
-  const cab = Buffer.alloc(CAB);
-  cab.writeUInt32BE(corpo.length, 0);
-  cab.writeUInt8(TIPO_ACK, 4);
-  try { sock.write(Buffer.concat([cab, corpo])); return true; } catch { return false; }
-}
-
-function aoReceber(cb) {
-  ouvintes.add(cb);
-  return () => { ouvintes.delete(cb) };
-}
-
-// ---- canal por memoria compartilhada ----------------------------------
-// O core escreve o mesmo frame protobuf do TCP em /dev/shm. Ler daqui nao
-// depende de socket: se a SHM estiver viva, o app recebe igual.
+// ─── canal de estado (core -> app) ──────────────────────────────────────
 let shm = null;
 let timerShm = null;
-let shmFalhas = 0;
+
+// ─── canal de comando (app -> core) ─────────────────────────────────────
+let cmd = null;
+let rsp = null;
+let timerRsp = null;
+let seqId = 0;
+//: epoch do app (ms do arranque). Ver `canal-comando.js`.
+const EPOCH = Date.now();
+const pendentes = new Map();      // id -> {resolve, timer}
 
 function abrirShm(caminho) {
   fecharShm();
@@ -107,40 +48,100 @@ function abrirShm(caminho) {
     return { ok: false, msg: l.stats().erro || 'shm indisponivel' };
   }
   shm = l;
-  shmFalhas = 0;
   // Sondagem curta: a SHM nao avisa quando ha frame novo, entao perguntamos.
+  // 5 ms e o intervalo que o canal antigo entregava na pratica por IPC.
   timerShm = setInterval(() => {
     if (!shm) return;
     const corpo = shm.ler();
-    if (corpo) {
-      for (const cb of ouvintes) {
-        try { cb({ tipo: TIPO_ESTADO, corpo }) } catch { /* */ }
-      }
-      shmFalhas = 0;
+    if (!corpo) return;
+    for (const cb of ouvintes) {
+      try { cb({ tipo: TIPO_ESTADO, corpo }); } catch { /* */ }
     }
   }, 5);
   return { ok: true, msg: 'shm aberta' };
 }
 
 function fecharShm() {
-  if (timerShm) { clearInterval(timerShm); timerShm = null }
-  if (shm) { shm.fechar(); shm = null }
+  if (timerShm) { clearInterval(timerShm); timerShm = null; }
+  if (shm) { shm.fechar(); shm = null; }
 }
 
 function statsShm() {
   return shm ? shm.stats() : { aberta: false };
 }
 
-const ouvintesFechou = new Set();
+function abrirComando() {
+  fecharComando();
+  const w = new EscritorCanal(path.join(DIR, `${NOME}.cmd`));
+  if (!w.abrir()) return { ok: false, msg: w.erro || 'cmd indisponivel' };
+  const l = new LeitorCanal(path.join(DIR, `${NOME}.rsp`));
+  // `.rsp` e criado pelo core; se ele ainda nao subiu, o leitor devolve
+  // `aberta: false` e tentamos de novo no proximo `conectar()` do renderer.
+  l.abrirLeitura();
+  cmd = w;
+  rsp = l;
+  timerRsp = setInterval(() => {
+    if (!rsp) return;
+    let resp = null;
+    try { resp = rsp.ler(); } catch { resp = null; }
+    if (!resp) return;
+    const p = pendentes.get(resp.id);
+    if (!p) return;                 // resposta de comando antigo
+    pendentes.delete(resp.id);
+    clearTimeout(p.timer);
+    p.resolve(resp);
+  }, 20);
+  return { ok: true, msg: 'comando aberta' };
+}
+
+function fecharComando() {
+  if (timerRsp) { clearInterval(timerRsp); timerRsp = null; }
+  for (const p of pendentes.values()) {
+    clearTimeout(p.timer);
+    p.resolve({ ok: false, msg: 'canal fechado' });
+  }
+  pendentes.clear();
+  if (cmd) { cmd.fechar(); cmd = null; }
+  if (rsp) { rsp.fechar(); rsp = null; }
+}
+
+/** Envia um comando e espera o ACK no `.rsp`.
+
+ *  Devolve `Promise<{ok, msg, ...}>` — a MESMA forma que o renderer já
+ *  espera de `abrir`/`enviar`. O `id` e o `epoch` sao preenchidos aqui,
+ *  nunca pelo renderer: ele é o contador do processo.
+ */
+function enviar(obj) {
+  if (!cmd) {
+    return Promise.resolve({ ok: false, msg: 'canal de comando fechado' });
+  }
+  seqId += 1;
+  const id = seqId;
+  if (!cmd.publicar({ ...obj, id, epoch: EPOCH })) {
+    return Promise.resolve({ ok: false, msg: cmd.erro || 'falha ao publicar' });
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendentes.delete(id);
+      resolve({ ok: false, msg: 'sem resposta do core em 5 s' });
+    }, 5000);
+    pendentes.set(id, { resolve, timer });
+  });
+}
+
+function aoReceber(cb) {
+  ouvintes.add(cb);
+  return () => { ouvintes.delete(cb); };
+}
 
 function aoFechar(cb) {
   ouvintesFechou.add(cb);
-  return () => { ouvintesFechou.delete(cb) };
+  return () => { ouvintesFechou.delete(cb); };
 }
 
 function avisarFechou() {
   for (const cb of ouvintesFechou) {
-    try { cb() } catch { /* um ouvinte não derruba os outros */ }
+    try { cb(); } catch { /* um ouvinte não derruba os outros */ }
   }
 }
 
@@ -150,15 +151,39 @@ function portaMensagens(_e, porta) {
     if (!d || typeof d.tipo !== 'number') return;
     const corpo = d.corpo instanceof Uint8Array ? d.corpo : new Uint8Array(d.corpo);
     for (const cb of ouvintes) {
-      try { cb({ tipo: d.tipo, corpo }) } catch { /* */ }
+      try { cb({ tipo: d.tipo, corpo }); } catch { /* */ }
     }
   };
   porta.start();
 }
 
 ipcRenderer.on('tcp-porta', portaMensagens);
-contextBridge.exposeInMainWorld('tcp', { abrir, fechar, enviar, aoReceber, aoFechar, TIPO_ESTADO });
-contextBridge.exposeInMainWorld('shm', { abrir: abrirShm, fechar: fecharShm, stats: statsShm });
+
+// ------------------------------------------------------------------------
+// `tcp` é a FACHADA do canal SHM. O renderer (`cliente-tcp.ts`) chama
+// `abrir/fechar/enviar/aoReceber/aoFechar` e não precisa saber o transporte.
+// Renomear a ponte custaria mudar o renderer e os testes dele sem ganho.
+// ------------------------------------------------------------------------
+contextBridge.exposeInMainWorld('tcp', {
+  abrir: async () => {
+    const s = abrirShm();
+    if (s.ok) abrirComando();
+    return s;
+  },
+  fechar: () => { fecharShm(); fecharComando(); },
+  enviar,
+  aoReceber,
+  aoFechar,
+  TIPO_ESTADO,
+});
+
+contextBridge.exposeInMainWorld('shm', {
+  abrir: abrirShm,
+  fechar: fecharShm,
+  stats: statsShm,
+  abrirComando,
+  fecharComando,
+});
 
 contextBridge.exposeInMainWorld('tcpPorta', {
   pedir: () => new Promise((resolve) => {

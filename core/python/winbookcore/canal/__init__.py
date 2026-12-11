@@ -1,6 +1,8 @@
+from .comando import CanalArquivo, CanalComando
 from .formato import (TIPO_ACK, TIPO_ERRO, TIPO_ESTADO, TIPO_HELLO, TIPO_PONG,
                       desempacotar, empacotar)
-from .servidor_tcp import Conexao, ServidorTCP
+from .servidor_shm import ServidorSHM
 
 __all__ = ["TIPO_ACK", "TIPO_ERRO", "TIPO_ESTADO", "TIPO_HELLO", "TIPO_PONG",
-           "desempacotar", "empacotar", "Conexao", "ServidorTCP"]
+           "desempacotar", "empacotar", "CanalArquivo", "CanalComando",
+           "ServidorSHM"]

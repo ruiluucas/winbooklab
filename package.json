@@ -20,5 +20,11 @@
     "stack:down": "docker compose down",
     "stack:logs": "docker compose logs -f --tail=100",
     "check": "docker compose config --quiet"
+  },
+  "devDependencies": {
+    "protobufjs-cli": "^2.7.1"
+  },
+  "dependencies": {
+    "protobufjs": "^7.6.6"
   }
 }

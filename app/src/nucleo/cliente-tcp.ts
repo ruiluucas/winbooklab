@@ -1,8 +1,28 @@
-/** Cliente do canal TCP (via ponte `window.tcp` do preload).
+/** Cliente do canal core -> app, agora via /dev/shm (ponte `window.tcp`).
  *
- * Substitui o `ClienteWS`. A superficie é a mesma — `conectar`, `enviar`,
- * `encerrar`, `estado` — para o resto do app não mudar. O transporte é
- * raw TCP com framing [u32 tamanho][u8 tipo][corpo], decodificado no main.
+ * SUBSTITUI o cliente TCP (10/12/2026). A superfície é a mesma — `conectar`,
+ * `enviar`, `encerrar`, `estado` — para o resto do app não mudar. O que muda
+ * é o transporte:
+ *
+ *   antes  socket 127.0.0.1:8766, framing [u32 tamanho][u8 tipo][corpo]
+ *   agora  /dev/shm/<nome>,       anel de slots no mesmo corpo protobuf
+ *
+ * POR QUE O NOME DA PONTE NÃO MUDOU
+ *   O preload expõe `window.tcp` como fachada do canal SHM (mesmos métodos
+ *   `abrir/enviar/fechar`). Renomear custaria mudar este arquivo, os testes
+ *   dele e quem o instancia, sem ganho de comportamento. Um nome, um canal.
+ *
+ * O QUE O SOCKET TINHA E A SHM NÃO TEM
+ *   `close` avisava a queda e `agendar()` reagendava. A SHM não avisa:
+ *   arquivo ausente é o sinal, e `abrir()` devolve `ok:false` com a mensagem
+ *   do `LeitorSHM` ("arquivo ausente"). Não há erro de socket a traduzir —
+ *   só `shm indisponivel: <motivo>`, que é exatamente o que aconteceu.
+ *
+ * HISTÓRICO É DO CORE, NÃO DO ARQUIVO
+ *   Se o core reinicia, o arquivo é recriado e a `seq` volta a 1. O
+ *   `LeitorSHM` trata (`seqGlobal < ultimaSeq` → zera o contador e relê do
+ *   início). Aqui não há nada a fazer: o anel entrega o frame mais recente,
+ *   e a tela é redesenho — não replay.
  */
 
 import type { EstadoConexao } from './politica'
@@ -11,7 +31,7 @@ import { PoliticaReconexao } from './politica'
 export interface PonteTcp {
   abrir(host: string, porta: number, token: string): Promise<{ ok: boolean; msg: string }>
   fechar(): void
-  enviar(obj: unknown): boolean
+  enviar(obj: unknown): boolean | Promise<{ ok: boolean; msg?: string }>
   aoReceber(cb: (f: { tipo: number; corpo: Uint8Array }) => void): () => void
   aoFechar(cb: () => void): () => void
 }
@@ -22,6 +42,8 @@ interface GlobalTcp {
     abrir(caminho?: string): { ok: boolean; msg: string }
     fechar(): void
     stats(): Record<string, unknown>
+    abrirComando?(): { ok: boolean; msg: string }
+    fecharComando?(): void
   }
 }
 
@@ -53,6 +75,8 @@ export class ClienteTcp {
   declare private _soltarFechou: (() => void) | null
 
   constructor(host: string, porta: number, token: string, op: OpcoesTcp = {}) {
+    // host/porta não são usados pelo canal por arquivo; ficam na assinatura
+    // porque quem cria o cliente os passa e não vale mudar a fábrica por isso
     this.host = host
     this.porta = porta
     this.token = token
@@ -85,7 +109,7 @@ export class ClienteTcp {
     const ponte = this._ponte()
     if (!ponte) {
       this._muda('desconectado')
-      this.onLog('ponte TCP indisponivel neste runtime')
+      this.onLog('ponte de canal indisponivel neste runtime')
       return
     }
 
@@ -93,40 +117,27 @@ export class ClienteTcp {
     this._soltar = ponte.aoReceber(({ tipo, corpo }) => {
       this.recebidas += 1
       if (tipo === 1) { this.onBinario?.(corpo); return }
-      this.onTexto?.(DEC.decode(corpo))
+      if (tipo !== 5) { try { this.onTexto?.(DEC.decode(corpo)) } catch { /* */ } }
     })
 
     this._soltarFechou?.()
     this._soltarFechou = ponte.aoFechar(() => {
       if (this.parado) return
-      this.onLog('conexao tcp caiu')
+      this.onLog('canal caiu')
       this.agendar()
     })
 
     this._muda('conectando')
 
-    // SHM primeiro: o core publica o mesmo frame protobuf nos dois canais,
-    // e a SHM nao depende de socket vivo.
-    const viaShm = (globalThis as unknown as GlobalTcp).shm
-    if (viaShm) {
-      const s = viaShm.abrir()
-      if (s.ok) {
-        this.pol.reset()
-        this._muda('conectado')
-        this.onLog('conectado via shm')
-        return
-      }
-      this.onLog('shm indisponivel: ' + s.msg)
-    }
-
-    this.onLog(`abrindo tcp://${this.host}:${this.porta}`)
+    // Os argumentos de `abrir` não são usados pelo canal por arquivo; a
+    // assinatura é mantida porque o preload é o dono do transporte.
     const r = await ponte.abrir(this.host, this.porta, this.token)
     if (r.ok) {
       this.pol.reset()
       this._muda('conectado')
-      this.onLog('conectado em tcp://' + this.host + ':' + this.porta)
+      this.onLog('conectado via shm')
     } else {
-      this.onLog('falha tcp: ' + r.msg)
+      this.onLog('shm indisponivel: ' + r.msg)
       this.agendar()
     }
   }
@@ -142,9 +153,18 @@ export class ClienteTcp {
   enviar(obj: unknown): boolean {
     const ponte = this._ponte()
     if (!ponte || this.estado !== 'conectado') return false
-    const ok = ponte.enviar(obj)
-    if (ok) this.enviadas += 1
-    return ok
+    const r = ponte.enviar(obj)
+    // O `enviar` do canal SHM devolve Promise (espera o ACK no `.rsp`); o
+    // tipo aceita os dois porque o TCP antigo respondia síncrono.
+    if (r && typeof (r as Promise<unknown>).then === 'function') {
+      void (r as Promise<{ ok: boolean; msg?: string }>).then((resp) => {
+        if (resp && resp.ok) this.enviadas += 1
+        else this.onLog('comando recusado: ' + (resp?.msg ?? 'sem detalhe'))
+      })
+      return true
+    }
+    if (r === true) this.enviadas += 1
+    return r === true
   }
 
   encerrar(): void {
@@ -154,7 +174,9 @@ export class ClienteTcp {
     this._soltar = null
     this._soltarFechou?.()
     this._soltarFechou = null
-    ;(globalThis as unknown as GlobalTcp).shm?.fechar()
+    const g = globalThis as unknown as GlobalTcp
+    g.shm?.fecharComando?.()
+    g.shm?.fechar()
     this._ponte()?.fechar()
     this._muda('desconectado')
   }
