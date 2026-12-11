@@ -30,6 +30,24 @@ fi
   -o "$SAIDA_JS" proto/winbook.proto
 "$CLI_DIR/node_modules/.bin/pbts" -o "$SAIDA_DTS" "$SAIDA_JS"
 
+# O pacote protobufjs é CommonJS: `import * as` no ESM devolve só `default`,
+# e o código gerado lê `$protobuf.Reader`/`$protobuf.roots` e morre em
+# "Cannot read properties of undefined (reading 'default')". Troca o import
+# por namespace explícito sem editar o gerado à mão a cada regeração.
+python3 - "$SAIDA_JS" <<'PY_PATCH'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+alvo = 'import * as $protobuf from "protobufjs/minimal";'
+if alvo in s:
+    s = s.replace(alvo,
+                  'import $protobufMod from "protobufjs/minimal.js";\n'
+                  '// CJS->ESM: o pacote é CommonJS, então `import * as` devolve só `default`.\n'
+                  'const $protobuf = $protobufMod.default || $protobufMod;', 1)
+    open(p, 'w').write(s)
+    print("   import do gerado: CJS->ESM normalizado")
+PY_PATCH
+
 echo "== Python (core) via grpc_tools"
 .venv/bin/python -m grpc_tools.protoc \
   -Iproto --python_out=core/python/winbookcore/proto_gerado proto/winbook.proto

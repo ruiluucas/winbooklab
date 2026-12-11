@@ -1,39 +1,10 @@
-/*eslint-disable block-scoped-var, id-length, no-control-regex, no-magic-numbers, no-mixed-operators, no-prototype-builtins, no-redeclare, no-shadow, no-var, sort-vars, default-case, jsdoc/require-param*/
-import $protobuf from "protobufjs";
+/*eslint-disable block-scoped-var, id-length, no-control-regex, no-magic-numbers, no-prototype-builtins, no-redeclare, no-shadow, no-var, sort-vars*/
+import $protobufMod from "protobufjs/minimal.js";
+// CJS->ESM: o pacote é CommonJS, então `import * as` devolve só `default`.
+const $protobuf = $protobufMod.default || $protobufMod;
 
 // Common aliases
 const $Reader = $protobuf.Reader, $Writer = $protobuf.Writer, $util = $protobuf.util;
-
-const $Object = $util.global.Object, $undefined = $util.global.undefined, $Error = $util.global.Error, $RangeError = $util.global.RangeError, $TypeError = $util.global.TypeError, $Number = $util.global.Number, $parseInt = $util.global.parseInt, $String = $util.global.String, $BigInt = $util.global.BigInt, $Array = $util.global.Array, $Boolean = $util.global.Boolean, $isFinite = $util.global.isFinite;
-
-const utf8dec = new TextDecoder("utf-8");
-
-// O `Reader` do protobufjs instalado so traz os leitores escalares. O codigo
-// gerado usa mais quatro, todos do wire format, entao reaproveitam o que ja
-// existe aqui: `tag`/`size` sao varints, `raw` fatia bytes e `stringVerify`
-// e `string` conferindo UTF-8. Sem eles o decode morre no primeiro campo.
-{
-    const R = $Reader.prototype;
-    if (typeof R.tag !== "function") {
-        R.tag = function () { return this.uint32(); };
-    }
-    if (typeof R.size !== "function") {
-        R.size = function () { return this.uint32(); };
-    }
-    if (typeof R.raw !== "function") {
-        R.raw = function raw(start, end) {
-            return this.buf.slice(start, end);
-        };
-    }
-    if (typeof R.stringVerify !== "function") {
-        R.stringVerify = function stringVerify() {
-            const bytes = this.bytes();
-            const s = utf8dec.decode(bytes);
-            if (s.includes("\ufffd")) throw new Error("invalid UTF-8");
-            return s;
-        };
-    }
-}
 
 // Exported root namespace
 const $root = $protobuf.roots["default"] || ($protobuf.roots["default"] = {});
@@ -60,56 +31,31 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of an Envelope.
-             * @typedef {Object} winbook.v1.Envelope.$Properties
+             * @memberof winbook.v1
+             * @interface IEnvelope
              * @property {number|null} [versao] Envelope versao
              * @property {number|Long|null} [sequencia] Envelope sequencia
              * @property {number|Long|null} [tsEnvioNs] Envelope tsEnvioNs
-             * @property {winbook.v1.Estado.$Properties|null} [estado] Envelope estado
-             * @property {winbook.v1.Ack.$Properties|null} [ack] Envelope ack
-             * @property {winbook.v1.ErroMsg.$Properties|null} [erro] Envelope erro
-             * @property {winbook.v1.Pong.$Properties|null} [pong] Envelope pong
-             * @property {"estado"|"ack"|"erro"|"pong"} [corpo] Envelope corpo
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of an Envelope.
-             * @memberof winbook.v1
-             * @interface IEnvelope
-             * @augments winbook.v1.Envelope.$Properties
-             * @deprecated Use winbook.v1.Envelope.$Properties instead.
-             */
-
-            /**
-             * Narrowed shape of an Envelope.
-             * @typedef {{
-             *   versao?: number|null;
-             *   sequencia?: number|Long|null;
-             *   tsEnvioNs?: number|Long|null;
-             *   estado?: winbook.v1.Estado.$Shape|null;
-             *   ack?: winbook.v1.Ack.$Shape|null;
-             *   erro?: winbook.v1.ErroMsg.$Shape|null;
-             *   pong?: winbook.v1.Pong.$Shape|null;
-             *   $unknowns?: Array.<Uint8Array>;
-             * } & (
-             *   ({ corpo?: undefined; estado?: null; ack?: null; erro?: null; pong?: null }|{ corpo?: "estado"; estado: winbook.v1.Estado.$Shape; ack?: null; erro?: null; pong?: null }|{ corpo?: "ack"; estado?: null; ack: winbook.v1.Ack.$Shape; erro?: null; pong?: null }|{ corpo?: "erro"; estado?: null; ack?: null; erro: winbook.v1.ErroMsg.$Shape; pong?: null }|{ corpo?: "pong"; estado?: null; ack?: null; erro?: null; pong: winbook.v1.Pong.$Shape })
-             * )} winbook.v1.Envelope.$Shape
+             * @property {winbook.v1.IEstado|null} [estado] Envelope estado
+             * @property {winbook.v1.IAck|null} [ack] Envelope ack
+             * @property {winbook.v1.IErroMsg|null} [erro] Envelope erro
+             * @property {winbook.v1.IPong|null} [pong] Envelope pong
              */
 
             /**
              * Constructs a new Envelope.
              * @memberof winbook.v1
              * @classdesc Represents an Envelope.
+             * @implements IEnvelope
              * @constructor
-             * @param {winbook.v1.Envelope.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IEnvelope=} [properties] Properties to set
              */
-            const Envelope = function (properties) {
+            function Envelope(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Envelope versao.
@@ -137,7 +83,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Envelope estado.
-             * @member {winbook.v1.Estado.$Properties|null|undefined} estado
+             * @member {winbook.v1.IEstado|null|undefined} estado
              * @memberof winbook.v1.Envelope
              * @instance
              */
@@ -145,7 +91,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Envelope ack.
-             * @member {winbook.v1.Ack.$Properties|null|undefined} ack
+             * @member {winbook.v1.IAck|null|undefined} ack
              * @memberof winbook.v1.Envelope
              * @instance
              */
@@ -153,7 +99,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Envelope erro.
-             * @member {winbook.v1.ErroMsg.$Properties|null|undefined} erro
+             * @member {winbook.v1.IErroMsg|null|undefined} erro
              * @memberof winbook.v1.Envelope
              * @instance
              */
@@ -161,7 +107,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Envelope pong.
-             * @member {winbook.v1.Pong.$Properties|null|undefined} pong
+             * @member {winbook.v1.IPong|null|undefined} pong
              * @memberof winbook.v1.Envelope
              * @instance
              */
@@ -176,7 +122,7 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Envelope
              * @instance
              */
-            $Object.defineProperty(Envelope.prototype, "corpo", {
+            Object.defineProperty(Envelope.prototype, "corpo", {
                 get: $util.oneOfGetter($oneOfFields = ["estado", "ack", "erro", "pong"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -186,14 +132,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Envelope
              * @static
-             * @param {winbook.v1.Envelope.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IEnvelope=} [properties] Properties to set
              * @returns {winbook.v1.Envelope} Envelope instance
-             * @type {{
-             *   (properties: winbook.v1.Envelope.$Shape): winbook.v1.Envelope & winbook.v1.Envelope.$Shape;
-             *   (properties?: winbook.v1.Envelope.$Properties): winbook.v1.Envelope;
-             * }}
              */
-            Envelope.create = function(properties) {
+            Envelope.create = function create(properties) {
                 return new Envelope(properties);
             };
 
@@ -202,34 +144,31 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Envelope
              * @static
-             * @param {winbook.v1.Envelope.$Properties} message Envelope message or plain object to encode
+             * @param {winbook.v1.IEnvelope} message Envelope message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Envelope.encode = function (message, writer, _depth) {
+            Envelope.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.versao != null && $Object.hasOwnProperty.call(message, "versao") && message.versao !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.versao != null && Object.hasOwnProperty.call(message, "versao"))
                     writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.versao);
-                if (message.sequencia != null && $Object.hasOwnProperty.call(message, "sequencia") && (typeof message.sequencia === "object" ? message.sequencia.low || message.sequencia.high : message.sequencia !== 0))
+                if (message.sequencia != null && Object.hasOwnProperty.call(message, "sequencia"))
                     writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.sequencia);
-                if (message.tsEnvioNs != null && $Object.hasOwnProperty.call(message, "tsEnvioNs") && (typeof message.tsEnvioNs === "object" ? message.tsEnvioNs.low || message.tsEnvioNs.high : message.tsEnvioNs !== 0))
+                if (message.tsEnvioNs != null && Object.hasOwnProperty.call(message, "tsEnvioNs"))
                     writer.uint32(/* id 3, wireType 0 =*/24).int64(message.tsEnvioNs);
-                if (message.estado != null && $Object.hasOwnProperty.call(message, "estado"))
-                    $root.winbook.v1.Estado.encode(message.estado, writer.uint32(/* id 10, wireType 2 =*/82).fork(), _depth + 1).ldelim();
-                if (message.ack != null && $Object.hasOwnProperty.call(message, "ack"))
-                    $root.winbook.v1.Ack.encode(message.ack, writer.uint32(/* id 11, wireType 2 =*/90).fork(), _depth + 1).ldelim();
-                if (message.erro != null && $Object.hasOwnProperty.call(message, "erro"))
-                    $root.winbook.v1.ErroMsg.encode(message.erro, writer.uint32(/* id 12, wireType 2 =*/98).fork(), _depth + 1).ldelim();
-                if (message.pong != null && $Object.hasOwnProperty.call(message, "pong"))
-                    $root.winbook.v1.Pong.encode(message.pong, writer.uint32(/* id 13, wireType 2 =*/106).fork(), _depth + 1).ldelim();
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
+                if (message.estado != null && Object.hasOwnProperty.call(message, "estado"))
+                    $root.winbook.v1.Estado.encode(message.estado, writer.uint32(/* id 10, wireType 2 =*/82).fork(), q + 1).ldelim();
+                if (message.ack != null && Object.hasOwnProperty.call(message, "ack"))
+                    $root.winbook.v1.Ack.encode(message.ack, writer.uint32(/* id 11, wireType 2 =*/90).fork(), q + 1).ldelim();
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro"))
+                    $root.winbook.v1.ErroMsg.encode(message.erro, writer.uint32(/* id 12, wireType 2 =*/98).fork(), q + 1).ldelim();
+                if (message.pong != null && Object.hasOwnProperty.call(message, "pong"))
+                    $root.winbook.v1.Pong.encode(message.pong, writer.uint32(/* id 13, wireType 2 =*/106).fork(), q + 1).ldelim();
                 return writer;
             };
 
@@ -238,12 +177,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Envelope
              * @static
-             * @param {winbook.v1.Envelope.$Properties} message Envelope message or plain object to encode
+             * @param {winbook.v1.IEnvelope} message Envelope message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Envelope.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Envelope.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -253,106 +192,71 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Envelope & winbook.v1.Envelope.$Shape} Envelope
+             * @returns {winbook.v1.Envelope} Envelope
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Envelope.decode = function (reader, length, _end, _depth, _target) {
+            Envelope.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Envelope();
+                message = new $root.winbook.v1.Envelope();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.versao = value;
-                            else
-                                delete message.versao;
-                            continue;
+                            message.versao = reader.uint32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
-                                message.sequencia = value;
-                            else
-                                delete message.sequencia;
-                            continue;
+                            message.sequencia = reader.uint64();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.int64()) === "object" ? value.low || value.high : value !== 0)
-                                message.tsEnvioNs = value;
-                            else
-                                delete message.tsEnvioNs;
-                            continue;
+                            message.tsEnvioNs = reader.int64();
+                            break;
                         }
                     case 10: {
-                            if (wireType !== 2)
-                                break;
-                            message.estado = $root.winbook.v1.Estado.decode(reader, reader.size(), $undefined, _depth + 1, message.estado);
-                            message.corpo = "estado";
-                            continue;
+                            message.estado = $root.winbook.v1.Estado.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 11: {
-                            if (wireType !== 2)
-                                break;
-                            message.ack = $root.winbook.v1.Ack.decode(reader, reader.size(), $undefined, _depth + 1, message.ack);
-                            message.corpo = "ack";
-                            continue;
+                            message.ack = $root.winbook.v1.Ack.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 12: {
-                            if (wireType !== 2)
-                                break;
-                            message.erro = $root.winbook.v1.ErroMsg.decode(reader, reader.size(), $undefined, _depth + 1, message.erro);
-                            message.corpo = "erro";
-                            continue;
+                            message.erro = $root.winbook.v1.ErroMsg.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 13: {
-                            if (wireType !== 2)
-                                break;
-                            message.pong = $root.winbook.v1.Pong.decode(reader, reader.size(), $undefined, _depth + 1, message.pong);
-                            message.corpo = "pong";
-                            continue;
+                            message.pong = $root.winbook.v1.Pong.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -362,14 +266,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Envelope
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Envelope & winbook.v1.Envelope.$Shape} Envelope
+             * @returns {winbook.v1.Envelope} Envelope
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Envelope.decodeDelimited = function(reader) {
+            Envelope.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -380,57 +284,57 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Envelope.verify = function (message, _depth) {
+            Envelope.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.versao != null && $Object.hasOwnProperty.call(message, "versao"))
+                if (message.versao != null && Object.hasOwnProperty.call(message, "versao"))
                     if (!$util.isInteger(message.versao))
                         return "versao: integer expected";
-                if (message.sequencia != null && $Object.hasOwnProperty.call(message, "sequencia"))
+                if (message.sequencia != null && Object.hasOwnProperty.call(message, "sequencia"))
                     if (!$util.isInteger(message.sequencia) && !(message.sequencia && $util.isInteger(message.sequencia.low) && $util.isInteger(message.sequencia.high)))
                         return "sequencia: integer|Long expected";
-                if (message.tsEnvioNs != null && $Object.hasOwnProperty.call(message, "tsEnvioNs"))
+                if (message.tsEnvioNs != null && Object.hasOwnProperty.call(message, "tsEnvioNs"))
                     if (!$util.isInteger(message.tsEnvioNs) && !(message.tsEnvioNs && $util.isInteger(message.tsEnvioNs.low) && $util.isInteger(message.tsEnvioNs.high)))
                         return "tsEnvioNs: integer|Long expected";
-                if (message.estado != null && $Object.hasOwnProperty.call(message, "estado")) {
+                if (message.estado != null && Object.hasOwnProperty.call(message, "estado")) {
                     properties.corpo = 1;
                     {
-                        let error = $root.winbook.v1.Estado.verify(message.estado, _depth + 1);
+                        let error = $root.winbook.v1.Estado.verify(message.estado, long + 1);
                         if (error)
                             return "estado." + error;
                     }
                 }
-                if (message.ack != null && $Object.hasOwnProperty.call(message, "ack")) {
+                if (message.ack != null && Object.hasOwnProperty.call(message, "ack")) {
                     if (properties.corpo === 1)
                         return "corpo: multiple values";
                     properties.corpo = 1;
                     {
-                        let error = $root.winbook.v1.Ack.verify(message.ack, _depth + 1);
+                        let error = $root.winbook.v1.Ack.verify(message.ack, long + 1);
                         if (error)
                             return "ack." + error;
                     }
                 }
-                if (message.erro != null && $Object.hasOwnProperty.call(message, "erro")) {
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro")) {
                     if (properties.corpo === 1)
                         return "corpo: multiple values";
                     properties.corpo = 1;
                     {
-                        let error = $root.winbook.v1.ErroMsg.verify(message.erro, _depth + 1);
+                        let error = $root.winbook.v1.ErroMsg.verify(message.erro, long + 1);
                         if (error)
                             return "erro." + error;
                     }
                 }
-                if (message.pong != null && $Object.hasOwnProperty.call(message, "pong")) {
+                if (message.pong != null && Object.hasOwnProperty.call(message, "pong")) {
                     if (properties.corpo === 1)
                         return "corpo: multiple values";
                     properties.corpo = 1;
                     {
-                        let error = $root.winbook.v1.Pong.verify(message.pong, _depth + 1);
+                        let error = $root.winbook.v1.Pong.verify(message.pong, long + 1);
                         if (error)
                             return "pong." + error;
                     }
@@ -446,58 +350,55 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Envelope} Envelope
              */
-            Envelope.fromObject = function (object, _depth) {
+            Envelope.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Envelope)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Envelope: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Envelope: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Envelope();
                 if (object.versao != null)
-                    if ($Number(object.versao) !== 0)
-                        message.versao = object.versao >>> 0;
+                    message.versao = object.versao >>> 0;
                 if (object.sequencia != null)
-                    if (typeof object.sequencia === "object" ? object.sequencia.low || object.sequencia.high : $Number(object.sequencia) !== 0)
-                        if ($util.Long)
-                            message.sequencia = $util.Long.fromValue(object.sequencia, true);
-                        else if (typeof object.sequencia === "string")
-                            message.sequencia = $parseInt(object.sequencia, 10);
-                        else if (typeof object.sequencia === "number")
-                            message.sequencia = object.sequencia;
-                        else if (typeof object.sequencia === "object")
-                            message.sequencia = new $util.LongBits(object.sequencia.low >>> 0, object.sequencia.high >>> 0).toNumber(true);
+                    if ($util.Long)
+                        message.sequencia = $util.Long.fromValue(object.sequencia, true);
+                    else if (typeof object.sequencia === "string")
+                        message.sequencia = parseInt(object.sequencia, 10);
+                    else if (typeof object.sequencia === "number")
+                        message.sequencia = object.sequencia;
+                    else if (typeof object.sequencia === "object")
+                        message.sequencia = new $util.LongBits(object.sequencia.low >>> 0, object.sequencia.high >>> 0).toNumber(true);
                 if (object.tsEnvioNs != null)
-                    if (typeof object.tsEnvioNs === "object" ? object.tsEnvioNs.low || object.tsEnvioNs.high : $Number(object.tsEnvioNs) !== 0)
-                        if ($util.Long)
-                            message.tsEnvioNs = $util.Long.fromValue(object.tsEnvioNs, false);
-                        else if (typeof object.tsEnvioNs === "string")
-                            message.tsEnvioNs = $parseInt(object.tsEnvioNs, 10);
-                        else if (typeof object.tsEnvioNs === "number")
-                            message.tsEnvioNs = object.tsEnvioNs;
-                        else if (typeof object.tsEnvioNs === "object")
-                            message.tsEnvioNs = new $util.LongBits(object.tsEnvioNs.low >>> 0, object.tsEnvioNs.high >>> 0).toNumber();
+                    if ($util.Long)
+                        message.tsEnvioNs = $util.Long.fromValue(object.tsEnvioNs, false);
+                    else if (typeof object.tsEnvioNs === "string")
+                        message.tsEnvioNs = parseInt(object.tsEnvioNs, 10);
+                    else if (typeof object.tsEnvioNs === "number")
+                        message.tsEnvioNs = object.tsEnvioNs;
+                    else if (typeof object.tsEnvioNs === "object")
+                        message.tsEnvioNs = new $util.LongBits(object.tsEnvioNs.low >>> 0, object.tsEnvioNs.high >>> 0).toNumber();
                 if (object.estado != null) {
                     if (!$util.isObject(object.estado))
-                        throw $TypeError(".winbook.v1.Envelope.estado: object expected");
-                    message.estado = $root.winbook.v1.Estado.fromObject(object.estado, _depth + 1);
+                        throw TypeError(".winbook.v1.Envelope.estado: object expected");
+                    message.estado = $root.winbook.v1.Estado.fromObject(object.estado, long + 1);
                 }
                 if (object.ack != null) {
                     if (!$util.isObject(object.ack))
-                        throw $TypeError(".winbook.v1.Envelope.ack: object expected");
-                    message.ack = $root.winbook.v1.Ack.fromObject(object.ack, _depth + 1);
+                        throw TypeError(".winbook.v1.Envelope.ack: object expected");
+                    message.ack = $root.winbook.v1.Ack.fromObject(object.ack, long + 1);
                 }
                 if (object.erro != null) {
                     if (!$util.isObject(object.erro))
-                        throw $TypeError(".winbook.v1.Envelope.erro: object expected");
-                    message.erro = $root.winbook.v1.ErroMsg.fromObject(object.erro, _depth + 1);
+                        throw TypeError(".winbook.v1.Envelope.erro: object expected");
+                    message.erro = $root.winbook.v1.ErroMsg.fromObject(object.erro, long + 1);
                 }
                 if (object.pong != null) {
                     if (!$util.isObject(object.pong))
-                        throw $TypeError(".winbook.v1.Envelope.pong: object expected");
-                    message.pong = $root.winbook.v1.Pong.fromObject(object.pong, _depth + 1);
+                        throw TypeError(".winbook.v1.Envelope.pong: object expected");
+                    message.pong = $root.winbook.v1.Pong.fromObject(object.pong, long + 1);
                 }
                 return message;
             };
@@ -511,60 +412,60 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Envelope.toObject = function (message, options, _depth) {
+            Envelope.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.versao = 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, true);
-                        object.sequencia = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.sequencia = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.sequencia = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.sequencia = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, false);
-                        object.tsEnvioNs = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.tsEnvioNs = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.tsEnvioNs = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.tsEnvioNs = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                 }
-                if (message.versao != null && $Object.hasOwnProperty.call(message, "versao"))
+                if (message.versao != null && Object.hasOwnProperty.call(message, "versao"))
                     object.versao = message.versao;
-                if (message.sequencia != null && $Object.hasOwnProperty.call(message, "sequencia"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.sequencia = typeof message.sequencia === "number" ? $BigInt(message.sequencia) : $util.Long.fromBits(message.sequencia.low >>> 0, message.sequencia.high >>> 0, true).toBigInt();
+                if (message.sequencia != null && Object.hasOwnProperty.call(message, "sequencia"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.sequencia = typeof message.sequencia === "number" ? BigInt(message.sequencia) : $util.Long.fromBits(message.sequencia.low >>> 0, message.sequencia.high >>> 0, true).toBigInt();
                     else if (typeof message.sequencia === "number")
-                        object.sequencia = options.longs === $String ? $String(message.sequencia) : message.sequencia;
+                        object.sequencia = options.longs === String ? String(message.sequencia) : message.sequencia;
                     else
-                        object.sequencia = options.longs === $String ? $util.Long.prototype.toString.call(message.sequencia) : options.longs === $Number ? new $util.LongBits(message.sequencia.low >>> 0, message.sequencia.high >>> 0).toNumber(true) : message.sequencia;
-                if (message.tsEnvioNs != null && $Object.hasOwnProperty.call(message, "tsEnvioNs"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.tsEnvioNs = typeof message.tsEnvioNs === "number" ? $BigInt(message.tsEnvioNs) : $util.Long.fromBits(message.tsEnvioNs.low >>> 0, message.tsEnvioNs.high >>> 0, false).toBigInt();
+                        object.sequencia = options.longs === String ? $util.Long.prototype.toString.call(message.sequencia) : options.longs === Number ? new $util.LongBits(message.sequencia.low >>> 0, message.sequencia.high >>> 0).toNumber(true) : message.sequencia;
+                if (message.tsEnvioNs != null && Object.hasOwnProperty.call(message, "tsEnvioNs"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.tsEnvioNs = typeof message.tsEnvioNs === "number" ? BigInt(message.tsEnvioNs) : $util.Long.fromBits(message.tsEnvioNs.low >>> 0, message.tsEnvioNs.high >>> 0, false).toBigInt();
                     else if (typeof message.tsEnvioNs === "number")
-                        object.tsEnvioNs = options.longs === $String ? $String(message.tsEnvioNs) : message.tsEnvioNs;
+                        object.tsEnvioNs = options.longs === String ? String(message.tsEnvioNs) : message.tsEnvioNs;
                     else
-                        object.tsEnvioNs = options.longs === $String ? $util.Long.prototype.toString.call(message.tsEnvioNs) : options.longs === $Number ? new $util.LongBits(message.tsEnvioNs.low >>> 0, message.tsEnvioNs.high >>> 0).toNumber() : message.tsEnvioNs;
-                if (message.estado != null && $Object.hasOwnProperty.call(message, "estado")) {
-                    object.estado = $root.winbook.v1.Estado.toObject(message.estado, options, _depth + 1);
+                        object.tsEnvioNs = options.longs === String ? $util.Long.prototype.toString.call(message.tsEnvioNs) : options.longs === Number ? new $util.LongBits(message.tsEnvioNs.low >>> 0, message.tsEnvioNs.high >>> 0).toNumber() : message.tsEnvioNs;
+                if (message.estado != null && Object.hasOwnProperty.call(message, "estado")) {
+                    object.estado = $root.winbook.v1.Estado.toObject(message.estado, options, q + 1);
                     if (options.oneofs)
                         object.corpo = "estado";
                 }
-                if (message.ack != null && $Object.hasOwnProperty.call(message, "ack")) {
-                    object.ack = $root.winbook.v1.Ack.toObject(message.ack, options, _depth + 1);
+                if (message.ack != null && Object.hasOwnProperty.call(message, "ack")) {
+                    object.ack = $root.winbook.v1.Ack.toObject(message.ack, options, q + 1);
                     if (options.oneofs)
                         object.corpo = "ack";
                 }
-                if (message.erro != null && $Object.hasOwnProperty.call(message, "erro")) {
-                    object.erro = $root.winbook.v1.ErroMsg.toObject(message.erro, options, _depth + 1);
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro")) {
+                    object.erro = $root.winbook.v1.ErroMsg.toObject(message.erro, options, q + 1);
                     if (options.oneofs)
                         object.corpo = "erro";
                 }
-                if (message.pong != null && $Object.hasOwnProperty.call(message, "pong")) {
-                    object.pong = $root.winbook.v1.Pong.toObject(message.pong, options, _depth + 1);
+                if (message.pong != null && Object.hasOwnProperty.call(message, "pong")) {
+                    object.pong = $root.winbook.v1.Pong.toObject(message.pong, options, q + 1);
                     if (options.oneofs)
                         object.corpo = "pong";
                 }
@@ -578,22 +479,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Envelope.prototype.toJSON = function() {
-                return Envelope.toObject(this, $protobuf.util.toJSONOptions);
+            Envelope.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Envelope
+             * Gets the default type url for Envelope
              * @function getTypeUrl
              * @memberof winbook.v1.Envelope
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Envelope.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Envelope";
+            Envelope.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Envelope";
             };
 
             return Envelope;
@@ -603,21 +505,22 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of an Estado.
-             * @typedef {Object} winbook.v1.Estado.$Properties
+             * @memberof winbook.v1
+             * @interface IEstado
              * @property {number|null} [ts] Estado ts
              * @property {number|null} [mid] Estado mid
              * @property {number|null} [bid] Estado bid
              * @property {number|null} [ask] Estado ask
              * @property {number|null} [spread] Estado spread
-             * @property {Array.<winbook.v1.Nivel.$Properties>|null} [ladder] Estado ladder
-             * @property {Array.<winbook.v1.Zona.$Properties>|null} [zonas] Estado zonas
+             * @property {Array.<winbook.v1.INivel>|null} [ladder] Estado ladder
+             * @property {Array.<winbook.v1.IZona>|null} [zonas] Estado zonas
              * @property {number|null} [pernadas] Estado pernadas
              * @property {number|null} [pernadaMediana] Estado pernadaMediana
              * @property {number|null} [alvo] Estado alvo
              * @property {number|null} [stop] Estado stop
-             * @property {winbook.v1.Posicao.$Properties|null} [posicao] Estado posicao
-             * @property {Array.<winbook.v1.Trade.$Properties>|null} [trades] Estado trades
-             * @property {winbook.v1.Stats.$Properties|null} [stats] Estado stats
+             * @property {winbook.v1.IPosicao|null} [posicao] Estado posicao
+             * @property {Array.<winbook.v1.ITrade>|null} [trades] Estado trades
+             * @property {winbook.v1.IStats|null} [stats] Estado stats
              * @property {number|null} [sigma] Estado sigma
              * @property {boolean|null} [ponte] Estado ponte
              * @property {string|null} [ponteEstado] Estado ponteEstado
@@ -628,48 +531,34 @@ export const winbook = $root.winbook = (() => {
              * @property {number|Long|null} [agressaoVenda] Estado agressaoVenda
              * @property {number|null} [volAgressivoCompra] Estado volAgressivoCompra
              * @property {number|null} [volAgressivoVenda] Estado volAgressivoVenda
-             * @property {Array.<winbook.v1.VolumeSegundo.$Properties>|null} [volPorSegundo] Estado volPorSegundo
-             * @property {winbook.v1.Coleta.$Properties|null} [coleta] Estado coleta
-             * @property {winbook.v1.Arquivo.$Properties|null} [arquivo] Estado arquivo
-             * @property {winbook.v1.Motor.$Properties|null} [motor] Estado motor
-             * @property {winbook.v1.Microestrutura.$Properties|null} [microestrutura] Estado microestrutura
+             * @property {Array.<winbook.v1.IVolumeSegundo>|null} [volPorSegundo] Estado volPorSegundo
+             * @property {winbook.v1.IColeta|null} [coleta] Estado coleta
+             * @property {winbook.v1.IArquivo|null} [arquivo] Estado arquivo
+             * @property {winbook.v1.IMotor|null} [motor] Estado motor
+             * @property {winbook.v1.IMicroestrutura|null} [microestrutura] Estado microestrutura
              * @property {string|null} [erro] Estado erro
-             * @property {winbook.v1.Risco.$Properties|null} [risco] Estado risco
+             * @property {winbook.v1.IRisco|null} [risco] Estado risco
              * @property {number|null} [semDadoS] Estado semDadoS
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of an Estado.
-             * @memberof winbook.v1
-             * @interface IEstado
-             * @augments winbook.v1.Estado.$Properties
-             * @deprecated Use winbook.v1.Estado.$Properties instead.
-             */
-
-            /**
-             * Shape of an Estado.
-             * @typedef {winbook.v1.Estado.$Properties} winbook.v1.Estado.$Shape
              */
 
             /**
              * Constructs a new Estado.
              * @memberof winbook.v1
              * @classdesc Represents an Estado.
+             * @implements IEstado
              * @constructor
-             * @param {winbook.v1.Estado.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IEstado=} [properties] Properties to set
              */
-            const Estado = function (properties) {
+            function Estado(properties) {
                 this.ladder = [];
                 this.zonas = [];
                 this.trades = [];
                 this.volPorSegundo = [];
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Estado ts.
@@ -713,7 +602,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado ladder.
-             * @member {Array.<winbook.v1.Nivel.$Properties>} ladder
+             * @member {Array.<winbook.v1.INivel>} ladder
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -721,7 +610,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado zonas.
-             * @member {Array.<winbook.v1.Zona.$Properties>} zonas
+             * @member {Array.<winbook.v1.IZona>} zonas
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -761,7 +650,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado posicao.
-             * @member {winbook.v1.Posicao.$Properties|null|undefined} posicao
+             * @member {winbook.v1.IPosicao|null|undefined} posicao
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -769,7 +658,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado trades.
-             * @member {Array.<winbook.v1.Trade.$Properties>} trades
+             * @member {Array.<winbook.v1.ITrade>} trades
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -777,7 +666,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado stats.
-             * @member {winbook.v1.Stats.$Properties|null|undefined} stats
+             * @member {winbook.v1.IStats|null|undefined} stats
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -865,7 +754,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado volPorSegundo.
-             * @member {Array.<winbook.v1.VolumeSegundo.$Properties>} volPorSegundo
+             * @member {Array.<winbook.v1.IVolumeSegundo>} volPorSegundo
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -873,7 +762,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado coleta.
-             * @member {winbook.v1.Coleta.$Properties|null|undefined} coleta
+             * @member {winbook.v1.IColeta|null|undefined} coleta
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -881,7 +770,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado arquivo.
-             * @member {winbook.v1.Arquivo.$Properties|null|undefined} arquivo
+             * @member {winbook.v1.IArquivo|null|undefined} arquivo
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -889,7 +778,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado motor.
-             * @member {winbook.v1.Motor.$Properties|null|undefined} motor
+             * @member {winbook.v1.IMotor|null|undefined} motor
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -897,7 +786,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado microestrutura.
-             * @member {winbook.v1.Microestrutura.$Properties|null|undefined} microestrutura
+             * @member {winbook.v1.IMicroestrutura|null|undefined} microestrutura
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -913,7 +802,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Estado risco.
-             * @member {winbook.v1.Risco.$Properties|null|undefined} risco
+             * @member {winbook.v1.IRisco|null|undefined} risco
              * @memberof winbook.v1.Estado
              * @instance
              */
@@ -931,85 +820,85 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_mid", {
+            Object.defineProperty(Estado.prototype, "_mid", {
                 get: $util.oneOfGetter($oneOfFields = ["mid"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_bid", {
+            Object.defineProperty(Estado.prototype, "_bid", {
                 get: $util.oneOfGetter($oneOfFields = ["bid"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_ask", {
+            Object.defineProperty(Estado.prototype, "_ask", {
                 get: $util.oneOfGetter($oneOfFields = ["ask"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_spread", {
+            Object.defineProperty(Estado.prototype, "_spread", {
                 get: $util.oneOfGetter($oneOfFields = ["spread"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_pernadaMediana", {
+            Object.defineProperty(Estado.prototype, "_pernadaMediana", {
                 get: $util.oneOfGetter($oneOfFields = ["pernadaMediana"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_alvo", {
+            Object.defineProperty(Estado.prototype, "_alvo", {
                 get: $util.oneOfGetter($oneOfFields = ["alvo"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_stop", {
+            Object.defineProperty(Estado.prototype, "_stop", {
                 get: $util.oneOfGetter($oneOfFields = ["stop"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_posicao", {
+            Object.defineProperty(Estado.prototype, "_posicao", {
                 get: $util.oneOfGetter($oneOfFields = ["posicao"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_sigma", {
+            Object.defineProperty(Estado.prototype, "_sigma", {
                 get: $util.oneOfGetter($oneOfFields = ["sigma"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_ponteErro", {
+            Object.defineProperty(Estado.prototype, "_ponteErro", {
                 get: $util.oneOfGetter($oneOfFields = ["ponteErro"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_microestrutura", {
+            Object.defineProperty(Estado.prototype, "_microestrutura", {
                 get: $util.oneOfGetter($oneOfFields = ["microestrutura"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_erro", {
+            Object.defineProperty(Estado.prototype, "_erro", {
                 get: $util.oneOfGetter($oneOfFields = ["erro"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_risco", {
+            Object.defineProperty(Estado.prototype, "_risco", {
                 get: $util.oneOfGetter($oneOfFields = ["risco"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Estado.prototype, "_semDadoS", {
+            Object.defineProperty(Estado.prototype, "_semDadoS", {
                 get: $util.oneOfGetter($oneOfFields = ["semDadoS"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -1019,14 +908,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Estado
              * @static
-             * @param {winbook.v1.Estado.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IEstado=} [properties] Properties to set
              * @returns {winbook.v1.Estado} Estado instance
-             * @type {{
-             *   (properties: winbook.v1.Estado.$Shape): winbook.v1.Estado & winbook.v1.Estado.$Shape;
-             *   (properties?: winbook.v1.Estado.$Properties): winbook.v1.Estado;
-             * }}
              */
-            Estado.create = function(properties) {
+            Estado.create = function create(properties) {
                 return new Estado(properties);
             };
 
@@ -1035,88 +920,85 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Estado
              * @static
-             * @param {winbook.v1.Estado.$Properties} message Estado message or plain object to encode
+             * @param {winbook.v1.IEstado} message Estado message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Estado.encode = function (message, writer, _depth) {
+            Estado.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.ts != null && $Object.hasOwnProperty.call(message, "ts") && !$Object.is(message.ts, 0))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.ts != null && Object.hasOwnProperty.call(message, "ts"))
                     writer.uint32(/* id 1, wireType 1 =*/9).double(message.ts);
-                if (message.mid != null && $Object.hasOwnProperty.call(message, "mid"))
+                if (message.mid != null && Object.hasOwnProperty.call(message, "mid"))
                     writer.uint32(/* id 2, wireType 1 =*/17).double(message.mid);
-                if (message.bid != null && $Object.hasOwnProperty.call(message, "bid"))
+                if (message.bid != null && Object.hasOwnProperty.call(message, "bid"))
                     writer.uint32(/* id 3, wireType 1 =*/25).double(message.bid);
-                if (message.ask != null && $Object.hasOwnProperty.call(message, "ask"))
+                if (message.ask != null && Object.hasOwnProperty.call(message, "ask"))
                     writer.uint32(/* id 4, wireType 1 =*/33).double(message.ask);
-                if (message.spread != null && $Object.hasOwnProperty.call(message, "spread"))
+                if (message.spread != null && Object.hasOwnProperty.call(message, "spread"))
                     writer.uint32(/* id 5, wireType 1 =*/41).double(message.spread);
                 if (message.ladder != null && message.ladder.length)
                     for (let i = 0; i < message.ladder.length; ++i)
-                        $root.winbook.v1.Nivel.encode(message.ladder[i], writer.uint32(/* id 6, wireType 2 =*/50).fork(), _depth + 1).ldelim();
+                        $root.winbook.v1.Nivel.encode(message.ladder[i], writer.uint32(/* id 6, wireType 2 =*/50).fork(), q + 1).ldelim();
                 if (message.zonas != null && message.zonas.length)
                     for (let i = 0; i < message.zonas.length; ++i)
-                        $root.winbook.v1.Zona.encode(message.zonas[i], writer.uint32(/* id 7, wireType 2 =*/58).fork(), _depth + 1).ldelim();
-                if (message.pernadas != null && $Object.hasOwnProperty.call(message, "pernadas") && message.pernadas !== 0)
+                        $root.winbook.v1.Zona.encode(message.zonas[i], writer.uint32(/* id 7, wireType 2 =*/58).fork(), q + 1).ldelim();
+                if (message.pernadas != null && Object.hasOwnProperty.call(message, "pernadas"))
                     writer.uint32(/* id 8, wireType 0 =*/64).uint32(message.pernadas);
-                if (message.pernadaMediana != null && $Object.hasOwnProperty.call(message, "pernadaMediana"))
+                if (message.pernadaMediana != null && Object.hasOwnProperty.call(message, "pernadaMediana"))
                     writer.uint32(/* id 9, wireType 1 =*/73).double(message.pernadaMediana);
-                if (message.alvo != null && $Object.hasOwnProperty.call(message, "alvo"))
+                if (message.alvo != null && Object.hasOwnProperty.call(message, "alvo"))
                     writer.uint32(/* id 10, wireType 1 =*/81).double(message.alvo);
-                if (message.stop != null && $Object.hasOwnProperty.call(message, "stop"))
+                if (message.stop != null && Object.hasOwnProperty.call(message, "stop"))
                     writer.uint32(/* id 11, wireType 1 =*/89).double(message.stop);
-                if (message.posicao != null && $Object.hasOwnProperty.call(message, "posicao"))
-                    $root.winbook.v1.Posicao.encode(message.posicao, writer.uint32(/* id 12, wireType 2 =*/98).fork(), _depth + 1).ldelim();
+                if (message.posicao != null && Object.hasOwnProperty.call(message, "posicao"))
+                    $root.winbook.v1.Posicao.encode(message.posicao, writer.uint32(/* id 12, wireType 2 =*/98).fork(), q + 1).ldelim();
                 if (message.trades != null && message.trades.length)
                     for (let i = 0; i < message.trades.length; ++i)
-                        $root.winbook.v1.Trade.encode(message.trades[i], writer.uint32(/* id 13, wireType 2 =*/106).fork(), _depth + 1).ldelim();
-                if (message.stats != null && $Object.hasOwnProperty.call(message, "stats"))
-                    $root.winbook.v1.Stats.encode(message.stats, writer.uint32(/* id 14, wireType 2 =*/114).fork(), _depth + 1).ldelim();
-                if (message.sigma != null && $Object.hasOwnProperty.call(message, "sigma"))
+                        $root.winbook.v1.Trade.encode(message.trades[i], writer.uint32(/* id 13, wireType 2 =*/106).fork(), q + 1).ldelim();
+                if (message.stats != null && Object.hasOwnProperty.call(message, "stats"))
+                    $root.winbook.v1.Stats.encode(message.stats, writer.uint32(/* id 14, wireType 2 =*/114).fork(), q + 1).ldelim();
+                if (message.sigma != null && Object.hasOwnProperty.call(message, "sigma"))
                     writer.uint32(/* id 15, wireType 1 =*/121).double(message.sigma);
-                if (message.ponte != null && $Object.hasOwnProperty.call(message, "ponte") && message.ponte !== false)
+                if (message.ponte != null && Object.hasOwnProperty.call(message, "ponte"))
                     writer.uint32(/* id 16, wireType 0 =*/128).bool(message.ponte);
-                if (message.ponteEstado != null && $Object.hasOwnProperty.call(message, "ponteEstado") && message.ponteEstado !== "")
+                if (message.ponteEstado != null && Object.hasOwnProperty.call(message, "ponteEstado"))
                     writer.uint32(/* id 17, wireType 2 =*/138).string(message.ponteEstado);
-                if (message.ativo != null && $Object.hasOwnProperty.call(message, "ativo") && message.ativo !== false)
+                if (message.ativo != null && Object.hasOwnProperty.call(message, "ativo"))
                     writer.uint32(/* id 18, wireType 0 =*/144).bool(message.ativo);
-                if (message.modo != null && $Object.hasOwnProperty.call(message, "modo") && message.modo !== "")
+                if (message.modo != null && Object.hasOwnProperty.call(message, "modo"))
                     writer.uint32(/* id 19, wireType 2 =*/154).string(message.modo);
-                if (message.ponteErro != null && $Object.hasOwnProperty.call(message, "ponteErro"))
+                if (message.ponteErro != null && Object.hasOwnProperty.call(message, "ponteErro"))
                     writer.uint32(/* id 20, wireType 2 =*/162).string(message.ponteErro);
-                if (message.agressaoCompra != null && $Object.hasOwnProperty.call(message, "agressaoCompra") && (typeof message.agressaoCompra === "object" ? message.agressaoCompra.low || message.agressaoCompra.high : message.agressaoCompra !== 0))
+                if (message.agressaoCompra != null && Object.hasOwnProperty.call(message, "agressaoCompra"))
                     writer.uint32(/* id 21, wireType 0 =*/168).uint64(message.agressaoCompra);
-                if (message.agressaoVenda != null && $Object.hasOwnProperty.call(message, "agressaoVenda") && (typeof message.agressaoVenda === "object" ? message.agressaoVenda.low || message.agressaoVenda.high : message.agressaoVenda !== 0))
+                if (message.agressaoVenda != null && Object.hasOwnProperty.call(message, "agressaoVenda"))
                     writer.uint32(/* id 22, wireType 0 =*/176).uint64(message.agressaoVenda);
-                if (message.volAgressivoCompra != null && $Object.hasOwnProperty.call(message, "volAgressivoCompra") && !$Object.is(message.volAgressivoCompra, 0))
+                if (message.volAgressivoCompra != null && Object.hasOwnProperty.call(message, "volAgressivoCompra"))
                     writer.uint32(/* id 23, wireType 1 =*/185).double(message.volAgressivoCompra);
-                if (message.volAgressivoVenda != null && $Object.hasOwnProperty.call(message, "volAgressivoVenda") && !$Object.is(message.volAgressivoVenda, 0))
+                if (message.volAgressivoVenda != null && Object.hasOwnProperty.call(message, "volAgressivoVenda"))
                     writer.uint32(/* id 24, wireType 1 =*/193).double(message.volAgressivoVenda);
                 if (message.volPorSegundo != null && message.volPorSegundo.length)
                     for (let i = 0; i < message.volPorSegundo.length; ++i)
-                        $root.winbook.v1.VolumeSegundo.encode(message.volPorSegundo[i], writer.uint32(/* id 25, wireType 2 =*/202).fork(), _depth + 1).ldelim();
-                if (message.coleta != null && $Object.hasOwnProperty.call(message, "coleta"))
-                    $root.winbook.v1.Coleta.encode(message.coleta, writer.uint32(/* id 26, wireType 2 =*/210).fork(), _depth + 1).ldelim();
-                if (message.arquivo != null && $Object.hasOwnProperty.call(message, "arquivo"))
-                    $root.winbook.v1.Arquivo.encode(message.arquivo, writer.uint32(/* id 27, wireType 2 =*/218).fork(), _depth + 1).ldelim();
-                if (message.motor != null && $Object.hasOwnProperty.call(message, "motor"))
-                    $root.winbook.v1.Motor.encode(message.motor, writer.uint32(/* id 28, wireType 2 =*/226).fork(), _depth + 1).ldelim();
-                if (message.microestrutura != null && $Object.hasOwnProperty.call(message, "microestrutura"))
-                    $root.winbook.v1.Microestrutura.encode(message.microestrutura, writer.uint32(/* id 29, wireType 2 =*/234).fork(), _depth + 1).ldelim();
-                if (message.erro != null && $Object.hasOwnProperty.call(message, "erro"))
+                        $root.winbook.v1.VolumeSegundo.encode(message.volPorSegundo[i], writer.uint32(/* id 25, wireType 2 =*/202).fork(), q + 1).ldelim();
+                if (message.coleta != null && Object.hasOwnProperty.call(message, "coleta"))
+                    $root.winbook.v1.Coleta.encode(message.coleta, writer.uint32(/* id 26, wireType 2 =*/210).fork(), q + 1).ldelim();
+                if (message.arquivo != null && Object.hasOwnProperty.call(message, "arquivo"))
+                    $root.winbook.v1.Arquivo.encode(message.arquivo, writer.uint32(/* id 27, wireType 2 =*/218).fork(), q + 1).ldelim();
+                if (message.motor != null && Object.hasOwnProperty.call(message, "motor"))
+                    $root.winbook.v1.Motor.encode(message.motor, writer.uint32(/* id 28, wireType 2 =*/226).fork(), q + 1).ldelim();
+                if (message.microestrutura != null && Object.hasOwnProperty.call(message, "microestrutura"))
+                    $root.winbook.v1.Microestrutura.encode(message.microestrutura, writer.uint32(/* id 29, wireType 2 =*/234).fork(), q + 1).ldelim();
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro"))
                     writer.uint32(/* id 30, wireType 2 =*/242).string(message.erro);
-                if (message.risco != null && $Object.hasOwnProperty.call(message, "risco"))
-                    $root.winbook.v1.Risco.encode(message.risco, writer.uint32(/* id 31, wireType 2 =*/250).fork(), _depth + 1).ldelim();
-                if (message.semDadoS != null && $Object.hasOwnProperty.call(message, "semDadoS"))
+                if (message.risco != null && Object.hasOwnProperty.call(message, "risco"))
+                    $root.winbook.v1.Risco.encode(message.risco, writer.uint32(/* id 31, wireType 2 =*/250).fork(), q + 1).ldelim();
+                if (message.semDadoS != null && Object.hasOwnProperty.call(message, "semDadoS"))
                     writer.uint32(/* id 32, wireType 1 =*/257).double(message.semDadoS);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -1125,12 +1007,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Estado
              * @static
-             * @param {winbook.v1.Estado.$Properties} message Estado message or plain object to encode
+             * @param {winbook.v1.IEstado} message Estado message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Estado.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Estado.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -1140,295 +1022,179 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Estado & winbook.v1.Estado.$Shape} Estado
+             * @returns {winbook.v1.Estado} Estado
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Estado.decode = function (reader, length, _end, _depth, _target) {
+            Estado.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Estado();
+                message = new $root.winbook.v1.Estado();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 1)
-                                break;
-                            if (!$Object.is(value = reader.double(), 0))
-                                message.ts = value;
-                            else
-                                delete message.ts;
-                            continue;
+                            message.ts = reader.double();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 1)
-                                break;
                             message.mid = reader.double();
-                            message._mid = "mid";
-                            continue;
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 1)
-                                break;
                             message.bid = reader.double();
-                            message._bid = "bid";
-                            continue;
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 1)
-                                break;
                             message.ask = reader.double();
-                            message._ask = "ask";
-                            continue;
+                            break;
                         }
                     case 5: {
-                            if (wireType !== 1)
-                                break;
                             message.spread = reader.double();
-                            message._spread = "spread";
-                            continue;
+                            break;
                         }
                     case 6: {
-                            if (wireType !== 2)
-                                break;
                             if (!(message.ladder && message.ladder.length))
                                 message.ladder = [];
-                            message.ladder.push($root.winbook.v1.Nivel.decode(reader, reader.size(), $undefined, _depth + 1));
-                            continue;
+                            message.ladder.push($root.winbook.v1.Nivel.decode(reader, reader.uint32(), undefined, long + 1));
+                            break;
                         }
                     case 7: {
-                            if (wireType !== 2)
-                                break;
                             if (!(message.zonas && message.zonas.length))
                                 message.zonas = [];
-                            message.zonas.push($root.winbook.v1.Zona.decode(reader, reader.size(), $undefined, _depth + 1));
-                            continue;
+                            message.zonas.push($root.winbook.v1.Zona.decode(reader, reader.uint32(), undefined, long + 1));
+                            break;
                         }
                     case 8: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.pernadas = value;
-                            else
-                                delete message.pernadas;
-                            continue;
+                            message.pernadas = reader.uint32();
+                            break;
                         }
                     case 9: {
-                            if (wireType !== 1)
-                                break;
                             message.pernadaMediana = reader.double();
-                            message._pernadaMediana = "pernadaMediana";
-                            continue;
+                            break;
                         }
                     case 10: {
-                            if (wireType !== 1)
-                                break;
                             message.alvo = reader.double();
-                            message._alvo = "alvo";
-                            continue;
+                            break;
                         }
                     case 11: {
-                            if (wireType !== 1)
-                                break;
                             message.stop = reader.double();
-                            message._stop = "stop";
-                            continue;
+                            break;
                         }
                     case 12: {
-                            if (wireType !== 2)
-                                break;
-                            message.posicao = $root.winbook.v1.Posicao.decode(reader, reader.size(), $undefined, _depth + 1, message.posicao);
-                            message._posicao = "posicao";
-                            continue;
+                            message.posicao = $root.winbook.v1.Posicao.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 13: {
-                            if (wireType !== 2)
-                                break;
                             if (!(message.trades && message.trades.length))
                                 message.trades = [];
-                            message.trades.push($root.winbook.v1.Trade.decode(reader, reader.size(), $undefined, _depth + 1));
-                            continue;
+                            message.trades.push($root.winbook.v1.Trade.decode(reader, reader.uint32(), undefined, long + 1));
+                            break;
                         }
                     case 14: {
-                            if (wireType !== 2)
-                                break;
-                            message.stats = $root.winbook.v1.Stats.decode(reader, reader.size(), $undefined, _depth + 1, message.stats);
-                            continue;
+                            message.stats = $root.winbook.v1.Stats.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 15: {
-                            if (wireType !== 1)
-                                break;
                             message.sigma = reader.double();
-                            message._sigma = "sigma";
-                            continue;
+                            break;
                         }
                     case 16: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.bool())
-                                message.ponte = value;
-                            else
-                                delete message.ponte;
-                            continue;
+                            message.ponte = reader.bool();
+                            break;
                         }
                     case 17: {
-                            if (wireType !== 2)
-                                break;
-                            if ((value = reader.stringVerify()).length)
-                                message.ponteEstado = value;
-                            else
-                                delete message.ponteEstado;
-                            continue;
+                            message.ponteEstado = reader.string();
+                            break;
                         }
                     case 18: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.bool())
-                                message.ativo = value;
-                            else
-                                delete message.ativo;
-                            continue;
+                            message.ativo = reader.bool();
+                            break;
                         }
                     case 19: {
-                            if (wireType !== 2)
-                                break;
-                            if ((value = reader.stringVerify()).length)
-                                message.modo = value;
-                            else
-                                delete message.modo;
-                            continue;
+                            message.modo = reader.string();
+                            break;
                         }
                     case 20: {
-                            if (wireType !== 2)
-                                break;
-                            message.ponteErro = reader.stringVerify();
-                            message._ponteErro = "ponteErro";
-                            continue;
+                            message.ponteErro = reader.string();
+                            break;
                         }
                     case 21: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
-                                message.agressaoCompra = value;
-                            else
-                                delete message.agressaoCompra;
-                            continue;
+                            message.agressaoCompra = reader.uint64();
+                            break;
                         }
                     case 22: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
-                                message.agressaoVenda = value;
-                            else
-                                delete message.agressaoVenda;
-                            continue;
+                            message.agressaoVenda = reader.uint64();
+                            break;
                         }
                     case 23: {
-                            if (wireType !== 1)
-                                break;
-                            if (!$Object.is(value = reader.double(), 0))
-                                message.volAgressivoCompra = value;
-                            else
-                                delete message.volAgressivoCompra;
-                            continue;
+                            message.volAgressivoCompra = reader.double();
+                            break;
                         }
                     case 24: {
-                            if (wireType !== 1)
-                                break;
-                            if (!$Object.is(value = reader.double(), 0))
-                                message.volAgressivoVenda = value;
-                            else
-                                delete message.volAgressivoVenda;
-                            continue;
+                            message.volAgressivoVenda = reader.double();
+                            break;
                         }
                     case 25: {
-                            if (wireType !== 2)
-                                break;
                             if (!(message.volPorSegundo && message.volPorSegundo.length))
                                 message.volPorSegundo = [];
-                            message.volPorSegundo.push($root.winbook.v1.VolumeSegundo.decode(reader, reader.size(), $undefined, _depth + 1));
-                            continue;
+                            message.volPorSegundo.push($root.winbook.v1.VolumeSegundo.decode(reader, reader.uint32(), undefined, long + 1));
+                            break;
                         }
                     case 26: {
-                            if (wireType !== 2)
-                                break;
-                            message.coleta = $root.winbook.v1.Coleta.decode(reader, reader.size(), $undefined, _depth + 1, message.coleta);
-                            continue;
+                            message.coleta = $root.winbook.v1.Coleta.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 27: {
-                            if (wireType !== 2)
-                                break;
-                            message.arquivo = $root.winbook.v1.Arquivo.decode(reader, reader.size(), $undefined, _depth + 1, message.arquivo);
-                            continue;
+                            message.arquivo = $root.winbook.v1.Arquivo.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 28: {
-                            if (wireType !== 2)
-                                break;
-                            message.motor = $root.winbook.v1.Motor.decode(reader, reader.size(), $undefined, _depth + 1, message.motor);
-                            continue;
+                            message.motor = $root.winbook.v1.Motor.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 29: {
-                            if (wireType !== 2)
-                                break;
-                            message.microestrutura = $root.winbook.v1.Microestrutura.decode(reader, reader.size(), $undefined, _depth + 1, message.microestrutura);
-                            message._microestrutura = "microestrutura";
-                            continue;
+                            message.microestrutura = $root.winbook.v1.Microestrutura.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 30: {
-                            if (wireType !== 2)
-                                break;
-                            message.erro = reader.stringVerify();
-                            message._erro = "erro";
-                            continue;
+                            message.erro = reader.string();
+                            break;
                         }
                     case 31: {
-                            if (wireType !== 2)
-                                break;
-                            message.risco = $root.winbook.v1.Risco.decode(reader, reader.size(), $undefined, _depth + 1, message.risco);
-                            message._risco = "risco";
-                            continue;
+                            message.risco = $root.winbook.v1.Risco.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
                     case 32: {
-                            if (wireType !== 1)
-                                break;
                             message.semDadoS = reader.double();
-                            message._semDadoS = "semDadoS";
-                            continue;
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -1438,14 +1204,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Estado
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Estado & winbook.v1.Estado.$Shape} Estado
+             * @returns {winbook.v1.Estado} Estado
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Estado.decodeDelimited = function(reader) {
+            Estado.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -1456,175 +1222,175 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Estado.verify = function (message, _depth) {
+            Estado.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.ts != null && $Object.hasOwnProperty.call(message, "ts"))
+                if (message.ts != null && Object.hasOwnProperty.call(message, "ts"))
                     if (typeof message.ts !== "number")
                         return "ts: number expected";
-                if (message.mid != null && $Object.hasOwnProperty.call(message, "mid")) {
+                if (message.mid != null && Object.hasOwnProperty.call(message, "mid")) {
                     properties._mid = 1;
                     if (typeof message.mid !== "number")
                         return "mid: number expected";
                 }
-                if (message.bid != null && $Object.hasOwnProperty.call(message, "bid")) {
+                if (message.bid != null && Object.hasOwnProperty.call(message, "bid")) {
                     properties._bid = 1;
                     if (typeof message.bid !== "number")
                         return "bid: number expected";
                 }
-                if (message.ask != null && $Object.hasOwnProperty.call(message, "ask")) {
+                if (message.ask != null && Object.hasOwnProperty.call(message, "ask")) {
                     properties._ask = 1;
                     if (typeof message.ask !== "number")
                         return "ask: number expected";
                 }
-                if (message.spread != null && $Object.hasOwnProperty.call(message, "spread")) {
+                if (message.spread != null && Object.hasOwnProperty.call(message, "spread")) {
                     properties._spread = 1;
                     if (typeof message.spread !== "number")
                         return "spread: number expected";
                 }
-                if (message.ladder != null && $Object.hasOwnProperty.call(message, "ladder")) {
-                    if (!$Array.isArray(message.ladder))
+                if (message.ladder != null && Object.hasOwnProperty.call(message, "ladder")) {
+                    if (!Array.isArray(message.ladder))
                         return "ladder: array expected";
                     for (let i = 0; i < message.ladder.length; ++i) {
-                        let error = $root.winbook.v1.Nivel.verify(message.ladder[i], _depth + 1);
+                        let error = $root.winbook.v1.Nivel.verify(message.ladder[i], long + 1);
                         if (error)
                             return "ladder." + error;
                     }
                 }
-                if (message.zonas != null && $Object.hasOwnProperty.call(message, "zonas")) {
-                    if (!$Array.isArray(message.zonas))
+                if (message.zonas != null && Object.hasOwnProperty.call(message, "zonas")) {
+                    if (!Array.isArray(message.zonas))
                         return "zonas: array expected";
                     for (let i = 0; i < message.zonas.length; ++i) {
-                        let error = $root.winbook.v1.Zona.verify(message.zonas[i], _depth + 1);
+                        let error = $root.winbook.v1.Zona.verify(message.zonas[i], long + 1);
                         if (error)
                             return "zonas." + error;
                     }
                 }
-                if (message.pernadas != null && $Object.hasOwnProperty.call(message, "pernadas"))
+                if (message.pernadas != null && Object.hasOwnProperty.call(message, "pernadas"))
                     if (!$util.isInteger(message.pernadas))
                         return "pernadas: integer expected";
-                if (message.pernadaMediana != null && $Object.hasOwnProperty.call(message, "pernadaMediana")) {
+                if (message.pernadaMediana != null && Object.hasOwnProperty.call(message, "pernadaMediana")) {
                     properties._pernadaMediana = 1;
                     if (typeof message.pernadaMediana !== "number")
                         return "pernadaMediana: number expected";
                 }
-                if (message.alvo != null && $Object.hasOwnProperty.call(message, "alvo")) {
+                if (message.alvo != null && Object.hasOwnProperty.call(message, "alvo")) {
                     properties._alvo = 1;
                     if (typeof message.alvo !== "number")
                         return "alvo: number expected";
                 }
-                if (message.stop != null && $Object.hasOwnProperty.call(message, "stop")) {
+                if (message.stop != null && Object.hasOwnProperty.call(message, "stop")) {
                     properties._stop = 1;
                     if (typeof message.stop !== "number")
                         return "stop: number expected";
                 }
-                if (message.posicao != null && $Object.hasOwnProperty.call(message, "posicao")) {
+                if (message.posicao != null && Object.hasOwnProperty.call(message, "posicao")) {
                     properties._posicao = 1;
                     {
-                        let error = $root.winbook.v1.Posicao.verify(message.posicao, _depth + 1);
+                        let error = $root.winbook.v1.Posicao.verify(message.posicao, long + 1);
                         if (error)
                             return "posicao." + error;
                     }
                 }
-                if (message.trades != null && $Object.hasOwnProperty.call(message, "trades")) {
-                    if (!$Array.isArray(message.trades))
+                if (message.trades != null && Object.hasOwnProperty.call(message, "trades")) {
+                    if (!Array.isArray(message.trades))
                         return "trades: array expected";
                     for (let i = 0; i < message.trades.length; ++i) {
-                        let error = $root.winbook.v1.Trade.verify(message.trades[i], _depth + 1);
+                        let error = $root.winbook.v1.Trade.verify(message.trades[i], long + 1);
                         if (error)
                             return "trades." + error;
                     }
                 }
-                if (message.stats != null && $Object.hasOwnProperty.call(message, "stats")) {
-                    let error = $root.winbook.v1.Stats.verify(message.stats, _depth + 1);
+                if (message.stats != null && Object.hasOwnProperty.call(message, "stats")) {
+                    let error = $root.winbook.v1.Stats.verify(message.stats, long + 1);
                     if (error)
                         return "stats." + error;
                 }
-                if (message.sigma != null && $Object.hasOwnProperty.call(message, "sigma")) {
+                if (message.sigma != null && Object.hasOwnProperty.call(message, "sigma")) {
                     properties._sigma = 1;
                     if (typeof message.sigma !== "number")
                         return "sigma: number expected";
                 }
-                if (message.ponte != null && $Object.hasOwnProperty.call(message, "ponte"))
+                if (message.ponte != null && Object.hasOwnProperty.call(message, "ponte"))
                     if (typeof message.ponte !== "boolean")
                         return "ponte: boolean expected";
-                if (message.ponteEstado != null && $Object.hasOwnProperty.call(message, "ponteEstado"))
+                if (message.ponteEstado != null && Object.hasOwnProperty.call(message, "ponteEstado"))
                     if (!$util.isString(message.ponteEstado))
                         return "ponteEstado: string expected";
-                if (message.ativo != null && $Object.hasOwnProperty.call(message, "ativo"))
+                if (message.ativo != null && Object.hasOwnProperty.call(message, "ativo"))
                     if (typeof message.ativo !== "boolean")
                         return "ativo: boolean expected";
-                if (message.modo != null && $Object.hasOwnProperty.call(message, "modo"))
+                if (message.modo != null && Object.hasOwnProperty.call(message, "modo"))
                     if (!$util.isString(message.modo))
                         return "modo: string expected";
-                if (message.ponteErro != null && $Object.hasOwnProperty.call(message, "ponteErro")) {
+                if (message.ponteErro != null && Object.hasOwnProperty.call(message, "ponteErro")) {
                     properties._ponteErro = 1;
                     if (!$util.isString(message.ponteErro))
                         return "ponteErro: string expected";
                 }
-                if (message.agressaoCompra != null && $Object.hasOwnProperty.call(message, "agressaoCompra"))
+                if (message.agressaoCompra != null && Object.hasOwnProperty.call(message, "agressaoCompra"))
                     if (!$util.isInteger(message.agressaoCompra) && !(message.agressaoCompra && $util.isInteger(message.agressaoCompra.low) && $util.isInteger(message.agressaoCompra.high)))
                         return "agressaoCompra: integer|Long expected";
-                if (message.agressaoVenda != null && $Object.hasOwnProperty.call(message, "agressaoVenda"))
+                if (message.agressaoVenda != null && Object.hasOwnProperty.call(message, "agressaoVenda"))
                     if (!$util.isInteger(message.agressaoVenda) && !(message.agressaoVenda && $util.isInteger(message.agressaoVenda.low) && $util.isInteger(message.agressaoVenda.high)))
                         return "agressaoVenda: integer|Long expected";
-                if (message.volAgressivoCompra != null && $Object.hasOwnProperty.call(message, "volAgressivoCompra"))
+                if (message.volAgressivoCompra != null && Object.hasOwnProperty.call(message, "volAgressivoCompra"))
                     if (typeof message.volAgressivoCompra !== "number")
                         return "volAgressivoCompra: number expected";
-                if (message.volAgressivoVenda != null && $Object.hasOwnProperty.call(message, "volAgressivoVenda"))
+                if (message.volAgressivoVenda != null && Object.hasOwnProperty.call(message, "volAgressivoVenda"))
                     if (typeof message.volAgressivoVenda !== "number")
                         return "volAgressivoVenda: number expected";
-                if (message.volPorSegundo != null && $Object.hasOwnProperty.call(message, "volPorSegundo")) {
-                    if (!$Array.isArray(message.volPorSegundo))
+                if (message.volPorSegundo != null && Object.hasOwnProperty.call(message, "volPorSegundo")) {
+                    if (!Array.isArray(message.volPorSegundo))
                         return "volPorSegundo: array expected";
                     for (let i = 0; i < message.volPorSegundo.length; ++i) {
-                        let error = $root.winbook.v1.VolumeSegundo.verify(message.volPorSegundo[i], _depth + 1);
+                        let error = $root.winbook.v1.VolumeSegundo.verify(message.volPorSegundo[i], long + 1);
                         if (error)
                             return "volPorSegundo." + error;
                     }
                 }
-                if (message.coleta != null && $Object.hasOwnProperty.call(message, "coleta")) {
-                    let error = $root.winbook.v1.Coleta.verify(message.coleta, _depth + 1);
+                if (message.coleta != null && Object.hasOwnProperty.call(message, "coleta")) {
+                    let error = $root.winbook.v1.Coleta.verify(message.coleta, long + 1);
                     if (error)
                         return "coleta." + error;
                 }
-                if (message.arquivo != null && $Object.hasOwnProperty.call(message, "arquivo")) {
-                    let error = $root.winbook.v1.Arquivo.verify(message.arquivo, _depth + 1);
+                if (message.arquivo != null && Object.hasOwnProperty.call(message, "arquivo")) {
+                    let error = $root.winbook.v1.Arquivo.verify(message.arquivo, long + 1);
                     if (error)
                         return "arquivo." + error;
                 }
-                if (message.motor != null && $Object.hasOwnProperty.call(message, "motor")) {
-                    let error = $root.winbook.v1.Motor.verify(message.motor, _depth + 1);
+                if (message.motor != null && Object.hasOwnProperty.call(message, "motor")) {
+                    let error = $root.winbook.v1.Motor.verify(message.motor, long + 1);
                     if (error)
                         return "motor." + error;
                 }
-                if (message.microestrutura != null && $Object.hasOwnProperty.call(message, "microestrutura")) {
+                if (message.microestrutura != null && Object.hasOwnProperty.call(message, "microestrutura")) {
                     properties._microestrutura = 1;
                     {
-                        let error = $root.winbook.v1.Microestrutura.verify(message.microestrutura, _depth + 1);
+                        let error = $root.winbook.v1.Microestrutura.verify(message.microestrutura, long + 1);
                         if (error)
                             return "microestrutura." + error;
                     }
                 }
-                if (message.erro != null && $Object.hasOwnProperty.call(message, "erro")) {
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro")) {
                     properties._erro = 1;
                     if (!$util.isString(message.erro))
                         return "erro: string expected";
                 }
-                if (message.risco != null && $Object.hasOwnProperty.call(message, "risco")) {
+                if (message.risco != null && Object.hasOwnProperty.call(message, "risco")) {
                     properties._risco = 1;
                     {
-                        let error = $root.winbook.v1.Risco.verify(message.risco, _depth + 1);
+                        let error = $root.winbook.v1.Risco.verify(message.risco, long + 1);
                         if (error)
                             return "risco." + error;
                     }
                 }
-                if (message.semDadoS != null && $Object.hasOwnProperty.call(message, "semDadoS")) {
+                if (message.semDadoS != null && Object.hasOwnProperty.call(message, "semDadoS")) {
                     properties._semDadoS = 1;
                     if (typeof message.semDadoS !== "number")
                         return "semDadoS: number expected";
@@ -1640,157 +1406,147 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Estado} Estado
              */
-            Estado.fromObject = function (object, _depth) {
+            Estado.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Estado)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Estado: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Estado: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Estado();
                 if (object.ts != null)
-                    if (!$Object.is($Number(object.ts), 0))
-                        message.ts = $Number(object.ts);
+                    message.ts = Number(object.ts);
                 if (object.mid != null)
-                    message.mid = $Number(object.mid);
+                    message.mid = Number(object.mid);
                 if (object.bid != null)
-                    message.bid = $Number(object.bid);
+                    message.bid = Number(object.bid);
                 if (object.ask != null)
-                    message.ask = $Number(object.ask);
+                    message.ask = Number(object.ask);
                 if (object.spread != null)
-                    message.spread = $Number(object.spread);
+                    message.spread = Number(object.spread);
                 if (object.ladder) {
-                    if (!$Array.isArray(object.ladder))
-                        throw $TypeError(".winbook.v1.Estado.ladder: array expected");
-                    message.ladder = $Array(object.ladder.length);
+                    if (!Array.isArray(object.ladder))
+                        throw TypeError(".winbook.v1.Estado.ladder: array expected");
+                    message.ladder = [];
                     for (let i = 0; i < object.ladder.length; ++i) {
                         if (!$util.isObject(object.ladder[i]))
-                            throw $TypeError(".winbook.v1.Estado.ladder: object expected");
-                        message.ladder[i] = $root.winbook.v1.Nivel.fromObject(object.ladder[i], _depth + 1);
+                            throw TypeError(".winbook.v1.Estado.ladder: object expected");
+                        message.ladder[i] = $root.winbook.v1.Nivel.fromObject(object.ladder[i], long + 1);
                     }
                 }
                 if (object.zonas) {
-                    if (!$Array.isArray(object.zonas))
-                        throw $TypeError(".winbook.v1.Estado.zonas: array expected");
-                    message.zonas = $Array(object.zonas.length);
+                    if (!Array.isArray(object.zonas))
+                        throw TypeError(".winbook.v1.Estado.zonas: array expected");
+                    message.zonas = [];
                     for (let i = 0; i < object.zonas.length; ++i) {
                         if (!$util.isObject(object.zonas[i]))
-                            throw $TypeError(".winbook.v1.Estado.zonas: object expected");
-                        message.zonas[i] = $root.winbook.v1.Zona.fromObject(object.zonas[i], _depth + 1);
+                            throw TypeError(".winbook.v1.Estado.zonas: object expected");
+                        message.zonas[i] = $root.winbook.v1.Zona.fromObject(object.zonas[i], long + 1);
                     }
                 }
                 if (object.pernadas != null)
-                    if ($Number(object.pernadas) !== 0)
-                        message.pernadas = object.pernadas >>> 0;
+                    message.pernadas = object.pernadas >>> 0;
                 if (object.pernadaMediana != null)
-                    message.pernadaMediana = $Number(object.pernadaMediana);
+                    message.pernadaMediana = Number(object.pernadaMediana);
                 if (object.alvo != null)
-                    message.alvo = $Number(object.alvo);
+                    message.alvo = Number(object.alvo);
                 if (object.stop != null)
-                    message.stop = $Number(object.stop);
+                    message.stop = Number(object.stop);
                 if (object.posicao != null) {
                     if (!$util.isObject(object.posicao))
-                        throw $TypeError(".winbook.v1.Estado.posicao: object expected");
-                    message.posicao = $root.winbook.v1.Posicao.fromObject(object.posicao, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.posicao: object expected");
+                    message.posicao = $root.winbook.v1.Posicao.fromObject(object.posicao, long + 1);
                 }
                 if (object.trades) {
-                    if (!$Array.isArray(object.trades))
-                        throw $TypeError(".winbook.v1.Estado.trades: array expected");
-                    message.trades = $Array(object.trades.length);
+                    if (!Array.isArray(object.trades))
+                        throw TypeError(".winbook.v1.Estado.trades: array expected");
+                    message.trades = [];
                     for (let i = 0; i < object.trades.length; ++i) {
                         if (!$util.isObject(object.trades[i]))
-                            throw $TypeError(".winbook.v1.Estado.trades: object expected");
-                        message.trades[i] = $root.winbook.v1.Trade.fromObject(object.trades[i], _depth + 1);
+                            throw TypeError(".winbook.v1.Estado.trades: object expected");
+                        message.trades[i] = $root.winbook.v1.Trade.fromObject(object.trades[i], long + 1);
                     }
                 }
                 if (object.stats != null) {
                     if (!$util.isObject(object.stats))
-                        throw $TypeError(".winbook.v1.Estado.stats: object expected");
-                    message.stats = $root.winbook.v1.Stats.fromObject(object.stats, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.stats: object expected");
+                    message.stats = $root.winbook.v1.Stats.fromObject(object.stats, long + 1);
                 }
                 if (object.sigma != null)
-                    message.sigma = $Number(object.sigma);
+                    message.sigma = Number(object.sigma);
                 if (object.ponte != null)
-                    if (object.ponte)
-                        message.ponte = $Boolean(object.ponte);
+                    message.ponte = Boolean(object.ponte);
                 if (object.ponteEstado != null)
-                    if (typeof object.ponteEstado !== "string" || object.ponteEstado.length)
-                        message.ponteEstado = $String(object.ponteEstado);
+                    message.ponteEstado = String(object.ponteEstado);
                 if (object.ativo != null)
-                    if (object.ativo)
-                        message.ativo = $Boolean(object.ativo);
+                    message.ativo = Boolean(object.ativo);
                 if (object.modo != null)
-                    if (typeof object.modo !== "string" || object.modo.length)
-                        message.modo = $String(object.modo);
+                    message.modo = String(object.modo);
                 if (object.ponteErro != null)
-                    message.ponteErro = $String(object.ponteErro);
+                    message.ponteErro = String(object.ponteErro);
                 if (object.agressaoCompra != null)
-                    if (typeof object.agressaoCompra === "object" ? object.agressaoCompra.low || object.agressaoCompra.high : $Number(object.agressaoCompra) !== 0)
-                        if ($util.Long)
-                            message.agressaoCompra = $util.Long.fromValue(object.agressaoCompra, true);
-                        else if (typeof object.agressaoCompra === "string")
-                            message.agressaoCompra = $parseInt(object.agressaoCompra, 10);
-                        else if (typeof object.agressaoCompra === "number")
-                            message.agressaoCompra = object.agressaoCompra;
-                        else if (typeof object.agressaoCompra === "object")
-                            message.agressaoCompra = new $util.LongBits(object.agressaoCompra.low >>> 0, object.agressaoCompra.high >>> 0).toNumber(true);
+                    if ($util.Long)
+                        message.agressaoCompra = $util.Long.fromValue(object.agressaoCompra, true);
+                    else if (typeof object.agressaoCompra === "string")
+                        message.agressaoCompra = parseInt(object.agressaoCompra, 10);
+                    else if (typeof object.agressaoCompra === "number")
+                        message.agressaoCompra = object.agressaoCompra;
+                    else if (typeof object.agressaoCompra === "object")
+                        message.agressaoCompra = new $util.LongBits(object.agressaoCompra.low >>> 0, object.agressaoCompra.high >>> 0).toNumber(true);
                 if (object.agressaoVenda != null)
-                    if (typeof object.agressaoVenda === "object" ? object.agressaoVenda.low || object.agressaoVenda.high : $Number(object.agressaoVenda) !== 0)
-                        if ($util.Long)
-                            message.agressaoVenda = $util.Long.fromValue(object.agressaoVenda, true);
-                        else if (typeof object.agressaoVenda === "string")
-                            message.agressaoVenda = $parseInt(object.agressaoVenda, 10);
-                        else if (typeof object.agressaoVenda === "number")
-                            message.agressaoVenda = object.agressaoVenda;
-                        else if (typeof object.agressaoVenda === "object")
-                            message.agressaoVenda = new $util.LongBits(object.agressaoVenda.low >>> 0, object.agressaoVenda.high >>> 0).toNumber(true);
+                    if ($util.Long)
+                        message.agressaoVenda = $util.Long.fromValue(object.agressaoVenda, true);
+                    else if (typeof object.agressaoVenda === "string")
+                        message.agressaoVenda = parseInt(object.agressaoVenda, 10);
+                    else if (typeof object.agressaoVenda === "number")
+                        message.agressaoVenda = object.agressaoVenda;
+                    else if (typeof object.agressaoVenda === "object")
+                        message.agressaoVenda = new $util.LongBits(object.agressaoVenda.low >>> 0, object.agressaoVenda.high >>> 0).toNumber(true);
                 if (object.volAgressivoCompra != null)
-                    if (!$Object.is($Number(object.volAgressivoCompra), 0))
-                        message.volAgressivoCompra = $Number(object.volAgressivoCompra);
+                    message.volAgressivoCompra = Number(object.volAgressivoCompra);
                 if (object.volAgressivoVenda != null)
-                    if (!$Object.is($Number(object.volAgressivoVenda), 0))
-                        message.volAgressivoVenda = $Number(object.volAgressivoVenda);
+                    message.volAgressivoVenda = Number(object.volAgressivoVenda);
                 if (object.volPorSegundo) {
-                    if (!$Array.isArray(object.volPorSegundo))
-                        throw $TypeError(".winbook.v1.Estado.volPorSegundo: array expected");
-                    message.volPorSegundo = $Array(object.volPorSegundo.length);
+                    if (!Array.isArray(object.volPorSegundo))
+                        throw TypeError(".winbook.v1.Estado.volPorSegundo: array expected");
+                    message.volPorSegundo = [];
                     for (let i = 0; i < object.volPorSegundo.length; ++i) {
                         if (!$util.isObject(object.volPorSegundo[i]))
-                            throw $TypeError(".winbook.v1.Estado.volPorSegundo: object expected");
-                        message.volPorSegundo[i] = $root.winbook.v1.VolumeSegundo.fromObject(object.volPorSegundo[i], _depth + 1);
+                            throw TypeError(".winbook.v1.Estado.volPorSegundo: object expected");
+                        message.volPorSegundo[i] = $root.winbook.v1.VolumeSegundo.fromObject(object.volPorSegundo[i], long + 1);
                     }
                 }
                 if (object.coleta != null) {
                     if (!$util.isObject(object.coleta))
-                        throw $TypeError(".winbook.v1.Estado.coleta: object expected");
-                    message.coleta = $root.winbook.v1.Coleta.fromObject(object.coleta, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.coleta: object expected");
+                    message.coleta = $root.winbook.v1.Coleta.fromObject(object.coleta, long + 1);
                 }
                 if (object.arquivo != null) {
                     if (!$util.isObject(object.arquivo))
-                        throw $TypeError(".winbook.v1.Estado.arquivo: object expected");
-                    message.arquivo = $root.winbook.v1.Arquivo.fromObject(object.arquivo, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.arquivo: object expected");
+                    message.arquivo = $root.winbook.v1.Arquivo.fromObject(object.arquivo, long + 1);
                 }
                 if (object.motor != null) {
                     if (!$util.isObject(object.motor))
-                        throw $TypeError(".winbook.v1.Estado.motor: object expected");
-                    message.motor = $root.winbook.v1.Motor.fromObject(object.motor, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.motor: object expected");
+                    message.motor = $root.winbook.v1.Motor.fromObject(object.motor, long + 1);
                 }
                 if (object.microestrutura != null) {
                     if (!$util.isObject(object.microestrutura))
-                        throw $TypeError(".winbook.v1.Estado.microestrutura: object expected");
-                    message.microestrutura = $root.winbook.v1.Microestrutura.fromObject(object.microestrutura, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.microestrutura: object expected");
+                    message.microestrutura = $root.winbook.v1.Microestrutura.fromObject(object.microestrutura, long + 1);
                 }
                 if (object.erro != null)
-                    message.erro = $String(object.erro);
+                    message.erro = String(object.erro);
                 if (object.risco != null) {
                     if (!$util.isObject(object.risco))
-                        throw $TypeError(".winbook.v1.Estado.risco: object expected");
-                    message.risco = $root.winbook.v1.Risco.fromObject(object.risco, _depth + 1);
+                        throw TypeError(".winbook.v1.Estado.risco: object expected");
+                    message.risco = $root.winbook.v1.Risco.fromObject(object.risco, long + 1);
                 }
                 if (object.semDadoS != null)
-                    message.semDadoS = $Number(object.semDadoS);
+                    message.semDadoS = Number(object.semDadoS);
                 return message;
             };
 
@@ -1803,13 +1559,13 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Estado.toObject = function (message, options, _depth) {
+            Estado.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.arrays || options.defaults) {
                     object.ladder = [];
@@ -1827,106 +1583,148 @@ export const winbook = $root.winbook = (() => {
                     object.modo = "";
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, true);
-                        object.agressaoCompra = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.agressaoCompra = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.agressaoCompra = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.agressaoCompra = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, true);
-                        object.agressaoVenda = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.agressaoVenda = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.agressaoVenda = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.agressaoVenda = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     object.volAgressivoCompra = 0;
                     object.volAgressivoVenda = 0;
                     object.coleta = null;
                     object.arquivo = null;
                     object.motor = null;
                 }
-                if (message.ts != null && $Object.hasOwnProperty.call(message, "ts"))
-                    object.ts = options.json && !$isFinite(message.ts) ? $String(message.ts) : message.ts;
-                if (message.mid != null && $Object.hasOwnProperty.call(message, "mid"))
-                    object.mid = options.json && !$isFinite(message.mid) ? $String(message.mid) : message.mid;
-                if (message.bid != null && $Object.hasOwnProperty.call(message, "bid"))
-                    object.bid = options.json && !$isFinite(message.bid) ? $String(message.bid) : message.bid;
-                if (message.ask != null && $Object.hasOwnProperty.call(message, "ask"))
-                    object.ask = options.json && !$isFinite(message.ask) ? $String(message.ask) : message.ask;
-                if (message.spread != null && $Object.hasOwnProperty.call(message, "spread"))
-                    object.spread = options.json && !$isFinite(message.spread) ? $String(message.spread) : message.spread;
+                if (message.ts != null && Object.hasOwnProperty.call(message, "ts"))
+                    object.ts = options.json && !isFinite(message.ts) ? String(message.ts) : message.ts;
+                if (message.mid != null && Object.hasOwnProperty.call(message, "mid")) {
+                    object.mid = options.json && !isFinite(message.mid) ? String(message.mid) : message.mid;
+                    if (options.oneofs)
+                        object._mid = "mid";
+                }
+                if (message.bid != null && Object.hasOwnProperty.call(message, "bid")) {
+                    object.bid = options.json && !isFinite(message.bid) ? String(message.bid) : message.bid;
+                    if (options.oneofs)
+                        object._bid = "bid";
+                }
+                if (message.ask != null && Object.hasOwnProperty.call(message, "ask")) {
+                    object.ask = options.json && !isFinite(message.ask) ? String(message.ask) : message.ask;
+                    if (options.oneofs)
+                        object._ask = "ask";
+                }
+                if (message.spread != null && Object.hasOwnProperty.call(message, "spread")) {
+                    object.spread = options.json && !isFinite(message.spread) ? String(message.spread) : message.spread;
+                    if (options.oneofs)
+                        object._spread = "spread";
+                }
                 if (message.ladder && message.ladder.length) {
-                    object.ladder = $Array(message.ladder.length);
+                    object.ladder = [];
                     for (let j = 0; j < message.ladder.length; ++j)
-                        object.ladder[j] = $root.winbook.v1.Nivel.toObject(message.ladder[j], options, _depth + 1);
+                        object.ladder[j] = $root.winbook.v1.Nivel.toObject(message.ladder[j], options, q + 1);
                 }
                 if (message.zonas && message.zonas.length) {
-                    object.zonas = $Array(message.zonas.length);
+                    object.zonas = [];
                     for (let j = 0; j < message.zonas.length; ++j)
-                        object.zonas[j] = $root.winbook.v1.Zona.toObject(message.zonas[j], options, _depth + 1);
+                        object.zonas[j] = $root.winbook.v1.Zona.toObject(message.zonas[j], options, q + 1);
                 }
-                if (message.pernadas != null && $Object.hasOwnProperty.call(message, "pernadas"))
+                if (message.pernadas != null && Object.hasOwnProperty.call(message, "pernadas"))
                     object.pernadas = message.pernadas;
-                if (message.pernadaMediana != null && $Object.hasOwnProperty.call(message, "pernadaMediana"))
-                    object.pernadaMediana = options.json && !$isFinite(message.pernadaMediana) ? $String(message.pernadaMediana) : message.pernadaMediana;
-                if (message.alvo != null && $Object.hasOwnProperty.call(message, "alvo"))
-                    object.alvo = options.json && !$isFinite(message.alvo) ? $String(message.alvo) : message.alvo;
-                if (message.stop != null && $Object.hasOwnProperty.call(message, "stop"))
-                    object.stop = options.json && !$isFinite(message.stop) ? $String(message.stop) : message.stop;
-                if (message.posicao != null && $Object.hasOwnProperty.call(message, "posicao"))
-                    object.posicao = $root.winbook.v1.Posicao.toObject(message.posicao, options, _depth + 1);
+                if (message.pernadaMediana != null && Object.hasOwnProperty.call(message, "pernadaMediana")) {
+                    object.pernadaMediana = options.json && !isFinite(message.pernadaMediana) ? String(message.pernadaMediana) : message.pernadaMediana;
+                    if (options.oneofs)
+                        object._pernadaMediana = "pernadaMediana";
+                }
+                if (message.alvo != null && Object.hasOwnProperty.call(message, "alvo")) {
+                    object.alvo = options.json && !isFinite(message.alvo) ? String(message.alvo) : message.alvo;
+                    if (options.oneofs)
+                        object._alvo = "alvo";
+                }
+                if (message.stop != null && Object.hasOwnProperty.call(message, "stop")) {
+                    object.stop = options.json && !isFinite(message.stop) ? String(message.stop) : message.stop;
+                    if (options.oneofs)
+                        object._stop = "stop";
+                }
+                if (message.posicao != null && Object.hasOwnProperty.call(message, "posicao")) {
+                    object.posicao = $root.winbook.v1.Posicao.toObject(message.posicao, options, q + 1);
+                    if (options.oneofs)
+                        object._posicao = "posicao";
+                }
                 if (message.trades && message.trades.length) {
-                    object.trades = $Array(message.trades.length);
+                    object.trades = [];
                     for (let j = 0; j < message.trades.length; ++j)
-                        object.trades[j] = $root.winbook.v1.Trade.toObject(message.trades[j], options, _depth + 1);
+                        object.trades[j] = $root.winbook.v1.Trade.toObject(message.trades[j], options, q + 1);
                 }
-                if (message.stats != null && $Object.hasOwnProperty.call(message, "stats"))
-                    object.stats = $root.winbook.v1.Stats.toObject(message.stats, options, _depth + 1);
-                if (message.sigma != null && $Object.hasOwnProperty.call(message, "sigma"))
-                    object.sigma = options.json && !$isFinite(message.sigma) ? $String(message.sigma) : message.sigma;
-                if (message.ponte != null && $Object.hasOwnProperty.call(message, "ponte"))
+                if (message.stats != null && Object.hasOwnProperty.call(message, "stats"))
+                    object.stats = $root.winbook.v1.Stats.toObject(message.stats, options, q + 1);
+                if (message.sigma != null && Object.hasOwnProperty.call(message, "sigma")) {
+                    object.sigma = options.json && !isFinite(message.sigma) ? String(message.sigma) : message.sigma;
+                    if (options.oneofs)
+                        object._sigma = "sigma";
+                }
+                if (message.ponte != null && Object.hasOwnProperty.call(message, "ponte"))
                     object.ponte = message.ponte;
-                if (message.ponteEstado != null && $Object.hasOwnProperty.call(message, "ponteEstado"))
+                if (message.ponteEstado != null && Object.hasOwnProperty.call(message, "ponteEstado"))
                     object.ponteEstado = message.ponteEstado;
-                if (message.ativo != null && $Object.hasOwnProperty.call(message, "ativo"))
+                if (message.ativo != null && Object.hasOwnProperty.call(message, "ativo"))
                     object.ativo = message.ativo;
-                if (message.modo != null && $Object.hasOwnProperty.call(message, "modo"))
+                if (message.modo != null && Object.hasOwnProperty.call(message, "modo"))
                     object.modo = message.modo;
-                if (message.ponteErro != null && $Object.hasOwnProperty.call(message, "ponteErro"))
+                if (message.ponteErro != null && Object.hasOwnProperty.call(message, "ponteErro")) {
                     object.ponteErro = message.ponteErro;
-                if (message.agressaoCompra != null && $Object.hasOwnProperty.call(message, "agressaoCompra"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.agressaoCompra = typeof message.agressaoCompra === "number" ? $BigInt(message.agressaoCompra) : $util.Long.fromBits(message.agressaoCompra.low >>> 0, message.agressaoCompra.high >>> 0, true).toBigInt();
-                    else if (typeof message.agressaoCompra === "number")
-                        object.agressaoCompra = options.longs === $String ? $String(message.agressaoCompra) : message.agressaoCompra;
-                    else
-                        object.agressaoCompra = options.longs === $String ? $util.Long.prototype.toString.call(message.agressaoCompra) : options.longs === $Number ? new $util.LongBits(message.agressaoCompra.low >>> 0, message.agressaoCompra.high >>> 0).toNumber(true) : message.agressaoCompra;
-                if (message.agressaoVenda != null && $Object.hasOwnProperty.call(message, "agressaoVenda"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.agressaoVenda = typeof message.agressaoVenda === "number" ? $BigInt(message.agressaoVenda) : $util.Long.fromBits(message.agressaoVenda.low >>> 0, message.agressaoVenda.high >>> 0, true).toBigInt();
-                    else if (typeof message.agressaoVenda === "number")
-                        object.agressaoVenda = options.longs === $String ? $String(message.agressaoVenda) : message.agressaoVenda;
-                    else
-                        object.agressaoVenda = options.longs === $String ? $util.Long.prototype.toString.call(message.agressaoVenda) : options.longs === $Number ? new $util.LongBits(message.agressaoVenda.low >>> 0, message.agressaoVenda.high >>> 0).toNumber(true) : message.agressaoVenda;
-                if (message.volAgressivoCompra != null && $Object.hasOwnProperty.call(message, "volAgressivoCompra"))
-                    object.volAgressivoCompra = options.json && !$isFinite(message.volAgressivoCompra) ? $String(message.volAgressivoCompra) : message.volAgressivoCompra;
-                if (message.volAgressivoVenda != null && $Object.hasOwnProperty.call(message, "volAgressivoVenda"))
-                    object.volAgressivoVenda = options.json && !$isFinite(message.volAgressivoVenda) ? $String(message.volAgressivoVenda) : message.volAgressivoVenda;
-                if (message.volPorSegundo && message.volPorSegundo.length) {
-                    object.volPorSegundo = $Array(message.volPorSegundo.length);
-                    for (let j = 0; j < message.volPorSegundo.length; ++j)
-                        object.volPorSegundo[j] = $root.winbook.v1.VolumeSegundo.toObject(message.volPorSegundo[j], options, _depth + 1);
+                    if (options.oneofs)
+                        object._ponteErro = "ponteErro";
                 }
-                if (message.coleta != null && $Object.hasOwnProperty.call(message, "coleta"))
-                    object.coleta = $root.winbook.v1.Coleta.toObject(message.coleta, options, _depth + 1);
-                if (message.arquivo != null && $Object.hasOwnProperty.call(message, "arquivo"))
-                    object.arquivo = $root.winbook.v1.Arquivo.toObject(message.arquivo, options, _depth + 1);
-                if (message.motor != null && $Object.hasOwnProperty.call(message, "motor"))
-                    object.motor = $root.winbook.v1.Motor.toObject(message.motor, options, _depth + 1);
-                if (message.microestrutura != null && $Object.hasOwnProperty.call(message, "microestrutura"))
-                    object.microestrutura = $root.winbook.v1.Microestrutura.toObject(message.microestrutura, options, _depth + 1);
-                if (message.erro != null && $Object.hasOwnProperty.call(message, "erro"))
+                if (message.agressaoCompra != null && Object.hasOwnProperty.call(message, "agressaoCompra"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.agressaoCompra = typeof message.agressaoCompra === "number" ? BigInt(message.agressaoCompra) : $util.Long.fromBits(message.agressaoCompra.low >>> 0, message.agressaoCompra.high >>> 0, true).toBigInt();
+                    else if (typeof message.agressaoCompra === "number")
+                        object.agressaoCompra = options.longs === String ? String(message.agressaoCompra) : message.agressaoCompra;
+                    else
+                        object.agressaoCompra = options.longs === String ? $util.Long.prototype.toString.call(message.agressaoCompra) : options.longs === Number ? new $util.LongBits(message.agressaoCompra.low >>> 0, message.agressaoCompra.high >>> 0).toNumber(true) : message.agressaoCompra;
+                if (message.agressaoVenda != null && Object.hasOwnProperty.call(message, "agressaoVenda"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.agressaoVenda = typeof message.agressaoVenda === "number" ? BigInt(message.agressaoVenda) : $util.Long.fromBits(message.agressaoVenda.low >>> 0, message.agressaoVenda.high >>> 0, true).toBigInt();
+                    else if (typeof message.agressaoVenda === "number")
+                        object.agressaoVenda = options.longs === String ? String(message.agressaoVenda) : message.agressaoVenda;
+                    else
+                        object.agressaoVenda = options.longs === String ? $util.Long.prototype.toString.call(message.agressaoVenda) : options.longs === Number ? new $util.LongBits(message.agressaoVenda.low >>> 0, message.agressaoVenda.high >>> 0).toNumber(true) : message.agressaoVenda;
+                if (message.volAgressivoCompra != null && Object.hasOwnProperty.call(message, "volAgressivoCompra"))
+                    object.volAgressivoCompra = options.json && !isFinite(message.volAgressivoCompra) ? String(message.volAgressivoCompra) : message.volAgressivoCompra;
+                if (message.volAgressivoVenda != null && Object.hasOwnProperty.call(message, "volAgressivoVenda"))
+                    object.volAgressivoVenda = options.json && !isFinite(message.volAgressivoVenda) ? String(message.volAgressivoVenda) : message.volAgressivoVenda;
+                if (message.volPorSegundo && message.volPorSegundo.length) {
+                    object.volPorSegundo = [];
+                    for (let j = 0; j < message.volPorSegundo.length; ++j)
+                        object.volPorSegundo[j] = $root.winbook.v1.VolumeSegundo.toObject(message.volPorSegundo[j], options, q + 1);
+                }
+                if (message.coleta != null && Object.hasOwnProperty.call(message, "coleta"))
+                    object.coleta = $root.winbook.v1.Coleta.toObject(message.coleta, options, q + 1);
+                if (message.arquivo != null && Object.hasOwnProperty.call(message, "arquivo"))
+                    object.arquivo = $root.winbook.v1.Arquivo.toObject(message.arquivo, options, q + 1);
+                if (message.motor != null && Object.hasOwnProperty.call(message, "motor"))
+                    object.motor = $root.winbook.v1.Motor.toObject(message.motor, options, q + 1);
+                if (message.microestrutura != null && Object.hasOwnProperty.call(message, "microestrutura")) {
+                    object.microestrutura = $root.winbook.v1.Microestrutura.toObject(message.microestrutura, options, q + 1);
+                    if (options.oneofs)
+                        object._microestrutura = "microestrutura";
+                }
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro")) {
                     object.erro = message.erro;
-                if (message.risco != null && $Object.hasOwnProperty.call(message, "risco"))
-                    object.risco = $root.winbook.v1.Risco.toObject(message.risco, options, _depth + 1);
-                if (message.semDadoS != null && $Object.hasOwnProperty.call(message, "semDadoS"))
-                    object.semDadoS = options.json && !$isFinite(message.semDadoS) ? $String(message.semDadoS) : message.semDadoS;
+                    if (options.oneofs)
+                        object._erro = "erro";
+                }
+                if (message.risco != null && Object.hasOwnProperty.call(message, "risco")) {
+                    object.risco = $root.winbook.v1.Risco.toObject(message.risco, options, q + 1);
+                    if (options.oneofs)
+                        object._risco = "risco";
+                }
+                if (message.semDadoS != null && Object.hasOwnProperty.call(message, "semDadoS")) {
+                    object.semDadoS = options.json && !isFinite(message.semDadoS) ? String(message.semDadoS) : message.semDadoS;
+                    if (options.oneofs)
+                        object._semDadoS = "semDadoS";
+                }
                 return object;
             };
 
@@ -1937,22 +1735,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Estado.prototype.toJSON = function() {
-                return Estado.toObject(this, $protobuf.util.toJSONOptions);
+            Estado.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Estado
+             * Gets the default type url for Estado
              * @function getTypeUrl
              * @memberof winbook.v1.Estado
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Estado.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Estado";
+            Estado.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Estado";
             };
 
             return Estado;
@@ -1962,40 +1761,27 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Nivel.
-             * @typedef {Object} winbook.v1.Nivel.$Properties
+             * @memberof winbook.v1
+             * @interface INivel
              * @property {number|null} [lado] Nivel lado
              * @property {number|null} [preco] Nivel preco
              * @property {number|null} [volume] Nivel volume
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Nivel.
-             * @memberof winbook.v1
-             * @interface INivel
-             * @augments winbook.v1.Nivel.$Properties
-             * @deprecated Use winbook.v1.Nivel.$Properties instead.
-             */
-
-            /**
-             * Shape of a Nivel.
-             * @typedef {winbook.v1.Nivel.$Properties} winbook.v1.Nivel.$Shape
              */
 
             /**
              * Constructs a new Nivel.
              * @memberof winbook.v1
              * @classdesc Represents a Nivel.
+             * @implements INivel
              * @constructor
-             * @param {winbook.v1.Nivel.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.INivel=} [properties] Properties to set
              */
-            const Nivel = function (properties) {
+            function Nivel(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Nivel lado.
@@ -2026,14 +1812,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Nivel
              * @static
-             * @param {winbook.v1.Nivel.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.INivel=} [properties] Properties to set
              * @returns {winbook.v1.Nivel} Nivel instance
-             * @type {{
-             *   (properties: winbook.v1.Nivel.$Shape): winbook.v1.Nivel & winbook.v1.Nivel.$Shape;
-             *   (properties?: winbook.v1.Nivel.$Properties): winbook.v1.Nivel;
-             * }}
              */
-            Nivel.create = function(properties) {
+            Nivel.create = function create(properties) {
                 return new Nivel(properties);
             };
 
@@ -2042,26 +1824,23 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Nivel
              * @static
-             * @param {winbook.v1.Nivel.$Properties} message Nivel message or plain object to encode
+             * @param {winbook.v1.INivel} message Nivel message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Nivel.encode = function (message, writer, _depth) {
+            Nivel.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.lado != null && $Object.hasOwnProperty.call(message, "lado") && message.lado !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.lado != null && Object.hasOwnProperty.call(message, "lado"))
                     writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.lado);
-                if (message.preco != null && $Object.hasOwnProperty.call(message, "preco") && message.preco !== 0)
+                if (message.preco != null && Object.hasOwnProperty.call(message, "preco"))
                     writer.uint32(/* id 2, wireType 0 =*/16).int32(message.preco);
-                if (message.volume != null && $Object.hasOwnProperty.call(message, "volume") && message.volume !== 0)
+                if (message.volume != null && Object.hasOwnProperty.call(message, "volume"))
                     writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.volume);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -2070,12 +1849,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Nivel
              * @static
-             * @param {winbook.v1.Nivel.$Properties} message Nivel message or plain object to encode
+             * @param {winbook.v1.INivel} message Nivel message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Nivel.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Nivel.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -2085,78 +1864,55 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Nivel & winbook.v1.Nivel.$Shape} Nivel
+             * @returns {winbook.v1.Nivel} Nivel
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Nivel.decode = function (reader, length, _end, _depth, _target) {
+            Nivel.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Nivel();
+                message = new $root.winbook.v1.Nivel();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.lado = value;
-                            else
-                                delete message.lado;
-                            continue;
+                            message.lado = reader.uint32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.preco = value;
-                            else
-                                delete message.preco;
-                            continue;
+                            message.preco = reader.int32();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.volume = value;
-                            else
-                                delete message.volume;
-                            continue;
+                            message.volume = reader.uint32();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -2166,14 +1922,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Nivel
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Nivel & winbook.v1.Nivel.$Shape} Nivel
+             * @returns {winbook.v1.Nivel} Nivel
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Nivel.decodeDelimited = function(reader) {
+            Nivel.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -2184,20 +1940,20 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Nivel.verify = function (message, _depth) {
+            Nivel.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.lado != null && $Object.hasOwnProperty.call(message, "lado"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.lado != null && Object.hasOwnProperty.call(message, "lado"))
                     if (!$util.isInteger(message.lado))
                         return "lado: integer expected";
-                if (message.preco != null && $Object.hasOwnProperty.call(message, "preco"))
+                if (message.preco != null && Object.hasOwnProperty.call(message, "preco"))
                     if (!$util.isInteger(message.preco))
                         return "preco: integer expected";
-                if (message.volume != null && $Object.hasOwnProperty.call(message, "volume"))
+                if (message.volume != null && Object.hasOwnProperty.call(message, "volume"))
                     if (!$util.isInteger(message.volume))
                         return "volume: integer expected";
                 return null;
@@ -2211,25 +1967,22 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Nivel} Nivel
              */
-            Nivel.fromObject = function (object, _depth) {
+            Nivel.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Nivel)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Nivel: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Nivel: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Nivel();
                 if (object.lado != null)
-                    if ($Number(object.lado) !== 0)
-                        message.lado = object.lado >>> 0;
+                    message.lado = object.lado >>> 0;
                 if (object.preco != null)
-                    if ($Number(object.preco) !== 0)
-                        message.preco = object.preco | 0;
+                    message.preco = object.preco | 0;
                 if (object.volume != null)
-                    if ($Number(object.volume) !== 0)
-                        message.volume = object.volume >>> 0;
+                    message.volume = object.volume >>> 0;
                 return message;
             };
 
@@ -2242,24 +1995,24 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Nivel.toObject = function (message, options, _depth) {
+            Nivel.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.lado = 0;
                     object.preco = 0;
                     object.volume = 0;
                 }
-                if (message.lado != null && $Object.hasOwnProperty.call(message, "lado"))
+                if (message.lado != null && Object.hasOwnProperty.call(message, "lado"))
                     object.lado = message.lado;
-                if (message.preco != null && $Object.hasOwnProperty.call(message, "preco"))
+                if (message.preco != null && Object.hasOwnProperty.call(message, "preco"))
                     object.preco = message.preco;
-                if (message.volume != null && $Object.hasOwnProperty.call(message, "volume"))
+                if (message.volume != null && Object.hasOwnProperty.call(message, "volume"))
                     object.volume = message.volume;
                 return object;
             };
@@ -2271,22 +2024,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Nivel.prototype.toJSON = function() {
-                return Nivel.toObject(this, $protobuf.util.toJSONOptions);
+            Nivel.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Nivel
+             * Gets the default type url for Nivel
              * @function getTypeUrl
              * @memberof winbook.v1.Nivel
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Nivel.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Nivel";
+            Nivel.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Nivel";
             };
 
             return Nivel;
@@ -2296,39 +2050,26 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Zona.
-             * @typedef {Object} winbook.v1.Zona.$Properties
-             * @property {number|null} [lo] Zona lo
-             * @property {number|null} [hi] Zona hi
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Zona.
              * @memberof winbook.v1
              * @interface IZona
-             * @augments winbook.v1.Zona.$Properties
-             * @deprecated Use winbook.v1.Zona.$Properties instead.
-             */
-
-            /**
-             * Shape of a Zona.
-             * @typedef {winbook.v1.Zona.$Properties} winbook.v1.Zona.$Shape
+             * @property {number|null} [lo] Zona lo
+             * @property {number|null} [hi] Zona hi
              */
 
             /**
              * Constructs a new Zona.
              * @memberof winbook.v1
              * @classdesc Represents a Zona.
+             * @implements IZona
              * @constructor
-             * @param {winbook.v1.Zona.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IZona=} [properties] Properties to set
              */
-            const Zona = function (properties) {
+            function Zona(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Zona lo.
@@ -2351,14 +2092,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Zona
              * @static
-             * @param {winbook.v1.Zona.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IZona=} [properties] Properties to set
              * @returns {winbook.v1.Zona} Zona instance
-             * @type {{
-             *   (properties: winbook.v1.Zona.$Shape): winbook.v1.Zona & winbook.v1.Zona.$Shape;
-             *   (properties?: winbook.v1.Zona.$Properties): winbook.v1.Zona;
-             * }}
              */
-            Zona.create = function(properties) {
+            Zona.create = function create(properties) {
                 return new Zona(properties);
             };
 
@@ -2367,24 +2104,21 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Zona
              * @static
-             * @param {winbook.v1.Zona.$Properties} message Zona message or plain object to encode
+             * @param {winbook.v1.IZona} message Zona message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Zona.encode = function (message, writer, _depth) {
+            Zona.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.lo != null && $Object.hasOwnProperty.call(message, "lo") && message.lo !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.lo != null && Object.hasOwnProperty.call(message, "lo"))
                     writer.uint32(/* id 1, wireType 0 =*/8).int32(message.lo);
-                if (message.hi != null && $Object.hasOwnProperty.call(message, "hi") && message.hi !== 0)
+                if (message.hi != null && Object.hasOwnProperty.call(message, "hi"))
                     writer.uint32(/* id 2, wireType 0 =*/16).int32(message.hi);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -2393,12 +2127,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Zona
              * @static
-             * @param {winbook.v1.Zona.$Properties} message Zona message or plain object to encode
+             * @param {winbook.v1.IZona} message Zona message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Zona.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Zona.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -2408,69 +2142,51 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Zona & winbook.v1.Zona.$Shape} Zona
+             * @returns {winbook.v1.Zona} Zona
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Zona.decode = function (reader, length, _end, _depth, _target) {
+            Zona.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Zona();
+                message = new $root.winbook.v1.Zona();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.lo = value;
-                            else
-                                delete message.lo;
-                            continue;
+                            message.lo = reader.int32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.hi = value;
-                            else
-                                delete message.hi;
-                            continue;
+                            message.hi = reader.int32();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -2480,14 +2196,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Zona
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Zona & winbook.v1.Zona.$Shape} Zona
+             * @returns {winbook.v1.Zona} Zona
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Zona.decodeDelimited = function(reader) {
+            Zona.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -2498,17 +2214,17 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Zona.verify = function (message, _depth) {
+            Zona.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.lo != null && $Object.hasOwnProperty.call(message, "lo"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.lo != null && Object.hasOwnProperty.call(message, "lo"))
                     if (!$util.isInteger(message.lo))
                         return "lo: integer expected";
-                if (message.hi != null && $Object.hasOwnProperty.call(message, "hi"))
+                if (message.hi != null && Object.hasOwnProperty.call(message, "hi"))
                     if (!$util.isInteger(message.hi))
                         return "hi: integer expected";
                 return null;
@@ -2522,22 +2238,20 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Zona} Zona
              */
-            Zona.fromObject = function (object, _depth) {
+            Zona.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Zona)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Zona: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Zona: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Zona();
                 if (object.lo != null)
-                    if ($Number(object.lo) !== 0)
-                        message.lo = object.lo | 0;
+                    message.lo = object.lo | 0;
                 if (object.hi != null)
-                    if ($Number(object.hi) !== 0)
-                        message.hi = object.hi | 0;
+                    message.hi = object.hi | 0;
                 return message;
             };
 
@@ -2550,21 +2264,21 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Zona.toObject = function (message, options, _depth) {
+            Zona.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.lo = 0;
                     object.hi = 0;
                 }
-                if (message.lo != null && $Object.hasOwnProperty.call(message, "lo"))
+                if (message.lo != null && Object.hasOwnProperty.call(message, "lo"))
                     object.lo = message.lo;
-                if (message.hi != null && $Object.hasOwnProperty.call(message, "hi"))
+                if (message.hi != null && Object.hasOwnProperty.call(message, "hi"))
                     object.hi = message.hi;
                 return object;
             };
@@ -2576,22 +2290,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Zona.prototype.toJSON = function() {
-                return Zona.toObject(this, $protobuf.util.toJSONOptions);
+            Zona.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Zona
+             * Gets the default type url for Zona
              * @function getTypeUrl
              * @memberof winbook.v1.Zona
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Zona.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Zona";
+            Zona.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Zona";
             };
 
             return Zona;
@@ -2601,42 +2316,29 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Posicao.
-             * @typedef {Object} winbook.v1.Posicao.$Properties
+             * @memberof winbook.v1
+             * @interface IPosicao
              * @property {number|null} [direcao] Posicao direcao
              * @property {number|null} [entrada] Posicao entrada
              * @property {number|null} [alvo] Posicao alvo
              * @property {number|null} [stop] Posicao stop
              * @property {number|Long|null} [abre] Posicao abre
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Posicao.
-             * @memberof winbook.v1
-             * @interface IPosicao
-             * @augments winbook.v1.Posicao.$Properties
-             * @deprecated Use winbook.v1.Posicao.$Properties instead.
-             */
-
-            /**
-             * Shape of a Posicao.
-             * @typedef {winbook.v1.Posicao.$Properties} winbook.v1.Posicao.$Shape
              */
 
             /**
              * Constructs a new Posicao.
              * @memberof winbook.v1
              * @classdesc Represents a Posicao.
+             * @implements IPosicao
              * @constructor
-             * @param {winbook.v1.Posicao.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IPosicao=} [properties] Properties to set
              */
-            const Posicao = function (properties) {
+            function Posicao(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Posicao direcao.
@@ -2683,14 +2385,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Posicao
              * @static
-             * @param {winbook.v1.Posicao.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IPosicao=} [properties] Properties to set
              * @returns {winbook.v1.Posicao} Posicao instance
-             * @type {{
-             *   (properties: winbook.v1.Posicao.$Shape): winbook.v1.Posicao & winbook.v1.Posicao.$Shape;
-             *   (properties?: winbook.v1.Posicao.$Properties): winbook.v1.Posicao;
-             * }}
              */
-            Posicao.create = function(properties) {
+            Posicao.create = function create(properties) {
                 return new Posicao(properties);
             };
 
@@ -2699,30 +2397,27 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Posicao
              * @static
-             * @param {winbook.v1.Posicao.$Properties} message Posicao message or plain object to encode
+             * @param {winbook.v1.IPosicao} message Posicao message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Posicao.encode = function (message, writer, _depth) {
+            Posicao.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.direcao != null && $Object.hasOwnProperty.call(message, "direcao") && message.direcao !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.direcao != null && Object.hasOwnProperty.call(message, "direcao"))
                     writer.uint32(/* id 1, wireType 0 =*/8).int32(message.direcao);
-                if (message.entrada != null && $Object.hasOwnProperty.call(message, "entrada") && message.entrada !== 0)
+                if (message.entrada != null && Object.hasOwnProperty.call(message, "entrada"))
                     writer.uint32(/* id 2, wireType 0 =*/16).int32(message.entrada);
-                if (message.alvo != null && $Object.hasOwnProperty.call(message, "alvo") && message.alvo !== 0)
+                if (message.alvo != null && Object.hasOwnProperty.call(message, "alvo"))
                     writer.uint32(/* id 3, wireType 0 =*/24).int32(message.alvo);
-                if (message.stop != null && $Object.hasOwnProperty.call(message, "stop") && message.stop !== 0)
+                if (message.stop != null && Object.hasOwnProperty.call(message, "stop"))
                     writer.uint32(/* id 4, wireType 0 =*/32).int32(message.stop);
-                if (message.abre != null && $Object.hasOwnProperty.call(message, "abre") && (typeof message.abre === "object" ? message.abre.low || message.abre.high : message.abre !== 0))
+                if (message.abre != null && Object.hasOwnProperty.call(message, "abre"))
                     writer.uint32(/* id 5, wireType 0 =*/40).int64(message.abre);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -2731,12 +2426,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Posicao
              * @static
-             * @param {winbook.v1.Posicao.$Properties} message Posicao message or plain object to encode
+             * @param {winbook.v1.IPosicao} message Posicao message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Posicao.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Posicao.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -2746,96 +2441,63 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Posicao & winbook.v1.Posicao.$Shape} Posicao
+             * @returns {winbook.v1.Posicao} Posicao
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Posicao.decode = function (reader, length, _end, _depth, _target) {
+            Posicao.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Posicao();
+                message = new $root.winbook.v1.Posicao();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.direcao = value;
-                            else
-                                delete message.direcao;
-                            continue;
+                            message.direcao = reader.int32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.entrada = value;
-                            else
-                                delete message.entrada;
-                            continue;
+                            message.entrada = reader.int32();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.alvo = value;
-                            else
-                                delete message.alvo;
-                            continue;
+                            message.alvo = reader.int32();
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.stop = value;
-                            else
-                                delete message.stop;
-                            continue;
+                            message.stop = reader.int32();
+                            break;
                         }
                     case 5: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.int64()) === "object" ? value.low || value.high : value !== 0)
-                                message.abre = value;
-                            else
-                                delete message.abre;
-                            continue;
+                            message.abre = reader.int64();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -2845,14 +2507,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Posicao
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Posicao & winbook.v1.Posicao.$Shape} Posicao
+             * @returns {winbook.v1.Posicao} Posicao
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Posicao.decodeDelimited = function(reader) {
+            Posicao.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -2863,26 +2525,26 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Posicao.verify = function (message, _depth) {
+            Posicao.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.direcao != null && $Object.hasOwnProperty.call(message, "direcao"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.direcao != null && Object.hasOwnProperty.call(message, "direcao"))
                     if (!$util.isInteger(message.direcao))
                         return "direcao: integer expected";
-                if (message.entrada != null && $Object.hasOwnProperty.call(message, "entrada"))
+                if (message.entrada != null && Object.hasOwnProperty.call(message, "entrada"))
                     if (!$util.isInteger(message.entrada))
                         return "entrada: integer expected";
-                if (message.alvo != null && $Object.hasOwnProperty.call(message, "alvo"))
+                if (message.alvo != null && Object.hasOwnProperty.call(message, "alvo"))
                     if (!$util.isInteger(message.alvo))
                         return "alvo: integer expected";
-                if (message.stop != null && $Object.hasOwnProperty.call(message, "stop"))
+                if (message.stop != null && Object.hasOwnProperty.call(message, "stop"))
                     if (!$util.isInteger(message.stop))
                         return "stop: integer expected";
-                if (message.abre != null && $Object.hasOwnProperty.call(message, "abre"))
+                if (message.abre != null && Object.hasOwnProperty.call(message, "abre"))
                     if (!$util.isInteger(message.abre) && !(message.abre && $util.isInteger(message.abre.low) && $util.isInteger(message.abre.high)))
                         return "abre: integer|Long expected";
                 return null;
@@ -2896,38 +2558,33 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Posicao} Posicao
              */
-            Posicao.fromObject = function (object, _depth) {
+            Posicao.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Posicao)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Posicao: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Posicao: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Posicao();
                 if (object.direcao != null)
-                    if ($Number(object.direcao) !== 0)
-                        message.direcao = object.direcao | 0;
+                    message.direcao = object.direcao | 0;
                 if (object.entrada != null)
-                    if ($Number(object.entrada) !== 0)
-                        message.entrada = object.entrada | 0;
+                    message.entrada = object.entrada | 0;
                 if (object.alvo != null)
-                    if ($Number(object.alvo) !== 0)
-                        message.alvo = object.alvo | 0;
+                    message.alvo = object.alvo | 0;
                 if (object.stop != null)
-                    if ($Number(object.stop) !== 0)
-                        message.stop = object.stop | 0;
+                    message.stop = object.stop | 0;
                 if (object.abre != null)
-                    if (typeof object.abre === "object" ? object.abre.low || object.abre.high : $Number(object.abre) !== 0)
-                        if ($util.Long)
-                            message.abre = $util.Long.fromValue(object.abre, false);
-                        else if (typeof object.abre === "string")
-                            message.abre = $parseInt(object.abre, 10);
-                        else if (typeof object.abre === "number")
-                            message.abre = object.abre;
-                        else if (typeof object.abre === "object")
-                            message.abre = new $util.LongBits(object.abre.low >>> 0, object.abre.high >>> 0).toNumber();
+                    if ($util.Long)
+                        message.abre = $util.Long.fromValue(object.abre, false);
+                    else if (typeof object.abre === "string")
+                        message.abre = parseInt(object.abre, 10);
+                    else if (typeof object.abre === "number")
+                        message.abre = object.abre;
+                    else if (typeof object.abre === "object")
+                        message.abre = new $util.LongBits(object.abre.low >>> 0, object.abre.high >>> 0).toNumber();
                 return message;
             };
 
@@ -2940,13 +2597,13 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Posicao.toObject = function (message, options, _depth) {
+            Posicao.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.direcao = 0;
@@ -2955,25 +2612,25 @@ export const winbook = $root.winbook = (() => {
                     object.stop = 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, false);
-                        object.abre = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.abre = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.abre = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.abre = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                 }
-                if (message.direcao != null && $Object.hasOwnProperty.call(message, "direcao"))
+                if (message.direcao != null && Object.hasOwnProperty.call(message, "direcao"))
                     object.direcao = message.direcao;
-                if (message.entrada != null && $Object.hasOwnProperty.call(message, "entrada"))
+                if (message.entrada != null && Object.hasOwnProperty.call(message, "entrada"))
                     object.entrada = message.entrada;
-                if (message.alvo != null && $Object.hasOwnProperty.call(message, "alvo"))
+                if (message.alvo != null && Object.hasOwnProperty.call(message, "alvo"))
                     object.alvo = message.alvo;
-                if (message.stop != null && $Object.hasOwnProperty.call(message, "stop"))
+                if (message.stop != null && Object.hasOwnProperty.call(message, "stop"))
                     object.stop = message.stop;
-                if (message.abre != null && $Object.hasOwnProperty.call(message, "abre"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.abre = typeof message.abre === "number" ? $BigInt(message.abre) : $util.Long.fromBits(message.abre.low >>> 0, message.abre.high >>> 0, false).toBigInt();
+                if (message.abre != null && Object.hasOwnProperty.call(message, "abre"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.abre = typeof message.abre === "number" ? BigInt(message.abre) : $util.Long.fromBits(message.abre.low >>> 0, message.abre.high >>> 0, false).toBigInt();
                     else if (typeof message.abre === "number")
-                        object.abre = options.longs === $String ? $String(message.abre) : message.abre;
+                        object.abre = options.longs === String ? String(message.abre) : message.abre;
                     else
-                        object.abre = options.longs === $String ? $util.Long.prototype.toString.call(message.abre) : options.longs === $Number ? new $util.LongBits(message.abre.low >>> 0, message.abre.high >>> 0).toNumber() : message.abre;
+                        object.abre = options.longs === String ? $util.Long.prototype.toString.call(message.abre) : options.longs === Number ? new $util.LongBits(message.abre.low >>> 0, message.abre.high >>> 0).toNumber() : message.abre;
                 return object;
             };
 
@@ -2984,22 +2641,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Posicao.prototype.toJSON = function() {
-                return Posicao.toObject(this, $protobuf.util.toJSONOptions);
+            Posicao.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Posicao
+             * Gets the default type url for Posicao
              * @function getTypeUrl
              * @memberof winbook.v1.Posicao
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Posicao.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Posicao";
+            Posicao.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Posicao";
             };
 
             return Posicao;
@@ -3009,7 +2667,8 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Trade.
-             * @typedef {Object} winbook.v1.Trade.$Properties
+             * @memberof winbook.v1
+             * @interface ITrade
              * @property {number|null} [entrada] Trade entrada
              * @property {number|null} [saida] Trade saida
              * @property {number|null} [direcao] Trade direcao
@@ -3019,36 +2678,22 @@ export const winbook = $root.winbook = (() => {
              * @property {number|Long|null} [abre] Trade abre
              * @property {number|Long|null} [fecha] Trade fecha
              * @property {number|null} [dur] Trade dur
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Trade.
-             * @memberof winbook.v1
-             * @interface ITrade
-             * @augments winbook.v1.Trade.$Properties
-             * @deprecated Use winbook.v1.Trade.$Properties instead.
-             */
-
-            /**
-             * Shape of a Trade.
-             * @typedef {winbook.v1.Trade.$Properties} winbook.v1.Trade.$Shape
              */
 
             /**
              * Constructs a new Trade.
              * @memberof winbook.v1
              * @classdesc Represents a Trade.
+             * @implements ITrade
              * @constructor
-             * @param {winbook.v1.Trade.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.ITrade=} [properties] Properties to set
              */
-            const Trade = function (properties) {
+            function Trade(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Trade entrada.
@@ -3127,14 +2772,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Trade
              * @static
-             * @param {winbook.v1.Trade.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.ITrade=} [properties] Properties to set
              * @returns {winbook.v1.Trade} Trade instance
-             * @type {{
-             *   (properties: winbook.v1.Trade.$Shape): winbook.v1.Trade & winbook.v1.Trade.$Shape;
-             *   (properties?: winbook.v1.Trade.$Properties): winbook.v1.Trade;
-             * }}
              */
-            Trade.create = function(properties) {
+            Trade.create = function create(properties) {
                 return new Trade(properties);
             };
 
@@ -3143,38 +2784,35 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Trade
              * @static
-             * @param {winbook.v1.Trade.$Properties} message Trade message or plain object to encode
+             * @param {winbook.v1.ITrade} message Trade message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Trade.encode = function (message, writer, _depth) {
+            Trade.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.entrada != null && $Object.hasOwnProperty.call(message, "entrada") && message.entrada !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.entrada != null && Object.hasOwnProperty.call(message, "entrada"))
                     writer.uint32(/* id 1, wireType 0 =*/8).int32(message.entrada);
-                if (message.saida != null && $Object.hasOwnProperty.call(message, "saida") && message.saida !== 0)
+                if (message.saida != null && Object.hasOwnProperty.call(message, "saida"))
                     writer.uint32(/* id 2, wireType 0 =*/16).int32(message.saida);
-                if (message.direcao != null && $Object.hasOwnProperty.call(message, "direcao") && message.direcao !== 0)
+                if (message.direcao != null && Object.hasOwnProperty.call(message, "direcao"))
                     writer.uint32(/* id 3, wireType 0 =*/24).int32(message.direcao);
-                if (message.bruto != null && $Object.hasOwnProperty.call(message, "bruto") && message.bruto !== 0)
+                if (message.bruto != null && Object.hasOwnProperty.call(message, "bruto"))
                     writer.uint32(/* id 4, wireType 0 =*/32).int32(message.bruto);
-                if (message.pnl != null && $Object.hasOwnProperty.call(message, "pnl") && message.pnl !== 0)
+                if (message.pnl != null && Object.hasOwnProperty.call(message, "pnl"))
                     writer.uint32(/* id 5, wireType 0 =*/40).int32(message.pnl);
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo") && message.motivo !== "")
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo"))
                     writer.uint32(/* id 6, wireType 2 =*/50).string(message.motivo);
-                if (message.abre != null && $Object.hasOwnProperty.call(message, "abre") && (typeof message.abre === "object" ? message.abre.low || message.abre.high : message.abre !== 0))
+                if (message.abre != null && Object.hasOwnProperty.call(message, "abre"))
                     writer.uint32(/* id 7, wireType 0 =*/56).int64(message.abre);
-                if (message.fecha != null && $Object.hasOwnProperty.call(message, "fecha") && (typeof message.fecha === "object" ? message.fecha.low || message.fecha.high : message.fecha !== 0))
+                if (message.fecha != null && Object.hasOwnProperty.call(message, "fecha"))
                     writer.uint32(/* id 8, wireType 0 =*/64).int64(message.fecha);
-                if (message.dur != null && $Object.hasOwnProperty.call(message, "dur") && message.dur !== 0)
+                if (message.dur != null && Object.hasOwnProperty.call(message, "dur"))
                     writer.uint32(/* id 9, wireType 0 =*/72).uint32(message.dur);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -3183,12 +2821,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Trade
              * @static
-             * @param {winbook.v1.Trade.$Properties} message Trade message or plain object to encode
+             * @param {winbook.v1.ITrade} message Trade message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Trade.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Trade.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -3198,132 +2836,79 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Trade & winbook.v1.Trade.$Shape} Trade
+             * @returns {winbook.v1.Trade} Trade
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Trade.decode = function (reader, length, _end, _depth, _target) {
+            Trade.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Trade();
+                message = new $root.winbook.v1.Trade();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.entrada = value;
-                            else
-                                delete message.entrada;
-                            continue;
+                            message.entrada = reader.int32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.saida = value;
-                            else
-                                delete message.saida;
-                            continue;
+                            message.saida = reader.int32();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.direcao = value;
-                            else
-                                delete message.direcao;
-                            continue;
+                            message.direcao = reader.int32();
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.bruto = value;
-                            else
-                                delete message.bruto;
-                            continue;
+                            message.bruto = reader.int32();
+                            break;
                         }
                     case 5: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.pnl = value;
-                            else
-                                delete message.pnl;
-                            continue;
+                            message.pnl = reader.int32();
+                            break;
                         }
                     case 6: {
-                            if (wireType !== 2)
-                                break;
-                            if ((value = reader.stringVerify()).length)
-                                message.motivo = value;
-                            else
-                                delete message.motivo;
-                            continue;
+                            message.motivo = reader.string();
+                            break;
                         }
                     case 7: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.int64()) === "object" ? value.low || value.high : value !== 0)
-                                message.abre = value;
-                            else
-                                delete message.abre;
-                            continue;
+                            message.abre = reader.int64();
+                            break;
                         }
                     case 8: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.int64()) === "object" ? value.low || value.high : value !== 0)
-                                message.fecha = value;
-                            else
-                                delete message.fecha;
-                            continue;
+                            message.fecha = reader.int64();
+                            break;
                         }
                     case 9: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.dur = value;
-                            else
-                                delete message.dur;
-                            continue;
+                            message.dur = reader.uint32();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -3333,14 +2918,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Trade
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Trade & winbook.v1.Trade.$Shape} Trade
+             * @returns {winbook.v1.Trade} Trade
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Trade.decodeDelimited = function(reader) {
+            Trade.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -3351,38 +2936,38 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Trade.verify = function (message, _depth) {
+            Trade.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.entrada != null && $Object.hasOwnProperty.call(message, "entrada"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.entrada != null && Object.hasOwnProperty.call(message, "entrada"))
                     if (!$util.isInteger(message.entrada))
                         return "entrada: integer expected";
-                if (message.saida != null && $Object.hasOwnProperty.call(message, "saida"))
+                if (message.saida != null && Object.hasOwnProperty.call(message, "saida"))
                     if (!$util.isInteger(message.saida))
                         return "saida: integer expected";
-                if (message.direcao != null && $Object.hasOwnProperty.call(message, "direcao"))
+                if (message.direcao != null && Object.hasOwnProperty.call(message, "direcao"))
                     if (!$util.isInteger(message.direcao))
                         return "direcao: integer expected";
-                if (message.bruto != null && $Object.hasOwnProperty.call(message, "bruto"))
+                if (message.bruto != null && Object.hasOwnProperty.call(message, "bruto"))
                     if (!$util.isInteger(message.bruto))
                         return "bruto: integer expected";
-                if (message.pnl != null && $Object.hasOwnProperty.call(message, "pnl"))
+                if (message.pnl != null && Object.hasOwnProperty.call(message, "pnl"))
                     if (!$util.isInteger(message.pnl))
                         return "pnl: integer expected";
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo"))
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo"))
                     if (!$util.isString(message.motivo))
                         return "motivo: string expected";
-                if (message.abre != null && $Object.hasOwnProperty.call(message, "abre"))
+                if (message.abre != null && Object.hasOwnProperty.call(message, "abre"))
                     if (!$util.isInteger(message.abre) && !(message.abre && $util.isInteger(message.abre.low) && $util.isInteger(message.abre.high)))
                         return "abre: integer|Long expected";
-                if (message.fecha != null && $Object.hasOwnProperty.call(message, "fecha"))
+                if (message.fecha != null && Object.hasOwnProperty.call(message, "fecha"))
                     if (!$util.isInteger(message.fecha) && !(message.fecha && $util.isInteger(message.fecha.low) && $util.isInteger(message.fecha.high)))
                         return "fecha: integer|Long expected";
-                if (message.dur != null && $Object.hasOwnProperty.call(message, "dur"))
+                if (message.dur != null && Object.hasOwnProperty.call(message, "dur"))
                     if (!$util.isInteger(message.dur))
                         return "dur: integer expected";
                 return null;
@@ -3396,57 +2981,48 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Trade} Trade
              */
-            Trade.fromObject = function (object, _depth) {
+            Trade.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Trade)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Trade: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Trade: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Trade();
                 if (object.entrada != null)
-                    if ($Number(object.entrada) !== 0)
-                        message.entrada = object.entrada | 0;
+                    message.entrada = object.entrada | 0;
                 if (object.saida != null)
-                    if ($Number(object.saida) !== 0)
-                        message.saida = object.saida | 0;
+                    message.saida = object.saida | 0;
                 if (object.direcao != null)
-                    if ($Number(object.direcao) !== 0)
-                        message.direcao = object.direcao | 0;
+                    message.direcao = object.direcao | 0;
                 if (object.bruto != null)
-                    if ($Number(object.bruto) !== 0)
-                        message.bruto = object.bruto | 0;
+                    message.bruto = object.bruto | 0;
                 if (object.pnl != null)
-                    if ($Number(object.pnl) !== 0)
-                        message.pnl = object.pnl | 0;
+                    message.pnl = object.pnl | 0;
                 if (object.motivo != null)
-                    if (typeof object.motivo !== "string" || object.motivo.length)
-                        message.motivo = $String(object.motivo);
+                    message.motivo = String(object.motivo);
                 if (object.abre != null)
-                    if (typeof object.abre === "object" ? object.abre.low || object.abre.high : $Number(object.abre) !== 0)
-                        if ($util.Long)
-                            message.abre = $util.Long.fromValue(object.abre, false);
-                        else if (typeof object.abre === "string")
-                            message.abre = $parseInt(object.abre, 10);
-                        else if (typeof object.abre === "number")
-                            message.abre = object.abre;
-                        else if (typeof object.abre === "object")
-                            message.abre = new $util.LongBits(object.abre.low >>> 0, object.abre.high >>> 0).toNumber();
+                    if ($util.Long)
+                        message.abre = $util.Long.fromValue(object.abre, false);
+                    else if (typeof object.abre === "string")
+                        message.abre = parseInt(object.abre, 10);
+                    else if (typeof object.abre === "number")
+                        message.abre = object.abre;
+                    else if (typeof object.abre === "object")
+                        message.abre = new $util.LongBits(object.abre.low >>> 0, object.abre.high >>> 0).toNumber();
                 if (object.fecha != null)
-                    if (typeof object.fecha === "object" ? object.fecha.low || object.fecha.high : $Number(object.fecha) !== 0)
-                        if ($util.Long)
-                            message.fecha = $util.Long.fromValue(object.fecha, false);
-                        else if (typeof object.fecha === "string")
-                            message.fecha = $parseInt(object.fecha, 10);
-                        else if (typeof object.fecha === "number")
-                            message.fecha = object.fecha;
-                        else if (typeof object.fecha === "object")
-                            message.fecha = new $util.LongBits(object.fecha.low >>> 0, object.fecha.high >>> 0).toNumber();
+                    if ($util.Long)
+                        message.fecha = $util.Long.fromValue(object.fecha, false);
+                    else if (typeof object.fecha === "string")
+                        message.fecha = parseInt(object.fecha, 10);
+                    else if (typeof object.fecha === "number")
+                        message.fecha = object.fecha;
+                    else if (typeof object.fecha === "object")
+                        message.fecha = new $util.LongBits(object.fecha.low >>> 0, object.fecha.high >>> 0).toNumber();
                 if (object.dur != null)
-                    if ($Number(object.dur) !== 0)
-                        message.dur = object.dur >>> 0;
+                    message.dur = object.dur >>> 0;
                 return message;
             };
 
@@ -3459,13 +3035,13 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Trade.toObject = function (message, options, _depth) {
+            Trade.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.entrada = 0;
@@ -3476,43 +3052,43 @@ export const winbook = $root.winbook = (() => {
                     object.motivo = "";
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, false);
-                        object.abre = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.abre = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.abre = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.abre = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, false);
-                        object.fecha = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.fecha = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.fecha = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.fecha = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     object.dur = 0;
                 }
-                if (message.entrada != null && $Object.hasOwnProperty.call(message, "entrada"))
+                if (message.entrada != null && Object.hasOwnProperty.call(message, "entrada"))
                     object.entrada = message.entrada;
-                if (message.saida != null && $Object.hasOwnProperty.call(message, "saida"))
+                if (message.saida != null && Object.hasOwnProperty.call(message, "saida"))
                     object.saida = message.saida;
-                if (message.direcao != null && $Object.hasOwnProperty.call(message, "direcao"))
+                if (message.direcao != null && Object.hasOwnProperty.call(message, "direcao"))
                     object.direcao = message.direcao;
-                if (message.bruto != null && $Object.hasOwnProperty.call(message, "bruto"))
+                if (message.bruto != null && Object.hasOwnProperty.call(message, "bruto"))
                     object.bruto = message.bruto;
-                if (message.pnl != null && $Object.hasOwnProperty.call(message, "pnl"))
+                if (message.pnl != null && Object.hasOwnProperty.call(message, "pnl"))
                     object.pnl = message.pnl;
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo"))
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo"))
                     object.motivo = message.motivo;
-                if (message.abre != null && $Object.hasOwnProperty.call(message, "abre"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.abre = typeof message.abre === "number" ? $BigInt(message.abre) : $util.Long.fromBits(message.abre.low >>> 0, message.abre.high >>> 0, false).toBigInt();
+                if (message.abre != null && Object.hasOwnProperty.call(message, "abre"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.abre = typeof message.abre === "number" ? BigInt(message.abre) : $util.Long.fromBits(message.abre.low >>> 0, message.abre.high >>> 0, false).toBigInt();
                     else if (typeof message.abre === "number")
-                        object.abre = options.longs === $String ? $String(message.abre) : message.abre;
+                        object.abre = options.longs === String ? String(message.abre) : message.abre;
                     else
-                        object.abre = options.longs === $String ? $util.Long.prototype.toString.call(message.abre) : options.longs === $Number ? new $util.LongBits(message.abre.low >>> 0, message.abre.high >>> 0).toNumber() : message.abre;
-                if (message.fecha != null && $Object.hasOwnProperty.call(message, "fecha"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.fecha = typeof message.fecha === "number" ? $BigInt(message.fecha) : $util.Long.fromBits(message.fecha.low >>> 0, message.fecha.high >>> 0, false).toBigInt();
+                        object.abre = options.longs === String ? $util.Long.prototype.toString.call(message.abre) : options.longs === Number ? new $util.LongBits(message.abre.low >>> 0, message.abre.high >>> 0).toNumber() : message.abre;
+                if (message.fecha != null && Object.hasOwnProperty.call(message, "fecha"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.fecha = typeof message.fecha === "number" ? BigInt(message.fecha) : $util.Long.fromBits(message.fecha.low >>> 0, message.fecha.high >>> 0, false).toBigInt();
                     else if (typeof message.fecha === "number")
-                        object.fecha = options.longs === $String ? $String(message.fecha) : message.fecha;
+                        object.fecha = options.longs === String ? String(message.fecha) : message.fecha;
                     else
-                        object.fecha = options.longs === $String ? $util.Long.prototype.toString.call(message.fecha) : options.longs === $Number ? new $util.LongBits(message.fecha.low >>> 0, message.fecha.high >>> 0).toNumber() : message.fecha;
-                if (message.dur != null && $Object.hasOwnProperty.call(message, "dur"))
+                        object.fecha = options.longs === String ? $util.Long.prototype.toString.call(message.fecha) : options.longs === Number ? new $util.LongBits(message.fecha.low >>> 0, message.fecha.high >>> 0).toNumber() : message.fecha;
+                if (message.dur != null && Object.hasOwnProperty.call(message, "dur"))
                     object.dur = message.dur;
                 return object;
             };
@@ -3524,22 +3100,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Trade.prototype.toJSON = function() {
-                return Trade.toObject(this, $protobuf.util.toJSONOptions);
+            Trade.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Trade
+             * Gets the default type url for Trade
              * @function getTypeUrl
              * @memberof winbook.v1.Trade
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Trade.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Trade";
+            Trade.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Trade";
             };
 
             return Trade;
@@ -3549,41 +3126,28 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Stats.
-             * @typedef {Object} winbook.v1.Stats.$Properties
+             * @memberof winbook.v1
+             * @interface IStats
              * @property {number|null} [n] Stats n
              * @property {number|null} [total] Stats total
              * @property {number|null} [mediana] Stats mediana
              * @property {number|null} [acerto] Stats acerto
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Stats.
-             * @memberof winbook.v1
-             * @interface IStats
-             * @augments winbook.v1.Stats.$Properties
-             * @deprecated Use winbook.v1.Stats.$Properties instead.
-             */
-
-            /**
-             * Shape of a Stats.
-             * @typedef {winbook.v1.Stats.$Properties} winbook.v1.Stats.$Shape
              */
 
             /**
              * Constructs a new Stats.
              * @memberof winbook.v1
              * @classdesc Represents a Stats.
+             * @implements IStats
              * @constructor
-             * @param {winbook.v1.Stats.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IStats=} [properties] Properties to set
              */
-            const Stats = function (properties) {
+            function Stats(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Stats n.
@@ -3621,13 +3185,13 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Stats.prototype, "_mediana", {
+            Object.defineProperty(Stats.prototype, "_mediana", {
                 get: $util.oneOfGetter($oneOfFields = ["mediana"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Stats.prototype, "_acerto", {
+            Object.defineProperty(Stats.prototype, "_acerto", {
                 get: $util.oneOfGetter($oneOfFields = ["acerto"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -3637,14 +3201,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Stats
              * @static
-             * @param {winbook.v1.Stats.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IStats=} [properties] Properties to set
              * @returns {winbook.v1.Stats} Stats instance
-             * @type {{
-             *   (properties: winbook.v1.Stats.$Shape): winbook.v1.Stats & winbook.v1.Stats.$Shape;
-             *   (properties?: winbook.v1.Stats.$Properties): winbook.v1.Stats;
-             * }}
              */
-            Stats.create = function(properties) {
+            Stats.create = function create(properties) {
                 return new Stats(properties);
             };
 
@@ -3653,28 +3213,25 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Stats
              * @static
-             * @param {winbook.v1.Stats.$Properties} message Stats message or plain object to encode
+             * @param {winbook.v1.IStats} message Stats message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Stats.encode = function (message, writer, _depth) {
+            Stats.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.n != null && $Object.hasOwnProperty.call(message, "n") && message.n !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.n != null && Object.hasOwnProperty.call(message, "n"))
                     writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.n);
-                if (message.total != null && $Object.hasOwnProperty.call(message, "total") && !$Object.is(message.total, 0))
+                if (message.total != null && Object.hasOwnProperty.call(message, "total"))
                     writer.uint32(/* id 2, wireType 1 =*/17).double(message.total);
-                if (message.mediana != null && $Object.hasOwnProperty.call(message, "mediana"))
+                if (message.mediana != null && Object.hasOwnProperty.call(message, "mediana"))
                     writer.uint32(/* id 3, wireType 1 =*/25).double(message.mediana);
-                if (message.acerto != null && $Object.hasOwnProperty.call(message, "acerto"))
+                if (message.acerto != null && Object.hasOwnProperty.call(message, "acerto"))
                     writer.uint32(/* id 4, wireType 1 =*/33).double(message.acerto);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -3683,12 +3240,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Stats
              * @static
-             * @param {winbook.v1.Stats.$Properties} message Stats message or plain object to encode
+             * @param {winbook.v1.IStats} message Stats message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Stats.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Stats.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -3698,83 +3255,59 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Stats & winbook.v1.Stats.$Shape} Stats
+             * @returns {winbook.v1.Stats} Stats
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Stats.decode = function (reader, length, _end, _depth, _target) {
+            Stats.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Stats();
+                message = new $root.winbook.v1.Stats();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.n = value;
-                            else
-                                delete message.n;
-                            continue;
+                            message.n = reader.uint32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 1)
-                                break;
-                            if (!$Object.is(value = reader.double(), 0))
-                                message.total = value;
-                            else
-                                delete message.total;
-                            continue;
+                            message.total = reader.double();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 1)
-                                break;
                             message.mediana = reader.double();
-                            message._mediana = "mediana";
-                            continue;
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 1)
-                                break;
                             message.acerto = reader.double();
-                            message._acerto = "acerto";
-                            continue;
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -3784,14 +3317,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Stats
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Stats & winbook.v1.Stats.$Shape} Stats
+             * @returns {winbook.v1.Stats} Stats
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Stats.decodeDelimited = function(reader) {
+            Stats.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -3802,26 +3335,26 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Stats.verify = function (message, _depth) {
+            Stats.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.n != null && $Object.hasOwnProperty.call(message, "n"))
+                if (message.n != null && Object.hasOwnProperty.call(message, "n"))
                     if (!$util.isInteger(message.n))
                         return "n: integer expected";
-                if (message.total != null && $Object.hasOwnProperty.call(message, "total"))
+                if (message.total != null && Object.hasOwnProperty.call(message, "total"))
                     if (typeof message.total !== "number")
                         return "total: number expected";
-                if (message.mediana != null && $Object.hasOwnProperty.call(message, "mediana")) {
+                if (message.mediana != null && Object.hasOwnProperty.call(message, "mediana")) {
                     properties._mediana = 1;
                     if (typeof message.mediana !== "number")
                         return "mediana: number expected";
                 }
-                if (message.acerto != null && $Object.hasOwnProperty.call(message, "acerto")) {
+                if (message.acerto != null && Object.hasOwnProperty.call(message, "acerto")) {
                     properties._acerto = 1;
                     if (typeof message.acerto !== "number")
                         return "acerto: number expected";
@@ -3837,26 +3370,24 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Stats} Stats
              */
-            Stats.fromObject = function (object, _depth) {
+            Stats.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Stats)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Stats: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Stats: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Stats();
                 if (object.n != null)
-                    if ($Number(object.n) !== 0)
-                        message.n = object.n >>> 0;
+                    message.n = object.n >>> 0;
                 if (object.total != null)
-                    if (!$Object.is($Number(object.total), 0))
-                        message.total = $Number(object.total);
+                    message.total = Number(object.total);
                 if (object.mediana != null)
-                    message.mediana = $Number(object.mediana);
+                    message.mediana = Number(object.mediana);
                 if (object.acerto != null)
-                    message.acerto = $Number(object.acerto);
+                    message.acerto = Number(object.acerto);
                 return message;
             };
 
@@ -3869,26 +3400,32 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Stats.toObject = function (message, options, _depth) {
+            Stats.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.n = 0;
                     object.total = 0;
                 }
-                if (message.n != null && $Object.hasOwnProperty.call(message, "n"))
+                if (message.n != null && Object.hasOwnProperty.call(message, "n"))
                     object.n = message.n;
-                if (message.total != null && $Object.hasOwnProperty.call(message, "total"))
-                    object.total = options.json && !$isFinite(message.total) ? $String(message.total) : message.total;
-                if (message.mediana != null && $Object.hasOwnProperty.call(message, "mediana"))
-                    object.mediana = options.json && !$isFinite(message.mediana) ? $String(message.mediana) : message.mediana;
-                if (message.acerto != null && $Object.hasOwnProperty.call(message, "acerto"))
-                    object.acerto = options.json && !$isFinite(message.acerto) ? $String(message.acerto) : message.acerto;
+                if (message.total != null && Object.hasOwnProperty.call(message, "total"))
+                    object.total = options.json && !isFinite(message.total) ? String(message.total) : message.total;
+                if (message.mediana != null && Object.hasOwnProperty.call(message, "mediana")) {
+                    object.mediana = options.json && !isFinite(message.mediana) ? String(message.mediana) : message.mediana;
+                    if (options.oneofs)
+                        object._mediana = "mediana";
+                }
+                if (message.acerto != null && Object.hasOwnProperty.call(message, "acerto")) {
+                    object.acerto = options.json && !isFinite(message.acerto) ? String(message.acerto) : message.acerto;
+                    if (options.oneofs)
+                        object._acerto = "acerto";
+                }
                 return object;
             };
 
@@ -3899,22 +3436,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Stats.prototype.toJSON = function() {
-                return Stats.toObject(this, $protobuf.util.toJSONOptions);
+            Stats.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Stats
+             * Gets the default type url for Stats
              * @function getTypeUrl
              * @memberof winbook.v1.Stats
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Stats.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Stats";
+            Stats.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Stats";
             };
 
             return Stats;
@@ -3924,40 +3462,27 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a VolumeSegundo.
-             * @typedef {Object} winbook.v1.VolumeSegundo.$Properties
+             * @memberof winbook.v1
+             * @interface IVolumeSegundo
              * @property {number|Long|null} [epochS] VolumeSegundo epochS
              * @property {number|null} [compraDecimos] VolumeSegundo compraDecimos
              * @property {number|null} [vendaDecimos] VolumeSegundo vendaDecimos
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a VolumeSegundo.
-             * @memberof winbook.v1
-             * @interface IVolumeSegundo
-             * @augments winbook.v1.VolumeSegundo.$Properties
-             * @deprecated Use winbook.v1.VolumeSegundo.$Properties instead.
-             */
-
-            /**
-             * Shape of a VolumeSegundo.
-             * @typedef {winbook.v1.VolumeSegundo.$Properties} winbook.v1.VolumeSegundo.$Shape
              */
 
             /**
              * Constructs a new VolumeSegundo.
              * @memberof winbook.v1
              * @classdesc Represents a VolumeSegundo.
+             * @implements IVolumeSegundo
              * @constructor
-             * @param {winbook.v1.VolumeSegundo.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IVolumeSegundo=} [properties] Properties to set
              */
-            const VolumeSegundo = function (properties) {
+            function VolumeSegundo(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * VolumeSegundo epochS.
@@ -3988,14 +3513,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.VolumeSegundo
              * @static
-             * @param {winbook.v1.VolumeSegundo.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IVolumeSegundo=} [properties] Properties to set
              * @returns {winbook.v1.VolumeSegundo} VolumeSegundo instance
-             * @type {{
-             *   (properties: winbook.v1.VolumeSegundo.$Shape): winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape;
-             *   (properties?: winbook.v1.VolumeSegundo.$Properties): winbook.v1.VolumeSegundo;
-             * }}
              */
-            VolumeSegundo.create = function(properties) {
+            VolumeSegundo.create = function create(properties) {
                 return new VolumeSegundo(properties);
             };
 
@@ -4004,26 +3525,23 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.VolumeSegundo
              * @static
-             * @param {winbook.v1.VolumeSegundo.$Properties} message VolumeSegundo message or plain object to encode
+             * @param {winbook.v1.IVolumeSegundo} message VolumeSegundo message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            VolumeSegundo.encode = function (message, writer, _depth) {
+            VolumeSegundo.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.epochS != null && $Object.hasOwnProperty.call(message, "epochS") && (typeof message.epochS === "object" ? message.epochS.low || message.epochS.high : message.epochS !== 0))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.epochS != null && Object.hasOwnProperty.call(message, "epochS"))
                     writer.uint32(/* id 1, wireType 0 =*/8).int64(message.epochS);
-                if (message.compraDecimos != null && $Object.hasOwnProperty.call(message, "compraDecimos") && message.compraDecimos !== 0)
+                if (message.compraDecimos != null && Object.hasOwnProperty.call(message, "compraDecimos"))
                     writer.uint32(/* id 2, wireType 0 =*/16).int32(message.compraDecimos);
-                if (message.vendaDecimos != null && $Object.hasOwnProperty.call(message, "vendaDecimos") && message.vendaDecimos !== 0)
+                if (message.vendaDecimos != null && Object.hasOwnProperty.call(message, "vendaDecimos"))
                     writer.uint32(/* id 3, wireType 0 =*/24).int32(message.vendaDecimos);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -4032,12 +3550,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.VolumeSegundo
              * @static
-             * @param {winbook.v1.VolumeSegundo.$Properties} message VolumeSegundo message or plain object to encode
+             * @param {winbook.v1.IVolumeSegundo} message VolumeSegundo message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            VolumeSegundo.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            VolumeSegundo.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -4047,78 +3565,55 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape} VolumeSegundo
+             * @returns {winbook.v1.VolumeSegundo} VolumeSegundo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            VolumeSegundo.decode = function (reader, length, _end, _depth, _target) {
+            VolumeSegundo.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.VolumeSegundo();
+                message = new $root.winbook.v1.VolumeSegundo();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.int64()) === "object" ? value.low || value.high : value !== 0)
-                                message.epochS = value;
-                            else
-                                delete message.epochS;
-                            continue;
+                            message.epochS = reader.int64();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.compraDecimos = value;
-                            else
-                                delete message.compraDecimos;
-                            continue;
+                            message.compraDecimos = reader.int32();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.int32())
-                                message.vendaDecimos = value;
-                            else
-                                delete message.vendaDecimos;
-                            continue;
+                            message.vendaDecimos = reader.int32();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -4128,14 +3623,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.VolumeSegundo
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape} VolumeSegundo
+             * @returns {winbook.v1.VolumeSegundo} VolumeSegundo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            VolumeSegundo.decodeDelimited = function(reader) {
+            VolumeSegundo.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -4146,20 +3641,20 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            VolumeSegundo.verify = function (message, _depth) {
+            VolumeSegundo.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.epochS != null && $Object.hasOwnProperty.call(message, "epochS"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.epochS != null && Object.hasOwnProperty.call(message, "epochS"))
                     if (!$util.isInteger(message.epochS) && !(message.epochS && $util.isInteger(message.epochS.low) && $util.isInteger(message.epochS.high)))
                         return "epochS: integer|Long expected";
-                if (message.compraDecimos != null && $Object.hasOwnProperty.call(message, "compraDecimos"))
+                if (message.compraDecimos != null && Object.hasOwnProperty.call(message, "compraDecimos"))
                     if (!$util.isInteger(message.compraDecimos))
                         return "compraDecimos: integer expected";
-                if (message.vendaDecimos != null && $Object.hasOwnProperty.call(message, "vendaDecimos"))
+                if (message.vendaDecimos != null && Object.hasOwnProperty.call(message, "vendaDecimos"))
                     if (!$util.isInteger(message.vendaDecimos))
                         return "vendaDecimos: integer expected";
                 return null;
@@ -4173,32 +3668,29 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.VolumeSegundo} VolumeSegundo
              */
-            VolumeSegundo.fromObject = function (object, _depth) {
+            VolumeSegundo.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.VolumeSegundo)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.VolumeSegundo: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.VolumeSegundo: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.VolumeSegundo();
                 if (object.epochS != null)
-                    if (typeof object.epochS === "object" ? object.epochS.low || object.epochS.high : $Number(object.epochS) !== 0)
-                        if ($util.Long)
-                            message.epochS = $util.Long.fromValue(object.epochS, false);
-                        else if (typeof object.epochS === "string")
-                            message.epochS = $parseInt(object.epochS, 10);
-                        else if (typeof object.epochS === "number")
-                            message.epochS = object.epochS;
-                        else if (typeof object.epochS === "object")
-                            message.epochS = new $util.LongBits(object.epochS.low >>> 0, object.epochS.high >>> 0).toNumber();
+                    if ($util.Long)
+                        message.epochS = $util.Long.fromValue(object.epochS, false);
+                    else if (typeof object.epochS === "string")
+                        message.epochS = parseInt(object.epochS, 10);
+                    else if (typeof object.epochS === "number")
+                        message.epochS = object.epochS;
+                    else if (typeof object.epochS === "object")
+                        message.epochS = new $util.LongBits(object.epochS.low >>> 0, object.epochS.high >>> 0).toNumber();
                 if (object.compraDecimos != null)
-                    if ($Number(object.compraDecimos) !== 0)
-                        message.compraDecimos = object.compraDecimos | 0;
+                    message.compraDecimos = object.compraDecimos | 0;
                 if (object.vendaDecimos != null)
-                    if ($Number(object.vendaDecimos) !== 0)
-                        message.vendaDecimos = object.vendaDecimos | 0;
+                    message.vendaDecimos = object.vendaDecimos | 0;
                 return message;
             };
 
@@ -4211,33 +3703,33 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            VolumeSegundo.toObject = function (message, options, _depth) {
+            VolumeSegundo.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, false);
-                        object.epochS = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.epochS = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.epochS = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.epochS = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     object.compraDecimos = 0;
                     object.vendaDecimos = 0;
                 }
-                if (message.epochS != null && $Object.hasOwnProperty.call(message, "epochS"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.epochS = typeof message.epochS === "number" ? $BigInt(message.epochS) : $util.Long.fromBits(message.epochS.low >>> 0, message.epochS.high >>> 0, false).toBigInt();
+                if (message.epochS != null && Object.hasOwnProperty.call(message, "epochS"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.epochS = typeof message.epochS === "number" ? BigInt(message.epochS) : $util.Long.fromBits(message.epochS.low >>> 0, message.epochS.high >>> 0, false).toBigInt();
                     else if (typeof message.epochS === "number")
-                        object.epochS = options.longs === $String ? $String(message.epochS) : message.epochS;
+                        object.epochS = options.longs === String ? String(message.epochS) : message.epochS;
                     else
-                        object.epochS = options.longs === $String ? $util.Long.prototype.toString.call(message.epochS) : options.longs === $Number ? new $util.LongBits(message.epochS.low >>> 0, message.epochS.high >>> 0).toNumber() : message.epochS;
-                if (message.compraDecimos != null && $Object.hasOwnProperty.call(message, "compraDecimos"))
+                        object.epochS = options.longs === String ? $util.Long.prototype.toString.call(message.epochS) : options.longs === Number ? new $util.LongBits(message.epochS.low >>> 0, message.epochS.high >>> 0).toNumber() : message.epochS;
+                if (message.compraDecimos != null && Object.hasOwnProperty.call(message, "compraDecimos"))
                     object.compraDecimos = message.compraDecimos;
-                if (message.vendaDecimos != null && $Object.hasOwnProperty.call(message, "vendaDecimos"))
+                if (message.vendaDecimos != null && Object.hasOwnProperty.call(message, "vendaDecimos"))
                     object.vendaDecimos = message.vendaDecimos;
                 return object;
             };
@@ -4249,22 +3741,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            VolumeSegundo.prototype.toJSON = function() {
-                return VolumeSegundo.toObject(this, $protobuf.util.toJSONOptions);
+            VolumeSegundo.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for VolumeSegundo
+             * Gets the default type url for VolumeSegundo
              * @function getTypeUrl
              * @memberof winbook.v1.VolumeSegundo
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            VolumeSegundo.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.VolumeSegundo";
+            VolumeSegundo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.VolumeSegundo";
             };
 
             return VolumeSegundo;
@@ -4274,7 +3767,8 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Coleta.
-             * @typedef {Object} winbook.v1.Coleta.$Properties
+             * @memberof winbook.v1
+             * @interface IColeta
              * @property {number|null} [rttP50Ms] Coleta rttP50Ms
              * @property {number|null} [rttP95Ms] Coleta rttP95Ms
              * @property {number|null} [rttP99Ms] Coleta rttP99Ms
@@ -4290,36 +3784,25 @@ export const winbook = $root.winbook = (() => {
              * @property {number|null} [idadeTickS] Coleta idadeTickS
              * @property {number|null} [idadeBookS] Coleta idadeBookS
              * @property {number|Long|null} [reconexoes] Coleta reconexoes
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Coleta.
-             * @memberof winbook.v1
-             * @interface IColeta
-             * @augments winbook.v1.Coleta.$Properties
-             * @deprecated Use winbook.v1.Coleta.$Properties instead.
-             */
-
-            /**
-             * Shape of a Coleta.
-             * @typedef {winbook.v1.Coleta.$Properties} winbook.v1.Coleta.$Shape
+             * @property {number|null} [latMed] Coleta latMed
+             * @property {number|null} [latP95] Coleta latP95
+             * @property {number|null} [uptime] Coleta uptime
              */
 
             /**
              * Constructs a new Coleta.
              * @memberof winbook.v1
              * @classdesc Represents a Coleta.
+             * @implements IColeta
              * @constructor
-             * @param {winbook.v1.Coleta.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IColeta=} [properties] Properties to set
              */
-            const Coleta = function (properties) {
+            function Coleta(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Coleta rttP50Ms.
@@ -4440,88 +3923,127 @@ export const winbook = $root.winbook = (() => {
              * @instance
              */
             Coleta.prototype.reconexoes = null;
+
+            /**
+             * Coleta latMed.
+             * @member {number|null|undefined} latMed
+             * @memberof winbook.v1.Coleta
+             * @instance
+             */
             Coleta.prototype.latMed = null;
+
+            /**
+             * Coleta latP95.
+             * @member {number|null|undefined} latP95
+             * @memberof winbook.v1.Coleta
+             * @instance
+             */
             Coleta.prototype.latP95 = null;
+
+            /**
+             * Coleta uptime.
+             * @member {number|null|undefined} uptime
+             * @memberof winbook.v1.Coleta
+             * @instance
+             */
             Coleta.prototype.uptime = null;
 
             // OneOf field names bound to virtual getters and setters
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_rttP50Ms", {
+            Object.defineProperty(Coleta.prototype, "_rttP50Ms", {
                 get: $util.oneOfGetter($oneOfFields = ["rttP50Ms"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_rttP95Ms", {
+            Object.defineProperty(Coleta.prototype, "_rttP95Ms", {
                 get: $util.oneOfGetter($oneOfFields = ["rttP95Ms"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_rttP99Ms", {
+            Object.defineProperty(Coleta.prototype, "_rttP99Ms", {
                 get: $util.oneOfGetter($oneOfFields = ["rttP99Ms"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_cobertura", {
+            Object.defineProperty(Coleta.prototype, "_cobertura", {
                 get: $util.oneOfGetter($oneOfFields = ["cobertura"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_lacunas", {
+            Object.defineProperty(Coleta.prototype, "_lacunas", {
                 get: $util.oneOfGetter($oneOfFields = ["lacunas"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_lacunasS", {
+            Object.defineProperty(Coleta.prototype, "_lacunasS", {
                 get: $util.oneOfGetter($oneOfFields = ["lacunasS"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_tickOk", {
+            Object.defineProperty(Coleta.prototype, "_tickOk", {
                 get: $util.oneOfGetter($oneOfFields = ["tickOk"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_bookOk", {
+            Object.defineProperty(Coleta.prototype, "_bookOk", {
                 get: $util.oneOfGetter($oneOfFields = ["bookOk"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_nTick", {
+            Object.defineProperty(Coleta.prototype, "_nTick", {
                 get: $util.oneOfGetter($oneOfFields = ["nTick"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_nSnap", {
+            Object.defineProperty(Coleta.prototype, "_nSnap", {
                 get: $util.oneOfGetter($oneOfFields = ["nSnap"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_idadeTickS", {
+            Object.defineProperty(Coleta.prototype, "_idadeTickS", {
                 get: $util.oneOfGetter($oneOfFields = ["idadeTickS"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_idadeBookS", {
+            Object.defineProperty(Coleta.prototype, "_idadeBookS", {
                 get: $util.oneOfGetter($oneOfFields = ["idadeBookS"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Coleta.prototype, "_reconexoes", {
+            Object.defineProperty(Coleta.prototype, "_reconexoes", {
                 get: $util.oneOfGetter($oneOfFields = ["reconexoes"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Coleta.prototype, "_latMed", {
+                get: $util.oneOfGetter($oneOfFields = ["latMed"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Coleta.prototype, "_latP95", {
+                get: $util.oneOfGetter($oneOfFields = ["latP95"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Coleta.prototype, "_uptime", {
+                get: $util.oneOfGetter($oneOfFields = ["uptime"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
@@ -4530,14 +4052,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Coleta
              * @static
-             * @param {winbook.v1.Coleta.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IColeta=} [properties] Properties to set
              * @returns {winbook.v1.Coleta} Coleta instance
-             * @type {{
-             *   (properties: winbook.v1.Coleta.$Shape): winbook.v1.Coleta & winbook.v1.Coleta.$Shape;
-             *   (properties?: winbook.v1.Coleta.$Properties): winbook.v1.Coleta;
-             * }}
              */
-            Coleta.create = function(properties) {
+            Coleta.create = function create(properties) {
                 return new Coleta(properties);
             };
 
@@ -4546,56 +4064,53 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Coleta
              * @static
-             * @param {winbook.v1.Coleta.$Properties} message Coleta message or plain object to encode
+             * @param {winbook.v1.IColeta} message Coleta message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Coleta.encode = function (message, writer, _depth) {
+            Coleta.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.rttP50Ms != null && $Object.hasOwnProperty.call(message, "rttP50Ms"))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.rttP50Ms != null && Object.hasOwnProperty.call(message, "rttP50Ms"))
                     writer.uint32(/* id 1, wireType 1 =*/9).double(message.rttP50Ms);
-                if (message.rttP95Ms != null && $Object.hasOwnProperty.call(message, "rttP95Ms"))
+                if (message.rttP95Ms != null && Object.hasOwnProperty.call(message, "rttP95Ms"))
                     writer.uint32(/* id 2, wireType 1 =*/17).double(message.rttP95Ms);
-                if (message.rttP99Ms != null && $Object.hasOwnProperty.call(message, "rttP99Ms"))
+                if (message.rttP99Ms != null && Object.hasOwnProperty.call(message, "rttP99Ms"))
                     writer.uint32(/* id 3, wireType 1 =*/25).double(message.rttP99Ms);
-                if (message.ticks != null && $Object.hasOwnProperty.call(message, "ticks") && (typeof message.ticks === "object" ? message.ticks.low || message.ticks.high : message.ticks !== 0))
+                if (message.ticks != null && Object.hasOwnProperty.call(message, "ticks"))
                     writer.uint32(/* id 4, wireType 0 =*/32).uint64(message.ticks);
-                if (message.snapshots != null && $Object.hasOwnProperty.call(message, "snapshots") && (typeof message.snapshots === "object" ? message.snapshots.low || message.snapshots.high : message.snapshots !== 0))
+                if (message.snapshots != null && Object.hasOwnProperty.call(message, "snapshots"))
                     writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.snapshots);
-                if (message.cobertura != null && $Object.hasOwnProperty.call(message, "cobertura"))
+                if (message.cobertura != null && Object.hasOwnProperty.call(message, "cobertura"))
                     writer.uint32(/* id 6, wireType 1 =*/49).double(message.cobertura);
-                if (message.lacunas != null && $Object.hasOwnProperty.call(message, "lacunas"))
+                if (message.lacunas != null && Object.hasOwnProperty.call(message, "lacunas"))
                     writer.uint32(/* id 7, wireType 0 =*/56).uint32(message.lacunas);
-                if (message.lacunasS != null && $Object.hasOwnProperty.call(message, "lacunasS"))
+                if (message.lacunasS != null && Object.hasOwnProperty.call(message, "lacunasS"))
                     writer.uint32(/* id 8, wireType 1 =*/65).double(message.lacunasS);
-                if (message.tickOk != null && $Object.hasOwnProperty.call(message, "tickOk"))
+                if (message.tickOk != null && Object.hasOwnProperty.call(message, "tickOk"))
                     writer.uint32(/* id 9, wireType 0 =*/72).bool(message.tickOk);
-                if (message.bookOk != null && $Object.hasOwnProperty.call(message, "bookOk"))
+                if (message.bookOk != null && Object.hasOwnProperty.call(message, "bookOk"))
                     writer.uint32(/* id 10, wireType 0 =*/80).bool(message.bookOk);
-                if (message.nTick != null && $Object.hasOwnProperty.call(message, "nTick"))
+                if (message.nTick != null && Object.hasOwnProperty.call(message, "nTick"))
                     writer.uint32(/* id 11, wireType 0 =*/88).uint64(message.nTick);
-                if (message.nSnap != null && $Object.hasOwnProperty.call(message, "nSnap"))
+                if (message.nSnap != null && Object.hasOwnProperty.call(message, "nSnap"))
                     writer.uint32(/* id 12, wireType 0 =*/96).uint64(message.nSnap);
-                if (message.idadeTickS != null && $Object.hasOwnProperty.call(message, "idadeTickS"))
+                if (message.idadeTickS != null && Object.hasOwnProperty.call(message, "idadeTickS"))
                     writer.uint32(/* id 13, wireType 1 =*/105).double(message.idadeTickS);
-                if (message.idadeBookS != null && $Object.hasOwnProperty.call(message, "idadeBookS"))
+                if (message.idadeBookS != null && Object.hasOwnProperty.call(message, "idadeBookS"))
                     writer.uint32(/* id 14, wireType 1 =*/113).double(message.idadeBookS);
-                if (message.reconexoes != null && $Object.hasOwnProperty.call(message, "reconexoes"))
-                if (message.latMed != null && $Object.hasOwnProperty.call(message, "latMed"))
-                    writer.uint32(/* id 16, wireType 1 =*/129).double(message.latMed);
-                if (message.latP95 != null && $Object.hasOwnProperty.call(message, "latP95"))
-                    writer.uint32(/* id 17, wireType 1 =*/137).double(message.latP95);
-                if (message.uptime != null && $Object.hasOwnProperty.call(message, "uptime"))
-                    writer.uint32(/* id 18, wireType 1 =*/145).double(message.uptime);
+                if (message.reconexoes != null && Object.hasOwnProperty.call(message, "reconexoes"))
                     writer.uint32(/* id 15, wireType 0 =*/120).uint64(message.reconexoes);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
+                if (message.latMed != null && Object.hasOwnProperty.call(message, "latMed"))
+                    writer.uint32(/* id 16, wireType 1 =*/129).double(message.latMed);
+                if (message.latP95 != null && Object.hasOwnProperty.call(message, "latP95"))
+                    writer.uint32(/* id 17, wireType 1 =*/137).double(message.latP95);
+                if (message.uptime != null && Object.hasOwnProperty.call(message, "uptime"))
+                    writer.uint32(/* id 18, wireType 1 =*/145).double(message.uptime);
                 return writer;
             };
 
@@ -4604,12 +4119,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Coleta
              * @static
-             * @param {winbook.v1.Coleta.$Properties} message Coleta message or plain object to encode
+             * @param {winbook.v1.IColeta} message Coleta message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Coleta.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Coleta.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -4619,181 +4134,115 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Coleta & winbook.v1.Coleta.$Shape} Coleta
+             * @returns {winbook.v1.Coleta} Coleta
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Coleta.decode = function (reader, length, _end, _depth, _target) {
+            Coleta.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Coleta();
+                message = new $root.winbook.v1.Coleta();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 1)
-                                break;
                             message.rttP50Ms = reader.double();
-                            message._rttP50Ms = "rttP50Ms";
-                            continue;
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 1)
-                                break;
                             message.rttP95Ms = reader.double();
-                            message._rttP95Ms = "rttP95Ms";
-                            continue;
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 1)
-                                break;
                             message.rttP99Ms = reader.double();
-                            message._rttP99Ms = "rttP99Ms";
-                            continue;
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
-                                message.ticks = value;
-                            else
-                                delete message.ticks;
-                            continue;
+                            message.ticks = reader.uint64();
+                            break;
                         }
                     case 5: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
-                                message.snapshots = value;
-                            else
-                                delete message.snapshots;
-                            continue;
+                            message.snapshots = reader.uint64();
+                            break;
                         }
                     case 6: {
-                            if (wireType !== 1)
-                                break;
                             message.cobertura = reader.double();
-                            message._cobertura = "cobertura";
-                            continue;
+                            break;
                         }
                     case 7: {
-                            if (wireType !== 0)
-                                break;
                             message.lacunas = reader.uint32();
-                            message._lacunas = "lacunas";
-                            continue;
+                            break;
                         }
                     case 8: {
-                            if (wireType !== 1)
-                                break;
                             message.lacunasS = reader.double();
-                            message._lacunasS = "lacunasS";
-                            continue;
+                            break;
                         }
                     case 9: {
-                            if (wireType !== 0)
-                                break;
                             message.tickOk = reader.bool();
-                            message._tickOk = "tickOk";
-                            continue;
+                            break;
                         }
                     case 10: {
-                            if (wireType !== 0)
-                                break;
                             message.bookOk = reader.bool();
-                            message._bookOk = "bookOk";
-                            continue;
+                            break;
                         }
                     case 11: {
-                            if (wireType !== 0)
-                                break;
                             message.nTick = reader.uint64();
-                            message._nTick = "nTick";
-                            continue;
+                            break;
                         }
                     case 12: {
-                            if (wireType !== 0)
-                                break;
                             message.nSnap = reader.uint64();
-                            message._nSnap = "nSnap";
-                            continue;
+                            break;
                         }
                     case 13: {
-                            if (wireType !== 1)
-                                break;
                             message.idadeTickS = reader.double();
-                            message._idadeTickS = "idadeTickS";
-                            continue;
+                            break;
                         }
                     case 14: {
-                            if (wireType !== 1)
-                                break;
                             message.idadeBookS = reader.double();
-                            message._idadeBookS = "idadeBookS";
-                            continue;
+                            break;
                         }
                     case 15: {
-                            if (wireType !== 0)
-                                break;
                             message.reconexoes = reader.uint64();
-                            message._reconexoes = "reconexoes";
-                            continue;
+                            break;
                         }
                     case 16: {
-                            if (wireType !== 1)
-                                break;
                             message.latMed = reader.double();
-                            message._latMed = "latMed";
-                            continue;
+                            break;
                         }
                     case 17: {
-                            if (wireType !== 1)
-                                break;
                             message.latP95 = reader.double();
-                            message._latP95 = "latP95";
-                            continue;
+                            break;
                         }
                     case 18: {
-                            if (wireType !== 1)
-                                break;
                             message.uptime = reader.double();
-                            message._uptime = "uptime";
-                            continue;
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -4803,14 +4252,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Coleta
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Coleta & winbook.v1.Coleta.$Shape} Coleta
+             * @returns {winbook.v1.Coleta} Coleta
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Coleta.decodeDelimited = function(reader) {
+            Coleta.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -4821,84 +4270,99 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Coleta.verify = function (message, _depth) {
+            Coleta.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.rttP50Ms != null && $Object.hasOwnProperty.call(message, "rttP50Ms")) {
+                if (message.rttP50Ms != null && Object.hasOwnProperty.call(message, "rttP50Ms")) {
                     properties._rttP50Ms = 1;
                     if (typeof message.rttP50Ms !== "number")
                         return "rttP50Ms: number expected";
                 }
-                if (message.rttP95Ms != null && $Object.hasOwnProperty.call(message, "rttP95Ms")) {
+                if (message.rttP95Ms != null && Object.hasOwnProperty.call(message, "rttP95Ms")) {
                     properties._rttP95Ms = 1;
                     if (typeof message.rttP95Ms !== "number")
                         return "rttP95Ms: number expected";
                 }
-                if (message.rttP99Ms != null && $Object.hasOwnProperty.call(message, "rttP99Ms")) {
+                if (message.rttP99Ms != null && Object.hasOwnProperty.call(message, "rttP99Ms")) {
                     properties._rttP99Ms = 1;
                     if (typeof message.rttP99Ms !== "number")
                         return "rttP99Ms: number expected";
                 }
-                if (message.ticks != null && $Object.hasOwnProperty.call(message, "ticks"))
+                if (message.ticks != null && Object.hasOwnProperty.call(message, "ticks"))
                     if (!$util.isInteger(message.ticks) && !(message.ticks && $util.isInteger(message.ticks.low) && $util.isInteger(message.ticks.high)))
                         return "ticks: integer|Long expected";
-                if (message.snapshots != null && $Object.hasOwnProperty.call(message, "snapshots"))
+                if (message.snapshots != null && Object.hasOwnProperty.call(message, "snapshots"))
                     if (!$util.isInteger(message.snapshots) && !(message.snapshots && $util.isInteger(message.snapshots.low) && $util.isInteger(message.snapshots.high)))
                         return "snapshots: integer|Long expected";
-                if (message.cobertura != null && $Object.hasOwnProperty.call(message, "cobertura")) {
+                if (message.cobertura != null && Object.hasOwnProperty.call(message, "cobertura")) {
                     properties._cobertura = 1;
                     if (typeof message.cobertura !== "number")
                         return "cobertura: number expected";
                 }
-                if (message.lacunas != null && $Object.hasOwnProperty.call(message, "lacunas")) {
+                if (message.lacunas != null && Object.hasOwnProperty.call(message, "lacunas")) {
                     properties._lacunas = 1;
                     if (!$util.isInteger(message.lacunas))
                         return "lacunas: integer expected";
                 }
-                if (message.lacunasS != null && $Object.hasOwnProperty.call(message, "lacunasS")) {
+                if (message.lacunasS != null && Object.hasOwnProperty.call(message, "lacunasS")) {
                     properties._lacunasS = 1;
                     if (typeof message.lacunasS !== "number")
                         return "lacunasS: number expected";
                 }
-                if (message.tickOk != null && $Object.hasOwnProperty.call(message, "tickOk")) {
+                if (message.tickOk != null && Object.hasOwnProperty.call(message, "tickOk")) {
                     properties._tickOk = 1;
                     if (typeof message.tickOk !== "boolean")
                         return "tickOk: boolean expected";
                 }
-                if (message.bookOk != null && $Object.hasOwnProperty.call(message, "bookOk")) {
+                if (message.bookOk != null && Object.hasOwnProperty.call(message, "bookOk")) {
                     properties._bookOk = 1;
                     if (typeof message.bookOk !== "boolean")
                         return "bookOk: boolean expected";
                 }
-                if (message.nTick != null && $Object.hasOwnProperty.call(message, "nTick")) {
+                if (message.nTick != null && Object.hasOwnProperty.call(message, "nTick")) {
                     properties._nTick = 1;
                     if (!$util.isInteger(message.nTick) && !(message.nTick && $util.isInteger(message.nTick.low) && $util.isInteger(message.nTick.high)))
                         return "nTick: integer|Long expected";
                 }
-                if (message.nSnap != null && $Object.hasOwnProperty.call(message, "nSnap")) {
+                if (message.nSnap != null && Object.hasOwnProperty.call(message, "nSnap")) {
                     properties._nSnap = 1;
                     if (!$util.isInteger(message.nSnap) && !(message.nSnap && $util.isInteger(message.nSnap.low) && $util.isInteger(message.nSnap.high)))
                         return "nSnap: integer|Long expected";
                 }
-                if (message.idadeTickS != null && $Object.hasOwnProperty.call(message, "idadeTickS")) {
+                if (message.idadeTickS != null && Object.hasOwnProperty.call(message, "idadeTickS")) {
                     properties._idadeTickS = 1;
                     if (typeof message.idadeTickS !== "number")
                         return "idadeTickS: number expected";
                 }
-                if (message.idadeBookS != null && $Object.hasOwnProperty.call(message, "idadeBookS")) {
+                if (message.idadeBookS != null && Object.hasOwnProperty.call(message, "idadeBookS")) {
                     properties._idadeBookS = 1;
                     if (typeof message.idadeBookS !== "number")
                         return "idadeBookS: number expected";
                 }
-                if (message.reconexoes != null && $Object.hasOwnProperty.call(message, "reconexoes")) {
+                if (message.reconexoes != null && Object.hasOwnProperty.call(message, "reconexoes")) {
                     properties._reconexoes = 1;
                     if (!$util.isInteger(message.reconexoes) && !(message.reconexoes && $util.isInteger(message.reconexoes.low) && $util.isInteger(message.reconexoes.high)))
                         return "reconexoes: integer|Long expected";
+                }
+                if (message.latMed != null && Object.hasOwnProperty.call(message, "latMed")) {
+                    properties._latMed = 1;
+                    if (typeof message.latMed !== "number")
+                        return "latMed: number expected";
+                }
+                if (message.latP95 != null && Object.hasOwnProperty.call(message, "latP95")) {
+                    properties._latP95 = 1;
+                    if (typeof message.latP95 !== "number")
+                        return "latP95: number expected";
+                }
+                if (message.uptime != null && Object.hasOwnProperty.call(message, "uptime")) {
+                    properties._uptime = 1;
+                    if (typeof message.uptime !== "number")
+                        return "uptime: number expected";
                 }
                 return null;
             };
@@ -4911,57 +4375,55 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Coleta} Coleta
              */
-            Coleta.fromObject = function (object, _depth) {
+            Coleta.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Coleta)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Coleta: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Coleta: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Coleta();
                 if (object.rttP50Ms != null)
-                    message.rttP50Ms = $Number(object.rttP50Ms);
+                    message.rttP50Ms = Number(object.rttP50Ms);
                 if (object.rttP95Ms != null)
-                    message.rttP95Ms = $Number(object.rttP95Ms);
+                    message.rttP95Ms = Number(object.rttP95Ms);
                 if (object.rttP99Ms != null)
-                    message.rttP99Ms = $Number(object.rttP99Ms);
+                    message.rttP99Ms = Number(object.rttP99Ms);
                 if (object.ticks != null)
-                    if (typeof object.ticks === "object" ? object.ticks.low || object.ticks.high : $Number(object.ticks) !== 0)
-                        if ($util.Long)
-                            message.ticks = $util.Long.fromValue(object.ticks, true);
-                        else if (typeof object.ticks === "string")
-                            message.ticks = $parseInt(object.ticks, 10);
-                        else if (typeof object.ticks === "number")
-                            message.ticks = object.ticks;
-                        else if (typeof object.ticks === "object")
-                            message.ticks = new $util.LongBits(object.ticks.low >>> 0, object.ticks.high >>> 0).toNumber(true);
+                    if ($util.Long)
+                        message.ticks = $util.Long.fromValue(object.ticks, true);
+                    else if (typeof object.ticks === "string")
+                        message.ticks = parseInt(object.ticks, 10);
+                    else if (typeof object.ticks === "number")
+                        message.ticks = object.ticks;
+                    else if (typeof object.ticks === "object")
+                        message.ticks = new $util.LongBits(object.ticks.low >>> 0, object.ticks.high >>> 0).toNumber(true);
                 if (object.snapshots != null)
-                    if (typeof object.snapshots === "object" ? object.snapshots.low || object.snapshots.high : $Number(object.snapshots) !== 0)
-                        if ($util.Long)
-                            message.snapshots = $util.Long.fromValue(object.snapshots, true);
-                        else if (typeof object.snapshots === "string")
-                            message.snapshots = $parseInt(object.snapshots, 10);
-                        else if (typeof object.snapshots === "number")
-                            message.snapshots = object.snapshots;
-                        else if (typeof object.snapshots === "object")
-                            message.snapshots = new $util.LongBits(object.snapshots.low >>> 0, object.snapshots.high >>> 0).toNumber(true);
+                    if ($util.Long)
+                        message.snapshots = $util.Long.fromValue(object.snapshots, true);
+                    else if (typeof object.snapshots === "string")
+                        message.snapshots = parseInt(object.snapshots, 10);
+                    else if (typeof object.snapshots === "number")
+                        message.snapshots = object.snapshots;
+                    else if (typeof object.snapshots === "object")
+                        message.snapshots = new $util.LongBits(object.snapshots.low >>> 0, object.snapshots.high >>> 0).toNumber(true);
                 if (object.cobertura != null)
-                    message.cobertura = $Number(object.cobertura);
+                    message.cobertura = Number(object.cobertura);
                 if (object.lacunas != null)
                     message.lacunas = object.lacunas >>> 0;
                 if (object.lacunasS != null)
-                    message.lacunasS = $Number(object.lacunasS);
+                    message.lacunasS = Number(object.lacunasS);
                 if (object.tickOk != null)
-                    message.tickOk = $Boolean(object.tickOk);
+                    message.tickOk = Boolean(object.tickOk);
                 if (object.bookOk != null)
-                    message.bookOk = $Boolean(object.bookOk);
+                    message.bookOk = Boolean(object.bookOk);
                 if (object.nTick != null)
                     if ($util.Long)
                         message.nTick = $util.Long.fromValue(object.nTick, true);
                     else if (typeof object.nTick === "string")
-                        message.nTick = $parseInt(object.nTick, 10);
+                        message.nTick = parseInt(object.nTick, 10);
                     else if (typeof object.nTick === "number")
                         message.nTick = object.nTick;
                     else if (typeof object.nTick === "object")
@@ -4970,24 +4432,30 @@ export const winbook = $root.winbook = (() => {
                     if ($util.Long)
                         message.nSnap = $util.Long.fromValue(object.nSnap, true);
                     else if (typeof object.nSnap === "string")
-                        message.nSnap = $parseInt(object.nSnap, 10);
+                        message.nSnap = parseInt(object.nSnap, 10);
                     else if (typeof object.nSnap === "number")
                         message.nSnap = object.nSnap;
                     else if (typeof object.nSnap === "object")
                         message.nSnap = new $util.LongBits(object.nSnap.low >>> 0, object.nSnap.high >>> 0).toNumber(true);
                 if (object.idadeTickS != null)
-                    message.idadeTickS = $Number(object.idadeTickS);
+                    message.idadeTickS = Number(object.idadeTickS);
                 if (object.idadeBookS != null)
-                    message.idadeBookS = $Number(object.idadeBookS);
+                    message.idadeBookS = Number(object.idadeBookS);
                 if (object.reconexoes != null)
                     if ($util.Long)
                         message.reconexoes = $util.Long.fromValue(object.reconexoes, true);
                     else if (typeof object.reconexoes === "string")
-                        message.reconexoes = $parseInt(object.reconexoes, 10);
+                        message.reconexoes = parseInt(object.reconexoes, 10);
                     else if (typeof object.reconexoes === "number")
                         message.reconexoes = object.reconexoes;
                     else if (typeof object.reconexoes === "object")
                         message.reconexoes = new $util.LongBits(object.reconexoes.low >>> 0, object.reconexoes.high >>> 0).toNumber(true);
+                if (object.latMed != null)
+                    message.latMed = Number(object.latMed);
+                if (object.latP95 != null)
+                    message.latP95 = Number(object.latP95);
+                if (object.uptime != null)
+                    message.uptime = Number(object.uptime);
                 return message;
             };
 
@@ -5000,81 +4468,135 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Coleta.toObject = function (message, options, _depth) {
+            Coleta.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, true);
-                        object.ticks = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.ticks = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.ticks = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.ticks = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, true);
-                        object.snapshots = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.snapshots = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.snapshots = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.snapshots = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                 }
-                if (message.rttP50Ms != null && $Object.hasOwnProperty.call(message, "rttP50Ms"))
-                    object.rttP50Ms = options.json && !$isFinite(message.rttP50Ms) ? $String(message.rttP50Ms) : message.rttP50Ms;
-                if (message.rttP95Ms != null && $Object.hasOwnProperty.call(message, "rttP95Ms"))
-                    object.rttP95Ms = options.json && !$isFinite(message.rttP95Ms) ? $String(message.rttP95Ms) : message.rttP95Ms;
-                if (message.rttP99Ms != null && $Object.hasOwnProperty.call(message, "rttP99Ms"))
-                    object.rttP99Ms = options.json && !$isFinite(message.rttP99Ms) ? $String(message.rttP99Ms) : message.rttP99Ms;
-                if (message.ticks != null && $Object.hasOwnProperty.call(message, "ticks"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.ticks = typeof message.ticks === "number" ? $BigInt(message.ticks) : $util.Long.fromBits(message.ticks.low >>> 0, message.ticks.high >>> 0, true).toBigInt();
+                if (message.rttP50Ms != null && Object.hasOwnProperty.call(message, "rttP50Ms")) {
+                    object.rttP50Ms = options.json && !isFinite(message.rttP50Ms) ? String(message.rttP50Ms) : message.rttP50Ms;
+                    if (options.oneofs)
+                        object._rttP50Ms = "rttP50Ms";
+                }
+                if (message.rttP95Ms != null && Object.hasOwnProperty.call(message, "rttP95Ms")) {
+                    object.rttP95Ms = options.json && !isFinite(message.rttP95Ms) ? String(message.rttP95Ms) : message.rttP95Ms;
+                    if (options.oneofs)
+                        object._rttP95Ms = "rttP95Ms";
+                }
+                if (message.rttP99Ms != null && Object.hasOwnProperty.call(message, "rttP99Ms")) {
+                    object.rttP99Ms = options.json && !isFinite(message.rttP99Ms) ? String(message.rttP99Ms) : message.rttP99Ms;
+                    if (options.oneofs)
+                        object._rttP99Ms = "rttP99Ms";
+                }
+                if (message.ticks != null && Object.hasOwnProperty.call(message, "ticks"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.ticks = typeof message.ticks === "number" ? BigInt(message.ticks) : $util.Long.fromBits(message.ticks.low >>> 0, message.ticks.high >>> 0, true).toBigInt();
                     else if (typeof message.ticks === "number")
-                        object.ticks = options.longs === $String ? $String(message.ticks) : message.ticks;
+                        object.ticks = options.longs === String ? String(message.ticks) : message.ticks;
                     else
-                        object.ticks = options.longs === $String ? $util.Long.prototype.toString.call(message.ticks) : options.longs === $Number ? new $util.LongBits(message.ticks.low >>> 0, message.ticks.high >>> 0).toNumber(true) : message.ticks;
-                if (message.snapshots != null && $Object.hasOwnProperty.call(message, "snapshots"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.snapshots = typeof message.snapshots === "number" ? $BigInt(message.snapshots) : $util.Long.fromBits(message.snapshots.low >>> 0, message.snapshots.high >>> 0, true).toBigInt();
+                        object.ticks = options.longs === String ? $util.Long.prototype.toString.call(message.ticks) : options.longs === Number ? new $util.LongBits(message.ticks.low >>> 0, message.ticks.high >>> 0).toNumber(true) : message.ticks;
+                if (message.snapshots != null && Object.hasOwnProperty.call(message, "snapshots"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.snapshots = typeof message.snapshots === "number" ? BigInt(message.snapshots) : $util.Long.fromBits(message.snapshots.low >>> 0, message.snapshots.high >>> 0, true).toBigInt();
                     else if (typeof message.snapshots === "number")
-                        object.snapshots = options.longs === $String ? $String(message.snapshots) : message.snapshots;
+                        object.snapshots = options.longs === String ? String(message.snapshots) : message.snapshots;
                     else
-                        object.snapshots = options.longs === $String ? $util.Long.prototype.toString.call(message.snapshots) : options.longs === $Number ? new $util.LongBits(message.snapshots.low >>> 0, message.snapshots.high >>> 0).toNumber(true) : message.snapshots;
-                if (message.cobertura != null && $Object.hasOwnProperty.call(message, "cobertura"))
-                    object.cobertura = options.json && !$isFinite(message.cobertura) ? $String(message.cobertura) : message.cobertura;
-                if (message.lacunas != null && $Object.hasOwnProperty.call(message, "lacunas"))
+                        object.snapshots = options.longs === String ? $util.Long.prototype.toString.call(message.snapshots) : options.longs === Number ? new $util.LongBits(message.snapshots.low >>> 0, message.snapshots.high >>> 0).toNumber(true) : message.snapshots;
+                if (message.cobertura != null && Object.hasOwnProperty.call(message, "cobertura")) {
+                    object.cobertura = options.json && !isFinite(message.cobertura) ? String(message.cobertura) : message.cobertura;
+                    if (options.oneofs)
+                        object._cobertura = "cobertura";
+                }
+                if (message.lacunas != null && Object.hasOwnProperty.call(message, "lacunas")) {
                     object.lacunas = message.lacunas;
-                if (message.lacunasS != null && $Object.hasOwnProperty.call(message, "lacunasS"))
-                    object.lacunasS = options.json && !$isFinite(message.lacunasS) ? $String(message.lacunasS) : message.lacunasS;
-                if (message.tickOk != null && $Object.hasOwnProperty.call(message, "tickOk"))
+                    if (options.oneofs)
+                        object._lacunas = "lacunas";
+                }
+                if (message.lacunasS != null && Object.hasOwnProperty.call(message, "lacunasS")) {
+                    object.lacunasS = options.json && !isFinite(message.lacunasS) ? String(message.lacunasS) : message.lacunasS;
+                    if (options.oneofs)
+                        object._lacunasS = "lacunasS";
+                }
+                if (message.tickOk != null && Object.hasOwnProperty.call(message, "tickOk")) {
                     object.tickOk = message.tickOk;
-                if (message.bookOk != null && $Object.hasOwnProperty.call(message, "bookOk"))
+                    if (options.oneofs)
+                        object._tickOk = "tickOk";
+                }
+                if (message.bookOk != null && Object.hasOwnProperty.call(message, "bookOk")) {
                     object.bookOk = message.bookOk;
-                if (message.nTick != null && $Object.hasOwnProperty.call(message, "nTick"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.nTick = typeof message.nTick === "number" ? $BigInt(message.nTick) : $util.Long.fromBits(message.nTick.low >>> 0, message.nTick.high >>> 0, true).toBigInt();
+                    if (options.oneofs)
+                        object._bookOk = "bookOk";
+                }
+                if (message.nTick != null && Object.hasOwnProperty.call(message, "nTick")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.nTick = typeof message.nTick === "number" ? BigInt(message.nTick) : $util.Long.fromBits(message.nTick.low >>> 0, message.nTick.high >>> 0, true).toBigInt();
                     else if (typeof message.nTick === "number")
-                        object.nTick = options.longs === $String ? $String(message.nTick) : message.nTick;
+                        object.nTick = options.longs === String ? String(message.nTick) : message.nTick;
                     else
-                        object.nTick = options.longs === $String ? $util.Long.prototype.toString.call(message.nTick) : options.longs === $Number ? new $util.LongBits(message.nTick.low >>> 0, message.nTick.high >>> 0).toNumber(true) : message.nTick;
-                if (message.nSnap != null && $Object.hasOwnProperty.call(message, "nSnap"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.nSnap = typeof message.nSnap === "number" ? $BigInt(message.nSnap) : $util.Long.fromBits(message.nSnap.low >>> 0, message.nSnap.high >>> 0, true).toBigInt();
+                        object.nTick = options.longs === String ? $util.Long.prototype.toString.call(message.nTick) : options.longs === Number ? new $util.LongBits(message.nTick.low >>> 0, message.nTick.high >>> 0).toNumber(true) : message.nTick;
+                    if (options.oneofs)
+                        object._nTick = "nTick";
+                }
+                if (message.nSnap != null && Object.hasOwnProperty.call(message, "nSnap")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.nSnap = typeof message.nSnap === "number" ? BigInt(message.nSnap) : $util.Long.fromBits(message.nSnap.low >>> 0, message.nSnap.high >>> 0, true).toBigInt();
                     else if (typeof message.nSnap === "number")
-                        object.nSnap = options.longs === $String ? $String(message.nSnap) : message.nSnap;
+                        object.nSnap = options.longs === String ? String(message.nSnap) : message.nSnap;
                     else
-                        object.nSnap = options.longs === $String ? $util.Long.prototype.toString.call(message.nSnap) : options.longs === $Number ? new $util.LongBits(message.nSnap.low >>> 0, message.nSnap.high >>> 0).toNumber(true) : message.nSnap;
-                if (message.idadeTickS != null && $Object.hasOwnProperty.call(message, "idadeTickS"))
-                    object.idadeTickS = options.json && !$isFinite(message.idadeTickS) ? $String(message.idadeTickS) : message.idadeTickS;
-                if (message.idadeBookS != null && $Object.hasOwnProperty.call(message, "idadeBookS"))
-                    object.idadeBookS = options.json && !$isFinite(message.idadeBookS) ? $String(message.idadeBookS) : message.idadeBookS;
-                if (message.reconexoes != null && $Object.hasOwnProperty.call(message, "reconexoes"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.reconexoes = typeof message.reconexoes === "number" ? $BigInt(message.reconexoes) : $util.Long.fromBits(message.reconexoes.low >>> 0, message.reconexoes.high >>> 0, true).toBigInt();
+                        object.nSnap = options.longs === String ? $util.Long.prototype.toString.call(message.nSnap) : options.longs === Number ? new $util.LongBits(message.nSnap.low >>> 0, message.nSnap.high >>> 0).toNumber(true) : message.nSnap;
+                    if (options.oneofs)
+                        object._nSnap = "nSnap";
+                }
+                if (message.idadeTickS != null && Object.hasOwnProperty.call(message, "idadeTickS")) {
+                    object.idadeTickS = options.json && !isFinite(message.idadeTickS) ? String(message.idadeTickS) : message.idadeTickS;
+                    if (options.oneofs)
+                        object._idadeTickS = "idadeTickS";
+                }
+                if (message.idadeBookS != null && Object.hasOwnProperty.call(message, "idadeBookS")) {
+                    object.idadeBookS = options.json && !isFinite(message.idadeBookS) ? String(message.idadeBookS) : message.idadeBookS;
+                    if (options.oneofs)
+                        object._idadeBookS = "idadeBookS";
+                }
+                if (message.reconexoes != null && Object.hasOwnProperty.call(message, "reconexoes")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.reconexoes = typeof message.reconexoes === "number" ? BigInt(message.reconexoes) : $util.Long.fromBits(message.reconexoes.low >>> 0, message.reconexoes.high >>> 0, true).toBigInt();
                     else if (typeof message.reconexoes === "number")
-                        object.reconexoes = options.longs === $String ? $String(message.reconexoes) : message.reconexoes;
+                        object.reconexoes = options.longs === String ? String(message.reconexoes) : message.reconexoes;
                     else
-                        object.reconexoes = options.longs === $String ? $util.Long.prototype.toString.call(message.reconexoes) : options.longs === $Number ? new $util.LongBits(message.reconexoes.low >>> 0, message.reconexoes.high >>> 0).toNumber(true) : message.reconexoes;
+                        object.reconexoes = options.longs === String ? $util.Long.prototype.toString.call(message.reconexoes) : options.longs === Number ? new $util.LongBits(message.reconexoes.low >>> 0, message.reconexoes.high >>> 0).toNumber(true) : message.reconexoes;
+                    if (options.oneofs)
+                        object._reconexoes = "reconexoes";
+                }
+                if (message.latMed != null && Object.hasOwnProperty.call(message, "latMed")) {
+                    object.latMed = options.json && !isFinite(message.latMed) ? String(message.latMed) : message.latMed;
+                    if (options.oneofs)
+                        object._latMed = "latMed";
+                }
+                if (message.latP95 != null && Object.hasOwnProperty.call(message, "latP95")) {
+                    object.latP95 = options.json && !isFinite(message.latP95) ? String(message.latP95) : message.latP95;
+                    if (options.oneofs)
+                        object._latP95 = "latP95";
+                }
+                if (message.uptime != null && Object.hasOwnProperty.call(message, "uptime")) {
+                    object.uptime = options.json && !isFinite(message.uptime) ? String(message.uptime) : message.uptime;
+                    if (options.oneofs)
+                        object._uptime = "uptime";
+                }
                 return object;
             };
 
@@ -5085,22 +4607,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Coleta.prototype.toJSON = function() {
-                return Coleta.toObject(this, $protobuf.util.toJSONOptions);
+            Coleta.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Coleta
+             * Gets the default type url for Coleta
              * @function getTypeUrl
              * @memberof winbook.v1.Coleta
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Coleta.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Coleta";
+            Coleta.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Coleta";
             };
 
             return Coleta;
@@ -5110,40 +4633,34 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of an Arquivo.
-             * @typedef {Object} winbook.v1.Arquivo.$Properties
+             * @memberof winbook.v1
+             * @interface IArquivo
              * @property {number|Long|null} [linhas] Arquivo linhas
              * @property {number|null} [mb] Arquivo mb
              * @property {string|null} [caminho] Arquivo caminho
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of an Arquivo.
-             * @memberof winbook.v1
-             * @interface IArquivo
-             * @augments winbook.v1.Arquivo.$Properties
-             * @deprecated Use winbook.v1.Arquivo.$Properties instead.
-             */
-
-            /**
-             * Shape of an Arquivo.
-             * @typedef {winbook.v1.Arquivo.$Properties} winbook.v1.Arquivo.$Shape
+             * @property {number|Long|null} [buffer] Arquivo buffer
+             * @property {number|Long|null} [decisoes] Arquivo decisoes
+             * @property {number|Long|null} [descartados] Arquivo descartados
+             * @property {boolean|null} [conectado] Arquivo conectado
+             * @property {string|null} [erro] Arquivo erro
+             * @property {Object.<string,number|Long>|null} [gravados] Arquivo gravados
              */
 
             /**
              * Constructs a new Arquivo.
              * @memberof winbook.v1
              * @classdesc Represents an Arquivo.
+             * @implements IArquivo
              * @constructor
-             * @param {winbook.v1.Arquivo.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IArquivo=} [properties] Properties to set
              */
-            const Arquivo = function (properties) {
+            function Arquivo(properties) {
+                this.gravados = {};
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Arquivo linhas.
@@ -5169,24 +4686,102 @@ export const winbook = $root.winbook = (() => {
              */
             Arquivo.prototype.caminho = null;
 
+            /**
+             * Arquivo buffer.
+             * @member {number|Long|null|undefined} buffer
+             * @memberof winbook.v1.Arquivo
+             * @instance
+             */
+            Arquivo.prototype.buffer = null;
+
+            /**
+             * Arquivo decisoes.
+             * @member {number|Long|null|undefined} decisoes
+             * @memberof winbook.v1.Arquivo
+             * @instance
+             */
+            Arquivo.prototype.decisoes = null;
+
+            /**
+             * Arquivo descartados.
+             * @member {number|Long|null|undefined} descartados
+             * @memberof winbook.v1.Arquivo
+             * @instance
+             */
+            Arquivo.prototype.descartados = null;
+
+            /**
+             * Arquivo conectado.
+             * @member {boolean|null|undefined} conectado
+             * @memberof winbook.v1.Arquivo
+             * @instance
+             */
+            Arquivo.prototype.conectado = null;
+
+            /**
+             * Arquivo erro.
+             * @member {string|null|undefined} erro
+             * @memberof winbook.v1.Arquivo
+             * @instance
+             */
+            Arquivo.prototype.erro = null;
+
+            /**
+             * Arquivo gravados.
+             * @member {Object.<string,number|Long>} gravados
+             * @memberof winbook.v1.Arquivo
+             * @instance
+             */
+            Arquivo.prototype.gravados = $util.emptyObject;
+
             // OneOf field names bound to virtual getters and setters
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Arquivo.prototype, "_linhas", {
+            Object.defineProperty(Arquivo.prototype, "_linhas", {
                 get: $util.oneOfGetter($oneOfFields = ["linhas"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Arquivo.prototype, "_mb", {
+            Object.defineProperty(Arquivo.prototype, "_mb", {
                 get: $util.oneOfGetter($oneOfFields = ["mb"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Arquivo.prototype, "_caminho", {
+            Object.defineProperty(Arquivo.prototype, "_caminho", {
                 get: $util.oneOfGetter($oneOfFields = ["caminho"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Arquivo.prototype, "_buffer", {
+                get: $util.oneOfGetter($oneOfFields = ["buffer"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Arquivo.prototype, "_decisoes", {
+                get: $util.oneOfGetter($oneOfFields = ["decisoes"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Arquivo.prototype, "_descartados", {
+                get: $util.oneOfGetter($oneOfFields = ["descartados"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Arquivo.prototype, "_conectado", {
+                get: $util.oneOfGetter($oneOfFields = ["conectado"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            Object.defineProperty(Arquivo.prototype, "_erro", {
+                get: $util.oneOfGetter($oneOfFields = ["erro"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
@@ -5195,14 +4790,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Arquivo
              * @static
-             * @param {winbook.v1.Arquivo.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IArquivo=} [properties] Properties to set
              * @returns {winbook.v1.Arquivo} Arquivo instance
-             * @type {{
-             *   (properties: winbook.v1.Arquivo.$Shape): winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape;
-             *   (properties?: winbook.v1.Arquivo.$Properties): winbook.v1.Arquivo;
-             * }}
              */
-            Arquivo.create = function(properties) {
+            Arquivo.create = function create(properties) {
                 return new Arquivo(properties);
             };
 
@@ -5211,26 +4802,36 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Arquivo
              * @static
-             * @param {winbook.v1.Arquivo.$Properties} message Arquivo message or plain object to encode
+             * @param {winbook.v1.IArquivo} message Arquivo message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Arquivo.encode = function (message, writer, _depth) {
+            Arquivo.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.linhas != null && $Object.hasOwnProperty.call(message, "linhas"))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.linhas != null && Object.hasOwnProperty.call(message, "linhas"))
                     writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.linhas);
-                if (message.mb != null && $Object.hasOwnProperty.call(message, "mb"))
+                if (message.mb != null && Object.hasOwnProperty.call(message, "mb"))
                     writer.uint32(/* id 2, wireType 1 =*/17).double(message.mb);
-                if (message.caminho != null && $Object.hasOwnProperty.call(message, "caminho"))
+                if (message.caminho != null && Object.hasOwnProperty.call(message, "caminho"))
                     writer.uint32(/* id 3, wireType 2 =*/26).string(message.caminho);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
+                if (message.buffer != null && Object.hasOwnProperty.call(message, "buffer"))
+                    writer.uint32(/* id 4, wireType 0 =*/32).uint64(message.buffer);
+                if (message.decisoes != null && Object.hasOwnProperty.call(message, "decisoes"))
+                    writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.decisoes);
+                if (message.descartados != null && Object.hasOwnProperty.call(message, "descartados"))
+                    writer.uint32(/* id 6, wireType 0 =*/48).uint64(message.descartados);
+                if (message.conectado != null && Object.hasOwnProperty.call(message, "conectado"))
+                    writer.uint32(/* id 7, wireType 0 =*/56).bool(message.conectado);
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro"))
+                    writer.uint32(/* id 8, wireType 2 =*/66).string(message.erro);
+                if (message.gravados != null && Object.hasOwnProperty.call(message, "gravados"))
+                    for (let keys = Object.keys(message.gravados), i = 0; i < keys.length; ++i)
+                        writer.uint32(/* id 9, wireType 2 =*/74).fork().uint32(/* id 1, wireType 2 =*/10).string(keys[i]).uint32(/* id 2, wireType 0 =*/16).uint64(message.gravados[keys[i]]).ldelim();
                 return writer;
             };
 
@@ -5239,12 +4840,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Arquivo
              * @static
-             * @param {winbook.v1.Arquivo.$Properties} message Arquivo message or plain object to encode
+             * @param {winbook.v1.IArquivo} message Arquivo message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Arquivo.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Arquivo.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -5254,72 +4855,106 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape} Arquivo
+             * @returns {winbook.v1.Arquivo} Arquivo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Arquivo.decode = function (reader, length, _end, _depth, _target) {
+            Arquivo.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message, key, value;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Arquivo();
+                message = new $root.winbook.v1.Arquivo();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
                             message.linhas = reader.uint64();
-                            message._linhas = "linhas";
-                            continue;
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 1)
-                                break;
                             message.mb = reader.double();
-                            message._mb = "mb";
-                            continue;
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 2)
-                                break;
-                            message.caminho = reader.stringVerify();
-                            message._caminho = "caminho";
-                            continue;
+                            message.caminho = reader.string();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    case 4: {
+                            message.buffer = reader.uint64();
+                            break;
+                        }
+                    case 5: {
+                            message.decisoes = reader.uint64();
+                            break;
+                        }
+                    case 6: {
+                            message.descartados = reader.uint64();
+                            break;
+                        }
+                    case 7: {
+                            message.conectado = reader.bool();
+                            break;
+                        }
+                    case 8: {
+                            message.erro = reader.string();
+                            break;
+                        }
+                    case 9: {
+                            if (message.gravados === $util.emptyObject)
+                                message.gravados = {};
+                            let end2 = reader.uint32() + reader.pos;
+                            if (end2 > reader.len)
+                                throw RangeError("index out of range");
+                            reader.len = end2;
+                            key = "";
+                            value = 0;
+                            while (reader.pos < end2) {
+                                let tag2 = reader.uint32();
+                                switch (tag2 >>> 3) {
+                                case 1:
+                                    key = reader.string();
+                                    break;
+                                case 2:
+                                    value = reader.uint64();
+                                    break;
+                                default:
+                                    reader.skipType(tag2 & 7, long);
+                                    break;
+                                }
+                            }
+                            if (reader.pos !== end2)
+                                throw RangeError("index out of range");
+                            reader.len = end;
+                            if (key === "__proto__")
+                                $util.makeProp(message.gravados, key);
+                            message.gravados[key] = value;
+                            break;
+                        }
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -5329,14 +4964,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Arquivo
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape} Arquivo
+             * @returns {winbook.v1.Arquivo} Arquivo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Arquivo.decodeDelimited = function(reader) {
+            Arquivo.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -5347,28 +4982,61 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Arquivo.verify = function (message, _depth) {
+            Arquivo.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.linhas != null && $Object.hasOwnProperty.call(message, "linhas")) {
+                if (message.linhas != null && Object.hasOwnProperty.call(message, "linhas")) {
                     properties._linhas = 1;
                     if (!$util.isInteger(message.linhas) && !(message.linhas && $util.isInteger(message.linhas.low) && $util.isInteger(message.linhas.high)))
                         return "linhas: integer|Long expected";
                 }
-                if (message.mb != null && $Object.hasOwnProperty.call(message, "mb")) {
+                if (message.mb != null && Object.hasOwnProperty.call(message, "mb")) {
                     properties._mb = 1;
                     if (typeof message.mb !== "number")
                         return "mb: number expected";
                 }
-                if (message.caminho != null && $Object.hasOwnProperty.call(message, "caminho")) {
+                if (message.caminho != null && Object.hasOwnProperty.call(message, "caminho")) {
                     properties._caminho = 1;
                     if (!$util.isString(message.caminho))
                         return "caminho: string expected";
+                }
+                if (message.buffer != null && Object.hasOwnProperty.call(message, "buffer")) {
+                    properties._buffer = 1;
+                    if (!$util.isInteger(message.buffer) && !(message.buffer && $util.isInteger(message.buffer.low) && $util.isInteger(message.buffer.high)))
+                        return "buffer: integer|Long expected";
+                }
+                if (message.decisoes != null && Object.hasOwnProperty.call(message, "decisoes")) {
+                    properties._decisoes = 1;
+                    if (!$util.isInteger(message.decisoes) && !(message.decisoes && $util.isInteger(message.decisoes.low) && $util.isInteger(message.decisoes.high)))
+                        return "decisoes: integer|Long expected";
+                }
+                if (message.descartados != null && Object.hasOwnProperty.call(message, "descartados")) {
+                    properties._descartados = 1;
+                    if (!$util.isInteger(message.descartados) && !(message.descartados && $util.isInteger(message.descartados.low) && $util.isInteger(message.descartados.high)))
+                        return "descartados: integer|Long expected";
+                }
+                if (message.conectado != null && Object.hasOwnProperty.call(message, "conectado")) {
+                    properties._conectado = 1;
+                    if (typeof message.conectado !== "boolean")
+                        return "conectado: boolean expected";
+                }
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro")) {
+                    properties._erro = 1;
+                    if (!$util.isString(message.erro))
+                        return "erro: string expected";
+                }
+                if (message.gravados != null && Object.hasOwnProperty.call(message, "gravados")) {
+                    if (!$util.isObject(message.gravados))
+                        return "gravados: object expected";
+                    let key = Object.keys(message.gravados);
+                    for (let i = 0; i < key.length; ++i)
+                        if (!$util.isInteger(message.gravados[key[i]]) && !(message.gravados[key[i]] && $util.isInteger(message.gravados[key[i]].low) && $util.isInteger(message.gravados[key[i]].high)))
+                            return "gravados: integer|Long{k:string} expected";
                 }
                 return null;
             };
@@ -5381,29 +5049,77 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Arquivo} Arquivo
              */
-            Arquivo.fromObject = function (object, _depth) {
+            Arquivo.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Arquivo)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Arquivo: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Arquivo: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Arquivo();
                 if (object.linhas != null)
                     if ($util.Long)
                         message.linhas = $util.Long.fromValue(object.linhas, true);
                     else if (typeof object.linhas === "string")
-                        message.linhas = $parseInt(object.linhas, 10);
+                        message.linhas = parseInt(object.linhas, 10);
                     else if (typeof object.linhas === "number")
                         message.linhas = object.linhas;
                     else if (typeof object.linhas === "object")
                         message.linhas = new $util.LongBits(object.linhas.low >>> 0, object.linhas.high >>> 0).toNumber(true);
                 if (object.mb != null)
-                    message.mb = $Number(object.mb);
+                    message.mb = Number(object.mb);
                 if (object.caminho != null)
-                    message.caminho = $String(object.caminho);
+                    message.caminho = String(object.caminho);
+                if (object.buffer != null)
+                    if ($util.Long)
+                        message.buffer = $util.Long.fromValue(object.buffer, true);
+                    else if (typeof object.buffer === "string")
+                        message.buffer = parseInt(object.buffer, 10);
+                    else if (typeof object.buffer === "number")
+                        message.buffer = object.buffer;
+                    else if (typeof object.buffer === "object")
+                        message.buffer = new $util.LongBits(object.buffer.low >>> 0, object.buffer.high >>> 0).toNumber(true);
+                if (object.decisoes != null)
+                    if ($util.Long)
+                        message.decisoes = $util.Long.fromValue(object.decisoes, true);
+                    else if (typeof object.decisoes === "string")
+                        message.decisoes = parseInt(object.decisoes, 10);
+                    else if (typeof object.decisoes === "number")
+                        message.decisoes = object.decisoes;
+                    else if (typeof object.decisoes === "object")
+                        message.decisoes = new $util.LongBits(object.decisoes.low >>> 0, object.decisoes.high >>> 0).toNumber(true);
+                if (object.descartados != null)
+                    if ($util.Long)
+                        message.descartados = $util.Long.fromValue(object.descartados, true);
+                    else if (typeof object.descartados === "string")
+                        message.descartados = parseInt(object.descartados, 10);
+                    else if (typeof object.descartados === "number")
+                        message.descartados = object.descartados;
+                    else if (typeof object.descartados === "object")
+                        message.descartados = new $util.LongBits(object.descartados.low >>> 0, object.descartados.high >>> 0).toNumber(true);
+                if (object.conectado != null)
+                    message.conectado = Boolean(object.conectado);
+                if (object.erro != null)
+                    message.erro = String(object.erro);
+                if (object.gravados) {
+                    if (!$util.isObject(object.gravados))
+                        throw TypeError(".winbook.v1.Arquivo.gravados: object expected");
+                    message.gravados = {};
+                    for (let keys = Object.keys(object.gravados), i = 0; i < keys.length; ++i) {
+                        if (keys[i] === "__proto__")
+                            $util.makeProp(message.gravados, keys[i]);
+                        if ($util.Long)
+                            message.gravados[keys[i]] = $util.Long.fromValue(object.gravados[keys[i]], true);
+                        else if (typeof object.gravados[keys[i]] === "string")
+                            message.gravados[keys[i]] = parseInt(object.gravados[keys[i]], 10);
+                        else if (typeof object.gravados[keys[i]] === "number")
+                            message.gravados[keys[i]] = object.gravados[keys[i]];
+                        else if (typeof object.gravados[keys[i]] === "object")
+                            message.gravados[keys[i]] = new $util.LongBits(object.gravados[keys[i]].low >>> 0, object.gravados[keys[i]].high >>> 0).toNumber(true);
+                    }
+                }
                 return message;
             };
 
@@ -5416,25 +5132,90 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Arquivo.toObject = function (message, options, _depth) {
+            Arquivo.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
-                if (message.linhas != null && $Object.hasOwnProperty.call(message, "linhas"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.linhas = typeof message.linhas === "number" ? $BigInt(message.linhas) : $util.Long.fromBits(message.linhas.low >>> 0, message.linhas.high >>> 0, true).toBigInt();
+                if (options.objects || options.defaults)
+                    object.gravados = {};
+                if (message.linhas != null && Object.hasOwnProperty.call(message, "linhas")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.linhas = typeof message.linhas === "number" ? BigInt(message.linhas) : $util.Long.fromBits(message.linhas.low >>> 0, message.linhas.high >>> 0, true).toBigInt();
                     else if (typeof message.linhas === "number")
-                        object.linhas = options.longs === $String ? $String(message.linhas) : message.linhas;
+                        object.linhas = options.longs === String ? String(message.linhas) : message.linhas;
                     else
-                        object.linhas = options.longs === $String ? $util.Long.prototype.toString.call(message.linhas) : options.longs === $Number ? new $util.LongBits(message.linhas.low >>> 0, message.linhas.high >>> 0).toNumber(true) : message.linhas;
-                if (message.mb != null && $Object.hasOwnProperty.call(message, "mb"))
-                    object.mb = options.json && !$isFinite(message.mb) ? $String(message.mb) : message.mb;
-                if (message.caminho != null && $Object.hasOwnProperty.call(message, "caminho"))
+                        object.linhas = options.longs === String ? $util.Long.prototype.toString.call(message.linhas) : options.longs === Number ? new $util.LongBits(message.linhas.low >>> 0, message.linhas.high >>> 0).toNumber(true) : message.linhas;
+                    if (options.oneofs)
+                        object._linhas = "linhas";
+                }
+                if (message.mb != null && Object.hasOwnProperty.call(message, "mb")) {
+                    object.mb = options.json && !isFinite(message.mb) ? String(message.mb) : message.mb;
+                    if (options.oneofs)
+                        object._mb = "mb";
+                }
+                if (message.caminho != null && Object.hasOwnProperty.call(message, "caminho")) {
                     object.caminho = message.caminho;
+                    if (options.oneofs)
+                        object._caminho = "caminho";
+                }
+                if (message.buffer != null && Object.hasOwnProperty.call(message, "buffer")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.buffer = typeof message.buffer === "number" ? BigInt(message.buffer) : $util.Long.fromBits(message.buffer.low >>> 0, message.buffer.high >>> 0, true).toBigInt();
+                    else if (typeof message.buffer === "number")
+                        object.buffer = options.longs === String ? String(message.buffer) : message.buffer;
+                    else
+                        object.buffer = options.longs === String ? $util.Long.prototype.toString.call(message.buffer) : options.longs === Number ? new $util.LongBits(message.buffer.low >>> 0, message.buffer.high >>> 0).toNumber(true) : message.buffer;
+                    if (options.oneofs)
+                        object._buffer = "buffer";
+                }
+                if (message.decisoes != null && Object.hasOwnProperty.call(message, "decisoes")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.decisoes = typeof message.decisoes === "number" ? BigInt(message.decisoes) : $util.Long.fromBits(message.decisoes.low >>> 0, message.decisoes.high >>> 0, true).toBigInt();
+                    else if (typeof message.decisoes === "number")
+                        object.decisoes = options.longs === String ? String(message.decisoes) : message.decisoes;
+                    else
+                        object.decisoes = options.longs === String ? $util.Long.prototype.toString.call(message.decisoes) : options.longs === Number ? new $util.LongBits(message.decisoes.low >>> 0, message.decisoes.high >>> 0).toNumber(true) : message.decisoes;
+                    if (options.oneofs)
+                        object._decisoes = "decisoes";
+                }
+                if (message.descartados != null && Object.hasOwnProperty.call(message, "descartados")) {
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.descartados = typeof message.descartados === "number" ? BigInt(message.descartados) : $util.Long.fromBits(message.descartados.low >>> 0, message.descartados.high >>> 0, true).toBigInt();
+                    else if (typeof message.descartados === "number")
+                        object.descartados = options.longs === String ? String(message.descartados) : message.descartados;
+                    else
+                        object.descartados = options.longs === String ? $util.Long.prototype.toString.call(message.descartados) : options.longs === Number ? new $util.LongBits(message.descartados.low >>> 0, message.descartados.high >>> 0).toNumber(true) : message.descartados;
+                    if (options.oneofs)
+                        object._descartados = "descartados";
+                }
+                if (message.conectado != null && Object.hasOwnProperty.call(message, "conectado")) {
+                    object.conectado = message.conectado;
+                    if (options.oneofs)
+                        object._conectado = "conectado";
+                }
+                if (message.erro != null && Object.hasOwnProperty.call(message, "erro")) {
+                    object.erro = message.erro;
+                    if (options.oneofs)
+                        object._erro = "erro";
+                }
+                let keys2;
+                if (message.gravados && (keys2 = Object.keys(message.gravados)).length) {
+                    object.gravados = {};
+                    for (let j = 0; j < keys2.length; ++j) {
+                        if (keys2[j] === "__proto__")
+                            $util.makeProp(object.gravados, keys2[j]);
+                        if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                            object.gravados[keys2[j]] = typeof message.gravados[keys2[j]] === "number" ? BigInt(message.gravados[keys2[j]]) : $util.Long.fromBits(message.gravados[keys2[j]].low >>> 0, message.gravados[keys2[j]].high >>> 0, true).toBigInt();
+                        else if (typeof message.gravados[keys2[j]] === "number")
+                            object.gravados[keys2[j]] = options.longs === String ? String(message.gravados[keys2[j]]) : message.gravados[keys2[j]];
+                        else
+                            object.gravados[keys2[j]] = options.longs === String ? $util.Long.prototype.toString.call(message.gravados[keys2[j]]) : options.longs === Number ? new $util.LongBits(message.gravados[keys2[j]].low >>> 0, message.gravados[keys2[j]].high >>> 0).toNumber(true) : message.gravados[keys2[j]];
+                    }
+                }
                 return object;
             };
 
@@ -5445,22 +5226,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Arquivo.prototype.toJSON = function() {
-                return Arquivo.toObject(this, $protobuf.util.toJSONOptions);
+            Arquivo.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Arquivo
+             * Gets the default type url for Arquivo
              * @function getTypeUrl
              * @memberof winbook.v1.Arquivo
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Arquivo.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Arquivo";
+            Arquivo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Arquivo";
             };
 
             return Arquivo;
@@ -5470,43 +5252,30 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Motor.
-             * @typedef {Object} winbook.v1.Motor.$Properties
+             * @memberof winbook.v1
+             * @interface IMotor
              * @property {number|null} [cicloMs] Motor cicloMs
              * @property {number|Long|null} [ciclos] Motor ciclos
              * @property {number|null} [cicloP50] Motor cicloP50
              * @property {number|null} [cicloP95] Motor cicloP95
              * @property {number|null} [cicloP99] Motor cicloP99
-             * @property {winbook.v1.Watchdog.$Properties|null} [watchdog] Motor watchdog
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Motor.
-             * @memberof winbook.v1
-             * @interface IMotor
-             * @augments winbook.v1.Motor.$Properties
-             * @deprecated Use winbook.v1.Motor.$Properties instead.
-             */
-
-            /**
-             * Shape of a Motor.
-             * @typedef {winbook.v1.Motor.$Properties} winbook.v1.Motor.$Shape
+             * @property {winbook.v1.IWatchdog|null} [watchdog] Motor watchdog
              */
 
             /**
              * Constructs a new Motor.
              * @memberof winbook.v1
              * @classdesc Represents a Motor.
+             * @implements IMotor
              * @constructor
-             * @param {winbook.v1.Motor.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IMotor=} [properties] Properties to set
              */
-            const Motor = function (properties) {
+            function Motor(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Motor cicloMs.
@@ -5550,7 +5319,7 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Motor watchdog.
-             * @member {winbook.v1.Watchdog.$Properties|null|undefined} watchdog
+             * @member {winbook.v1.IWatchdog|null|undefined} watchdog
              * @memberof winbook.v1.Motor
              * @instance
              */
@@ -5560,25 +5329,25 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Motor.prototype, "_cicloP50", {
+            Object.defineProperty(Motor.prototype, "_cicloP50", {
                 get: $util.oneOfGetter($oneOfFields = ["cicloP50"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Motor.prototype, "_cicloP95", {
+            Object.defineProperty(Motor.prototype, "_cicloP95", {
                 get: $util.oneOfGetter($oneOfFields = ["cicloP95"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Motor.prototype, "_cicloP99", {
+            Object.defineProperty(Motor.prototype, "_cicloP99", {
                 get: $util.oneOfGetter($oneOfFields = ["cicloP99"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Motor.prototype, "_watchdog", {
+            Object.defineProperty(Motor.prototype, "_watchdog", {
                 get: $util.oneOfGetter($oneOfFields = ["watchdog"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -5588,14 +5357,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Motor
              * @static
-             * @param {winbook.v1.Motor.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IMotor=} [properties] Properties to set
              * @returns {winbook.v1.Motor} Motor instance
-             * @type {{
-             *   (properties: winbook.v1.Motor.$Shape): winbook.v1.Motor & winbook.v1.Motor.$Shape;
-             *   (properties?: winbook.v1.Motor.$Properties): winbook.v1.Motor;
-             * }}
              */
-            Motor.create = function(properties) {
+            Motor.create = function create(properties) {
                 return new Motor(properties);
             };
 
@@ -5604,32 +5369,29 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Motor
              * @static
-             * @param {winbook.v1.Motor.$Properties} message Motor message or plain object to encode
+             * @param {winbook.v1.IMotor} message Motor message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Motor.encode = function (message, writer, _depth) {
+            Motor.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.cicloMs != null && $Object.hasOwnProperty.call(message, "cicloMs") && !$Object.is(message.cicloMs, 0))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.cicloMs != null && Object.hasOwnProperty.call(message, "cicloMs"))
                     writer.uint32(/* id 1, wireType 1 =*/9).double(message.cicloMs);
-                if (message.ciclos != null && $Object.hasOwnProperty.call(message, "ciclos") && (typeof message.ciclos === "object" ? message.ciclos.low || message.ciclos.high : message.ciclos !== 0))
+                if (message.ciclos != null && Object.hasOwnProperty.call(message, "ciclos"))
                     writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.ciclos);
-                if (message.cicloP50 != null && $Object.hasOwnProperty.call(message, "cicloP50"))
+                if (message.cicloP50 != null && Object.hasOwnProperty.call(message, "cicloP50"))
                     writer.uint32(/* id 3, wireType 1 =*/25).double(message.cicloP50);
-                if (message.cicloP95 != null && $Object.hasOwnProperty.call(message, "cicloP95"))
+                if (message.cicloP95 != null && Object.hasOwnProperty.call(message, "cicloP95"))
                     writer.uint32(/* id 4, wireType 1 =*/33).double(message.cicloP95);
-                if (message.cicloP99 != null && $Object.hasOwnProperty.call(message, "cicloP99"))
+                if (message.cicloP99 != null && Object.hasOwnProperty.call(message, "cicloP99"))
                     writer.uint32(/* id 5, wireType 1 =*/41).double(message.cicloP99);
-                if (message.watchdog != null && $Object.hasOwnProperty.call(message, "watchdog"))
-                    $root.winbook.v1.Watchdog.encode(message.watchdog, writer.uint32(/* id 6, wireType 2 =*/50).fork(), _depth + 1).ldelim();
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
+                if (message.watchdog != null && Object.hasOwnProperty.call(message, "watchdog"))
+                    $root.winbook.v1.Watchdog.encode(message.watchdog, writer.uint32(/* id 6, wireType 2 =*/50).fork(), q + 1).ldelim();
                 return writer;
             };
 
@@ -5638,12 +5400,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Motor
              * @static
-             * @param {winbook.v1.Motor.$Properties} message Motor message or plain object to encode
+             * @param {winbook.v1.IMotor} message Motor message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Motor.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Motor.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -5653,97 +5415,67 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Motor & winbook.v1.Motor.$Shape} Motor
+             * @returns {winbook.v1.Motor} Motor
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Motor.decode = function (reader, length, _end, _depth, _target) {
+            Motor.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Motor();
+                message = new $root.winbook.v1.Motor();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 1)
-                                break;
-                            if (!$Object.is(value = reader.double(), 0))
-                                message.cicloMs = value;
-                            else
-                                delete message.cicloMs;
-                            continue;
+                            message.cicloMs = reader.double();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
-                                message.ciclos = value;
-                            else
-                                delete message.ciclos;
-                            continue;
+                            message.ciclos = reader.uint64();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 1)
-                                break;
                             message.cicloP50 = reader.double();
-                            message._cicloP50 = "cicloP50";
-                            continue;
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 1)
-                                break;
                             message.cicloP95 = reader.double();
-                            message._cicloP95 = "cicloP95";
-                            continue;
+                            break;
                         }
                     case 5: {
-                            if (wireType !== 1)
-                                break;
                             message.cicloP99 = reader.double();
-                            message._cicloP99 = "cicloP99";
-                            continue;
+                            break;
                         }
                     case 6: {
-                            if (wireType !== 2)
-                                break;
-                            message.watchdog = $root.winbook.v1.Watchdog.decode(reader, reader.size(), $undefined, _depth + 1, message.watchdog);
-                            message._watchdog = "watchdog";
-                            continue;
+                            message.watchdog = $root.winbook.v1.Watchdog.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -5753,14 +5485,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Motor
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Motor & winbook.v1.Motor.$Shape} Motor
+             * @returns {winbook.v1.Motor} Motor
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Motor.decodeDelimited = function(reader) {
+            Motor.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -5771,39 +5503,39 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Motor.verify = function (message, _depth) {
+            Motor.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.cicloMs != null && $Object.hasOwnProperty.call(message, "cicloMs"))
+                if (message.cicloMs != null && Object.hasOwnProperty.call(message, "cicloMs"))
                     if (typeof message.cicloMs !== "number")
                         return "cicloMs: number expected";
-                if (message.ciclos != null && $Object.hasOwnProperty.call(message, "ciclos"))
+                if (message.ciclos != null && Object.hasOwnProperty.call(message, "ciclos"))
                     if (!$util.isInteger(message.ciclos) && !(message.ciclos && $util.isInteger(message.ciclos.low) && $util.isInteger(message.ciclos.high)))
                         return "ciclos: integer|Long expected";
-                if (message.cicloP50 != null && $Object.hasOwnProperty.call(message, "cicloP50")) {
+                if (message.cicloP50 != null && Object.hasOwnProperty.call(message, "cicloP50")) {
                     properties._cicloP50 = 1;
                     if (typeof message.cicloP50 !== "number")
                         return "cicloP50: number expected";
                 }
-                if (message.cicloP95 != null && $Object.hasOwnProperty.call(message, "cicloP95")) {
+                if (message.cicloP95 != null && Object.hasOwnProperty.call(message, "cicloP95")) {
                     properties._cicloP95 = 1;
                     if (typeof message.cicloP95 !== "number")
                         return "cicloP95: number expected";
                 }
-                if (message.cicloP99 != null && $Object.hasOwnProperty.call(message, "cicloP99")) {
+                if (message.cicloP99 != null && Object.hasOwnProperty.call(message, "cicloP99")) {
                     properties._cicloP99 = 1;
                     if (typeof message.cicloP99 !== "number")
                         return "cicloP99: number expected";
                 }
-                if (message.watchdog != null && $Object.hasOwnProperty.call(message, "watchdog")) {
+                if (message.watchdog != null && Object.hasOwnProperty.call(message, "watchdog")) {
                     properties._watchdog = 1;
                     {
-                        let error = $root.winbook.v1.Watchdog.verify(message.watchdog, _depth + 1);
+                        let error = $root.winbook.v1.Watchdog.verify(message.watchdog, long + 1);
                         if (error)
                             return "watchdog." + error;
                     }
@@ -5819,39 +5551,37 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Motor} Motor
              */
-            Motor.fromObject = function (object, _depth) {
+            Motor.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Motor)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Motor: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Motor: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Motor();
                 if (object.cicloMs != null)
-                    if (!$Object.is($Number(object.cicloMs), 0))
-                        message.cicloMs = $Number(object.cicloMs);
+                    message.cicloMs = Number(object.cicloMs);
                 if (object.ciclos != null)
-                    if (typeof object.ciclos === "object" ? object.ciclos.low || object.ciclos.high : $Number(object.ciclos) !== 0)
-                        if ($util.Long)
-                            message.ciclos = $util.Long.fromValue(object.ciclos, true);
-                        else if (typeof object.ciclos === "string")
-                            message.ciclos = $parseInt(object.ciclos, 10);
-                        else if (typeof object.ciclos === "number")
-                            message.ciclos = object.ciclos;
-                        else if (typeof object.ciclos === "object")
-                            message.ciclos = new $util.LongBits(object.ciclos.low >>> 0, object.ciclos.high >>> 0).toNumber(true);
+                    if ($util.Long)
+                        message.ciclos = $util.Long.fromValue(object.ciclos, true);
+                    else if (typeof object.ciclos === "string")
+                        message.ciclos = parseInt(object.ciclos, 10);
+                    else if (typeof object.ciclos === "number")
+                        message.ciclos = object.ciclos;
+                    else if (typeof object.ciclos === "object")
+                        message.ciclos = new $util.LongBits(object.ciclos.low >>> 0, object.ciclos.high >>> 0).toNumber(true);
                 if (object.cicloP50 != null)
-                    message.cicloP50 = $Number(object.cicloP50);
+                    message.cicloP50 = Number(object.cicloP50);
                 if (object.cicloP95 != null)
-                    message.cicloP95 = $Number(object.cicloP95);
+                    message.cicloP95 = Number(object.cicloP95);
                 if (object.cicloP99 != null)
-                    message.cicloP99 = $Number(object.cicloP99);
+                    message.cicloP99 = Number(object.cicloP99);
                 if (object.watchdog != null) {
                     if (!$util.isObject(object.watchdog))
-                        throw $TypeError(".winbook.v1.Motor.watchdog: object expected");
-                    message.watchdog = $root.winbook.v1.Watchdog.fromObject(object.watchdog, _depth + 1);
+                        throw TypeError(".winbook.v1.Motor.watchdog: object expected");
+                    message.watchdog = $root.winbook.v1.Watchdog.fromObject(object.watchdog, long + 1);
                 }
                 return message;
             };
@@ -5865,39 +5595,51 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Motor.toObject = function (message, options, _depth) {
+            Motor.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.cicloMs = 0;
                     if ($util.Long) {
                         let long = new $util.Long(0, 0, true);
-                        object.ciclos = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                        object.ciclos = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
-                        object.ciclos = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                        object.ciclos = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
                 }
-                if (message.cicloMs != null && $Object.hasOwnProperty.call(message, "cicloMs"))
-                    object.cicloMs = options.json && !$isFinite(message.cicloMs) ? $String(message.cicloMs) : message.cicloMs;
-                if (message.ciclos != null && $Object.hasOwnProperty.call(message, "ciclos"))
-                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
-                        object.ciclos = typeof message.ciclos === "number" ? $BigInt(message.ciclos) : $util.Long.fromBits(message.ciclos.low >>> 0, message.ciclos.high >>> 0, true).toBigInt();
+                if (message.cicloMs != null && Object.hasOwnProperty.call(message, "cicloMs"))
+                    object.cicloMs = options.json && !isFinite(message.cicloMs) ? String(message.cicloMs) : message.cicloMs;
+                if (message.ciclos != null && Object.hasOwnProperty.call(message, "ciclos"))
+                    if (typeof BigInt !== "undefined" && options.longs === BigInt)
+                        object.ciclos = typeof message.ciclos === "number" ? BigInt(message.ciclos) : $util.Long.fromBits(message.ciclos.low >>> 0, message.ciclos.high >>> 0, true).toBigInt();
                     else if (typeof message.ciclos === "number")
-                        object.ciclos = options.longs === $String ? $String(message.ciclos) : message.ciclos;
+                        object.ciclos = options.longs === String ? String(message.ciclos) : message.ciclos;
                     else
-                        object.ciclos = options.longs === $String ? $util.Long.prototype.toString.call(message.ciclos) : options.longs === $Number ? new $util.LongBits(message.ciclos.low >>> 0, message.ciclos.high >>> 0).toNumber(true) : message.ciclos;
-                if (message.cicloP50 != null && $Object.hasOwnProperty.call(message, "cicloP50"))
-                    object.cicloP50 = options.json && !$isFinite(message.cicloP50) ? $String(message.cicloP50) : message.cicloP50;
-                if (message.cicloP95 != null && $Object.hasOwnProperty.call(message, "cicloP95"))
-                    object.cicloP95 = options.json && !$isFinite(message.cicloP95) ? $String(message.cicloP95) : message.cicloP95;
-                if (message.cicloP99 != null && $Object.hasOwnProperty.call(message, "cicloP99"))
-                    object.cicloP99 = options.json && !$isFinite(message.cicloP99) ? $String(message.cicloP99) : message.cicloP99;
-                if (message.watchdog != null && $Object.hasOwnProperty.call(message, "watchdog"))
-                    object.watchdog = $root.winbook.v1.Watchdog.toObject(message.watchdog, options, _depth + 1);
+                        object.ciclos = options.longs === String ? $util.Long.prototype.toString.call(message.ciclos) : options.longs === Number ? new $util.LongBits(message.ciclos.low >>> 0, message.ciclos.high >>> 0).toNumber(true) : message.ciclos;
+                if (message.cicloP50 != null && Object.hasOwnProperty.call(message, "cicloP50")) {
+                    object.cicloP50 = options.json && !isFinite(message.cicloP50) ? String(message.cicloP50) : message.cicloP50;
+                    if (options.oneofs)
+                        object._cicloP50 = "cicloP50";
+                }
+                if (message.cicloP95 != null && Object.hasOwnProperty.call(message, "cicloP95")) {
+                    object.cicloP95 = options.json && !isFinite(message.cicloP95) ? String(message.cicloP95) : message.cicloP95;
+                    if (options.oneofs)
+                        object._cicloP95 = "cicloP95";
+                }
+                if (message.cicloP99 != null && Object.hasOwnProperty.call(message, "cicloP99")) {
+                    object.cicloP99 = options.json && !isFinite(message.cicloP99) ? String(message.cicloP99) : message.cicloP99;
+                    if (options.oneofs)
+                        object._cicloP99 = "cicloP99";
+                }
+                if (message.watchdog != null && Object.hasOwnProperty.call(message, "watchdog")) {
+                    object.watchdog = $root.winbook.v1.Watchdog.toObject(message.watchdog, options, q + 1);
+                    if (options.oneofs)
+                        object._watchdog = "watchdog";
+                }
                 return object;
             };
 
@@ -5908,22 +5650,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Motor.prototype.toJSON = function() {
-                return Motor.toObject(this, $protobuf.util.toJSONOptions);
+            Motor.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Motor
+             * Gets the default type url for Motor
              * @function getTypeUrl
              * @memberof winbook.v1.Motor
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Motor.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Motor";
+            Motor.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Motor";
             };
 
             return Motor;
@@ -5933,40 +5676,27 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Watchdog.
-             * @typedef {Object} winbook.v1.Watchdog.$Properties
+             * @memberof winbook.v1
+             * @interface IWatchdog
              * @property {boolean|null} [ok] Watchdog ok
              * @property {string|null} [motivo] Watchdog motivo
              * @property {number|null} [ultimoS] Watchdog ultimoS
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Watchdog.
-             * @memberof winbook.v1
-             * @interface IWatchdog
-             * @augments winbook.v1.Watchdog.$Properties
-             * @deprecated Use winbook.v1.Watchdog.$Properties instead.
-             */
-
-            /**
-             * Shape of a Watchdog.
-             * @typedef {winbook.v1.Watchdog.$Properties} winbook.v1.Watchdog.$Shape
              */
 
             /**
              * Constructs a new Watchdog.
              * @memberof winbook.v1
              * @classdesc Represents a Watchdog.
+             * @implements IWatchdog
              * @constructor
-             * @param {winbook.v1.Watchdog.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IWatchdog=} [properties] Properties to set
              */
-            const Watchdog = function (properties) {
+            function Watchdog(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Watchdog ok.
@@ -5996,13 +5726,13 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Watchdog.prototype, "_motivo", {
+            Object.defineProperty(Watchdog.prototype, "_motivo", {
                 get: $util.oneOfGetter($oneOfFields = ["motivo"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Watchdog.prototype, "_ultimoS", {
+            Object.defineProperty(Watchdog.prototype, "_ultimoS", {
                 get: $util.oneOfGetter($oneOfFields = ["ultimoS"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -6012,14 +5742,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Watchdog
              * @static
-             * @param {winbook.v1.Watchdog.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IWatchdog=} [properties] Properties to set
              * @returns {winbook.v1.Watchdog} Watchdog instance
-             * @type {{
-             *   (properties: winbook.v1.Watchdog.$Shape): winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape;
-             *   (properties?: winbook.v1.Watchdog.$Properties): winbook.v1.Watchdog;
-             * }}
              */
-            Watchdog.create = function(properties) {
+            Watchdog.create = function create(properties) {
                 return new Watchdog(properties);
             };
 
@@ -6028,26 +5754,23 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Watchdog
              * @static
-             * @param {winbook.v1.Watchdog.$Properties} message Watchdog message or plain object to encode
+             * @param {winbook.v1.IWatchdog} message Watchdog message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Watchdog.encode = function (message, writer, _depth) {
+            Watchdog.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.ok != null && $Object.hasOwnProperty.call(message, "ok") && message.ok !== false)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.ok != null && Object.hasOwnProperty.call(message, "ok"))
                     writer.uint32(/* id 1, wireType 0 =*/8).bool(message.ok);
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo"))
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo"))
                     writer.uint32(/* id 2, wireType 2 =*/18).string(message.motivo);
-                if (message.ultimoS != null && $Object.hasOwnProperty.call(message, "ultimoS"))
+                if (message.ultimoS != null && Object.hasOwnProperty.call(message, "ultimoS"))
                     writer.uint32(/* id 3, wireType 1 =*/25).double(message.ultimoS);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -6056,12 +5779,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Watchdog
              * @static
-             * @param {winbook.v1.Watchdog.$Properties} message Watchdog message or plain object to encode
+             * @param {winbook.v1.IWatchdog} message Watchdog message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Watchdog.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Watchdog.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -6071,74 +5794,55 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape} Watchdog
+             * @returns {winbook.v1.Watchdog} Watchdog
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Watchdog.decode = function (reader, length, _end, _depth, _target) {
+            Watchdog.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Watchdog();
+                message = new $root.winbook.v1.Watchdog();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.bool())
-                                message.ok = value;
-                            else
-                                delete message.ok;
-                            continue;
+                            message.ok = reader.bool();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 2)
-                                break;
-                            message.motivo = reader.stringVerify();
-                            message._motivo = "motivo";
-                            continue;
+                            message.motivo = reader.string();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 1)
-                                break;
                             message.ultimoS = reader.double();
-                            message._ultimoS = "ultimoS";
-                            continue;
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -6148,14 +5852,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Watchdog
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape} Watchdog
+             * @returns {winbook.v1.Watchdog} Watchdog
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Watchdog.decodeDelimited = function(reader) {
+            Watchdog.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -6166,23 +5870,23 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Watchdog.verify = function (message, _depth) {
+            Watchdog.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.ok != null && $Object.hasOwnProperty.call(message, "ok"))
+                if (message.ok != null && Object.hasOwnProperty.call(message, "ok"))
                     if (typeof message.ok !== "boolean")
                         return "ok: boolean expected";
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo")) {
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo")) {
                     properties._motivo = 1;
                     if (!$util.isString(message.motivo))
                         return "motivo: string expected";
                 }
-                if (message.ultimoS != null && $Object.hasOwnProperty.call(message, "ultimoS")) {
+                if (message.ultimoS != null && Object.hasOwnProperty.call(message, "ultimoS")) {
                     properties._ultimoS = 1;
                     if (typeof message.ultimoS !== "number")
                         return "ultimoS: number expected";
@@ -6198,23 +5902,22 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Watchdog} Watchdog
              */
-            Watchdog.fromObject = function (object, _depth) {
+            Watchdog.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Watchdog)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Watchdog: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Watchdog: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Watchdog();
                 if (object.ok != null)
-                    if (object.ok)
-                        message.ok = $Boolean(object.ok);
+                    message.ok = Boolean(object.ok);
                 if (object.motivo != null)
-                    message.motivo = $String(object.motivo);
+                    message.motivo = String(object.motivo);
                 if (object.ultimoS != null)
-                    message.ultimoS = $Number(object.ultimoS);
+                    message.ultimoS = Number(object.ultimoS);
                 return message;
             };
 
@@ -6227,22 +5930,28 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Watchdog.toObject = function (message, options, _depth) {
+            Watchdog.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults)
                     object.ok = false;
-                if (message.ok != null && $Object.hasOwnProperty.call(message, "ok"))
+                if (message.ok != null && Object.hasOwnProperty.call(message, "ok"))
                     object.ok = message.ok;
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo"))
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo")) {
                     object.motivo = message.motivo;
-                if (message.ultimoS != null && $Object.hasOwnProperty.call(message, "ultimoS"))
-                    object.ultimoS = options.json && !$isFinite(message.ultimoS) ? $String(message.ultimoS) : message.ultimoS;
+                    if (options.oneofs)
+                        object._motivo = "motivo";
+                }
+                if (message.ultimoS != null && Object.hasOwnProperty.call(message, "ultimoS")) {
+                    object.ultimoS = options.json && !isFinite(message.ultimoS) ? String(message.ultimoS) : message.ultimoS;
+                    if (options.oneofs)
+                        object._ultimoS = "ultimoS";
+                }
                 return object;
             };
 
@@ -6253,22 +5962,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Watchdog.prototype.toJSON = function() {
-                return Watchdog.toObject(this, $protobuf.util.toJSONOptions);
+            Watchdog.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Watchdog
+             * Gets the default type url for Watchdog
              * @function getTypeUrl
              * @memberof winbook.v1.Watchdog
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Watchdog.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Watchdog";
+            Watchdog.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Watchdog";
             };
 
             return Watchdog;
@@ -6278,7 +5988,8 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Microestrutura.
-             * @typedef {Object} winbook.v1.Microestrutura.$Properties
+             * @memberof winbook.v1
+             * @interface IMicroestrutura
              * @property {number|null} [poc] Microestrutura poc
              * @property {number|null} [vah] Microestrutura vah
              * @property {number|null} [val] Microestrutura val
@@ -6288,36 +5999,22 @@ export const winbook = $root.winbook = (() => {
              * @property {number|null} [ofi] Microestrutura ofi
              * @property {string|null} [absorcao] Microestrutura absorcao
              * @property {string|null} [exaustao] Microestrutura exaustao
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Microestrutura.
-             * @memberof winbook.v1
-             * @interface IMicroestrutura
-             * @augments winbook.v1.Microestrutura.$Properties
-             * @deprecated Use winbook.v1.Microestrutura.$Properties instead.
-             */
-
-            /**
-             * Shape of a Microestrutura.
-             * @typedef {winbook.v1.Microestrutura.$Properties} winbook.v1.Microestrutura.$Shape
              */
 
             /**
              * Constructs a new Microestrutura.
              * @memberof winbook.v1
              * @classdesc Represents a Microestrutura.
+             * @implements IMicroestrutura
              * @constructor
-             * @param {winbook.v1.Microestrutura.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IMicroestrutura=} [properties] Properties to set
              */
-            const Microestrutura = function (properties) {
+            function Microestrutura(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Microestrutura poc.
@@ -6395,55 +6092,55 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_poc", {
+            Object.defineProperty(Microestrutura.prototype, "_poc", {
                 get: $util.oneOfGetter($oneOfFields = ["poc"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_vah", {
+            Object.defineProperty(Microestrutura.prototype, "_vah", {
                 get: $util.oneOfGetter($oneOfFields = ["vah"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_val", {
+            Object.defineProperty(Microestrutura.prototype, "_val", {
                 get: $util.oneOfGetter($oneOfFields = ["val"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_delta", {
+            Object.defineProperty(Microestrutura.prototype, "_delta", {
                 get: $util.oneOfGetter($oneOfFields = ["delta"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_microprice", {
+            Object.defineProperty(Microestrutura.prototype, "_microprice", {
                 get: $util.oneOfGetter($oneOfFields = ["microprice"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_bookSkew", {
+            Object.defineProperty(Microestrutura.prototype, "_bookSkew", {
                 get: $util.oneOfGetter($oneOfFields = ["bookSkew"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_ofi", {
+            Object.defineProperty(Microestrutura.prototype, "_ofi", {
                 get: $util.oneOfGetter($oneOfFields = ["ofi"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_absorcao", {
+            Object.defineProperty(Microestrutura.prototype, "_absorcao", {
                 get: $util.oneOfGetter($oneOfFields = ["absorcao"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Microestrutura.prototype, "_exaustao", {
+            Object.defineProperty(Microestrutura.prototype, "_exaustao", {
                 get: $util.oneOfGetter($oneOfFields = ["exaustao"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -6453,14 +6150,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Microestrutura
              * @static
-             * @param {winbook.v1.Microestrutura.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IMicroestrutura=} [properties] Properties to set
              * @returns {winbook.v1.Microestrutura} Microestrutura instance
-             * @type {{
-             *   (properties: winbook.v1.Microestrutura.$Shape): winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape;
-             *   (properties?: winbook.v1.Microestrutura.$Properties): winbook.v1.Microestrutura;
-             * }}
              */
-            Microestrutura.create = function(properties) {
+            Microestrutura.create = function create(properties) {
                 return new Microestrutura(properties);
             };
 
@@ -6469,38 +6162,35 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Microestrutura
              * @static
-             * @param {winbook.v1.Microestrutura.$Properties} message Microestrutura message or plain object to encode
+             * @param {winbook.v1.IMicroestrutura} message Microestrutura message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Microestrutura.encode = function (message, writer, _depth) {
+            Microestrutura.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.poc != null && $Object.hasOwnProperty.call(message, "poc"))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.poc != null && Object.hasOwnProperty.call(message, "poc"))
                     writer.uint32(/* id 1, wireType 1 =*/9).double(message.poc);
-                if (message.vah != null && $Object.hasOwnProperty.call(message, "vah"))
+                if (message.vah != null && Object.hasOwnProperty.call(message, "vah"))
                     writer.uint32(/* id 2, wireType 1 =*/17).double(message.vah);
-                if (message.val != null && $Object.hasOwnProperty.call(message, "val"))
+                if (message.val != null && Object.hasOwnProperty.call(message, "val"))
                     writer.uint32(/* id 3, wireType 1 =*/25).double(message.val);
-                if (message.delta != null && $Object.hasOwnProperty.call(message, "delta"))
+                if (message.delta != null && Object.hasOwnProperty.call(message, "delta"))
                     writer.uint32(/* id 4, wireType 1 =*/33).double(message.delta);
-                if (message.microprice != null && $Object.hasOwnProperty.call(message, "microprice"))
+                if (message.microprice != null && Object.hasOwnProperty.call(message, "microprice"))
                     writer.uint32(/* id 5, wireType 1 =*/41).double(message.microprice);
-                if (message.bookSkew != null && $Object.hasOwnProperty.call(message, "bookSkew"))
+                if (message.bookSkew != null && Object.hasOwnProperty.call(message, "bookSkew"))
                     writer.uint32(/* id 6, wireType 1 =*/49).double(message.bookSkew);
-                if (message.ofi != null && $Object.hasOwnProperty.call(message, "ofi"))
+                if (message.ofi != null && Object.hasOwnProperty.call(message, "ofi"))
                     writer.uint32(/* id 7, wireType 1 =*/57).double(message.ofi);
-                if (message.absorcao != null && $Object.hasOwnProperty.call(message, "absorcao"))
+                if (message.absorcao != null && Object.hasOwnProperty.call(message, "absorcao"))
                     writer.uint32(/* id 8, wireType 2 =*/66).string(message.absorcao);
-                if (message.exaustao != null && $Object.hasOwnProperty.call(message, "exaustao"))
+                if (message.exaustao != null && Object.hasOwnProperty.call(message, "exaustao"))
                     writer.uint32(/* id 9, wireType 2 =*/74).string(message.exaustao);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -6509,12 +6199,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Microestrutura
              * @static
-             * @param {winbook.v1.Microestrutura.$Properties} message Microestrutura message or plain object to encode
+             * @param {winbook.v1.IMicroestrutura} message Microestrutura message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Microestrutura.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Microestrutura.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -6524,114 +6214,79 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape} Microestrutura
+             * @returns {winbook.v1.Microestrutura} Microestrutura
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Microestrutura.decode = function (reader, length, _end, _depth, _target) {
+            Microestrutura.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let end, message;
-                if (length === $undefined)
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Microestrutura();
+                message = new $root.winbook.v1.Microestrutura();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 1)
-                                break;
                             message.poc = reader.double();
-                            message._poc = "poc";
-                            continue;
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 1)
-                                break;
                             message.vah = reader.double();
-                            message._vah = "vah";
-                            continue;
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 1)
-                                break;
                             message.val = reader.double();
-                            message._val = "val";
-                            continue;
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 1)
-                                break;
                             message.delta = reader.double();
-                            message._delta = "delta";
-                            continue;
+                            break;
                         }
                     case 5: {
-                            if (wireType !== 1)
-                                break;
                             message.microprice = reader.double();
-                            message._microprice = "microprice";
-                            continue;
+                            break;
                         }
                     case 6: {
-                            if (wireType !== 1)
-                                break;
                             message.bookSkew = reader.double();
-                            message._bookSkew = "bookSkew";
-                            continue;
+                            break;
                         }
                     case 7: {
-                            if (wireType !== 1)
-                                break;
                             message.ofi = reader.double();
-                            message._ofi = "ofi";
-                            continue;
+                            break;
                         }
                     case 8: {
-                            if (wireType !== 2)
-                                break;
-                            message.absorcao = reader.stringVerify();
-                            message._absorcao = "absorcao";
-                            continue;
+                            message.absorcao = reader.string();
+                            break;
                         }
                     case 9: {
-                            if (wireType !== 2)
-                                break;
-                            message.exaustao = reader.stringVerify();
-                            message._exaustao = "exaustao";
-                            continue;
+                            message.exaustao = reader.string();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -6641,14 +6296,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Microestrutura
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape} Microestrutura
+             * @returns {winbook.v1.Microestrutura} Microestrutura
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Microestrutura.decodeDelimited = function(reader) {
+            Microestrutura.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -6659,55 +6314,55 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Microestrutura.verify = function (message, _depth) {
+            Microestrutura.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.poc != null && $Object.hasOwnProperty.call(message, "poc")) {
+                if (message.poc != null && Object.hasOwnProperty.call(message, "poc")) {
                     properties._poc = 1;
                     if (typeof message.poc !== "number")
                         return "poc: number expected";
                 }
-                if (message.vah != null && $Object.hasOwnProperty.call(message, "vah")) {
+                if (message.vah != null && Object.hasOwnProperty.call(message, "vah")) {
                     properties._vah = 1;
                     if (typeof message.vah !== "number")
                         return "vah: number expected";
                 }
-                if (message.val != null && $Object.hasOwnProperty.call(message, "val")) {
+                if (message.val != null && Object.hasOwnProperty.call(message, "val")) {
                     properties._val = 1;
                     if (typeof message.val !== "number")
                         return "val: number expected";
                 }
-                if (message.delta != null && $Object.hasOwnProperty.call(message, "delta")) {
+                if (message.delta != null && Object.hasOwnProperty.call(message, "delta")) {
                     properties._delta = 1;
                     if (typeof message.delta !== "number")
                         return "delta: number expected";
                 }
-                if (message.microprice != null && $Object.hasOwnProperty.call(message, "microprice")) {
+                if (message.microprice != null && Object.hasOwnProperty.call(message, "microprice")) {
                     properties._microprice = 1;
                     if (typeof message.microprice !== "number")
                         return "microprice: number expected";
                 }
-                if (message.bookSkew != null && $Object.hasOwnProperty.call(message, "bookSkew")) {
+                if (message.bookSkew != null && Object.hasOwnProperty.call(message, "bookSkew")) {
                     properties._bookSkew = 1;
                     if (typeof message.bookSkew !== "number")
                         return "bookSkew: number expected";
                 }
-                if (message.ofi != null && $Object.hasOwnProperty.call(message, "ofi")) {
+                if (message.ofi != null && Object.hasOwnProperty.call(message, "ofi")) {
                     properties._ofi = 1;
                     if (typeof message.ofi !== "number")
                         return "ofi: number expected";
                 }
-                if (message.absorcao != null && $Object.hasOwnProperty.call(message, "absorcao")) {
+                if (message.absorcao != null && Object.hasOwnProperty.call(message, "absorcao")) {
                     properties._absorcao = 1;
                     if (!$util.isString(message.absorcao))
                         return "absorcao: string expected";
                 }
-                if (message.exaustao != null && $Object.hasOwnProperty.call(message, "exaustao")) {
+                if (message.exaustao != null && Object.hasOwnProperty.call(message, "exaustao")) {
                     properties._exaustao = 1;
                     if (!$util.isString(message.exaustao))
                         return "exaustao: string expected";
@@ -6723,34 +6378,34 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Microestrutura} Microestrutura
              */
-            Microestrutura.fromObject = function (object, _depth) {
+            Microestrutura.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Microestrutura)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Microestrutura: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Microestrutura: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Microestrutura();
                 if (object.poc != null)
-                    message.poc = $Number(object.poc);
+                    message.poc = Number(object.poc);
                 if (object.vah != null)
-                    message.vah = $Number(object.vah);
+                    message.vah = Number(object.vah);
                 if (object.val != null)
-                    message.val = $Number(object.val);
+                    message.val = Number(object.val);
                 if (object.delta != null)
-                    message.delta = $Number(object.delta);
+                    message.delta = Number(object.delta);
                 if (object.microprice != null)
-                    message.microprice = $Number(object.microprice);
+                    message.microprice = Number(object.microprice);
                 if (object.bookSkew != null)
-                    message.bookSkew = $Number(object.bookSkew);
+                    message.bookSkew = Number(object.bookSkew);
                 if (object.ofi != null)
-                    message.ofi = $Number(object.ofi);
+                    message.ofi = Number(object.ofi);
                 if (object.absorcao != null)
-                    message.absorcao = $String(object.absorcao);
+                    message.absorcao = String(object.absorcao);
                 if (object.exaustao != null)
-                    message.exaustao = $String(object.exaustao);
+                    message.exaustao = String(object.exaustao);
                 return message;
             };
 
@@ -6763,32 +6418,59 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Microestrutura.toObject = function (message, options, _depth) {
+            Microestrutura.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
-                if (message.poc != null && $Object.hasOwnProperty.call(message, "poc"))
-                    object.poc = options.json && !$isFinite(message.poc) ? $String(message.poc) : message.poc;
-                if (message.vah != null && $Object.hasOwnProperty.call(message, "vah"))
-                    object.vah = options.json && !$isFinite(message.vah) ? $String(message.vah) : message.vah;
-                if (message.val != null && $Object.hasOwnProperty.call(message, "val"))
-                    object.val = options.json && !$isFinite(message.val) ? $String(message.val) : message.val;
-                if (message.delta != null && $Object.hasOwnProperty.call(message, "delta"))
-                    object.delta = options.json && !$isFinite(message.delta) ? $String(message.delta) : message.delta;
-                if (message.microprice != null && $Object.hasOwnProperty.call(message, "microprice"))
-                    object.microprice = options.json && !$isFinite(message.microprice) ? $String(message.microprice) : message.microprice;
-                if (message.bookSkew != null && $Object.hasOwnProperty.call(message, "bookSkew"))
-                    object.bookSkew = options.json && !$isFinite(message.bookSkew) ? $String(message.bookSkew) : message.bookSkew;
-                if (message.ofi != null && $Object.hasOwnProperty.call(message, "ofi"))
-                    object.ofi = options.json && !$isFinite(message.ofi) ? $String(message.ofi) : message.ofi;
-                if (message.absorcao != null && $Object.hasOwnProperty.call(message, "absorcao"))
+                if (message.poc != null && Object.hasOwnProperty.call(message, "poc")) {
+                    object.poc = options.json && !isFinite(message.poc) ? String(message.poc) : message.poc;
+                    if (options.oneofs)
+                        object._poc = "poc";
+                }
+                if (message.vah != null && Object.hasOwnProperty.call(message, "vah")) {
+                    object.vah = options.json && !isFinite(message.vah) ? String(message.vah) : message.vah;
+                    if (options.oneofs)
+                        object._vah = "vah";
+                }
+                if (message.val != null && Object.hasOwnProperty.call(message, "val")) {
+                    object.val = options.json && !isFinite(message.val) ? String(message.val) : message.val;
+                    if (options.oneofs)
+                        object._val = "val";
+                }
+                if (message.delta != null && Object.hasOwnProperty.call(message, "delta")) {
+                    object.delta = options.json && !isFinite(message.delta) ? String(message.delta) : message.delta;
+                    if (options.oneofs)
+                        object._delta = "delta";
+                }
+                if (message.microprice != null && Object.hasOwnProperty.call(message, "microprice")) {
+                    object.microprice = options.json && !isFinite(message.microprice) ? String(message.microprice) : message.microprice;
+                    if (options.oneofs)
+                        object._microprice = "microprice";
+                }
+                if (message.bookSkew != null && Object.hasOwnProperty.call(message, "bookSkew")) {
+                    object.bookSkew = options.json && !isFinite(message.bookSkew) ? String(message.bookSkew) : message.bookSkew;
+                    if (options.oneofs)
+                        object._bookSkew = "bookSkew";
+                }
+                if (message.ofi != null && Object.hasOwnProperty.call(message, "ofi")) {
+                    object.ofi = options.json && !isFinite(message.ofi) ? String(message.ofi) : message.ofi;
+                    if (options.oneofs)
+                        object._ofi = "ofi";
+                }
+                if (message.absorcao != null && Object.hasOwnProperty.call(message, "absorcao")) {
                     object.absorcao = message.absorcao;
-                if (message.exaustao != null && $Object.hasOwnProperty.call(message, "exaustao"))
+                    if (options.oneofs)
+                        object._absorcao = "absorcao";
+                }
+                if (message.exaustao != null && Object.hasOwnProperty.call(message, "exaustao")) {
                     object.exaustao = message.exaustao;
+                    if (options.oneofs)
+                        object._exaustao = "exaustao";
+                }
                 return object;
             };
 
@@ -6799,22 +6481,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Microestrutura.prototype.toJSON = function() {
-                return Microestrutura.toObject(this, $protobuf.util.toJSONOptions);
+            Microestrutura.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Microestrutura
+             * Gets the default type url for Microestrutura
              * @function getTypeUrl
              * @memberof winbook.v1.Microestrutura
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Microestrutura.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Microestrutura";
+            Microestrutura.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Microestrutura";
             };
 
             return Microestrutura;
@@ -6824,39 +6507,26 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Risco.
-             * @typedef {Object} winbook.v1.Risco.$Properties
-             * @property {boolean|null} [permitido] Risco permitido
-             * @property {string|null} [motivo] Risco motivo
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Risco.
              * @memberof winbook.v1
              * @interface IRisco
-             * @augments winbook.v1.Risco.$Properties
-             * @deprecated Use winbook.v1.Risco.$Properties instead.
-             */
-
-            /**
-             * Shape of a Risco.
-             * @typedef {winbook.v1.Risco.$Properties} winbook.v1.Risco.$Shape
+             * @property {boolean|null} [permitido] Risco permitido
+             * @property {string|null} [motivo] Risco motivo
              */
 
             /**
              * Constructs a new Risco.
              * @memberof winbook.v1
              * @classdesc Represents a Risco.
+             * @implements IRisco
              * @constructor
-             * @param {winbook.v1.Risco.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IRisco=} [properties] Properties to set
              */
-            const Risco = function (properties) {
+            function Risco(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Risco permitido.
@@ -6878,7 +6548,7 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Risco.prototype, "_motivo", {
+            Object.defineProperty(Risco.prototype, "_motivo", {
                 get: $util.oneOfGetter($oneOfFields = ["motivo"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -6888,14 +6558,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Risco
              * @static
-             * @param {winbook.v1.Risco.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IRisco=} [properties] Properties to set
              * @returns {winbook.v1.Risco} Risco instance
-             * @type {{
-             *   (properties: winbook.v1.Risco.$Shape): winbook.v1.Risco & winbook.v1.Risco.$Shape;
-             *   (properties?: winbook.v1.Risco.$Properties): winbook.v1.Risco;
-             * }}
              */
-            Risco.create = function(properties) {
+            Risco.create = function create(properties) {
                 return new Risco(properties);
             };
 
@@ -6904,24 +6570,21 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Risco
              * @static
-             * @param {winbook.v1.Risco.$Properties} message Risco message or plain object to encode
+             * @param {winbook.v1.IRisco} message Risco message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Risco.encode = function (message, writer, _depth) {
+            Risco.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.permitido != null && $Object.hasOwnProperty.call(message, "permitido") && message.permitido !== false)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.permitido != null && Object.hasOwnProperty.call(message, "permitido"))
                     writer.uint32(/* id 1, wireType 0 =*/8).bool(message.permitido);
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo"))
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo"))
                     writer.uint32(/* id 2, wireType 2 =*/18).string(message.motivo);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -6930,12 +6593,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Risco
              * @static
-             * @param {winbook.v1.Risco.$Properties} message Risco message or plain object to encode
+             * @param {winbook.v1.IRisco} message Risco message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Risco.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Risco.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -6945,67 +6608,51 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Risco & winbook.v1.Risco.$Shape} Risco
+             * @returns {winbook.v1.Risco} Risco
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Risco.decode = function (reader, length, _end, _depth, _target) {
+            Risco.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Risco();
+                message = new $root.winbook.v1.Risco();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.bool())
-                                message.permitido = value;
-                            else
-                                delete message.permitido;
-                            continue;
+                            message.permitido = reader.bool();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 2)
-                                break;
-                            message.motivo = reader.stringVerify();
-                            message._motivo = "motivo";
-                            continue;
+                            message.motivo = reader.string();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -7015,14 +6662,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Risco
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Risco & winbook.v1.Risco.$Shape} Risco
+             * @returns {winbook.v1.Risco} Risco
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Risco.decodeDelimited = function(reader) {
+            Risco.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -7033,18 +6680,18 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Risco.verify = function (message, _depth) {
+            Risco.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.permitido != null && $Object.hasOwnProperty.call(message, "permitido"))
+                if (message.permitido != null && Object.hasOwnProperty.call(message, "permitido"))
                     if (typeof message.permitido !== "boolean")
                         return "permitido: boolean expected";
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo")) {
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo")) {
                     properties._motivo = 1;
                     if (!$util.isString(message.motivo))
                         return "motivo: string expected";
@@ -7060,21 +6707,20 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Risco} Risco
              */
-            Risco.fromObject = function (object, _depth) {
+            Risco.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Risco)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Risco: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Risco: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Risco();
                 if (object.permitido != null)
-                    if (object.permitido)
-                        message.permitido = $Boolean(object.permitido);
+                    message.permitido = Boolean(object.permitido);
                 if (object.motivo != null)
-                    message.motivo = $String(object.motivo);
+                    message.motivo = String(object.motivo);
                 return message;
             };
 
@@ -7087,20 +6733,23 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Risco.toObject = function (message, options, _depth) {
+            Risco.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults)
                     object.permitido = false;
-                if (message.permitido != null && $Object.hasOwnProperty.call(message, "permitido"))
+                if (message.permitido != null && Object.hasOwnProperty.call(message, "permitido"))
                     object.permitido = message.permitido;
-                if (message.motivo != null && $Object.hasOwnProperty.call(message, "motivo"))
+                if (message.motivo != null && Object.hasOwnProperty.call(message, "motivo")) {
                     object.motivo = message.motivo;
+                    if (options.oneofs)
+                        object._motivo = "motivo";
+                }
                 return object;
             };
 
@@ -7111,22 +6760,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Risco.prototype.toJSON = function() {
-                return Risco.toObject(this, $protobuf.util.toJSONOptions);
+            Risco.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Risco
+             * Gets the default type url for Risco
              * @function getTypeUrl
              * @memberof winbook.v1.Risco
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Risco.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Risco";
+            Risco.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Risco";
             };
 
             return Risco;
@@ -7136,41 +6786,28 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of an Ack.
-             * @typedef {Object} winbook.v1.Ack.$Properties
+             * @memberof winbook.v1
+             * @interface IAck
              * @property {string|null} [cmd] Ack cmd
              * @property {boolean|null} [ok] Ack ok
              * @property {string|null} [msg] Ack msg
              * @property {string|null} [modo] Ack modo
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of an Ack.
-             * @memberof winbook.v1
-             * @interface IAck
-             * @augments winbook.v1.Ack.$Properties
-             * @deprecated Use winbook.v1.Ack.$Properties instead.
-             */
-
-            /**
-             * Shape of an Ack.
-             * @typedef {winbook.v1.Ack.$Properties} winbook.v1.Ack.$Shape
              */
 
             /**
              * Constructs a new Ack.
              * @memberof winbook.v1
              * @classdesc Represents an Ack.
+             * @implements IAck
              * @constructor
-             * @param {winbook.v1.Ack.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IAck=} [properties] Properties to set
              */
-            const Ack = function (properties) {
+            function Ack(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Ack cmd.
@@ -7208,13 +6845,13 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Ack.prototype, "_msg", {
+            Object.defineProperty(Ack.prototype, "_msg", {
                 get: $util.oneOfGetter($oneOfFields = ["msg"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(Ack.prototype, "_modo", {
+            Object.defineProperty(Ack.prototype, "_modo", {
                 get: $util.oneOfGetter($oneOfFields = ["modo"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -7224,14 +6861,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Ack
              * @static
-             * @param {winbook.v1.Ack.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IAck=} [properties] Properties to set
              * @returns {winbook.v1.Ack} Ack instance
-             * @type {{
-             *   (properties: winbook.v1.Ack.$Shape): winbook.v1.Ack & winbook.v1.Ack.$Shape;
-             *   (properties?: winbook.v1.Ack.$Properties): winbook.v1.Ack;
-             * }}
              */
-            Ack.create = function(properties) {
+            Ack.create = function create(properties) {
                 return new Ack(properties);
             };
 
@@ -7240,28 +6873,25 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Ack
              * @static
-             * @param {winbook.v1.Ack.$Properties} message Ack message or plain object to encode
+             * @param {winbook.v1.IAck} message Ack message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Ack.encode = function (message, writer, _depth) {
+            Ack.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.cmd != null && $Object.hasOwnProperty.call(message, "cmd") && message.cmd !== "")
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.cmd != null && Object.hasOwnProperty.call(message, "cmd"))
                     writer.uint32(/* id 1, wireType 2 =*/10).string(message.cmd);
-                if (message.ok != null && $Object.hasOwnProperty.call(message, "ok") && message.ok !== false)
+                if (message.ok != null && Object.hasOwnProperty.call(message, "ok"))
                     writer.uint32(/* id 2, wireType 0 =*/16).bool(message.ok);
-                if (message.msg != null && $Object.hasOwnProperty.call(message, "msg"))
+                if (message.msg != null && Object.hasOwnProperty.call(message, "msg"))
                     writer.uint32(/* id 3, wireType 2 =*/26).string(message.msg);
-                if (message.modo != null && $Object.hasOwnProperty.call(message, "modo"))
+                if (message.modo != null && Object.hasOwnProperty.call(message, "modo"))
                     writer.uint32(/* id 4, wireType 2 =*/34).string(message.modo);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -7270,12 +6900,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Ack
              * @static
-             * @param {winbook.v1.Ack.$Properties} message Ack message or plain object to encode
+             * @param {winbook.v1.IAck} message Ack message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Ack.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Ack.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -7285,83 +6915,59 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Ack & winbook.v1.Ack.$Shape} Ack
+             * @returns {winbook.v1.Ack} Ack
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Ack.decode = function (reader, length, _end, _depth, _target) {
+            Ack.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Ack();
+                message = new $root.winbook.v1.Ack();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 2)
-                                break;
-                            if ((value = reader.stringVerify()).length)
-                                message.cmd = value;
-                            else
-                                delete message.cmd;
-                            continue;
+                            message.cmd = reader.string();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.bool())
-                                message.ok = value;
-                            else
-                                delete message.ok;
-                            continue;
+                            message.ok = reader.bool();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 2)
-                                break;
-                            message.msg = reader.stringVerify();
-                            message._msg = "msg";
-                            continue;
+                            message.msg = reader.string();
+                            break;
                         }
                     case 4: {
-                            if (wireType !== 2)
-                                break;
-                            message.modo = reader.stringVerify();
-                            message._modo = "modo";
-                            continue;
+                            message.modo = reader.string();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -7371,14 +6977,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Ack
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Ack & winbook.v1.Ack.$Shape} Ack
+             * @returns {winbook.v1.Ack} Ack
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Ack.decodeDelimited = function(reader) {
+            Ack.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -7389,26 +6995,26 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Ack.verify = function (message, _depth) {
+            Ack.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.cmd != null && $Object.hasOwnProperty.call(message, "cmd"))
+                if (message.cmd != null && Object.hasOwnProperty.call(message, "cmd"))
                     if (!$util.isString(message.cmd))
                         return "cmd: string expected";
-                if (message.ok != null && $Object.hasOwnProperty.call(message, "ok"))
+                if (message.ok != null && Object.hasOwnProperty.call(message, "ok"))
                     if (typeof message.ok !== "boolean")
                         return "ok: boolean expected";
-                if (message.msg != null && $Object.hasOwnProperty.call(message, "msg")) {
+                if (message.msg != null && Object.hasOwnProperty.call(message, "msg")) {
                     properties._msg = 1;
                     if (!$util.isString(message.msg))
                         return "msg: string expected";
                 }
-                if (message.modo != null && $Object.hasOwnProperty.call(message, "modo")) {
+                if (message.modo != null && Object.hasOwnProperty.call(message, "modo")) {
                     properties._modo = 1;
                     if (!$util.isString(message.modo))
                         return "modo: string expected";
@@ -7424,26 +7030,24 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Ack} Ack
              */
-            Ack.fromObject = function (object, _depth) {
+            Ack.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Ack)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Ack: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Ack: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Ack();
                 if (object.cmd != null)
-                    if (typeof object.cmd !== "string" || object.cmd.length)
-                        message.cmd = $String(object.cmd);
+                    message.cmd = String(object.cmd);
                 if (object.ok != null)
-                    if (object.ok)
-                        message.ok = $Boolean(object.ok);
+                    message.ok = Boolean(object.ok);
                 if (object.msg != null)
-                    message.msg = $String(object.msg);
+                    message.msg = String(object.msg);
                 if (object.modo != null)
-                    message.modo = $String(object.modo);
+                    message.modo = String(object.modo);
                 return message;
             };
 
@@ -7456,26 +7060,32 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Ack.toObject = function (message, options, _depth) {
+            Ack.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.cmd = "";
                     object.ok = false;
                 }
-                if (message.cmd != null && $Object.hasOwnProperty.call(message, "cmd"))
+                if (message.cmd != null && Object.hasOwnProperty.call(message, "cmd"))
                     object.cmd = message.cmd;
-                if (message.ok != null && $Object.hasOwnProperty.call(message, "ok"))
+                if (message.ok != null && Object.hasOwnProperty.call(message, "ok"))
                     object.ok = message.ok;
-                if (message.msg != null && $Object.hasOwnProperty.call(message, "msg"))
+                if (message.msg != null && Object.hasOwnProperty.call(message, "msg")) {
                     object.msg = message.msg;
-                if (message.modo != null && $Object.hasOwnProperty.call(message, "modo"))
+                    if (options.oneofs)
+                        object._msg = "msg";
+                }
+                if (message.modo != null && Object.hasOwnProperty.call(message, "modo")) {
                     object.modo = message.modo;
+                    if (options.oneofs)
+                        object._modo = "modo";
+                }
                 return object;
             };
 
@@ -7486,22 +7096,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Ack.prototype.toJSON = function() {
-                return Ack.toObject(this, $protobuf.util.toJSONOptions);
+            Ack.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Ack
+             * Gets the default type url for Ack
              * @function getTypeUrl
              * @memberof winbook.v1.Ack
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Ack.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Ack";
+            Ack.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Ack";
             };
 
             return Ack;
@@ -7511,39 +7122,26 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of an ErroMsg.
-             * @typedef {Object} winbook.v1.ErroMsg.$Properties
-             * @property {string|null} [msg] ErroMsg msg
-             * @property {string|null} [codigo] ErroMsg codigo
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of an ErroMsg.
              * @memberof winbook.v1
              * @interface IErroMsg
-             * @augments winbook.v1.ErroMsg.$Properties
-             * @deprecated Use winbook.v1.ErroMsg.$Properties instead.
-             */
-
-            /**
-             * Shape of an ErroMsg.
-             * @typedef {winbook.v1.ErroMsg.$Properties} winbook.v1.ErroMsg.$Shape
+             * @property {string|null} [msg] ErroMsg msg
+             * @property {string|null} [codigo] ErroMsg codigo
              */
 
             /**
              * Constructs a new ErroMsg.
              * @memberof winbook.v1
              * @classdesc Represents an ErroMsg.
+             * @implements IErroMsg
              * @constructor
-             * @param {winbook.v1.ErroMsg.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IErroMsg=} [properties] Properties to set
              */
-            const ErroMsg = function (properties) {
+            function ErroMsg(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * ErroMsg msg.
@@ -7565,7 +7163,7 @@ export const winbook = $root.winbook = (() => {
             let $oneOfFields;
 
             // Virtual OneOf for proto3 optional field
-            $Object.defineProperty(ErroMsg.prototype, "_codigo", {
+            Object.defineProperty(ErroMsg.prototype, "_codigo", {
                 get: $util.oneOfGetter($oneOfFields = ["codigo"]),
                 set: $util.oneOfSetter($oneOfFields)
             });
@@ -7575,14 +7173,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.ErroMsg
              * @static
-             * @param {winbook.v1.ErroMsg.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IErroMsg=} [properties] Properties to set
              * @returns {winbook.v1.ErroMsg} ErroMsg instance
-             * @type {{
-             *   (properties: winbook.v1.ErroMsg.$Shape): winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape;
-             *   (properties?: winbook.v1.ErroMsg.$Properties): winbook.v1.ErroMsg;
-             * }}
              */
-            ErroMsg.create = function(properties) {
+            ErroMsg.create = function create(properties) {
                 return new ErroMsg(properties);
             };
 
@@ -7591,24 +7185,21 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.ErroMsg
              * @static
-             * @param {winbook.v1.ErroMsg.$Properties} message ErroMsg message or plain object to encode
+             * @param {winbook.v1.IErroMsg} message ErroMsg message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            ErroMsg.encode = function (message, writer, _depth) {
+            ErroMsg.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.msg != null && $Object.hasOwnProperty.call(message, "msg") && message.msg !== "")
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.msg != null && Object.hasOwnProperty.call(message, "msg"))
                     writer.uint32(/* id 1, wireType 2 =*/10).string(message.msg);
-                if (message.codigo != null && $Object.hasOwnProperty.call(message, "codigo"))
+                if (message.codigo != null && Object.hasOwnProperty.call(message, "codigo"))
                     writer.uint32(/* id 2, wireType 2 =*/18).string(message.codigo);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -7617,12 +7208,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.ErroMsg
              * @static
-             * @param {winbook.v1.ErroMsg.$Properties} message ErroMsg message or plain object to encode
+             * @param {winbook.v1.IErroMsg} message ErroMsg message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            ErroMsg.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            ErroMsg.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -7632,67 +7223,51 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape} ErroMsg
+             * @returns {winbook.v1.ErroMsg} ErroMsg
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            ErroMsg.decode = function (reader, length, _end, _depth, _target) {
+            ErroMsg.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.ErroMsg();
+                message = new $root.winbook.v1.ErroMsg();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 2)
-                                break;
-                            if ((value = reader.stringVerify()).length)
-                                message.msg = value;
-                            else
-                                delete message.msg;
-                            continue;
+                            message.msg = reader.string();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 2)
-                                break;
-                            message.codigo = reader.stringVerify();
-                            message._codigo = "codigo";
-                            continue;
+                            message.codigo = reader.string();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -7702,14 +7277,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.ErroMsg
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape} ErroMsg
+             * @returns {winbook.v1.ErroMsg} ErroMsg
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            ErroMsg.decodeDelimited = function(reader) {
+            ErroMsg.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -7720,18 +7295,18 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            ErroMsg.verify = function (message, _depth) {
+            ErroMsg.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
                 let properties = {};
-                if (message.msg != null && $Object.hasOwnProperty.call(message, "msg"))
+                if (message.msg != null && Object.hasOwnProperty.call(message, "msg"))
                     if (!$util.isString(message.msg))
                         return "msg: string expected";
-                if (message.codigo != null && $Object.hasOwnProperty.call(message, "codigo")) {
+                if (message.codigo != null && Object.hasOwnProperty.call(message, "codigo")) {
                     properties._codigo = 1;
                     if (!$util.isString(message.codigo))
                         return "codigo: string expected";
@@ -7747,21 +7322,20 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.ErroMsg} ErroMsg
              */
-            ErroMsg.fromObject = function (object, _depth) {
+            ErroMsg.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.ErroMsg)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.ErroMsg: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.ErroMsg: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.ErroMsg();
                 if (object.msg != null)
-                    if (typeof object.msg !== "string" || object.msg.length)
-                        message.msg = $String(object.msg);
+                    message.msg = String(object.msg);
                 if (object.codigo != null)
-                    message.codigo = $String(object.codigo);
+                    message.codigo = String(object.codigo);
                 return message;
             };
 
@@ -7774,20 +7348,23 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            ErroMsg.toObject = function (message, options, _depth) {
+            ErroMsg.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults)
                     object.msg = "";
-                if (message.msg != null && $Object.hasOwnProperty.call(message, "msg"))
+                if (message.msg != null && Object.hasOwnProperty.call(message, "msg"))
                     object.msg = message.msg;
-                if (message.codigo != null && $Object.hasOwnProperty.call(message, "codigo"))
+                if (message.codigo != null && Object.hasOwnProperty.call(message, "codigo")) {
                     object.codigo = message.codigo;
+                    if (options.oneofs)
+                        object._codigo = "codigo";
+                }
                 return object;
             };
 
@@ -7798,22 +7375,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            ErroMsg.prototype.toJSON = function() {
-                return ErroMsg.toObject(this, $protobuf.util.toJSONOptions);
+            ErroMsg.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for ErroMsg
+             * Gets the default type url for ErroMsg
              * @function getTypeUrl
              * @memberof winbook.v1.ErroMsg
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            ErroMsg.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.ErroMsg";
+            ErroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.ErroMsg";
             };
 
             return ErroMsg;
@@ -7823,38 +7401,25 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Pong.
-             * @typedef {Object} winbook.v1.Pong.$Properties
-             * @property {number|null} [ts] Pong ts
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Pong.
              * @memberof winbook.v1
              * @interface IPong
-             * @augments winbook.v1.Pong.$Properties
-             * @deprecated Use winbook.v1.Pong.$Properties instead.
-             */
-
-            /**
-             * Shape of a Pong.
-             * @typedef {winbook.v1.Pong.$Properties} winbook.v1.Pong.$Shape
+             * @property {number|null} [ts] Pong ts
              */
 
             /**
              * Constructs a new Pong.
              * @memberof winbook.v1
              * @classdesc Represents a Pong.
+             * @implements IPong
              * @constructor
-             * @param {winbook.v1.Pong.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IPong=} [properties] Properties to set
              */
-            const Pong = function (properties) {
+            function Pong(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Pong ts.
@@ -7869,14 +7434,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Pong
              * @static
-             * @param {winbook.v1.Pong.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IPong=} [properties] Properties to set
              * @returns {winbook.v1.Pong} Pong instance
-             * @type {{
-             *   (properties: winbook.v1.Pong.$Shape): winbook.v1.Pong & winbook.v1.Pong.$Shape;
-             *   (properties?: winbook.v1.Pong.$Properties): winbook.v1.Pong;
-             * }}
              */
-            Pong.create = function(properties) {
+            Pong.create = function create(properties) {
                 return new Pong(properties);
             };
 
@@ -7885,22 +7446,19 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Pong
              * @static
-             * @param {winbook.v1.Pong.$Properties} message Pong message or plain object to encode
+             * @param {winbook.v1.IPong} message Pong message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Pong.encode = function (message, writer, _depth) {
+            Pong.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.ts != null && $Object.hasOwnProperty.call(message, "ts") && !$Object.is(message.ts, 0))
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.ts != null && Object.hasOwnProperty.call(message, "ts"))
                     writer.uint32(/* id 1, wireType 1 =*/9).double(message.ts);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -7909,12 +7467,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Pong
              * @static
-             * @param {winbook.v1.Pong.$Properties} message Pong message or plain object to encode
+             * @param {winbook.v1.IPong} message Pong message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Pong.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Pong.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -7924,60 +7482,47 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Pong & winbook.v1.Pong.$Shape} Pong
+             * @returns {winbook.v1.Pong} Pong
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Pong.decode = function (reader, length, _end, _depth, _target) {
+            Pong.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Pong();
+                message = new $root.winbook.v1.Pong();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
+                        break;
+                    switch (tag >>> 3) {
+                    case 1: {
+                            message.ts = reader.double();
+                            break;
+                        }
+                    default:
+                        reader.skipType(tag & 7, long);
                         break;
                     }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
-                    case 1: {
-                            if (wireType !== 1)
-                                break;
-                            if (!$Object.is(value = reader.double(), 0))
-                                message.ts = value;
-                            else
-                                delete message.ts;
-                            continue;
-                        }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
-                    }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -7987,14 +7532,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Pong
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Pong & winbook.v1.Pong.$Shape} Pong
+             * @returns {winbook.v1.Pong} Pong
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Pong.decodeDelimited = function(reader) {
+            Pong.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -8005,14 +7550,14 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Pong.verify = function (message, _depth) {
+            Pong.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.ts != null && $Object.hasOwnProperty.call(message, "ts"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.ts != null && Object.hasOwnProperty.call(message, "ts"))
                     if (typeof message.ts !== "number")
                         return "ts: number expected";
                 return null;
@@ -8026,19 +7571,18 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Pong} Pong
              */
-            Pong.fromObject = function (object, _depth) {
+            Pong.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Pong)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Pong: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Pong: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Pong();
                 if (object.ts != null)
-                    if (!$Object.is($Number(object.ts), 0))
-                        message.ts = $Number(object.ts);
+                    message.ts = Number(object.ts);
                 return message;
             };
 
@@ -8051,18 +7595,18 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Pong.toObject = function (message, options, _depth) {
+            Pong.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults)
                     object.ts = 0;
-                if (message.ts != null && $Object.hasOwnProperty.call(message, "ts"))
-                    object.ts = options.json && !$isFinite(message.ts) ? $String(message.ts) : message.ts;
+                if (message.ts != null && Object.hasOwnProperty.call(message, "ts"))
+                    object.ts = options.json && !isFinite(message.ts) ? String(message.ts) : message.ts;
                 return object;
             };
 
@@ -8073,22 +7617,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Pong.prototype.toJSON = function() {
-                return Pong.toObject(this, $protobuf.util.toJSONOptions);
+            Pong.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Pong
+             * Gets the default type url for Pong
              * @function getTypeUrl
              * @memberof winbook.v1.Pong
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Pong.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Pong";
+            Pong.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Pong";
             };
 
             return Pong;
@@ -8098,40 +7643,27 @@ export const winbook = $root.winbook = (() => {
 
             /**
              * Properties of a Hello.
-             * @typedef {Object} winbook.v1.Hello.$Properties
+             * @memberof winbook.v1
+             * @interface IHello
              * @property {number|null} [versaoMin] Hello versaoMin
              * @property {number|null} [versaoMax] Hello versaoMax
              * @property {string|null} [codificacao] Hello codificacao
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
-             */
-
-            /**
-             * Properties of a Hello.
-             * @memberof winbook.v1
-             * @interface IHello
-             * @augments winbook.v1.Hello.$Properties
-             * @deprecated Use winbook.v1.Hello.$Properties instead.
-             */
-
-            /**
-             * Shape of a Hello.
-             * @typedef {winbook.v1.Hello.$Properties} winbook.v1.Hello.$Shape
              */
 
             /**
              * Constructs a new Hello.
              * @memberof winbook.v1
              * @classdesc Represents a Hello.
+             * @implements IHello
              * @constructor
-             * @param {winbook.v1.Hello.$Properties=} [properties] Properties to set
-             * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+             * @param {winbook.v1.IHello=} [properties] Properties to set
              */
-            const Hello = function (properties) {
+            function Hello(properties) {
                 if (properties)
-                    for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
                             this[keys[i]] = properties[keys[i]];
-            };
+            }
 
             /**
              * Hello versaoMin.
@@ -8162,14 +7694,10 @@ export const winbook = $root.winbook = (() => {
              * @function create
              * @memberof winbook.v1.Hello
              * @static
-             * @param {winbook.v1.Hello.$Properties=} [properties] Properties to set
+             * @param {winbook.v1.IHello=} [properties] Properties to set
              * @returns {winbook.v1.Hello} Hello instance
-             * @type {{
-             *   (properties: winbook.v1.Hello.$Shape): winbook.v1.Hello & winbook.v1.Hello.$Shape;
-             *   (properties?: winbook.v1.Hello.$Properties): winbook.v1.Hello;
-             * }}
              */
-            Hello.create = function(properties) {
+            Hello.create = function create(properties) {
                 return new Hello(properties);
             };
 
@@ -8178,26 +7706,23 @@ export const winbook = $root.winbook = (() => {
              * @function encode
              * @memberof winbook.v1.Hello
              * @static
-             * @param {winbook.v1.Hello.$Properties} message Hello message or plain object to encode
+             * @param {winbook.v1.IHello} message Hello message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Hello.encode = function (message, writer, _depth) {
+            Hello.encode = function encode(message, writer, q) {
                 if (!writer)
                     writer = $Writer.create();
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
-                if (message.versaoMin != null && $Object.hasOwnProperty.call(message, "versaoMin") && message.versaoMin !== 0)
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
+                if (message.versaoMin != null && Object.hasOwnProperty.call(message, "versaoMin"))
                     writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.versaoMin);
-                if (message.versaoMax != null && $Object.hasOwnProperty.call(message, "versaoMax") && message.versaoMax !== 0)
+                if (message.versaoMax != null && Object.hasOwnProperty.call(message, "versaoMax"))
                     writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.versaoMax);
-                if (message.codificacao != null && $Object.hasOwnProperty.call(message, "codificacao") && message.codificacao !== "")
+                if (message.codificacao != null && Object.hasOwnProperty.call(message, "codificacao"))
                     writer.uint32(/* id 3, wireType 2 =*/26).string(message.codificacao);
-                if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
-                    for (let i = 0; i < message.$unknowns.length; ++i)
-                        writer.raw(message.$unknowns[i]);
                 return writer;
             };
 
@@ -8206,12 +7731,12 @@ export const winbook = $root.winbook = (() => {
              * @function encodeDelimited
              * @memberof winbook.v1.Hello
              * @static
-             * @param {winbook.v1.Hello.$Properties} message Hello message or plain object to encode
+             * @param {winbook.v1.IHello} message Hello message or plain object to encode
              * @param {$protobuf.Writer} [writer] Writer to encode to
              * @returns {$protobuf.Writer} Writer
              */
-            Hello.encodeDelimited = function(message, writer) {
-                return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+            Hello.encodeDelimited = function encodeDelimited(message, writer) {
+                return this.encode(message, writer).ldelim();
             };
 
             /**
@@ -8221,78 +7746,55 @@ export const winbook = $root.winbook = (() => {
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
              * @param {number} [length] Message length if known beforehand
-             * @returns {winbook.v1.Hello & winbook.v1.Hello.$Shape} Hello
+             * @returns {winbook.v1.Hello} Hello
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Hello.decode = function (reader, length, _end, _depth, _target) {
+            Hello.decode = function decode(reader, length, error, long) {
                 if (!(reader instanceof $Reader))
                     reader = $Reader.create(reader);
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $Reader.recursionLimit)
-                    throw $Error("max depth exceeded");
-                let end, message, value;
-                if (length === $undefined)
+                if (long === undefined)
+                    long = 0;
+                if (long > $Reader.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
+                let end, message;
+                if (length === undefined)
                     end = reader.len;
                 else {
                     end = reader.pos + length;
                     if (end > reader.len)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     length = reader.len;
                     reader.len = end;
                 }
-                message = _target || new $root.winbook.v1.Hello();
+                message = new $root.winbook.v1.Hello();
                 while (reader.pos < end) {
-                    let start = reader.pos;
-                    let tag = reader.tag();
-                    if (tag === _end) {
-                        _end = $undefined;
+                    let tag = reader.uint32();
+                    if (tag === error)
                         break;
-                    }
-                    let wireType = tag & 7;
-                    switch (tag >>>= 3) {
+                    switch (tag >>> 3) {
                     case 1: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.versaoMin = value;
-                            else
-                                delete message.versaoMin;
-                            continue;
+                            message.versaoMin = reader.uint32();
+                            break;
                         }
                     case 2: {
-                            if (wireType !== 0)
-                                break;
-                            if (value = reader.uint32())
-                                message.versaoMax = value;
-                            else
-                                delete message.versaoMax;
-                            continue;
+                            message.versaoMax = reader.uint32();
+                            break;
                         }
                     case 3: {
-                            if (wireType !== 2)
-                                break;
-                            if ((value = reader.stringVerify()).length)
-                                message.codificacao = value;
-                            else
-                                delete message.codificacao;
-                            continue;
+                            message.codificacao = reader.string();
+                            break;
                         }
-                    }
-                    reader.skipType(wireType, _depth, tag);
-                    if (!reader.discardUnknown) {
-                        $util.makeProp(message, "$unknowns", false);
-                        (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                    default:
+                        reader.skipType(tag & 7, long);
+                        break;
                     }
                 }
-                if (length !== $undefined) {
+                if (length !== undefined) {
                     if (reader.pos !== end)
-                        throw $RangeError("index out of range");
+                        throw RangeError("index out of range");
                     reader.len = length;
                 }
-                if (_end !== $undefined)
-                    throw $Error("missing end group");
                 return message;
             };
 
@@ -8302,14 +7804,14 @@ export const winbook = $root.winbook = (() => {
              * @memberof winbook.v1.Hello
              * @static
              * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
-             * @returns {winbook.v1.Hello & winbook.v1.Hello.$Shape} Hello
+             * @returns {winbook.v1.Hello} Hello
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            Hello.decodeDelimited = function(reader) {
+            Hello.decodeDelimited = function decodeDelimited(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.size());
+                return this.decode(reader, reader.uint32());
             };
 
             /**
@@ -8320,20 +7822,20 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} message Plain object to verify
              * @returns {string|null} `null` if valid, otherwise the reason why it is not
              */
-            Hello.verify = function (message, _depth) {
+            Hello.verify = function verify(message, long) {
                 if (typeof message !== "object" || message === null)
                     return "object expected";
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    return "max depth exceeded";
-                if (message.versaoMin != null && $Object.hasOwnProperty.call(message, "versaoMin"))
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    return "maximum nesting depth exceeded";
+                if (message.versaoMin != null && Object.hasOwnProperty.call(message, "versaoMin"))
                     if (!$util.isInteger(message.versaoMin))
                         return "versaoMin: integer expected";
-                if (message.versaoMax != null && $Object.hasOwnProperty.call(message, "versaoMax"))
+                if (message.versaoMax != null && Object.hasOwnProperty.call(message, "versaoMax"))
                     if (!$util.isInteger(message.versaoMax))
                         return "versaoMax: integer expected";
-                if (message.codificacao != null && $Object.hasOwnProperty.call(message, "codificacao"))
+                if (message.codificacao != null && Object.hasOwnProperty.call(message, "codificacao"))
                     if (!$util.isString(message.codificacao))
                         return "codificacao: string expected";
                 return null;
@@ -8347,25 +7849,22 @@ export const winbook = $root.winbook = (() => {
              * @param {Object.<string,*>} object Plain object
              * @returns {winbook.v1.Hello} Hello
              */
-            Hello.fromObject = function (object, _depth) {
+            Hello.fromObject = function fromObject(object, long) {
                 if (object instanceof $root.winbook.v1.Hello)
                     return object;
                 if (!$util.isObject(object))
-                    throw $TypeError(".winbook.v1.Hello: object expected");
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                    throw TypeError(".winbook.v1.Hello: object expected");
+                if (long === undefined)
+                    long = 0;
+                if (long > $util.recursionLimit)
+                    throw Error("maximum nesting depth exceeded");
                 let message = new $root.winbook.v1.Hello();
                 if (object.versaoMin != null)
-                    if ($Number(object.versaoMin) !== 0)
-                        message.versaoMin = object.versaoMin >>> 0;
+                    message.versaoMin = object.versaoMin >>> 0;
                 if (object.versaoMax != null)
-                    if ($Number(object.versaoMax) !== 0)
-                        message.versaoMax = object.versaoMax >>> 0;
+                    message.versaoMax = object.versaoMax >>> 0;
                 if (object.codificacao != null)
-                    if (typeof object.codificacao !== "string" || object.codificacao.length)
-                        message.codificacao = $String(object.codificacao);
+                    message.codificacao = String(object.codificacao);
                 return message;
             };
 
@@ -8378,24 +7877,24 @@ export const winbook = $root.winbook = (() => {
              * @param {$protobuf.IConversionOptions} [options] Conversion options
              * @returns {Object.<string,*>} Plain object
              */
-            Hello.toObject = function (message, options, _depth) {
+            Hello.toObject = function toObject(message, options, q) {
                 if (!options)
                     options = {};
-                if (_depth === $undefined)
-                    _depth = 0;
-                if (_depth > $util.recursionLimit)
-                    throw $Error("max depth exceeded");
+                if (q === undefined)
+                    q = 0;
+                if (q > $util.recursionLimit)
+                    throw Error("max depth exceeded");
                 let object = {};
                 if (options.defaults) {
                     object.versaoMin = 0;
                     object.versaoMax = 0;
                     object.codificacao = "";
                 }
-                if (message.versaoMin != null && $Object.hasOwnProperty.call(message, "versaoMin"))
+                if (message.versaoMin != null && Object.hasOwnProperty.call(message, "versaoMin"))
                     object.versaoMin = message.versaoMin;
-                if (message.versaoMax != null && $Object.hasOwnProperty.call(message, "versaoMax"))
+                if (message.versaoMax != null && Object.hasOwnProperty.call(message, "versaoMax"))
                     object.versaoMax = message.versaoMax;
-                if (message.codificacao != null && $Object.hasOwnProperty.call(message, "codificacao"))
+                if (message.codificacao != null && Object.hasOwnProperty.call(message, "codificacao"))
                     object.codificacao = message.codificacao;
                 return object;
             };
@@ -8407,22 +7906,23 @@ export const winbook = $root.winbook = (() => {
              * @instance
              * @returns {Object.<string,*>} JSON object
              */
-            Hello.prototype.toJSON = function() {
-                return Hello.toObject(this, $protobuf.util.toJSONOptions);
+            Hello.prototype.toJSON = function toJSON() {
+                return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
             };
 
             /**
-             * Gets the type url for Hello
+             * Gets the default type url for Hello
              * @function getTypeUrl
              * @memberof winbook.v1.Hello
              * @static
-             * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns {string} The type url
+             * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns {string} The default type url
              */
-            Hello.getTypeUrl = function(prefix) {
-                if (prefix === $undefined)
-                    prefix = "type.googleapis.com";
-                return prefix + "/winbook.v1.Hello";
+            Hello.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                if (typeUrlPrefix === undefined) {
+                    typeUrlPrefix = "type.googleapis.com";
+                }
+                return typeUrlPrefix + "/winbook.v1.Hello";
             };
 
             return Hello;
@@ -8434,6 +7934,4 @@ export const winbook = $root.winbook = (() => {
     return winbook;
 })();
 
-export {
-  $root as default
-};
+export { $root as default };

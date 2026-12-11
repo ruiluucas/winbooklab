@@ -1,62 +1,75 @@
 import * as $protobuf from "protobufjs";
 import Long = require("long");
-
 /** Namespace winbook. */
 export namespace winbook {
 
     /** Namespace v1. */
     namespace v1 {
 
-        /**
-         * Properties of an Envelope.
-         * @deprecated Use winbook.v1.Envelope.$Properties instead.
-         */
-        interface IEnvelope extends winbook.v1.Envelope.$Properties {
+        /** Properties of an Envelope. */
+        interface IEnvelope {
+
+            /** Envelope versao */
+            versao?: (number|null);
+
+            /** Envelope sequencia */
+            sequencia?: (number|Long|null);
+
+            /** Envelope tsEnvioNs */
+            tsEnvioNs?: (number|Long|null);
+
+            /** Envelope estado */
+            estado?: (winbook.v1.IEstado|null);
+
+            /** Envelope ack */
+            ack?: (winbook.v1.IAck|null);
+
+            /** Envelope erro */
+            erro?: (winbook.v1.IErroMsg|null);
+
+            /** Envelope pong */
+            pong?: (winbook.v1.IPong|null);
         }
 
         /** Represents an Envelope. */
-        class Envelope {
+        class Envelope implements IEnvelope {
 
             /**
              * Constructs a new Envelope.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Envelope.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IEnvelope);
 
             /** Envelope versao. */
-            versao: number;
+            public versao: number;
 
             /** Envelope sequencia. */
-            sequencia: (number|Long);
+            public sequencia: (number|Long);
 
             /** Envelope tsEnvioNs. */
-            tsEnvioNs: (number|Long);
+            public tsEnvioNs: (number|Long);
 
             /** Envelope estado. */
-            estado?: (winbook.v1.Estado.$Properties|null);
+            public estado?: (winbook.v1.IEstado|null);
 
             /** Envelope ack. */
-            ack?: (winbook.v1.Ack.$Properties|null);
+            public ack?: (winbook.v1.IAck|null);
 
             /** Envelope erro. */
-            erro?: (winbook.v1.ErroMsg.$Properties|null);
+            public erro?: (winbook.v1.IErroMsg|null);
 
             /** Envelope pong. */
-            pong?: (winbook.v1.Pong.$Properties|null);
+            public pong?: (winbook.v1.IPong|null);
 
             /** Envelope corpo. */
-            corpo?: ("estado"|"ack"|"erro"|"pong");
+            public corpo?: ("estado"|"ack"|"erro"|"pong");
 
             /**
              * Creates a new Envelope instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Envelope instance
              */
-            static create(properties: winbook.v1.Envelope.$Shape): winbook.v1.Envelope & winbook.v1.Envelope.$Shape;
-            static create(properties?: winbook.v1.Envelope.$Properties): winbook.v1.Envelope;
+            public static create(properties?: winbook.v1.IEnvelope): winbook.v1.Envelope;
 
             /**
              * Encodes the specified Envelope message. Does not implicitly {@link winbook.v1.Envelope.verify|verify} messages.
@@ -64,7 +77,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Envelope.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IEnvelope, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Envelope message, length delimited. Does not implicitly {@link winbook.v1.Envelope.verify|verify} messages.
@@ -72,40 +85,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Envelope.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IEnvelope, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes an Envelope message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Envelope & winbook.v1.Envelope.$Shape} Envelope
+             * @returns Envelope
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Envelope & winbook.v1.Envelope.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Envelope;
 
             /**
              * Decodes an Envelope message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Envelope & winbook.v1.Envelope.$Shape} Envelope
+             * @returns Envelope
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Envelope & winbook.v1.Envelope.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Envelope;
 
             /**
              * Verifies an Envelope message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates an Envelope message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Envelope
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Envelope;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Envelope;
 
             /**
              * Creates a plain object from an Envelope message. Also converts values to other types if specified.
@@ -113,192 +126,233 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Envelope, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Envelope, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Envelope to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Envelope
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Envelope
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Envelope {
+        /** Properties of an Estado. */
+        interface IEstado {
 
-            /** Properties of an Envelope. */
-            interface $Properties {
+            /** Estado ts */
+            ts?: (number|null);
 
-                /** Envelope versao */
-                versao?: (number|null);
+            /** Estado mid */
+            mid?: (number|null);
 
-                /** Envelope sequencia */
-                sequencia?: (number|Long|null);
+            /** Estado bid */
+            bid?: (number|null);
 
-                /** Envelope tsEnvioNs */
-                tsEnvioNs?: (number|Long|null);
+            /** Estado ask */
+            ask?: (number|null);
 
-                /** Envelope estado */
-                estado?: (winbook.v1.Estado.$Properties|null);
+            /** Estado spread */
+            spread?: (number|null);
 
-                /** Envelope ack */
-                ack?: (winbook.v1.Ack.$Properties|null);
+            /** Estado ladder */
+            ladder?: (winbook.v1.INivel[]|null);
 
-                /** Envelope erro */
-                erro?: (winbook.v1.ErroMsg.$Properties|null);
+            /** Estado zonas */
+            zonas?: (winbook.v1.IZona[]|null);
 
-                /** Envelope pong */
-                pong?: (winbook.v1.Pong.$Properties|null);
+            /** Estado pernadas */
+            pernadas?: (number|null);
 
-                /** Envelope corpo */
-                corpo?: ("estado"|"ack"|"erro"|"pong");
+            /** Estado pernadaMediana */
+            pernadaMediana?: (number|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
+            /** Estado alvo */
+            alvo?: (number|null);
 
-            /** Narrowed shape of an Envelope. */
-            type $Shape = {
-              versao?: number|null;
-              sequencia?: number|Long|null;
-              tsEnvioNs?: number|Long|null;
-              estado?: winbook.v1.Estado.$Shape|null;
-              ack?: winbook.v1.Ack.$Shape|null;
-              erro?: winbook.v1.ErroMsg.$Shape|null;
-              pong?: winbook.v1.Pong.$Shape|null;
-              $unknowns?: Uint8Array[];
-            } & (
-              ({ corpo?: undefined; estado?: null; ack?: null; erro?: null; pong?: null }|{ corpo?: "estado"; estado: winbook.v1.Estado.$Shape; ack?: null; erro?: null; pong?: null }|{ corpo?: "ack"; estado?: null; ack: winbook.v1.Ack.$Shape; erro?: null; pong?: null }|{ corpo?: "erro"; estado?: null; ack?: null; erro: winbook.v1.ErroMsg.$Shape; pong?: null }|{ corpo?: "pong"; estado?: null; ack?: null; erro?: null; pong: winbook.v1.Pong.$Shape })
-            );
-        }
+            /** Estado stop */
+            stop?: (number|null);
 
-        /**
-         * Properties of an Estado.
-         * @deprecated Use winbook.v1.Estado.$Properties instead.
-         */
-        interface IEstado extends winbook.v1.Estado.$Properties {
+            /** Estado posicao */
+            posicao?: (winbook.v1.IPosicao|null);
+
+            /** Estado trades */
+            trades?: (winbook.v1.ITrade[]|null);
+
+            /** Estado stats */
+            stats?: (winbook.v1.IStats|null);
+
+            /** Estado sigma */
+            sigma?: (number|null);
+
+            /** Estado ponte */
+            ponte?: (boolean|null);
+
+            /** Estado ponteEstado */
+            ponteEstado?: (string|null);
+
+            /** Estado ativo */
+            ativo?: (boolean|null);
+
+            /** Estado modo */
+            modo?: (string|null);
+
+            /** Estado ponteErro */
+            ponteErro?: (string|null);
+
+            /** Estado agressaoCompra */
+            agressaoCompra?: (number|Long|null);
+
+            /** Estado agressaoVenda */
+            agressaoVenda?: (number|Long|null);
+
+            /** Estado volAgressivoCompra */
+            volAgressivoCompra?: (number|null);
+
+            /** Estado volAgressivoVenda */
+            volAgressivoVenda?: (number|null);
+
+            /** Estado volPorSegundo */
+            volPorSegundo?: (winbook.v1.IVolumeSegundo[]|null);
+
+            /** Estado coleta */
+            coleta?: (winbook.v1.IColeta|null);
+
+            /** Estado arquivo */
+            arquivo?: (winbook.v1.IArquivo|null);
+
+            /** Estado motor */
+            motor?: (winbook.v1.IMotor|null);
+
+            /** Estado microestrutura */
+            microestrutura?: (winbook.v1.IMicroestrutura|null);
+
+            /** Estado erro */
+            erro?: (string|null);
+
+            /** Estado risco */
+            risco?: (winbook.v1.IRisco|null);
+
+            /** Estado semDadoS */
+            semDadoS?: (number|null);
         }
 
         /** Represents an Estado. */
-        class Estado {
+        class Estado implements IEstado {
 
             /**
              * Constructs a new Estado.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Estado.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IEstado);
 
             /** Estado ts. */
-            ts: number;
+            public ts: number;
 
             /** Estado mid. */
-            mid?: (number|null);
+            public mid?: (number|null);
 
             /** Estado bid. */
-            bid?: (number|null);
+            public bid?: (number|null);
 
             /** Estado ask. */
-            ask?: (number|null);
+            public ask?: (number|null);
 
             /** Estado spread. */
-            spread?: (number|null);
+            public spread?: (number|null);
 
             /** Estado ladder. */
-            ladder: winbook.v1.Nivel.$Properties[];
+            public ladder: winbook.v1.INivel[];
 
             /** Estado zonas. */
-            zonas: winbook.v1.Zona.$Properties[];
+            public zonas: winbook.v1.IZona[];
 
             /** Estado pernadas. */
-            pernadas: number;
+            public pernadas: number;
 
             /** Estado pernadaMediana. */
-            pernadaMediana?: (number|null);
+            public pernadaMediana?: (number|null);
 
             /** Estado alvo. */
-            alvo?: (number|null);
+            public alvo?: (number|null);
 
             /** Estado stop. */
-            stop?: (number|null);
+            public stop?: (number|null);
 
             /** Estado posicao. */
-            posicao?: (winbook.v1.Posicao.$Properties|null);
+            public posicao?: (winbook.v1.IPosicao|null);
 
             /** Estado trades. */
-            trades: winbook.v1.Trade.$Properties[];
+            public trades: winbook.v1.ITrade[];
 
             /** Estado stats. */
-            stats?: (winbook.v1.Stats.$Properties|null);
+            public stats?: (winbook.v1.IStats|null);
 
             /** Estado sigma. */
-            sigma?: (number|null);
+            public sigma?: (number|null);
 
             /** Estado ponte. */
-            ponte: boolean;
+            public ponte: boolean;
 
             /** Estado ponteEstado. */
-            ponteEstado: string;
+            public ponteEstado: string;
 
             /** Estado ativo. */
-            ativo: boolean;
+            public ativo: boolean;
 
             /** Estado modo. */
-            modo: string;
+            public modo: string;
 
             /** Estado ponteErro. */
-            ponteErro?: (string|null);
+            public ponteErro?: (string|null);
 
             /** Estado agressaoCompra. */
-            agressaoCompra: (number|Long);
+            public agressaoCompra: (number|Long);
 
             /** Estado agressaoVenda. */
-            agressaoVenda: (number|Long);
+            public agressaoVenda: (number|Long);
 
             /** Estado volAgressivoCompra. */
-            volAgressivoCompra: number;
+            public volAgressivoCompra: number;
 
             /** Estado volAgressivoVenda. */
-            volAgressivoVenda: number;
+            public volAgressivoVenda: number;
 
             /** Estado volPorSegundo. */
-            volPorSegundo: winbook.v1.VolumeSegundo.$Properties[];
+            public volPorSegundo: winbook.v1.IVolumeSegundo[];
 
             /** Estado coleta. */
-            coleta?: (winbook.v1.Coleta.$Properties|null);
+            public coleta?: (winbook.v1.IColeta|null);
 
             /** Estado arquivo. */
-            arquivo?: (winbook.v1.Arquivo.$Properties|null);
+            public arquivo?: (winbook.v1.IArquivo|null);
 
             /** Estado motor. */
-            motor?: (winbook.v1.Motor.$Properties|null);
+            public motor?: (winbook.v1.IMotor|null);
 
             /** Estado microestrutura. */
-            microestrutura?: (winbook.v1.Microestrutura.$Properties|null);
+            public microestrutura?: (winbook.v1.IMicroestrutura|null);
 
             /** Estado erro. */
-            erro?: (string|null);
+            public erro?: (string|null);
 
             /** Estado risco. */
-            risco?: (winbook.v1.Risco.$Properties|null);
+            public risco?: (winbook.v1.IRisco|null);
 
             /** Estado semDadoS. */
-            semDadoS?: (number|null);
+            public semDadoS?: (number|null);
 
             /**
              * Creates a new Estado instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Estado instance
              */
-            static create(properties: winbook.v1.Estado.$Shape): winbook.v1.Estado & winbook.v1.Estado.$Shape;
-            static create(properties?: winbook.v1.Estado.$Properties): winbook.v1.Estado;
+            public static create(properties?: winbook.v1.IEstado): winbook.v1.Estado;
 
             /**
              * Encodes the specified Estado message. Does not implicitly {@link winbook.v1.Estado.verify|verify} messages.
@@ -306,7 +360,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Estado.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IEstado, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Estado message, length delimited. Does not implicitly {@link winbook.v1.Estado.verify|verify} messages.
@@ -314,40 +368,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Estado.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IEstado, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes an Estado message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Estado & winbook.v1.Estado.$Shape} Estado
+             * @returns Estado
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Estado & winbook.v1.Estado.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Estado;
 
             /**
              * Decodes an Estado message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Estado & winbook.v1.Estado.$Shape} Estado
+             * @returns Estado
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Estado & winbook.v1.Estado.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Estado;
 
             /**
              * Verifies an Estado message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates an Estado message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Estado
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Estado;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Estado;
 
             /**
              * Creates a plain object from an Estado message. Also converts values to other types if specified.
@@ -355,166 +409,59 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Estado, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Estado, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Estado to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Estado
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Estado
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Estado {
+        /** Properties of a Nivel. */
+        interface INivel {
 
-            /** Properties of an Estado. */
-            interface $Properties {
+            /** Nivel lado */
+            lado?: (number|null);
 
-                /** Estado ts */
-                ts?: (number|null);
+            /** Nivel preco */
+            preco?: (number|null);
 
-                /** Estado mid */
-                mid?: (number|null);
-
-                /** Estado bid */
-                bid?: (number|null);
-
-                /** Estado ask */
-                ask?: (number|null);
-
-                /** Estado spread */
-                spread?: (number|null);
-
-                /** Estado ladder */
-                ladder?: (winbook.v1.Nivel.$Properties[]|null);
-
-                /** Estado zonas */
-                zonas?: (winbook.v1.Zona.$Properties[]|null);
-
-                /** Estado pernadas */
-                pernadas?: (number|null);
-
-                /** Estado pernadaMediana */
-                pernadaMediana?: (number|null);
-
-                /** Estado alvo */
-                alvo?: (number|null);
-
-                /** Estado stop */
-                stop?: (number|null);
-
-                /** Estado posicao */
-                posicao?: (winbook.v1.Posicao.$Properties|null);
-
-                /** Estado trades */
-                trades?: (winbook.v1.Trade.$Properties[]|null);
-
-                /** Estado stats */
-                stats?: (winbook.v1.Stats.$Properties|null);
-
-                /** Estado sigma */
-                sigma?: (number|null);
-
-                /** Estado ponte */
-                ponte?: (boolean|null);
-
-                /** Estado ponteEstado */
-                ponteEstado?: (string|null);
-
-                /** Estado ativo */
-                ativo?: (boolean|null);
-
-                /** Estado modo */
-                modo?: (string|null);
-
-                /** Estado ponteErro */
-                ponteErro?: (string|null);
-
-                /** Estado agressaoCompra */
-                agressaoCompra?: (number|Long|null);
-
-                /** Estado agressaoVenda */
-                agressaoVenda?: (number|Long|null);
-
-                /** Estado volAgressivoCompra */
-                volAgressivoCompra?: (number|null);
-
-                /** Estado volAgressivoVenda */
-                volAgressivoVenda?: (number|null);
-
-                /** Estado volPorSegundo */
-                volPorSegundo?: (winbook.v1.VolumeSegundo.$Properties[]|null);
-
-                /** Estado coleta */
-                coleta?: (winbook.v1.Coleta.$Properties|null);
-
-                /** Estado arquivo */
-                arquivo?: (winbook.v1.Arquivo.$Properties|null);
-
-                /** Estado motor */
-                motor?: (winbook.v1.Motor.$Properties|null);
-
-                /** Estado microestrutura */
-                microestrutura?: (winbook.v1.Microestrutura.$Properties|null);
-
-                /** Estado erro */
-                erro?: (string|null);
-
-                /** Estado risco */
-                risco?: (winbook.v1.Risco.$Properties|null);
-
-                /** Estado semDadoS */
-                semDadoS?: (number|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of an Estado. */
-            type $Shape = winbook.v1.Estado.$Properties;
-        }
-
-        /**
-         * Properties of a Nivel.
-         * @deprecated Use winbook.v1.Nivel.$Properties instead.
-         */
-        interface INivel extends winbook.v1.Nivel.$Properties {
+            /** Nivel volume */
+            volume?: (number|null);
         }
 
         /** Represents a Nivel. */
-        class Nivel {
+        class Nivel implements INivel {
 
             /**
              * Constructs a new Nivel.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Nivel.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.INivel);
 
             /** Nivel lado. */
-            lado: number;
+            public lado: number;
 
             /** Nivel preco. */
-            preco: number;
+            public preco: number;
 
             /** Nivel volume. */
-            volume: number;
+            public volume: number;
 
             /**
              * Creates a new Nivel instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Nivel instance
              */
-            static create(properties: winbook.v1.Nivel.$Shape): winbook.v1.Nivel & winbook.v1.Nivel.$Shape;
-            static create(properties?: winbook.v1.Nivel.$Properties): winbook.v1.Nivel;
+            public static create(properties?: winbook.v1.INivel): winbook.v1.Nivel;
 
             /**
              * Encodes the specified Nivel message. Does not implicitly {@link winbook.v1.Nivel.verify|verify} messages.
@@ -522,7 +469,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Nivel.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.INivel, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Nivel message, length delimited. Does not implicitly {@link winbook.v1.Nivel.verify|verify} messages.
@@ -530,40 +477,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Nivel.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.INivel, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Nivel message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Nivel & winbook.v1.Nivel.$Shape} Nivel
+             * @returns Nivel
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Nivel & winbook.v1.Nivel.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Nivel;
 
             /**
              * Decodes a Nivel message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Nivel & winbook.v1.Nivel.$Shape} Nivel
+             * @returns Nivel
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Nivel & winbook.v1.Nivel.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Nivel;
 
             /**
              * Verifies a Nivel message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Nivel message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Nivel
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Nivel;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Nivel;
 
             /**
              * Creates a plain object from a Nivel message. Also converts values to other types if specified.
@@ -571,76 +518,53 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Nivel, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Nivel, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Nivel to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Nivel
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Nivel
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Nivel {
+        /** Properties of a Zona. */
+        interface IZona {
 
-            /** Properties of a Nivel. */
-            interface $Properties {
+            /** Zona lo */
+            lo?: (number|null);
 
-                /** Nivel lado */
-                lado?: (number|null);
-
-                /** Nivel preco */
-                preco?: (number|null);
-
-                /** Nivel volume */
-                volume?: (number|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Nivel. */
-            type $Shape = winbook.v1.Nivel.$Properties;
-        }
-
-        /**
-         * Properties of a Zona.
-         * @deprecated Use winbook.v1.Zona.$Properties instead.
-         */
-        interface IZona extends winbook.v1.Zona.$Properties {
+            /** Zona hi */
+            hi?: (number|null);
         }
 
         /** Represents a Zona. */
-        class Zona {
+        class Zona implements IZona {
 
             /**
              * Constructs a new Zona.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Zona.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IZona);
 
             /** Zona lo. */
-            lo: number;
+            public lo: number;
 
             /** Zona hi. */
-            hi: number;
+            public hi: number;
 
             /**
              * Creates a new Zona instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Zona instance
              */
-            static create(properties: winbook.v1.Zona.$Shape): winbook.v1.Zona & winbook.v1.Zona.$Shape;
-            static create(properties?: winbook.v1.Zona.$Properties): winbook.v1.Zona;
+            public static create(properties?: winbook.v1.IZona): winbook.v1.Zona;
 
             /**
              * Encodes the specified Zona message. Does not implicitly {@link winbook.v1.Zona.verify|verify} messages.
@@ -648,7 +572,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Zona.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IZona, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Zona message, length delimited. Does not implicitly {@link winbook.v1.Zona.verify|verify} messages.
@@ -656,40 +580,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Zona.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IZona, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Zona message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Zona & winbook.v1.Zona.$Shape} Zona
+             * @returns Zona
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Zona & winbook.v1.Zona.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Zona;
 
             /**
              * Decodes a Zona message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Zona & winbook.v1.Zona.$Shape} Zona
+             * @returns Zona
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Zona & winbook.v1.Zona.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Zona;
 
             /**
              * Verifies a Zona message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Zona message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Zona
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Zona;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Zona;
 
             /**
              * Creates a plain object from a Zona message. Also converts values to other types if specified.
@@ -697,82 +621,71 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Zona, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Zona, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Zona to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Zona
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Zona
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Zona {
+        /** Properties of a Posicao. */
+        interface IPosicao {
 
-            /** Properties of a Zona. */
-            interface $Properties {
+            /** Posicao direcao */
+            direcao?: (number|null);
 
-                /** Zona lo */
-                lo?: (number|null);
+            /** Posicao entrada */
+            entrada?: (number|null);
 
-                /** Zona hi */
-                hi?: (number|null);
+            /** Posicao alvo */
+            alvo?: (number|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
+            /** Posicao stop */
+            stop?: (number|null);
 
-            /** Shape of a Zona. */
-            type $Shape = winbook.v1.Zona.$Properties;
-        }
-
-        /**
-         * Properties of a Posicao.
-         * @deprecated Use winbook.v1.Posicao.$Properties instead.
-         */
-        interface IPosicao extends winbook.v1.Posicao.$Properties {
+            /** Posicao abre */
+            abre?: (number|Long|null);
         }
 
         /** Represents a Posicao. */
-        class Posicao {
+        class Posicao implements IPosicao {
 
             /**
              * Constructs a new Posicao.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Posicao.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IPosicao);
 
             /** Posicao direcao. */
-            direcao: number;
+            public direcao: number;
 
             /** Posicao entrada. */
-            entrada: number;
+            public entrada: number;
 
             /** Posicao alvo. */
-            alvo: number;
+            public alvo: number;
 
             /** Posicao stop. */
-            stop: number;
+            public stop: number;
 
             /** Posicao abre. */
-            abre: (number|Long);
+            public abre: (number|Long);
 
             /**
              * Creates a new Posicao instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Posicao instance
              */
-            static create(properties: winbook.v1.Posicao.$Shape): winbook.v1.Posicao & winbook.v1.Posicao.$Shape;
-            static create(properties?: winbook.v1.Posicao.$Properties): winbook.v1.Posicao;
+            public static create(properties?: winbook.v1.IPosicao): winbook.v1.Posicao;
 
             /**
              * Encodes the specified Posicao message. Does not implicitly {@link winbook.v1.Posicao.verify|verify} messages.
@@ -780,7 +693,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Posicao.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IPosicao, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Posicao message, length delimited. Does not implicitly {@link winbook.v1.Posicao.verify|verify} messages.
@@ -788,40 +701,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Posicao.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IPosicao, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Posicao message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Posicao & winbook.v1.Posicao.$Shape} Posicao
+             * @returns Posicao
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Posicao & winbook.v1.Posicao.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Posicao;
 
             /**
              * Decodes a Posicao message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Posicao & winbook.v1.Posicao.$Shape} Posicao
+             * @returns Posicao
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Posicao & winbook.v1.Posicao.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Posicao;
 
             /**
              * Verifies a Posicao message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Posicao message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Posicao
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Posicao;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Posicao;
 
             /**
              * Creates a plain object from a Posicao message. Also converts values to other types if specified.
@@ -829,103 +742,95 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Posicao, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Posicao, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Posicao to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Posicao
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Posicao
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Posicao {
+        /** Properties of a Trade. */
+        interface ITrade {
 
-            /** Properties of a Posicao. */
-            interface $Properties {
+            /** Trade entrada */
+            entrada?: (number|null);
 
-                /** Posicao direcao */
-                direcao?: (number|null);
+            /** Trade saida */
+            saida?: (number|null);
 
-                /** Posicao entrada */
-                entrada?: (number|null);
+            /** Trade direcao */
+            direcao?: (number|null);
 
-                /** Posicao alvo */
-                alvo?: (number|null);
+            /** Trade bruto */
+            bruto?: (number|null);
 
-                /** Posicao stop */
-                stop?: (number|null);
+            /** Trade pnl */
+            pnl?: (number|null);
 
-                /** Posicao abre */
-                abre?: (number|Long|null);
+            /** Trade motivo */
+            motivo?: (string|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
+            /** Trade abre */
+            abre?: (number|Long|null);
 
-            /** Shape of a Posicao. */
-            type $Shape = winbook.v1.Posicao.$Properties;
-        }
+            /** Trade fecha */
+            fecha?: (number|Long|null);
 
-        /**
-         * Properties of a Trade.
-         * @deprecated Use winbook.v1.Trade.$Properties instead.
-         */
-        interface ITrade extends winbook.v1.Trade.$Properties {
+            /** Trade dur */
+            dur?: (number|null);
         }
 
         /** Represents a Trade. */
-        class Trade {
+        class Trade implements ITrade {
 
             /**
              * Constructs a new Trade.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Trade.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.ITrade);
 
             /** Trade entrada. */
-            entrada: number;
+            public entrada: number;
 
             /** Trade saida. */
-            saida: number;
+            public saida: number;
 
             /** Trade direcao. */
-            direcao: number;
+            public direcao: number;
 
             /** Trade bruto. */
-            bruto: number;
+            public bruto: number;
 
             /** Trade pnl. */
-            pnl: number;
+            public pnl: number;
 
             /** Trade motivo. */
-            motivo: string;
+            public motivo: string;
 
             /** Trade abre. */
-            abre: (number|Long);
+            public abre: (number|Long);
 
             /** Trade fecha. */
-            fecha: (number|Long);
+            public fecha: (number|Long);
 
             /** Trade dur. */
-            dur: number;
+            public dur: number;
 
             /**
              * Creates a new Trade instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Trade instance
              */
-            static create(properties: winbook.v1.Trade.$Shape): winbook.v1.Trade & winbook.v1.Trade.$Shape;
-            static create(properties?: winbook.v1.Trade.$Properties): winbook.v1.Trade;
+            public static create(properties?: winbook.v1.ITrade): winbook.v1.Trade;
 
             /**
              * Encodes the specified Trade message. Does not implicitly {@link winbook.v1.Trade.verify|verify} messages.
@@ -933,7 +838,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Trade.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.ITrade, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Trade message, length delimited. Does not implicitly {@link winbook.v1.Trade.verify|verify} messages.
@@ -941,40 +846,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Trade.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.ITrade, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Trade message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Trade & winbook.v1.Trade.$Shape} Trade
+             * @returns Trade
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Trade & winbook.v1.Trade.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Trade;
 
             /**
              * Decodes a Trade message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Trade & winbook.v1.Trade.$Shape} Trade
+             * @returns Trade
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Trade & winbook.v1.Trade.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Trade;
 
             /**
              * Verifies a Trade message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Trade message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Trade
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Trade;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Trade;
 
             /**
              * Creates a plain object from a Trade message. Also converts values to other types if specified.
@@ -982,100 +887,65 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Trade, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Trade, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Trade to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Trade
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Trade
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Trade {
+        /** Properties of a Stats. */
+        interface IStats {
 
-            /** Properties of a Trade. */
-            interface $Properties {
+            /** Stats n */
+            n?: (number|null);
 
-                /** Trade entrada */
-                entrada?: (number|null);
+            /** Stats total */
+            total?: (number|null);
 
-                /** Trade saida */
-                saida?: (number|null);
+            /** Stats mediana */
+            mediana?: (number|null);
 
-                /** Trade direcao */
-                direcao?: (number|null);
-
-                /** Trade bruto */
-                bruto?: (number|null);
-
-                /** Trade pnl */
-                pnl?: (number|null);
-
-                /** Trade motivo */
-                motivo?: (string|null);
-
-                /** Trade abre */
-                abre?: (number|Long|null);
-
-                /** Trade fecha */
-                fecha?: (number|Long|null);
-
-                /** Trade dur */
-                dur?: (number|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Trade. */
-            type $Shape = winbook.v1.Trade.$Properties;
-        }
-
-        /**
-         * Properties of a Stats.
-         * @deprecated Use winbook.v1.Stats.$Properties instead.
-         */
-        interface IStats extends winbook.v1.Stats.$Properties {
+            /** Stats acerto */
+            acerto?: (number|null);
         }
 
         /** Represents a Stats. */
-        class Stats {
+        class Stats implements IStats {
 
             /**
              * Constructs a new Stats.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Stats.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IStats);
 
             /** Stats n. */
-            n: number;
+            public n: number;
 
             /** Stats total. */
-            total: number;
+            public total: number;
 
             /** Stats mediana. */
-            mediana?: (number|null);
+            public mediana?: (number|null);
 
             /** Stats acerto. */
-            acerto?: (number|null);
+            public acerto?: (number|null);
 
             /**
              * Creates a new Stats instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Stats instance
              */
-            static create(properties: winbook.v1.Stats.$Shape): winbook.v1.Stats & winbook.v1.Stats.$Shape;
-            static create(properties?: winbook.v1.Stats.$Properties): winbook.v1.Stats;
+            public static create(properties?: winbook.v1.IStats): winbook.v1.Stats;
 
             /**
              * Encodes the specified Stats message. Does not implicitly {@link winbook.v1.Stats.verify|verify} messages.
@@ -1083,7 +953,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Stats.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IStats, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Stats message, length delimited. Does not implicitly {@link winbook.v1.Stats.verify|verify} messages.
@@ -1091,40 +961,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Stats.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IStats, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Stats message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Stats & winbook.v1.Stats.$Shape} Stats
+             * @returns Stats
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Stats & winbook.v1.Stats.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Stats;
 
             /**
              * Decodes a Stats message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Stats & winbook.v1.Stats.$Shape} Stats
+             * @returns Stats
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Stats & winbook.v1.Stats.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Stats;
 
             /**
              * Verifies a Stats message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Stats message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Stats
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Stats;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Stats;
 
             /**
              * Creates a plain object from a Stats message. Also converts values to other types if specified.
@@ -1132,82 +1002,59 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Stats, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Stats, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Stats to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Stats
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Stats
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Stats {
+        /** Properties of a VolumeSegundo. */
+        interface IVolumeSegundo {
 
-            /** Properties of a Stats. */
-            interface $Properties {
+            /** VolumeSegundo epochS */
+            epochS?: (number|Long|null);
 
-                /** Stats n */
-                n?: (number|null);
+            /** VolumeSegundo compraDecimos */
+            compraDecimos?: (number|null);
 
-                /** Stats total */
-                total?: (number|null);
-
-                /** Stats mediana */
-                mediana?: (number|null);
-
-                /** Stats acerto */
-                acerto?: (number|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Stats. */
-            type $Shape = winbook.v1.Stats.$Properties;
-        }
-
-        /**
-         * Properties of a VolumeSegundo.
-         * @deprecated Use winbook.v1.VolumeSegundo.$Properties instead.
-         */
-        interface IVolumeSegundo extends winbook.v1.VolumeSegundo.$Properties {
+            /** VolumeSegundo vendaDecimos */
+            vendaDecimos?: (number|null);
         }
 
         /** Represents a VolumeSegundo. */
-        class VolumeSegundo {
+        class VolumeSegundo implements IVolumeSegundo {
 
             /**
              * Constructs a new VolumeSegundo.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.VolumeSegundo.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IVolumeSegundo);
 
             /** VolumeSegundo epochS. */
-            epochS: (number|Long);
+            public epochS: (number|Long);
 
             /** VolumeSegundo compraDecimos. */
-            compraDecimos: number;
+            public compraDecimos: number;
 
             /** VolumeSegundo vendaDecimos. */
-            vendaDecimos: number;
+            public vendaDecimos: number;
 
             /**
              * Creates a new VolumeSegundo instance using the specified properties.
              * @param [properties] Properties to set
              * @returns VolumeSegundo instance
              */
-            static create(properties: winbook.v1.VolumeSegundo.$Shape): winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape;
-            static create(properties?: winbook.v1.VolumeSegundo.$Properties): winbook.v1.VolumeSegundo;
+            public static create(properties?: winbook.v1.IVolumeSegundo): winbook.v1.VolumeSegundo;
 
             /**
              * Encodes the specified VolumeSegundo message. Does not implicitly {@link winbook.v1.VolumeSegundo.verify|verify} messages.
@@ -1215,7 +1062,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.VolumeSegundo.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IVolumeSegundo, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified VolumeSegundo message, length delimited. Does not implicitly {@link winbook.v1.VolumeSegundo.verify|verify} messages.
@@ -1223,40 +1070,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.VolumeSegundo.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IVolumeSegundo, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a VolumeSegundo message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape} VolumeSegundo
+             * @returns VolumeSegundo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.VolumeSegundo;
 
             /**
              * Decodes a VolumeSegundo message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape} VolumeSegundo
+             * @returns VolumeSegundo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.VolumeSegundo & winbook.v1.VolumeSegundo.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.VolumeSegundo;
 
             /**
              * Verifies a VolumeSegundo message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a VolumeSegundo message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns VolumeSegundo
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.VolumeSegundo;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.VolumeSegundo;
 
             /**
              * Creates a plain object from a VolumeSegundo message. Also converts values to other types if specified.
@@ -1264,115 +1111,149 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.VolumeSegundo, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.VolumeSegundo, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this VolumeSegundo to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for VolumeSegundo
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for VolumeSegundo
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace VolumeSegundo {
+        /** Properties of a Coleta. */
+        interface IColeta {
 
-            /** Properties of a VolumeSegundo. */
-            interface $Properties {
+            /** Coleta rttP50Ms */
+            rttP50Ms?: (number|null);
 
-                /** VolumeSegundo epochS */
-                epochS?: (number|Long|null);
+            /** Coleta rttP95Ms */
+            rttP95Ms?: (number|null);
 
-                /** VolumeSegundo compraDecimos */
-                compraDecimos?: (number|null);
+            /** Coleta rttP99Ms */
+            rttP99Ms?: (number|null);
 
-                /** VolumeSegundo vendaDecimos */
-                vendaDecimos?: (number|null);
+            /** Coleta ticks */
+            ticks?: (number|Long|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
+            /** Coleta snapshots */
+            snapshots?: (number|Long|null);
 
-            /** Shape of a VolumeSegundo. */
-            type $Shape = winbook.v1.VolumeSegundo.$Properties;
-        }
+            /** Coleta cobertura */
+            cobertura?: (number|null);
 
-        /**
-         * Properties of a Coleta.
-         * @deprecated Use winbook.v1.Coleta.$Properties instead.
-         */
-        interface IColeta extends winbook.v1.Coleta.$Properties {
+            /** Coleta lacunas */
+            lacunas?: (number|null);
+
+            /** Coleta lacunasS */
+            lacunasS?: (number|null);
+
+            /** Coleta tickOk */
+            tickOk?: (boolean|null);
+
+            /** Coleta bookOk */
+            bookOk?: (boolean|null);
+
+            /** Coleta nTick */
+            nTick?: (number|Long|null);
+
+            /** Coleta nSnap */
+            nSnap?: (number|Long|null);
+
+            /** Coleta idadeTickS */
+            idadeTickS?: (number|null);
+
+            /** Coleta idadeBookS */
+            idadeBookS?: (number|null);
+
+            /** Coleta reconexoes */
+            reconexoes?: (number|Long|null);
+
+            /** Coleta latMed */
+            latMed?: (number|null);
+
+            /** Coleta latP95 */
+            latP95?: (number|null);
+
+            /** Coleta uptime */
+            uptime?: (number|null);
         }
 
         /** Represents a Coleta. */
-        class Coleta {
+        class Coleta implements IColeta {
 
             /**
              * Constructs a new Coleta.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Coleta.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IColeta);
 
             /** Coleta rttP50Ms. */
-            rttP50Ms?: (number|null);
+            public rttP50Ms?: (number|null);
 
             /** Coleta rttP95Ms. */
-            rttP95Ms?: (number|null);
+            public rttP95Ms?: (number|null);
 
             /** Coleta rttP99Ms. */
-            rttP99Ms?: (number|null);
+            public rttP99Ms?: (number|null);
 
             /** Coleta ticks. */
-            ticks: (number|Long);
+            public ticks: (number|Long);
 
             /** Coleta snapshots. */
-            snapshots: (number|Long);
+            public snapshots: (number|Long);
 
             /** Coleta cobertura. */
-            cobertura?: (number|null);
+            public cobertura?: (number|null);
 
             /** Coleta lacunas. */
-            lacunas?: (number|null);
+            public lacunas?: (number|null);
 
             /** Coleta lacunasS. */
-            lacunasS?: (number|null);
+            public lacunasS?: (number|null);
 
             /** Coleta tickOk. */
-            tickOk?: (boolean|null);
+            public tickOk?: (boolean|null);
 
             /** Coleta bookOk. */
-            bookOk?: (boolean|null);
+            public bookOk?: (boolean|null);
 
             /** Coleta nTick. */
-            nTick?: (number|Long|null);
+            public nTick?: (number|Long|null);
 
             /** Coleta nSnap. */
-            nSnap?: (number|Long|null);
+            public nSnap?: (number|Long|null);
 
             /** Coleta idadeTickS. */
-            idadeTickS?: (number|null);
+            public idadeTickS?: (number|null);
 
             /** Coleta idadeBookS. */
-            idadeBookS?: (number|null);
+            public idadeBookS?: (number|null);
 
             /** Coleta reconexoes. */
-            reconexoes?: (number|Long|null);
+            public reconexoes?: (number|Long|null);
+
+            /** Coleta latMed. */
+            public latMed?: (number|null);
+
+            /** Coleta latP95. */
+            public latP95?: (number|null);
+
+            /** Coleta uptime. */
+            public uptime?: (number|null);
 
             /**
              * Creates a new Coleta instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Coleta instance
              */
-            static create(properties: winbook.v1.Coleta.$Shape): winbook.v1.Coleta & winbook.v1.Coleta.$Shape;
-            static create(properties?: winbook.v1.Coleta.$Properties): winbook.v1.Coleta;
+            public static create(properties?: winbook.v1.IColeta): winbook.v1.Coleta;
 
             /**
              * Encodes the specified Coleta message. Does not implicitly {@link winbook.v1.Coleta.verify|verify} messages.
@@ -1380,7 +1261,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Coleta.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IColeta, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Coleta message, length delimited. Does not implicitly {@link winbook.v1.Coleta.verify|verify} messages.
@@ -1388,40 +1269,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Coleta.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IColeta, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Coleta message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Coleta & winbook.v1.Coleta.$Shape} Coleta
+             * @returns Coleta
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Coleta & winbook.v1.Coleta.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Coleta;
 
             /**
              * Decodes a Coleta message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Coleta & winbook.v1.Coleta.$Shape} Coleta
+             * @returns Coleta
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Coleta & winbook.v1.Coleta.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Coleta;
 
             /**
              * Verifies a Coleta message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Coleta message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Coleta
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Coleta;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Coleta;
 
             /**
              * Creates a plain object from a Coleta message. Also converts values to other types if specified.
@@ -1429,115 +1310,95 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Coleta, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Coleta, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Coleta to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Coleta
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Coleta
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Coleta {
+        /** Properties of an Arquivo. */
+        interface IArquivo {
 
-            /** Properties of a Coleta. */
-            interface $Properties {
+            /** Arquivo linhas */
+            linhas?: (number|Long|null);
 
-                /** Coleta rttP50Ms */
-                rttP50Ms?: (number|null);
+            /** Arquivo mb */
+            mb?: (number|null);
 
-                /** Coleta rttP95Ms */
-                rttP95Ms?: (number|null);
+            /** Arquivo caminho */
+            caminho?: (string|null);
 
-                /** Coleta rttP99Ms */
-                rttP99Ms?: (number|null);
+            /** Arquivo buffer */
+            buffer?: (number|Long|null);
 
-                /** Coleta ticks */
-                ticks?: (number|Long|null);
+            /** Arquivo decisoes */
+            decisoes?: (number|Long|null);
 
-                /** Coleta snapshots */
-                snapshots?: (number|Long|null);
+            /** Arquivo descartados */
+            descartados?: (number|Long|null);
 
-                /** Coleta cobertura */
-                cobertura?: (number|null);
+            /** Arquivo conectado */
+            conectado?: (boolean|null);
 
-                /** Coleta lacunas */
-                lacunas?: (number|null);
+            /** Arquivo erro */
+            erro?: (string|null);
 
-                /** Coleta lacunasS */
-                lacunasS?: (number|null);
-
-                /** Coleta tickOk */
-                tickOk?: (boolean|null);
-
-                /** Coleta bookOk */
-                bookOk?: (boolean|null);
-
-                /** Coleta nTick */
-                nTick?: (number|Long|null);
-
-                /** Coleta nSnap */
-                nSnap?: (number|Long|null);
-
-                /** Coleta idadeTickS */
-                idadeTickS?: (number|null);
-
-                /** Coleta idadeBookS */
-                idadeBookS?: (number|null);
-
-                /** Coleta reconexoes */
-                reconexoes?: (number|Long|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Coleta. */
-            type $Shape = winbook.v1.Coleta.$Properties;
-        }
-
-        /**
-         * Properties of an Arquivo.
-         * @deprecated Use winbook.v1.Arquivo.$Properties instead.
-         */
-        interface IArquivo extends winbook.v1.Arquivo.$Properties {
+            /** Arquivo gravados */
+            gravados?: ({ [k: string]: (number|Long) }|null);
         }
 
         /** Represents an Arquivo. */
-        class Arquivo {
+        class Arquivo implements IArquivo {
 
             /**
              * Constructs a new Arquivo.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Arquivo.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IArquivo);
 
             /** Arquivo linhas. */
-            linhas?: (number|Long|null);
+            public linhas?: (number|Long|null);
 
             /** Arquivo mb. */
-            mb?: (number|null);
+            public mb?: (number|null);
 
             /** Arquivo caminho. */
-            caminho?: (string|null);
+            public caminho?: (string|null);
+
+            /** Arquivo buffer. */
+            public buffer?: (number|Long|null);
+
+            /** Arquivo decisoes. */
+            public decisoes?: (number|Long|null);
+
+            /** Arquivo descartados. */
+            public descartados?: (number|Long|null);
+
+            /** Arquivo conectado. */
+            public conectado?: (boolean|null);
+
+            /** Arquivo erro. */
+            public erro?: (string|null);
+
+            /** Arquivo gravados. */
+            public gravados: { [k: string]: (number|Long) };
 
             /**
              * Creates a new Arquivo instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Arquivo instance
              */
-            static create(properties: winbook.v1.Arquivo.$Shape): winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape;
-            static create(properties?: winbook.v1.Arquivo.$Properties): winbook.v1.Arquivo;
+            public static create(properties?: winbook.v1.IArquivo): winbook.v1.Arquivo;
 
             /**
              * Encodes the specified Arquivo message. Does not implicitly {@link winbook.v1.Arquivo.verify|verify} messages.
@@ -1545,7 +1406,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Arquivo.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IArquivo, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Arquivo message, length delimited. Does not implicitly {@link winbook.v1.Arquivo.verify|verify} messages.
@@ -1553,40 +1414,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Arquivo.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IArquivo, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes an Arquivo message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape} Arquivo
+             * @returns Arquivo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Arquivo;
 
             /**
              * Decodes an Arquivo message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape} Arquivo
+             * @returns Arquivo
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Arquivo & winbook.v1.Arquivo.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Arquivo;
 
             /**
              * Verifies an Arquivo message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates an Arquivo message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Arquivo
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Arquivo;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Arquivo;
 
             /**
              * Creates a plain object from an Arquivo message. Also converts values to other types if specified.
@@ -1594,88 +1455,77 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Arquivo, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Arquivo, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Arquivo to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Arquivo
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Arquivo
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Arquivo {
+        /** Properties of a Motor. */
+        interface IMotor {
 
-            /** Properties of an Arquivo. */
-            interface $Properties {
+            /** Motor cicloMs */
+            cicloMs?: (number|null);
 
-                /** Arquivo linhas */
-                linhas?: (number|Long|null);
+            /** Motor ciclos */
+            ciclos?: (number|Long|null);
 
-                /** Arquivo mb */
-                mb?: (number|null);
+            /** Motor cicloP50 */
+            cicloP50?: (number|null);
 
-                /** Arquivo caminho */
-                caminho?: (string|null);
+            /** Motor cicloP95 */
+            cicloP95?: (number|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
+            /** Motor cicloP99 */
+            cicloP99?: (number|null);
 
-            /** Shape of an Arquivo. */
-            type $Shape = winbook.v1.Arquivo.$Properties;
-        }
-
-        /**
-         * Properties of a Motor.
-         * @deprecated Use winbook.v1.Motor.$Properties instead.
-         */
-        interface IMotor extends winbook.v1.Motor.$Properties {
+            /** Motor watchdog */
+            watchdog?: (winbook.v1.IWatchdog|null);
         }
 
         /** Represents a Motor. */
-        class Motor {
+        class Motor implements IMotor {
 
             /**
              * Constructs a new Motor.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Motor.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IMotor);
 
             /** Motor cicloMs. */
-            cicloMs: number;
+            public cicloMs: number;
 
             /** Motor ciclos. */
-            ciclos: (number|Long);
+            public ciclos: (number|Long);
 
             /** Motor cicloP50. */
-            cicloP50?: (number|null);
+            public cicloP50?: (number|null);
 
             /** Motor cicloP95. */
-            cicloP95?: (number|null);
+            public cicloP95?: (number|null);
 
             /** Motor cicloP99. */
-            cicloP99?: (number|null);
+            public cicloP99?: (number|null);
 
             /** Motor watchdog. */
-            watchdog?: (winbook.v1.Watchdog.$Properties|null);
+            public watchdog?: (winbook.v1.IWatchdog|null);
 
             /**
              * Creates a new Motor instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Motor instance
              */
-            static create(properties: winbook.v1.Motor.$Shape): winbook.v1.Motor & winbook.v1.Motor.$Shape;
-            static create(properties?: winbook.v1.Motor.$Properties): winbook.v1.Motor;
+            public static create(properties?: winbook.v1.IMotor): winbook.v1.Motor;
 
             /**
              * Encodes the specified Motor message. Does not implicitly {@link winbook.v1.Motor.verify|verify} messages.
@@ -1683,7 +1533,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Motor.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IMotor, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Motor message, length delimited. Does not implicitly {@link winbook.v1.Motor.verify|verify} messages.
@@ -1691,40 +1541,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Motor.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IMotor, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Motor message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Motor & winbook.v1.Motor.$Shape} Motor
+             * @returns Motor
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Motor & winbook.v1.Motor.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Motor;
 
             /**
              * Decodes a Motor message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Motor & winbook.v1.Motor.$Shape} Motor
+             * @returns Motor
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Motor & winbook.v1.Motor.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Motor;
 
             /**
              * Verifies a Motor message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Motor message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Motor
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Motor;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Motor;
 
             /**
              * Creates a plain object from a Motor message. Also converts values to other types if specified.
@@ -1732,88 +1582,59 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Motor, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Motor, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Motor to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Motor
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Motor
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Motor {
+        /** Properties of a Watchdog. */
+        interface IWatchdog {
 
-            /** Properties of a Motor. */
-            interface $Properties {
+            /** Watchdog ok */
+            ok?: (boolean|null);
 
-                /** Motor cicloMs */
-                cicloMs?: (number|null);
+            /** Watchdog motivo */
+            motivo?: (string|null);
 
-                /** Motor ciclos */
-                ciclos?: (number|Long|null);
-
-                /** Motor cicloP50 */
-                cicloP50?: (number|null);
-
-                /** Motor cicloP95 */
-                cicloP95?: (number|null);
-
-                /** Motor cicloP99 */
-                cicloP99?: (number|null);
-
-                /** Motor watchdog */
-                watchdog?: (winbook.v1.Watchdog.$Properties|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Motor. */
-            type $Shape = winbook.v1.Motor.$Properties;
-        }
-
-        /**
-         * Properties of a Watchdog.
-         * @deprecated Use winbook.v1.Watchdog.$Properties instead.
-         */
-        interface IWatchdog extends winbook.v1.Watchdog.$Properties {
+            /** Watchdog ultimoS */
+            ultimoS?: (number|null);
         }
 
         /** Represents a Watchdog. */
-        class Watchdog {
+        class Watchdog implements IWatchdog {
 
             /**
              * Constructs a new Watchdog.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Watchdog.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IWatchdog);
 
             /** Watchdog ok. */
-            ok: boolean;
+            public ok: boolean;
 
             /** Watchdog motivo. */
-            motivo?: (string|null);
+            public motivo?: (string|null);
 
             /** Watchdog ultimoS. */
-            ultimoS?: (number|null);
+            public ultimoS?: (number|null);
 
             /**
              * Creates a new Watchdog instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Watchdog instance
              */
-            static create(properties: winbook.v1.Watchdog.$Shape): winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape;
-            static create(properties?: winbook.v1.Watchdog.$Properties): winbook.v1.Watchdog;
+            public static create(properties?: winbook.v1.IWatchdog): winbook.v1.Watchdog;
 
             /**
              * Encodes the specified Watchdog message. Does not implicitly {@link winbook.v1.Watchdog.verify|verify} messages.
@@ -1821,7 +1642,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Watchdog.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IWatchdog, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Watchdog message, length delimited. Does not implicitly {@link winbook.v1.Watchdog.verify|verify} messages.
@@ -1829,40 +1650,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Watchdog.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IWatchdog, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Watchdog message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape} Watchdog
+             * @returns Watchdog
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Watchdog;
 
             /**
              * Decodes a Watchdog message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape} Watchdog
+             * @returns Watchdog
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Watchdog & winbook.v1.Watchdog.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Watchdog;
 
             /**
              * Verifies a Watchdog message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Watchdog message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Watchdog
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Watchdog;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Watchdog;
 
             /**
              * Creates a plain object from a Watchdog message. Also converts values to other types if specified.
@@ -1870,97 +1691,95 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Watchdog, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Watchdog, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Watchdog to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Watchdog
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Watchdog
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Watchdog {
+        /** Properties of a Microestrutura. */
+        interface IMicroestrutura {
 
-            /** Properties of a Watchdog. */
-            interface $Properties {
+            /** Microestrutura poc */
+            poc?: (number|null);
 
-                /** Watchdog ok */
-                ok?: (boolean|null);
+            /** Microestrutura vah */
+            vah?: (number|null);
 
-                /** Watchdog motivo */
-                motivo?: (string|null);
+            /** Microestrutura val */
+            val?: (number|null);
 
-                /** Watchdog ultimoS */
-                ultimoS?: (number|null);
+            /** Microestrutura delta */
+            delta?: (number|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
+            /** Microestrutura microprice */
+            microprice?: (number|null);
 
-            /** Shape of a Watchdog. */
-            type $Shape = winbook.v1.Watchdog.$Properties;
-        }
+            /** Microestrutura bookSkew */
+            bookSkew?: (number|null);
 
-        /**
-         * Properties of a Microestrutura.
-         * @deprecated Use winbook.v1.Microestrutura.$Properties instead.
-         */
-        interface IMicroestrutura extends winbook.v1.Microestrutura.$Properties {
+            /** Microestrutura ofi */
+            ofi?: (number|null);
+
+            /** Microestrutura absorcao */
+            absorcao?: (string|null);
+
+            /** Microestrutura exaustao */
+            exaustao?: (string|null);
         }
 
         /** Represents a Microestrutura. */
-        class Microestrutura {
+        class Microestrutura implements IMicroestrutura {
 
             /**
              * Constructs a new Microestrutura.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Microestrutura.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IMicroestrutura);
 
             /** Microestrutura poc. */
-            poc?: (number|null);
+            public poc?: (number|null);
 
             /** Microestrutura vah. */
-            vah?: (number|null);
+            public vah?: (number|null);
 
             /** Microestrutura val. */
-            val?: (number|null);
+            public val?: (number|null);
 
             /** Microestrutura delta. */
-            delta?: (number|null);
+            public delta?: (number|null);
 
             /** Microestrutura microprice. */
-            microprice?: (number|null);
+            public microprice?: (number|null);
 
             /** Microestrutura bookSkew. */
-            bookSkew?: (number|null);
+            public bookSkew?: (number|null);
 
             /** Microestrutura ofi. */
-            ofi?: (number|null);
+            public ofi?: (number|null);
 
             /** Microestrutura absorcao. */
-            absorcao?: (string|null);
+            public absorcao?: (string|null);
 
             /** Microestrutura exaustao. */
-            exaustao?: (string|null);
+            public exaustao?: (string|null);
 
             /**
              * Creates a new Microestrutura instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Microestrutura instance
              */
-            static create(properties: winbook.v1.Microestrutura.$Shape): winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape;
-            static create(properties?: winbook.v1.Microestrutura.$Properties): winbook.v1.Microestrutura;
+            public static create(properties?: winbook.v1.IMicroestrutura): winbook.v1.Microestrutura;
 
             /**
              * Encodes the specified Microestrutura message. Does not implicitly {@link winbook.v1.Microestrutura.verify|verify} messages.
@@ -1968,7 +1787,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Microestrutura.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IMicroestrutura, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Microestrutura message, length delimited. Does not implicitly {@link winbook.v1.Microestrutura.verify|verify} messages.
@@ -1976,40 +1795,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Microestrutura.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IMicroestrutura, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Microestrutura message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape} Microestrutura
+             * @returns Microestrutura
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Microestrutura;
 
             /**
              * Decodes a Microestrutura message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape} Microestrutura
+             * @returns Microestrutura
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Microestrutura & winbook.v1.Microestrutura.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Microestrutura;
 
             /**
              * Verifies a Microestrutura message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Microestrutura message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Microestrutura
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Microestrutura;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Microestrutura;
 
             /**
              * Creates a plain object from a Microestrutura message. Also converts values to other types if specified.
@@ -2017,94 +1836,53 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Microestrutura, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Microestrutura, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Microestrutura to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Microestrutura
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Microestrutura
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Microestrutura {
+        /** Properties of a Risco. */
+        interface IRisco {
 
-            /** Properties of a Microestrutura. */
-            interface $Properties {
+            /** Risco permitido */
+            permitido?: (boolean|null);
 
-                /** Microestrutura poc */
-                poc?: (number|null);
-
-                /** Microestrutura vah */
-                vah?: (number|null);
-
-                /** Microestrutura val */
-                val?: (number|null);
-
-                /** Microestrutura delta */
-                delta?: (number|null);
-
-                /** Microestrutura microprice */
-                microprice?: (number|null);
-
-                /** Microestrutura bookSkew */
-                bookSkew?: (number|null);
-
-                /** Microestrutura ofi */
-                ofi?: (number|null);
-
-                /** Microestrutura absorcao */
-                absorcao?: (string|null);
-
-                /** Microestrutura exaustao */
-                exaustao?: (string|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Microestrutura. */
-            type $Shape = winbook.v1.Microestrutura.$Properties;
-        }
-
-        /**
-         * Properties of a Risco.
-         * @deprecated Use winbook.v1.Risco.$Properties instead.
-         */
-        interface IRisco extends winbook.v1.Risco.$Properties {
+            /** Risco motivo */
+            motivo?: (string|null);
         }
 
         /** Represents a Risco. */
-        class Risco {
+        class Risco implements IRisco {
 
             /**
              * Constructs a new Risco.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Risco.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IRisco);
 
             /** Risco permitido. */
-            permitido: boolean;
+            public permitido: boolean;
 
             /** Risco motivo. */
-            motivo?: (string|null);
+            public motivo?: (string|null);
 
             /**
              * Creates a new Risco instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Risco instance
              */
-            static create(properties: winbook.v1.Risco.$Shape): winbook.v1.Risco & winbook.v1.Risco.$Shape;
-            static create(properties?: winbook.v1.Risco.$Properties): winbook.v1.Risco;
+            public static create(properties?: winbook.v1.IRisco): winbook.v1.Risco;
 
             /**
              * Encodes the specified Risco message. Does not implicitly {@link winbook.v1.Risco.verify|verify} messages.
@@ -2112,7 +1890,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Risco.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IRisco, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Risco message, length delimited. Does not implicitly {@link winbook.v1.Risco.verify|verify} messages.
@@ -2120,40 +1898,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Risco.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IRisco, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Risco message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Risco & winbook.v1.Risco.$Shape} Risco
+             * @returns Risco
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Risco & winbook.v1.Risco.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Risco;
 
             /**
              * Decodes a Risco message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Risco & winbook.v1.Risco.$Shape} Risco
+             * @returns Risco
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Risco & winbook.v1.Risco.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Risco;
 
             /**
              * Verifies a Risco message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Risco message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Risco
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Risco;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Risco;
 
             /**
              * Creates a plain object from a Risco message. Also converts values to other types if specified.
@@ -2161,79 +1939,65 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Risco, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Risco, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Risco to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Risco
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Risco
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Risco {
+        /** Properties of an Ack. */
+        interface IAck {
 
-            /** Properties of a Risco. */
-            interface $Properties {
+            /** Ack cmd */
+            cmd?: (string|null);
 
-                /** Risco permitido */
-                permitido?: (boolean|null);
+            /** Ack ok */
+            ok?: (boolean|null);
 
-                /** Risco motivo */
-                motivo?: (string|null);
+            /** Ack msg */
+            msg?: (string|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Risco. */
-            type $Shape = winbook.v1.Risco.$Properties;
-        }
-
-        /**
-         * Properties of an Ack.
-         * @deprecated Use winbook.v1.Ack.$Properties instead.
-         */
-        interface IAck extends winbook.v1.Ack.$Properties {
+            /** Ack modo */
+            modo?: (string|null);
         }
 
         /** Represents an Ack. */
-        class Ack {
+        class Ack implements IAck {
 
             /**
              * Constructs a new Ack.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Ack.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IAck);
 
             /** Ack cmd. */
-            cmd: string;
+            public cmd: string;
 
             /** Ack ok. */
-            ok: boolean;
+            public ok: boolean;
 
             /** Ack msg. */
-            msg?: (string|null);
+            public msg?: (string|null);
 
             /** Ack modo. */
-            modo?: (string|null);
+            public modo?: (string|null);
 
             /**
              * Creates a new Ack instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Ack instance
              */
-            static create(properties: winbook.v1.Ack.$Shape): winbook.v1.Ack & winbook.v1.Ack.$Shape;
-            static create(properties?: winbook.v1.Ack.$Properties): winbook.v1.Ack;
+            public static create(properties?: winbook.v1.IAck): winbook.v1.Ack;
 
             /**
              * Encodes the specified Ack message. Does not implicitly {@link winbook.v1.Ack.verify|verify} messages.
@@ -2241,7 +2005,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Ack.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IAck, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Ack message, length delimited. Does not implicitly {@link winbook.v1.Ack.verify|verify} messages.
@@ -2249,40 +2013,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Ack.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IAck, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes an Ack message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Ack & winbook.v1.Ack.$Shape} Ack
+             * @returns Ack
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Ack & winbook.v1.Ack.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Ack;
 
             /**
              * Decodes an Ack message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Ack & winbook.v1.Ack.$Shape} Ack
+             * @returns Ack
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Ack & winbook.v1.Ack.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Ack;
 
             /**
              * Verifies an Ack message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates an Ack message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Ack
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Ack;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Ack;
 
             /**
              * Creates a plain object from an Ack message. Also converts values to other types if specified.
@@ -2290,79 +2054,53 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Ack, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Ack, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Ack to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Ack
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Ack
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Ack {
+        /** Properties of an ErroMsg. */
+        interface IErroMsg {
 
-            /** Properties of an Ack. */
-            interface $Properties {
+            /** ErroMsg msg */
+            msg?: (string|null);
 
-                /** Ack cmd */
-                cmd?: (string|null);
-
-                /** Ack ok */
-                ok?: (boolean|null);
-
-                /** Ack msg */
-                msg?: (string|null);
-
-                /** Ack modo */
-                modo?: (string|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of an Ack. */
-            type $Shape = winbook.v1.Ack.$Properties;
-        }
-
-        /**
-         * Properties of an ErroMsg.
-         * @deprecated Use winbook.v1.ErroMsg.$Properties instead.
-         */
-        interface IErroMsg extends winbook.v1.ErroMsg.$Properties {
+            /** ErroMsg codigo */
+            codigo?: (string|null);
         }
 
         /** Represents an ErroMsg. */
-        class ErroMsg {
+        class ErroMsg implements IErroMsg {
 
             /**
              * Constructs a new ErroMsg.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.ErroMsg.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IErroMsg);
 
             /** ErroMsg msg. */
-            msg: string;
+            public msg: string;
 
             /** ErroMsg codigo. */
-            codigo?: (string|null);
+            public codigo?: (string|null);
 
             /**
              * Creates a new ErroMsg instance using the specified properties.
              * @param [properties] Properties to set
              * @returns ErroMsg instance
              */
-            static create(properties: winbook.v1.ErroMsg.$Shape): winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape;
-            static create(properties?: winbook.v1.ErroMsg.$Properties): winbook.v1.ErroMsg;
+            public static create(properties?: winbook.v1.IErroMsg): winbook.v1.ErroMsg;
 
             /**
              * Encodes the specified ErroMsg message. Does not implicitly {@link winbook.v1.ErroMsg.verify|verify} messages.
@@ -2370,7 +2108,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.ErroMsg.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IErroMsg, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified ErroMsg message, length delimited. Does not implicitly {@link winbook.v1.ErroMsg.verify|verify} messages.
@@ -2378,40 +2116,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.ErroMsg.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IErroMsg, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes an ErroMsg message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape} ErroMsg
+             * @returns ErroMsg
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.ErroMsg;
 
             /**
              * Decodes an ErroMsg message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape} ErroMsg
+             * @returns ErroMsg
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.ErroMsg & winbook.v1.ErroMsg.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.ErroMsg;
 
             /**
              * Verifies an ErroMsg message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates an ErroMsg message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns ErroMsg
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.ErroMsg;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.ErroMsg;
 
             /**
              * Creates a plain object from an ErroMsg message. Also converts values to other types if specified.
@@ -2419,70 +2157,47 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.ErroMsg, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.ErroMsg, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this ErroMsg to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for ErroMsg
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for ErroMsg
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace ErroMsg {
+        /** Properties of a Pong. */
+        interface IPong {
 
-            /** Properties of an ErroMsg. */
-            interface $Properties {
-
-                /** ErroMsg msg */
-                msg?: (string|null);
-
-                /** ErroMsg codigo */
-                codigo?: (string|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of an ErroMsg. */
-            type $Shape = winbook.v1.ErroMsg.$Properties;
-        }
-
-        /**
-         * Properties of a Pong.
-         * @deprecated Use winbook.v1.Pong.$Properties instead.
-         */
-        interface IPong extends winbook.v1.Pong.$Properties {
+            /** Pong ts */
+            ts?: (number|null);
         }
 
         /** Represents a Pong. */
-        class Pong {
+        class Pong implements IPong {
 
             /**
              * Constructs a new Pong.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Pong.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IPong);
 
             /** Pong ts. */
-            ts: number;
+            public ts: number;
 
             /**
              * Creates a new Pong instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Pong instance
              */
-            static create(properties: winbook.v1.Pong.$Shape): winbook.v1.Pong & winbook.v1.Pong.$Shape;
-            static create(properties?: winbook.v1.Pong.$Properties): winbook.v1.Pong;
+            public static create(properties?: winbook.v1.IPong): winbook.v1.Pong;
 
             /**
              * Encodes the specified Pong message. Does not implicitly {@link winbook.v1.Pong.verify|verify} messages.
@@ -2490,7 +2205,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Pong.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IPong, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Pong message, length delimited. Does not implicitly {@link winbook.v1.Pong.verify|verify} messages.
@@ -2498,40 +2213,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Pong.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IPong, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Pong message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Pong & winbook.v1.Pong.$Shape} Pong
+             * @returns Pong
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Pong & winbook.v1.Pong.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Pong;
 
             /**
              * Decodes a Pong message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Pong & winbook.v1.Pong.$Shape} Pong
+             * @returns Pong
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Pong & winbook.v1.Pong.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Pong;
 
             /**
              * Verifies a Pong message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Pong message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Pong
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Pong;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Pong;
 
             /**
              * Creates a plain object from a Pong message. Also converts values to other types if specified.
@@ -2539,73 +2254,59 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Pong, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Pong, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Pong to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Pong
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Pong
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
 
-        namespace Pong {
+        /** Properties of a Hello. */
+        interface IHello {
 
-            /** Properties of a Pong. */
-            interface $Properties {
+            /** Hello versaoMin */
+            versaoMin?: (number|null);
 
-                /** Pong ts */
-                ts?: (number|null);
+            /** Hello versaoMax */
+            versaoMax?: (number|null);
 
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Pong. */
-            type $Shape = winbook.v1.Pong.$Properties;
-        }
-
-        /**
-         * Properties of a Hello.
-         * @deprecated Use winbook.v1.Hello.$Properties instead.
-         */
-        interface IHello extends winbook.v1.Hello.$Properties {
+            /** Hello codificacao */
+            codificacao?: (string|null);
         }
 
         /** Represents a Hello. */
-        class Hello {
+        class Hello implements IHello {
 
             /**
              * Constructs a new Hello.
              * @param [properties] Properties to set
              */
-            constructor(properties?: winbook.v1.Hello.$Properties);
-
-            /** Unknown fields preserved while decoding when enabled */
-            $unknowns?: Uint8Array[];
+            constructor(properties?: winbook.v1.IHello);
 
             /** Hello versaoMin. */
-            versaoMin: number;
+            public versaoMin: number;
 
             /** Hello versaoMax. */
-            versaoMax: number;
+            public versaoMax: number;
 
             /** Hello codificacao. */
-            codificacao: string;
+            public codificacao: string;
 
             /**
              * Creates a new Hello instance using the specified properties.
              * @param [properties] Properties to set
              * @returns Hello instance
              */
-            static create(properties: winbook.v1.Hello.$Shape): winbook.v1.Hello & winbook.v1.Hello.$Shape;
-            static create(properties?: winbook.v1.Hello.$Properties): winbook.v1.Hello;
+            public static create(properties?: winbook.v1.IHello): winbook.v1.Hello;
 
             /**
              * Encodes the specified Hello message. Does not implicitly {@link winbook.v1.Hello.verify|verify} messages.
@@ -2613,7 +2314,7 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encode(message: winbook.v1.Hello.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encode(message: winbook.v1.IHello, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Encodes the specified Hello message, length delimited. Does not implicitly {@link winbook.v1.Hello.verify|verify} messages.
@@ -2621,40 +2322,40 @@ export namespace winbook {
              * @param [writer] Writer to encode to
              * @returns Writer
              */
-            static encodeDelimited(message: winbook.v1.Hello.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+            public static encodeDelimited(message: winbook.v1.IHello, writer?: $protobuf.Writer): $protobuf.Writer;
 
             /**
              * Decodes a Hello message from the specified reader or buffer.
              * @param reader Reader or buffer to decode from
              * @param [length] Message length if known beforehand
-             * @returns {winbook.v1.Hello & winbook.v1.Hello.$Shape} Hello
+             * @returns Hello
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Hello & winbook.v1.Hello.$Shape;
+            public static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): winbook.v1.Hello;
 
             /**
              * Decodes a Hello message from the specified reader or buffer, length delimited.
              * @param reader Reader or buffer to decode from
-             * @returns {winbook.v1.Hello & winbook.v1.Hello.$Shape} Hello
+             * @returns Hello
              * @throws {Error} If the payload is not a reader or valid buffer
              * @throws {$protobuf.util.ProtocolError} If required fields are missing
              */
-            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Hello & winbook.v1.Hello.$Shape;
+            public static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): winbook.v1.Hello;
 
             /**
              * Verifies a Hello message.
              * @param message Plain object to verify
              * @returns `null` if valid, otherwise the reason why it is not
              */
-            static verify(message: { [k: string]: any }): (string|null);
+            public static verify(message: { [k: string]: any }): (string|null);
 
             /**
              * Creates a Hello message from a plain object. Also converts values to their respective internal types.
              * @param object Plain object
              * @returns Hello
              */
-            static fromObject(object: { [k: string]: any }): winbook.v1.Hello;
+            public static fromObject(object: { [k: string]: any }): winbook.v1.Hello;
 
             /**
              * Creates a plain object from a Hello message. Also converts values to other types if specified.
@@ -2662,42 +2363,20 @@ export namespace winbook {
              * @param [options] Conversion options
              * @returns Plain object
              */
-            static toObject(message: winbook.v1.Hello, options?: $protobuf.IConversionOptions): { [k: string]: any };
+            public static toObject(message: winbook.v1.Hello, options?: $protobuf.IConversionOptions): { [k: string]: any };
 
             /**
              * Converts this Hello to JSON.
              * @returns JSON object
              */
-            toJSON(): { [k: string]: any };
+            public toJSON(): { [k: string]: any };
 
             /**
-             * Gets the type url for Hello
-             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
-             * @returns The type url
+             * Gets the default type url for Hello
+             * @param [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+             * @returns The default type url
              */
-            static getTypeUrl(prefix?: string): string;
-        }
-
-        namespace Hello {
-
-            /** Properties of a Hello. */
-            interface $Properties {
-
-                /** Hello versaoMin */
-                versaoMin?: (number|null);
-
-                /** Hello versaoMax */
-                versaoMax?: (number|null);
-
-                /** Hello codificacao */
-                codificacao?: (string|null);
-
-                /** Unknown fields preserved while decoding when enabled */
-                $unknowns?: Uint8Array[];
-            }
-
-            /** Shape of a Hello. */
-            type $Shape = winbook.v1.Hello.$Properties;
+            public static getTypeUrl(typeUrlPrefix?: string): string;
         }
     }
 }
