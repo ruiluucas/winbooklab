@@ -43,14 +43,17 @@ if not DSN:
 VIES = {"absorcao_compra": -1, "absorcao_venda": +1,
         "exaustao_alta": -1, "exaustao_baixa": +1}
 
+BASELINE = "d629f1b"  # último commit antes das correções dos gatilhos
+
 def _carrega_head():
-    """Carrega o RastreadorMicroestrutura do HEAD sob o pacote `headcore`.
+    """Carrega o RastreadorMicroestrutura do BASELINE sob o pacote `headcore`.
 
     `sys.modules` devolve o módulo atual se o nome for o mesmo — por isso
-    copia o pacote do HEAD e reescreve os imports relativos.
+    copia o pacote do BASELINE e reescreve os imports relativos.
     """
     tmpdir = tempfile.mkdtemp(prefix="wbl_head_")
-    proc = subprocess.Popen(["git", "archive", "HEAD", "core/python/winbookcore"],
+    proc = subprocess.Popen(["git", "archive", BASELINE,
+                             "core/python/winbookcore"],
                             cwd=RAIZ, stdout=subprocess.PIPE)
     subprocess.run(["tar", "-x", "-C", tmpdir], stdin=proc.stdout, check=True)
     proc.wait()
@@ -117,10 +120,18 @@ def _disparos(rastreador, ticks, snaps):
     return out
 
 def _retornos(disparos, ticks):
-    """MFE/MAE, bruto em +30/+60/+180 s e líquido em 7,5 e 2,56 pts."""
+    """MFE/MAE, bruto em +5/+10/+15/+30/+60/+180 s e líquido em 7,5 e 2,56 pts.
+
+    `saida_quebra_l1`: zera no primeiro tick em que o nível L1 que ancorou o
+    gatilho rompe (p_ask deixa de igual para absorção compra, p_bid para
+    venda), em vez de segurar até +180 s. Mede se o stop por nível salva o
+    retorno curto da absorção.
+    """
     import bisect
     tlist = [t[0].timestamp() for t in ticks]
     mids = [(t[0].timestamp(), (t[2] + t[3]) / 2) for t in ticks]
+    labs = [(t[0].timestamp(), t[2], t[3]) for t in ticks]  # bid/ask do tick
+    HORIZONTES = (5, 10, 15, 30, 60, 180)
     res = {}
     for tipo, vies in VIES.items():
         sel = [d for d in disparos if d[1] == tipo]
@@ -133,6 +144,8 @@ def _retornos(disparos, ticks):
             if i >= len(mids) - 1:
                 continue
             p0 = mids[i][1]
+            bid0 = labs[i][1]
+            ask0 = labs[i][2]
             j180 = min(bisect.bisect_left(tlist, t0 + 180), len(mids) - 1)
             seg = mids[i:j180 + 1]
             mov = [vies * (m[1] - p0) for m in seg]
@@ -140,8 +153,22 @@ def _retornos(disparos, ticks):
                 j = bisect.bisect_left(tlist, t0 + sec)
                 j = min(j, len(mids) - 1)
                 return vies * (mids[j][1] - p0)
-            rows.append({"mfe": max(mov), "mae": min(mov),
-                         "f30": fecha(30), "f60": fecha(60), "f180": fecha(180)})
+            # Saída por quebra do nível L1 ancorado (ask na compra, bid na venda).
+            ruptura = None
+            for k in range(i + 1, j180 + 1):
+                _tb, b, a = labs[k]
+                if vies < 0 and a != ask0:   # absorção compra: nível do ask
+                    ruptura = vies * (mids[k][1] - p0)
+                    break
+                if vies > 0 and b != bid0:   # absorção venda: nível do bid
+                    ruptura = vies * (mids[k][1] - p0)
+                    break
+            row = {"mfe": max(mov), "mae": min(mov)}
+            for h in HORIZONTES:
+                row[f"f{h}"] = fecha(h)
+            row["quebra_l1"] = ruptura if ruptura is not None else fecha(180)
+            row["quebrou"] = ruptura is not None
+            rows.append(row)
         if not rows:
             res[tipo] = {"n": 0}
             continue
@@ -152,15 +179,17 @@ def _retornos(disparos, ticks):
             "n": n,
             "mfe": media("mfe"),
             "mae": media("mae"),
-            "f30": media("f30"),
-            "f60": media("f60"),
-            "f180": media("f180"),
             "p_pos_180": round(sum(1 for r in rows if r["f180"] > 0) / n, 3),
+            "quebrou_l1": round(sum(1 for r in rows if r["quebrou"]) / n, 3),
         }
+        for h in HORIZONTES:
+            out[f"f{h}"] = media(f"f{h}")
+        out["quebra_l1"] = media("quebra_l1")
         for c in (7.5, 2.56):
-            out[f"l{c}"] = {"f30": round(out["f30"] - c, 2),
-                            "f60": round(out["f60"] - c, 2),
-                            "f180": round(out["f180"] - c, 2)}
+            out[f"l{c}"] = {
+                **{f"f{h}": round(out[f"f{h}"] - c, 2) for h in HORIZONTES},
+                "quebra_l1": round(out["quebra_l1"] - c, 2),
+            }
         res[tipo] = out
     return res
 
