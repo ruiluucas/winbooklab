@@ -64,3 +64,6 @@ tools/runner_check/EU_EXECUTEI.txt
 
 # ---- ponte ----
 bridge/**/__pycache__/
+
+# ---- research: saidas ----
+research/*.json

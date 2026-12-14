@@ -12,6 +12,16 @@ QUEDA_AGRESSAO_EXAUSTAO = 0.5
 
 TOLERANCIA_ZONA = 15.0
 
+PISO_PREVIO_EXAUSTAO = 250
+
+DESEQUILIBRIO_MIN_ABSORCAO = 0.25
+
+LIMITE_RUPTURA_PTS = 10.0
+
+TOLERANCIA_TOPO_PTS = 5.0
+
+IMPULSO_MIN_PTS = 5.0
+
 JANELAS_OFI = (1.0, 5.0)
 
 def _topo(snap: Snapshot) -> tuple[float, float, float, float]:
@@ -193,38 +203,61 @@ class LeituraFluxo:
     q_ask: float
     q_ask_antes: float
     ofi_1s: float = 0.0
+    p_bid: float = 0.0
+    p_bid_antes: float = 0.0
+    p_ask: float = 0.0
+    p_ask_antes: float = 0.0
+    recomposicao_bid: float = 0.0
+    recomposicao_ask: float = 0.0
+    delta_mid_ant: float = 0.0
 
 def absorcao(leitura: LeituraFluxo, dist_zona: float,
              tol: float = TOLERANCIA_ZONA) -> str | None:
+    """Absorção ancorada ao nível de preço da janela.
+
+    Sem âncora de preço, `q_ask >= q_ask_antes` compara filas de preços
+    diferentes depois de um tick e dispara em rompimento. Exigir o preço
+    fixo no topo e o mid parado (ou contra) evita ler ruptura como defesa.
+    """
     if dist_zona > tol:
         return None
-    dp = leitura.preco_fim - leitura.preco_ini
+    delta_mid = leitura.preco_fim - leitura.preco_ini
+    soma = leitura.vol_compra + leitura.vol_venda
+    desequilibrio = ((leitura.vol_compra - leitura.vol_venda) / soma
+                     if soma > 0 else 0.0)
     if (leitura.vol_compra >= AGRESSAO_MIN_ABSORCAO
-            and leitura.vol_compra > leitura.vol_venda
-            and dp <= 0
-            and leitura.q_ask >= leitura.q_ask_antes):
+            and desequilibrio >= DESEQUILIBRIO_MIN_ABSORCAO
+            and -LIMITE_RUPTURA_PTS <= delta_mid <= TOLERANCIA_TOPO_PTS
+            and leitura.p_ask == leitura.p_ask_antes
+            and (leitura.q_ask >= leitura.q_ask_antes
+                 or leitura.recomposicao_ask > 0)):
         return "compra"
     if (leitura.vol_venda >= AGRESSAO_MIN_ABSORCAO
-            and leitura.vol_venda > leitura.vol_compra
-            and dp >= 0
-            and leitura.q_bid >= leitura.q_bid_antes):
+            and -desequilibrio >= DESEQUILIBRIO_MIN_ABSORCAO
+            and -TOLERANCIA_TOPO_PTS <= delta_mid <= LIMITE_RUPTURA_PTS
+            and leitura.p_bid == leitura.p_bid_antes
+            and (leitura.q_bid >= leitura.q_bid_antes
+                 or leitura.recomposicao_bid > 0)):
         return "venda"
     return None
 
 def exaustao(leitura: LeituraFluxo, dist_zona: float,
              agressao_antes: float, tol: float = TOLERANCIA_ZONA
              ) -> str | None:
+    """`agressao_antes` tem de ser a base do MESMO lado que agora domina."""
     if dist_zona > tol:
         return None
     agora = leitura.vol_compra + leitura.vol_venda
-    if agressao_antes <= 0:
+    if agressao_antes < PISO_PREVIO_EXAUSTAO:
         return None
-    if agora > agressao_antes * QUEDA_AGRESSAO_EXAUSTAO:
+    if agora <= 0 or agora > agressao_antes * QUEDA_AGRESSAO_EXAUSTAO:
         return None
-    if (leitura.vol_compra >= leitura.vol_venda
-            and leitura.ofi_1s < 0):
+    if (leitura.vol_compra > leitura.vol_venda
+            and leitura.ofi_1s < 0
+            and leitura.delta_mid_ant >= IMPULSO_MIN_PTS):
         return "alta"
     if (leitura.vol_venda > leitura.vol_compra
-            and leitura.ofi_1s > 0):
+            and leitura.ofi_1s > 0
+            and leitura.delta_mid_ant <= -IMPULSO_MIN_PTS):
         return "baixa"
     return None
