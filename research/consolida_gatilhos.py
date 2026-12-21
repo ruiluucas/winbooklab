@@ -2,7 +2,8 @@ from __future__ import annotations
 
 """Consolida research/compara_gatilhos_<dia>.json por dia e pooled.
 
-Uso: .venv/bin/python research/consolida_gatilhos.py [dias...]
+Compatível com JSONs antigos (sem f5..f15, exec*, exec_shop): campos ausentes
+ficam 0. Para a tabela completa use `research/bench.py`.
 """
 
 import glob
@@ -33,7 +34,7 @@ def _pool(dados, v):
                 continue
             acc[t]["n"] += r["n"]
             for k in CAMPOS:
-                acc[t][k] += r[k] * r["n"]
+                acc[t][k] += r.get(k, 0.0) * r["n"]
     for t in TIPOS:
         n = acc[t]["n"]
         if n == 0:
