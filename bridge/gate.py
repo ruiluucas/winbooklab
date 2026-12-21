@@ -109,6 +109,7 @@ class Gate:
             del _DONO[eu]
             _POSSE_INI.pop(eu, None)
             _PRECLUSO.pop(eu, None)
+            _DONO_NOME.pop(eu, None)
             _EM_USO = False
             _COND.notify_all()
 
