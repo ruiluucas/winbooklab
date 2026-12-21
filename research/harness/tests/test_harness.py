@@ -52,17 +52,24 @@ def test_assinatura_e_validacao():
         assert k in r
     with pytest.raises(ValueError):
         A.avaliar(s, a, 7, 2.5, dias=d, gravar=False)
+    # 2.56/7.56 sao a regua OFICIAL (alinhada com sanitizacao.py); 2.5/7.5
+    # continuam aceitos (fase 1). Valor fora de CUSTOS_VALIDOS -> ValueError.
+    A.avaliar(s, a, 5, 2.56, dias=d, gravar=False)
+    A.avaliar(s, a, 5, 7.56, dias=d, gravar=False)
     with pytest.raises(ValueError):
-        A.avaliar(s, a, 5, 2.56, dias=d, gravar=False)
+        A.avaliar(s, a, 5, 3.0, dias=d, gravar=False)
     with pytest.raises(ValueError):
         A.avaliar(s, a, 5, 2.5, dias=d, t0=t0[:-1], gravar=False)
 
 
 def test_custo_exato():
     s, a, d, t0 = _sint(seed=1)
-    r = A.avaliar(s, a, 15, 7.5, dias=d, t0=t0, gravar=False)
-    assert abs((r["bruto_mean"] - r["liq_passivo_mean"]) - 2.5) < 1e-9
-    assert abs((r["bruto_mean"] - r["liq_ativo_mean"]) - 7.5) < 1e-9
+    r = A.avaliar(s, a, 15, 7.56, dias=d, t0=t0, gravar=False)
+    assert abs((r["bruto_mean"] - r["liq_passivo_mean"]) - util.CUSTO_PASSIVO) < 1e-9
+    assert abs((r["bruto_mean"] - r["liq_ativo_mean"]) - util.CUSTO_ATIVO) < 1e-9
+    # o custo pedido (2.56 ou 7.56) e' aplicado em liq_passivo/liq_ativo
+    r2 = A.avaliar(s, a, 15, util.CUSTO_PASSIVO, dias=d, t0=t0, gravar=False)
+    assert abs((r2["bruto_mean"] - r2["liq_passivo_mean"]) - util.CUSTO_PASSIVO) < 1e-9
 
 
 def test_lodo_e_purga():

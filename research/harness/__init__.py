@@ -15,6 +15,7 @@ Pacote `research/harness/`:
 - `validacao_ruido`: prova sintetica de que o harness nao acusa edge em
                ruido puro.
 
-Custos da missao (NAO 2.56/7.56): C_PASSO = 2.5, C_ATIVO = 7.5.
-Horizontes unicos: h in {5, 15, 30, 60} s.
+CUSTOS OFICIAIS (alinhados a sanitizacao.py): 2.56 (passivo) e 7.56 (ativo);
+2.5/7.5 (fase 1) seguem aceitos em CUSTOS_VALIDOS.
+Horizontes: {5, 15, 30, 60} s (referencia) + {180, 300, 900} s (bloco novo).
 """

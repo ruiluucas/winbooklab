@@ -98,7 +98,34 @@ def _skew_kurt(r):
     return g3, g4
 
 
-def dsr(ret, n_trials=1, retorno_anual=None):
+def n_eff_por_correlacao(matriz, n_trials=None):
+    """N efetivo de trials via correlacao entre eles (Bailey-LdP, 2014 §3).
+
+    `matriz`: (T x K) retornos por trial (colunas). Se a correlacao media
+    entre trials for rho, N_eff = N / (1 + (N-1)*rho_max_aprox) ou, na
+    forma classica, o numero de trials "independentes equivalentes" pelo
+    autovalor dominante: N_eff = (sum lambda)^2 / sum lambda^2 da matriz
+    de correlacao (participacao efetiva). Devolve dict com N, N_eff, rho
+    medio e maximo; se a matriz nao serve (K<2), devolve N_eff = N.
+    """
+    M = np.asarray(matriz, dtype=float)
+    if M.ndim != 2 or M.shape[1] < 2:
+        n = int(n_trials) if n_trials is not None else (M.shape[1] if M.ndim == 2 else 1)
+        return {"n_trials": n, "n_eff": float(n), "rho_medio": None, "rho_max": None}
+    C = np.corrcoef(M.T)
+    C = np.nan_to_num(C, nan=0.0)
+    k = C.shape[0]
+    iu = np.triu_indices(k, 1)
+    rho = C[iu]
+    lam = np.linalg.eigvalsh(C)
+    lam = np.clip(lam, 0.0, None)
+    n_eff = float((lam.sum() ** 2) / max((lam ** 2).sum(), 1e-12))
+    return {"n_trials": k, "n_eff": n_eff,
+            "rho_medio": float(rho.mean()) if len(rho) else None,
+            "rho_max": float(rho.max()) if len(rho) else None}
+
+
+def dsr(ret, n_trials=1, retorno_anual=None, n_eff=None):
     """Deflated Sharpe Ratio (probabilidade).
 
     `ret` e a serie de retornos (por observacao) da MELHOR configuracao;
@@ -114,13 +141,20 @@ def dsr(ret, n_trials=1, retorno_anual=None):
                 "n_obs": T, "skew": float("nan"), "kurt": float("nan")}
     sr = sharpe(r)
     g3, g4 = _skew_kurt(r)
-    sr0 = sh_esperado_max(n_trials)
+    # ESCALA: `sr` e' Sharpe por observacao (media/sd, ddof=1); o SR0 de
+    # `sh_esperado_max` esta em unidades de Sharpe de trials iid com
+    # variancia 1 (por observacao) — mesma base temporal do `sr` quando T e'
+    # o numero de observacoes INDEPENDENTES. Se as obs sao sobrepostas
+    # (n=65k com h=15 s), a unidade de independencia e' o pregao/episodio:
+    # o chamador deve passar `ret` por episodio independente (ou `n_eff`).
+    n_used = int(n_eff) if n_eff is not None else int(n_trials)
+    sr0 = sh_esperado_max(n_used)
     den = math.sqrt(max(1.0 - g3 * sr + (g4 - 1.0) / 4.0 * sr * sr, 1e-12))
     z = (sr - sr0) * math.sqrt(T - 1.0) / den
     dsr_val = float(util.normal_cdf(z))
     return {"dsr": dsr_val, "sr": sr, "t_sr": sr * math.sqrt(T),
-            "sr0": sr0, "n_trials": int(n_trials), "n_obs": T,
-            "skew": g3, "kurt": g4, "retorno_anual": retorno_anual}
+            "sr0": sr0, "n_trials": int(n_trials), "n_eff": n_used,
+            "n_obs": T, "skew": g3, "kurt": g4, "retorno_anual": retorno_anual}
 
 
 def min_btl(n_trials=1, sr_hat=None, skew=0.0, kurt=3.0, obs_por_ano=252):

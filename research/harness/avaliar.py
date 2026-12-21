@@ -53,17 +53,17 @@ _RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 if _RAIZ not in sys.path:
     sys.path.insert(0, _RAIZ + "/research")
 
-CUSTOS = (util.CUSTO_PASSIVO, util.CUSTO_ATIVO)
+CUSTOS = util.CUSTOS_VALIDOS
 _NOME_QUANTIS = ("q0", "q1", "q2", "q3", "q4")
 
 
 def _valida_h_custo(horizonte, custo):
     h = float(horizonte)
-    if int(h) != h or int(h) not in util.HORIZONTES:
-        raise ValueError(f"horizonte invalido: {horizonte!r} (use {util.HORIZONTES})")
+    if int(h) != h or int(h) not in util.HORIZONTES_TODOS:
+        raise ValueError(f"horizonte invalido: {horizonte!r} (use {util.HORIZONTES_TODOS})")
     c = float(custo)
-    if c not in CUSTOS:
-        raise ValueError(f"custo invalido: {custo!r} (use {CUSTOS})")
+    if c not in util.CUSTOS_VALIDOS:
+        raise ValueError(f"custo invalido: {custo!r} (use {util.CUSTOS_VALIDOS})")
     return int(h), c
 
 
@@ -172,18 +172,77 @@ def _quantil_tabela(s, a, d, r, l2, l7):
     return linhas, ext
 
 
+
+def _escada(s, a, d, tt, h):
+    """Posicao unica: 1 vaga por vez; bloqueia enquanto o trade esta aberto.
+
+    Percorre os eventos ordenados por t0 dentro de cada dia; se t0 < fim do
+    trade aberto (t0_aberto + h), o evento e' bloqueado (nao vira entrada).
+    Devolve mascara booleana dos eventos que efetivamente abrem posicao.
+    Sem `t0`/`d` (sintetico) devolve todos True.
+    """
+    if d is None or tt is None or len(s) == 0:
+        return np.ones(len(s), dtype=bool)
+    keep = np.zeros(len(s), dtype=bool)
+    for dia in np.unique(d):
+        idx = np.where(d == dia)[0]
+        ordem = idx[np.argsort(tt[idx], kind="stable")]
+        aberto_ate = -1e18
+        for i in ordem:
+            t = float(tt[i])
+            if t >= aberto_ate:
+                keep[i] = True
+                aberto_ate = t + float(h)
+    return keep
+
+
+
+def _resumo_escada(s2, a2, d2, r2, l22, l72, keep, c, h, n_dias):
+    """P1/P2 do subconjunto mantido pela escada de posicao unica."""
+    if keep is None or not keep.any():
+        return {"n": 0, "n_dias": 0, "ic_spearman": 0.0, "ic_t": 0.0,
+                "ic_p": 1.0, "liq_passivo_mean": float("nan"), "p1": False,
+                "p2": False, "dias_positivos": "0/0"}
+    ss, aa, rr = s2[keep], a2[keep], r2[keep]
+    ll2, ll7 = l22[keep], l72[keep]
+    if d2 is not None:
+        dd = d2[keep]
+        rot = sorted(set(dd.tolist()))
+        ic_vec = np.array([util.spearman(ss[dd == k], aa[dd == k]) for k in rot])
+        ic_ok = ic_vec[np.isfinite(ic_vec)]
+        nd = len(rot)
+        ic_m = float(ic_ok.mean()) if len(ic_ok) else float("nan")
+        ic_t = util.mean_t(ic_ok)[1] if len(ic_ok) else 0.0
+        ic_df = max(len(ic_ok) - 1, 0)
+        ic_p = util.t_pvalor_bilateral(ic_t, ic_df) if ic_df > 0 else 1.0
+        dpos = int((ic_ok > 0).sum())
+    else:
+        ic_m, ic_t, ic_p, nd, dpos = util.spearman(ss, aa), 0.0, 1.0, 1, 0
+    _, ext_e = _quantil_tabela(ss, aa, d2[keep] if d2 is not None else None,
+                               rr, ll2, ll7)
+    p1_e = _p1(dpos, nd, ic_t, ic_m, float("nan"), ic_p=ic_p)
+    p2_e = _p2(ext_e, c)
+    return {"n": int(keep.sum()), "n_dias": nd,
+            "ic_spearman": float(ic_m) if math.isfinite(ic_m) else 0.0,
+            "ic_t": float(ic_t), "ic_p": float(ic_p),
+            "liq_passivo_mean": float(ll2.mean()),
+            "dias_positivos": f"{dpos}/{nd}", "p1": p1_e, "p2": p2_e,
+            "passou": bool(p1_e and p2_e)}
+
+
 def _p2(ext, c):
-    """P2: o lado previsto do quantil extremo e liquido > custo."""
+    """P2: o extremo do sinal (|s|>=p80), no lado PREVISTO, e liquido > custo.
+
+    Sem `max(lado)`: o lado previsto ja esta dentro de r = sign(s)*alvo.
+    `r` tem tamanho unitario (1 contrato), entao liq_extremo e' pts por
+    evento. O portao exige `liq_extremo > custo` (buffer: dobra o custo,
+    ex. 2,56 -> 5,12 e 7,56 -> 15,12) - mais duro que empate > 0.
+    """
     if not ext:
         return False
-    if c == util.CUSTO_ATIVO:
-        cands = [ext.get("liq_7_5_longo", float("nan")),
-                 ext.get("liq_7_5_curto", float("nan"))]
-    else:
-        cands = [ext.get("liq_2_5_longo", float("nan")),
-                 ext.get("liq_2_5_curto", float("nan"))]
-    vals = [v for v in cands if math.isfinite(v)]
-    return bool(vals and max(vals) > c)
+    chave = "liq_7_5_alto" if c >= util.CUSTO_ATIVO else "liq_2_5_alto"
+    v = ext.get(chave, float("nan"))
+    return bool(math.isfinite(v) and v > c)
 
 
 def _p1(n_dias_pos, n_dias, ic_t, ic_mean, p_wild, ic_p=None):
@@ -209,7 +268,10 @@ def avalia_nucleo(sinal, alvo, horizonte, custo, *, dias=None, t0=None):
     s, a = s[ok], a[ok]
     d = None if d is None else d[ok]
     tt = None if tt is None else tt[ok]
-    r = s * a
+    # r = sign(sinal)*alvo: TAMANHO UNITARIO (1 contrato). A versao anterior
+    # r = sinal*alvo multiplicava pela magnitude do sinal e gerava falso
+    # positivo em P2 (sinal em contratos ou pontos). Ver auditoria 21/12.
+    r = np.sign(s) * a
     l2 = r - util.CUSTO_PASSIVO
     l7 = r - util.CUSTO_ATIVO
     n_ev = int(len(s))
@@ -264,6 +326,15 @@ def avalia_nucleo(sinal, alvo, horizonte, custo, *, dias=None, t0=None):
     p1 = _p1(ic_dias_pos, n_dias, ic_t, ic_mean, ic_w.get("p_wild", float("nan")),
              ic_p=ic_p)
     p2 = _p2(ext, c)
+    # ESCADA DE POSICAO UNICA (obrigatoria): re-avalia P1/P2 com 1 vaga.
+    # Sem isso, n=65k sobreposto pode dar t=8 e cair para t=1,17 na escada.
+    esc = _escada(s2, a2, d2, tt[te_idx] if tt is not None else None, h) if d2 is not None else None
+    esc_res = (_resumo_escada(s2, a2, d2, r2, l22, l72, esc, c, h, n_dias)
+               if esc is not None else None)
+    # P1/P2 FINAIS = os da escada (criterio obrigatorio); sem escada usa o cru.
+    if esc_res is not None:
+        p1 = bool(p1 and esc_res["p1"])
+        p2 = bool(p2 and esc_res["p2"])
     return {
         "horizonte": h, "custo": c,
         "n_eventos": n_ev, "n_dias": n_dias,
@@ -282,6 +353,7 @@ def avalia_nucleo(sinal, alvo, horizonte, custo, *, dias=None, t0=None):
         "quantil_tabela": qt, "extremo": ext,
         "direcoes": _direcoes(s2, r2, l22, l72),
         "p1": p1, "p2": p2, "passou": bool(p1 and p2),
+        "escada": esc_res,
         "lds": float(ic_mean) if math.isfinite(ic_mean) else 0.0,
     }
 

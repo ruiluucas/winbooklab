@@ -670,3 +670,35 @@ demonstrado para a maioria).
 - Descoberta A: mascara de lacuna critica — sem ela o 14/12 (parada 5453 s)
   inflava IC do microprice de 0,03 para 0,68.
 Falta: acumular 20-50 pregoes; re-rodar com o mesmo pre-registro.
+
+## 21/12/2026 (13) — saneamento do harness + pre-registro do bloco novo
+
+(1) Harness corrigido (research/harness/):
+- P2: r = sign(sinal)*alvo (tamanho unitario); liq_extremo > custo (buffer
+  2x), sem max(lado). O antigo sinal*alvo gerava falso positivo em sinal de
+  escala grande (contratos/pts/binario) — o auditor tinha flagrado.
+- Escada de posicao unica OBRIGATORIA embutida: p1/p2 finais = cru E escada
+  (1 vaga em t+h). A-007 agora da passou=False (escada n=4231, t=1,17).
+- DSR: n_eff via correlacao entre trials (n_eff_por_correlacao) e n_eff
+  opcional no dsr; sr0 documentado na mesma base (Sharpe por obs).
+- Custos OFICIAIS 2,56/7,56 (alinhados a sanitizacao.py); 2,5/7,5 aceitos
+  (fase 1). Horizontes {180,300,900} s adicionados (HORIZONTES_ESTENDIDOS).
+- Validacao em ruido (200 reps): P1 FP 0/200 (antes 2,5%), P2 FP 0/200.
+  11 pytest passando; ruff limpo.
+
+(2) Diagnostico de 1 pagina (research/diagnostico_reversao_hawkes_2026-12-21.md):
+- A1/A2 IC negativo = REVERSAO GENUINA, nao convencao: OFI contemporaneo
+  x dmid = +0,67..+0,80 (5/5 dias), futuro h=5/15 = -0,024..-0,069 (5/5
+  negativos). OFI explica o movimento atual e o preco reverte.
+- Hawkes B2: beta (b) no PISO do grid (0,020 em 5/5) -> n(beta) nao
+  identificado; mu(t) varia por dia/hora (08/12 p50 62, 09/12 p50 45).
+  Extender grid de beta se re-testar; IC negativo do preditor e
+  consequencia do piso.
+
+(3) Pre-registro do bloco novo congelado em pre_registro_H1.md:
+- Regua oficial 2,56/7,56; horizontes alvo {180,300,900} s; {5..60} s so
+  referencia; escada e P2 corrigido.
+- Prioridade #1 = H1 (execucao passiva x regime beta_CKS), usando o poder de
+  magnitude do A5 (|dmid| IC +0,234, 5/5).
+- Serie sincronizada IND/WDO: INVIavel sem mudar o coletor (1 simbolo por
+  sessao: config.simbolo/Sessao). Bloco novo = so WINZ26.

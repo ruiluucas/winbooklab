@@ -9,12 +9,12 @@
  "t_max_abs": 5.752035323343686,
  "t_abs_ge_2": 29,
  "t_abs_ge_2_taxa": 0.145,
- "p1_falso_positivo": 5,
- "p1_taxa": 0.025,
+ "p1_falso_positivo": 0,
+ "p1_taxa": 0.0,
  "p2_falso_positivo": 0,
  "p2_taxa": 0.0,
- "bruto_medio_ruido": -0.003919732955698873,
- "segundos": 23.4,
+ "bruto_medio_ruido": -0.0027406709901144476,
+ "segundos": 28.7,
  "dsr_pbo": {
   "dsr_n_trials": 60,
   "dsr_n_series": 20,
@@ -36,11 +36,11 @@
   "b0_p95": 0.014626695443799501
  },
  "custo": {
-  "bruto_mean": -0.09978003475858574,
-  "liq_passivo_mean": -2.5997800347585858,
-  "liq_ativo_mean": -7.599780034758585,
-  "custo_passivo": -2.5,
-  "custo_ativo": -7.5
+  "bruto_mean": -0.07918772498881708,
+  "liq_passivo_mean": -2.639187724988817,
+  "liq_ativo_mean": -7.639187724988816,
+  "custo_passivo": -2.56,
+  "custo_ativo": -7.56
  },
  "passou": true
 }

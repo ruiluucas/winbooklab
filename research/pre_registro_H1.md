@@ -125,3 +125,58 @@ reabre.
 Rodar **uma única vez** sobre o bloco novo, com o código como está. Se
 **Aceita**, vira baseline de execução; se **Refuta**, fecha a família
 "execução condicionada a regime". Sem re-tentativa com limiares diferentes.
+
+## Congelado em 21/12/2026 — bloco novo (20–50 pregões, SEPARADOS de 08–14/12)
+
+**Régua oficial do bloco novo (a partir de 21/12):**
+- Custos **2,56 (passivo) / 7,56 (ativo)** — alinhados a `sanitizacao.py`;
+  o harness aceita 2,5/7,5 só para os trials antigos de fase 1.
+- **Horizontes do bloco novo: `{180, 300, 900}` s** (os horizontes
+  estendidos). `{5, 15, 30, 60}` s ficam apenas como **referência** (o que
+  já foi testado; não é o alvo do bloco).
+- **Escada de posição única obrigatória** no harness: P1/P2 finais são os
+  do subconjunto com 1 vaga (um trade aberto por vez em `t+h`); `n=65k`
+  sobreposto não vale se na escada cair para `t<2`. O harness agora reporta
+  `escada` (n, IC, t, liq, p1, p2) e `p1/p2` finais = cru E escada.
+- **P2 corrigido:** `r = sign(sinal)·alvo` (tamanho unitário) e
+  `liq_extremo > custo` (buffer 2×: exige > 2,56 passivo / > 7,56 ativo),
+  sem `max(lado)`.
+
+**Poder de magnitude do A5 (aproveitado em H1):** na fase 2, `beta_CKS`
+previu **magnitude** `|Δmid|` com IC **+0,234** (t 12,0, 5/5 dias) — o mais
+forte preditor da rodada, mas não direcional e sem pagar custo. H1 usa esse
+poder como **regime** (p70 de beta_CKS), não como sinal.
+
+**H1 — prioridade #1 do bloco novo.** Execução passiva `B` × regime
+`beta_CKS` (o desenho acima já está fixo; usar os horizontes estendidos
+`{180, 300, 900}` s para a leitura de execução — a hipótese segue
+`Δ = (IS_B − IS_A)|frágil − (IS_B − IS_A)|grosso ≤ −0,5 pts/ponta`, com os
+mesmos 5 blocos fixos, IC95 bootstrap por dia (semente 42), placebo circular
+shift 30 min (semente 42), n ≥ 200/bloco, mediana travada).
+
+**Não re-testar no bloco novo** (já encerrado com 5 dias e auditor):
+A1–A5, B1–B3, C1–C4, D1–D2 (Fase 2), F1–F5, Onda 1, A9/absorção/sweep/
+exaustão, etc. Só H1 (e, se o Rui aprovar, as extensões abaixo).
+
+**Extensões abertas para aprovação (contam no N do bloco novo):**
+1. `acf1` do agressor como preditor de RV/amplitude (sobreviveu à fase 2
+   como vol, não direção) — usar apenas para sizing/regime.
+2. Re-testar B2 (Hawkes) **só se** o grid de β for estendido
+   (`0.002..0.5`) e o perfil `n(β)` reportado — o ajuste atual ficou no piso
+   (`b=0,020` em 5/5).
+3. Série sincronizada adicional (`IND` ou `WDO`) — ver viabilidade abaixo.
+
+## Viabilidade de série sincronizada (IND/WDO) — só diagnóstico, sem tocar coleta
+
+- O coletor atual grava **um símbolo** (`WINZ26`) por sessão; a coleta está
+  congelada e não será alterada para o bloco novo.
+- Um segundo ativo exigiria uma segunda instância do coletor ou um campo
+  `symbol` com filtro no mesmo processo (mudança em `core/`, vedada agora).
+- Alternativa **sem tocar a coleta**: depois de acumular os 20–50 pregões do
+  WIN, comparar com séries públicas do mesmo período (IND/FUT/IBOV diário do
+  banco/BCB ou arquivo do MT5) — só para regime/contexto, não para sinal
+  sincronizado de book (o L2 do IND não está no banco).
+- **Conclusão:** para o bloco novo, **um ativo só (WINZ26)**. A série
+  sincronizada (IND/WDO) fica para uma rodada seguinte, com mudança de
+  coletor aprovada pelo Rui.
+

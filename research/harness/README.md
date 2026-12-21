@@ -4,8 +4,21 @@ Pacote que TODOS os agentes A–D usam para avaliar qualquer hipotese. Nao
 existe outra regua: P1/P2, custos, LODO, purga/embargo, inferencia por
 cluster e ledger vivem aqui.
 
-> Custos da missao (NAO 2.56/7.56 de `sanitizacao.py`): **2.5 pts (passivo)**
-> e **7.5 pts (ativo)**. Horizontes unicos: **h in {5, 15, 30, 60} s**.
+> **Regua oficial (21/12, bloco novo): 2.56 (passivo) / 7.56 (ativo)**,
+> alinhada a `sanitizacao.py`. Os valores 2.5/7.5 da missao da fase 1
+> continuam aceitos em `CUSTOS_VALIDOS` (trials antigos), mas o default do
+> proximo bloco e 2.56/7.56.
+> Horizontes: **{5, 15, 30, 60} s** (referencia, fase 1) +
+> **{180, 300, 900} s** (bloco novo, `HORIZONTES_ESTENDIDOS`).
+>
+> **P2 (corrigido 21/12):** `r = sign(sinal)*alvo` (tamanho unitario, 1
+> contrato) e `liq_extremo > custo` (buffer 2x), sem `max(lado)`. O
+> `sinal*alvo` antigo gerava falso positivo em sinal de escala grande
+> (contratos/pts/binario) — ver `consolidado.md` e o auditor.
+>
+> **Escada de posicao unica (obrigatoria):** `p1` e `p2` finais sao o cru
+> E o da escada (1 vaga por vez em `t+h`); o resultado traz `escada` com n,
+> IC, t, liq, p1, p2 e dias positivos.
 
 ## Arquivos
 

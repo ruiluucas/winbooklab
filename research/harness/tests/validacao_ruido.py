@@ -150,8 +150,8 @@ def main():
           and out["dsr_pbo"]["dsr_ge_095"] == 0
           and out["dsr_pbo"]["cscv_particoes"] == util.CSCV_PARTICOES_ESPERADAS
           and not out["baselines"]["bate_b2"]
-          and abs(out["custo"]["custo_passivo"] + 2.5) < 1e-6
-          and abs(out["custo"]["custo_ativo"] + 7.5) < 1e-6)
+          and abs(out["custo"]["custo_passivo"] + util.CUSTO_PASSIVO) < 1e-6
+          and abs(out["custo"]["custo_ativo"] + util.CUSTO_ATIVO) < 1e-6)
     out["passou"] = bool(ok)
     print(json.dumps(out, indent=1, default=float))
     return 0 if ok else 1

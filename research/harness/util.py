@@ -20,9 +20,15 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TRIALS = os.path.join(RAIZ, "research", "trials")
 TRIALS_GLOBAL = os.path.join(RAIZ, "research", "trials_global.csv")
 
-CUSTO_PASSIVO = 2.5
-CUSTO_ATIVO = 7.5
-HORIZONTES = (5, 15, 30, 60)            # unicos e definitivos
+# REGUA OFICIAL DE CUSTO (alinhada com research/sanitizacao.py): 2.56/7.56.
+# A fase 1 usou 2.5/7.5 da missao; os dois sao aceitos (CUSTOS_VALIDOS) mas
+# o oficial do proximo bloco e' 2.56/7.56. Use CUSTO_PASSIVO/CUSTO_ATIVO.
+CUSTO_PASSIVO = 2.56
+CUSTO_ATIVO = 7.56
+CUSTOS_VALIDOS = (2.5, 2.56, 7.5, 7.56)
+HORIZONTES = (5, 15, 30, 60)            # referencia (fase 1)
+HORIZONTES_ESTENDIDOS = (180, 300, 900)  # bloco novo (pre-registro)
+HORIZONTES_TODOS = HORIZONTES + HORIZONTES_ESTENDIDOS
 EMBARGO_S = 300.0
 PURGE_PADRAO_S = 300.0
 N_DIAS = 5
