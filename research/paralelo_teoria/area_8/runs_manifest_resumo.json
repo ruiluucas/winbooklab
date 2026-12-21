@@ -1,0 +1,173 @@
+{
+  "manifests_encontrados": [
+    "manifest_1A.jsonl",
+    "manifest_1B.jsonl",
+    "manifest_2A.jsonl",
+    "manifest_2B.jsonl",
+    "manifest_3A.jsonl",
+    "manifest_3B.jsonl",
+    "manifest_4A.jsonl",
+    "manifest_4B.jsonl",
+    "manifest_5A.jsonl",
+    "manifest_5B.jsonl",
+    "manifest_6A.jsonl",
+    "manifest_6B.jsonl",
+    "manifest_7A.jsonl",
+    "manifest_7B.jsonl",
+    "manifest_8A.jsonl",
+    "manifest_8B.jsonl"
+  ],
+  "n_manifests": 16,
+  "n_real_total": 610,
+  "por_agente": {
+    "1A": {
+      "arquivo": "manifest_1A.jsonl",
+      "n": 8,
+      "campos_faltantes": []
+    },
+    "1B": {
+      "arquivo": "manifest_1B.jsonl",
+      "n": 9,
+      "campos_faltantes": []
+    },
+    "2A": {
+      "arquivo": "manifest_2A.jsonl",
+      "n": 17,
+      "campos_faltantes": []
+    },
+    "2B": {
+      "arquivo": "manifest_2B.jsonl",
+      "n": 78,
+      "campos_faltantes": []
+    },
+    "3A": {
+      "arquivo": "manifest_3A.jsonl",
+      "n": 27,
+      "campos_faltantes": []
+    },
+    "3B": {
+      "arquivo": "manifest_3B.jsonl",
+      "n": 15,
+      "campos_faltantes": []
+    },
+    "4A": {
+      "arquivo": "manifest_4A.jsonl",
+      "n": 32,
+      "campos_faltantes": []
+    },
+    "4B": {
+      "arquivo": "manifest_4B.jsonl",
+      "n": 5,
+      "campos_faltantes": []
+    },
+    "5A": {
+      "arquivo": "manifest_5A.jsonl",
+      "n": 20,
+      "campos_faltantes": []
+    },
+    "5B": {
+      "arquivo": "manifest_5B.jsonl",
+      "n": 18,
+      "campos_faltantes": []
+    },
+    "6A": {
+      "arquivo": "manifest_6A.jsonl",
+      "n": 63,
+      "campos_faltantes": []
+    },
+    "6B": {
+      "arquivo": "manifest_6B.jsonl",
+      "n": 213,
+      "campos_faltantes": []
+    },
+    "7A": {
+      "arquivo": "manifest_7A.jsonl",
+      "n": 21,
+      "campos_faltantes": []
+    },
+    "7B": {
+      "arquivo": "manifest_7B.jsonl",
+      "n": 58,
+      "campos_faltantes": []
+    },
+    "8A": {
+      "arquivo": "manifest_8A.jsonl",
+      "n": 23,
+      "campos_faltantes": []
+    },
+    "8B": {
+      "arquivo": "manifest_8B.jsonl",
+      "n": 3,
+      "campos_faltantes": []
+    }
+  },
+  "por_status": {
+    "NO_GO": 82,
+    "INCONCLUSIVO_G5": 195,
+    "BUG_AUDITADO": 22,
+    "LACUNA_TEORICA": 218,
+    "GO_CANDIDATO": 34,
+    "BLOQUEADO_DADO": 1
+  },
+  "erros": [
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_TOTAL_veredito: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A1_mutacao_futuro: status invalido 'PASS'",
+    "7B 7B_A2_direcao_retorno_rw: status invalido 'PASS'",
+    "7B 7B_A2_direcao_retorno_ar1_08: status invalido 'PASS'",
+    "7B 7B_A2_ar1_phi_rw: status invalido 'PASS'",
+    "7B 7B_A2_ar1_phi_ar1_08: status invalido 'PASS'",
+    "7B 7B_A3_dupla_contagem_spread: status invalido 'PASS'",
+    "7B 7B_A3_volume_neutro: status invalido 'PASS'",
+    "7B 7B_A3_volume_neutro: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A4_gaps_horario: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_efeito_cascata: status invalido 'PASS'",
+    "7B 7B_A5_simulacao_posicao_unica: status invalido 'PASS'"
+  ],
+  "saida": "research/paralelo_teoria/area_8/runs_manifest.jsonl"
+}

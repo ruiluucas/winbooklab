@@ -50,14 +50,19 @@ def exporta_tick(dia: str):
     _bid, _ask, _flags = d._bid_all, d._ask_all, d._flags_all
     ok = np.isfinite(_last) & (_last > 0) & np.isfinite(_bid) & np.isfinite(_ask)
     ok &= (_bid > 0) & (_ask > 0) & (_ask >= _bid)
-    ts_ns = (_ts * 1e9).astype(np.int64)
+    ts_ns = (_ts * 1e9).astype(np.int64)[ok]
+    # is_gap_after REAL: diff(ts_ns) > GAP_ALERTA_S nos ticks ja filtrados.
+    # (bug anterior: escrevia zeros; achado pelo agente 2B.)
+    gap = np.zeros(len(ts_ns), dtype=bool)
+    if len(ts_ns) > 1:
+        gap[:-1] = (np.diff(ts_ns) / 1e9) > GAP_S
     df = pl.DataFrame({
-        "ts_ns": ts_ns[ok],
+        "ts_ns": ts_ns,
         "last": _last[ok].astype(np.float64),
         "vol": _vol[ok].astype(np.float64),
         "flags_tick": _flags[ok].astype(np.int32),
         "lado_valido": _lado_valido(_flags[ok]),
-        "is_gap_after": np.zeros(int(ok.sum()), dtype=bool),
+        "is_gap_after": gap,
     })
     return df
 
