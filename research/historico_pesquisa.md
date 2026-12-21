@@ -596,3 +596,12 @@ Líquido B mediano (h=60 s): -5,06 / -0,06 / -5,06 / +14,94 / -5,06 →
 A h=180: -20,06 / -5,06 / -15,06 / +39,94 / +4,94 → 2/5.
 **F5 NO-GO confirmado** com o beta correto. O 11/12 positivo aparece em
 todas as versoes (F4, F5, F5bc) — e' um dia de cauda, nao sinal.
+
+## 21/12/2026 (10) — pre-registro de H1 (execucao passiva x regime beta_CKS)
+
+Ver `research/pre_registro_H1.md`. Escrito ANTES de abrir os novos pregoes.
+Resumo: B-A maior no regime de livro fragil (beta_CKS > p70) que no grosso;
+aceite = >=4/5 folds, media >=0,5 pts/ponta, sobrevive ao placebo do beta
+embaralhado, n>=200/fold. Refutacao = sinal troca em >=40% dos folds ou IC
+cruza zero ou placebo reproduz. Rodada unica sobre o bloco novo (20-50
+pregoes). Nao usa 08-14/12 para validar.
