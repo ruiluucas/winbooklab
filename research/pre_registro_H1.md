@@ -2,7 +2,7 @@
 
 **Escrito antes de ver os novos pregões. Não editar depois de abrir os dados.**
 
-Data do registro: 2026-12-21 (commit `d737d8e`).
+Data do registro: 2026-12-21 (commits `d737d8e` / `2af244e`).
 Base: 5 pregões WINZ26 (08, 09, 10, 11, 14/12) — **usados só para desenhar a
 hipótese, não para validá-la**. A validação é no bloco novo (20–50 pregões).
 
@@ -14,60 +14,76 @@ hipótese, não para validá-la**. A validação é no bloco novo (20–50 preg�
 | `acf1` do agressor → RV 60 s | ΔR² +0,067 a +0,146 em 5/5; QLIKE −8,7% a −15,6% | regime |
 | execução passiva `B` vs cruzar `A` | B−A = −1,77 pts/ponta (-3,53 ida e volta), 5/5 | execução |
 
+## Definições exatas (sem ambiguidade)
+
+- **`beta_CKS`** = `cov(Δmid, OFI_CKS) / var(OFI_CKS)` sobre a **janela de
+  60 segundos** (≈600 snapshots a 10 Hz — a mesma da Fase 1, que produziu os
+  R² 0,158–0,478; NÃO a janela de 60 snaps/6 s usada na F5 experimental).
+  `OFI_CKS` é o **OFI CKS real** de 5 níveis
+  (`diagnostico_sensores_literatura.ofi_nivel(pb,qb,pa,qa,5)`) — NÃO o
+  `ΔQ`/imbalance que a Fase 1 original usou por engano. `Δmid` é o Δmid
+  snap-a-snap.
+- **Domínio do OFI_CKS.** `ofi_l1(pb0,qb0,pa0,qa0,pb1,qb1,pa1,qa1)` é
+  calculado sobre pares consecutivos de snapshots: `xf = x1 − x0`.
+- **Topo do lado da ordem (não `Q_nivel0`):** `BID` → nível 0 do book;
+  `ASK` → nível 10 do book de 20 linhas (`lado=1` ASK 10..19, `lado=2` BID
+  0..9, conforme o schema atual). Em símbolos: `p_topo = schema.bid[0]` para
+  compra, `schema.ask[10]` para venda (`_book_arrays` já devolve arrays
+  10-col por lado, onde índice 0 é o topo em ambos).
+- **Alternância simétrica compra/venda:** grade de 30 s com **`k % 2`**
+  (k=0 compra, k=1 venda, k=2 compra…), independente de preço ou sinal.
+
 ## Hipótese H1
 
 **Afirmação.** A vantagem da execução passiva `B` (apregoar no topo, fila
-conservadora, expiração 5 s, catch-up +100 ms) sobre cruzar `A` **é maior
-nos regimes de livro frágil** (beta_CKS alto) do que nos regimes de livro
-grosso. Em termos de Implementation Shortfall:
+conservadora, expiração 5 s, catch-up +100 ms) sobre cruzar `A` é **maior
+nos regimes de livro frágil** (beta_CKS alto) do que nos de livro grosso.
 
-    IS(B | beta_CKS > p70) - IS(A | beta_CKS > p70)
-        < IS(B | beta_CKS <= p70) - IS(A | beta_CKS <= p70)
+    Δ = (IS_B − IS_A)|beta_CKS > p70  −  (IS_B − IS_A)|beta_CKS <= p70
 
-com a diferença menor (mais negativa = mais economia em B) em **≥ 60% dos
-dias** do bloco novo, e média ≥ 0,5 pts/ponta.
-
-**Por que faz sentido (mecanismo).** beta_CKS alto = livro fino/instável.
-Num livro fino, o spread é mais provavelmente atravessado (o `A` paga mais
-spread) e a fila da frente é mais curta (o `B` tem mais chance de preencher
-sem esperar), mas também há mais seleção adversa — por isso a diferença não
-é automática e é isso que H1 testa.
+Aceita se **Δ ≤ −0,5 pts/ponta** (mais negativa = mais economia em B no
+regime frágil).
 
 ## Desenho (fixo, sem tuning)
 
-- **Universo:** WINZ26, pregões novos, janela comum `09:52:38 → 15:59` (o que
-  estiver disponível); rupturas de sessão mudam por dia — usar a interseção
-  REAL dos dias do bloco novo, impressa antes de qualquer cálculo.
-- **Grade de ordens:** a cada 30 s, alternando COMPRA/VENDA (neutro).
-- **Beta_CKS:** `cov(Δmid, OFI_CKS)/var(OFI_CKS)` em 60 snaps (10 s), causal.
-  p70 **calculado no treino (bloco novo, 4 de 5 folds)**, não nos 5 dias
-  antigos — percentil é refit a cada fold LODO.
-- **Execução A:** `ask`/`bid` de `t0+100 ms`; **B:** fila conservadora
-  `Q_frente = Q_nivel0` em `t0+100 ms`, fill por cruzamento de preço ou
-  volume executado no preço consumindo `Q_frente`, expiração 5 s, catch-up
-  `+100 ms` após a expiração (este é o ponto corrigido vs. o simulador
-  anterior).
-- **Custo:** IS em pts contra o mid de `t0+100 ms`; tarifa B3 2,56 separada
-  (não somada dentro do IS).
+- **Universo:** WINZ26, pregões novos, janela comum de cada bloco novo
+  (interseção real dos dias, impressa antes de qualquer cálculo); se houver
+  `09:52:38 → 15:59` disponível, usar.
+- **Grade de ordens:** a cada 30 s, alternando compra/venda por `k % 2`.
+- **beta_CKS:** janela de **60 s** (≈600 snaps), causal; p70 **refit em cada
+  fold de treino** (LODO 4→1 sobre o bloco novo), nunca calculado nos 5 dias
+  antigos.
+- **Execução A:** `ask`/`bid` de `t0 + 100 ms`.
+- **Execução B:** topo do lado em `t0 + 100 ms`, fila conservadora
+  `Q_frente = Q_topo`, fill por (i) cruzamento de preço além do nível, ou
+  (ii) volume executado no preço do nível consumindo `Q_frente`; expiração
+  5 s; **catch-up a mercado com `+100 ms` após a expiração** (correção vs.
+  simulador anterior).
+- **Custo:** IS em pts contra o mid de `t0+100 ms`; tarifa B3 (2,56 pts)
+  reportada separadamente, não somada ao IS.
 - **1 posição por vez**, cooldown 30 s, sem cruzar gap > 3 s.
-- **Métricas por fold OOS (LODO 4→1):** `n`, IS_B, IS_A, B−A, em quartis de
-  beta_CKS; dia a dia e pooled.
-- **Controle:** mesma grade com sinal aleatório pareado por horário; e
-  placebo de beta_CKS embaralhado por blocos (mesma distribuição, mesma
-  média; se o efeito sobreviver ao embaralhamento, é artefato).
+- **Métricas por fold OOS:** `n`, `IS_A`, `IS_B`, `B − A`, dentro de cada
+  regime.
+- **Controle pareado:** mesma grade com sinal aleatório por horário.
+- **Placebo de regime:** beta_CKS **embaralhado por bloco/faixa horária**
+  (ou *circular shift* do vetor de beta por um deslocamento de ~30 min) —
+  destrói a ligação tempo→regime mas preserva a distribuição e a
+  autocorrelação local. Se Δ sobreviver ao placebo, é artefato.
 
 ## Critério de aceite (pré-definido)
 
 **Aceita se, e só se, TODOS:**
-1. B−A(frágil) < B−A(grosso) em **≥ 4/5** folds (régua da casa; com 20–50
-   pregões, usar ≥ 60% dos dias e IC95 bootstrap de blocos inteiramente < 0);
-2. a diferença média ≥ 0,5 pts/ponta (economia adicional por ordem);
-3. sobrevive ao placebo do beta embaralhado (efeito cai para < 20% do
-   original);
-4. n ≥ 200 ordens por fold (senão fica inconclusiva, não aceita).
+1. **Δ ≤ −0,5 pts/ponta** em **≥ 4/5** folds LODO (LODO sobre o bloco novo;
+   com vários folds de dias, ou em 5 blocos de dias, exigir ≥ 80% dos blocos
+   com Δ < 0);
+2. a média da diferença (Δ) ≤ −0,5 pts/ponta;
+3. sobrevive ao placebo de beta embaralhado/circular shift (o efeito cai
+   para < 20% do original);
+4. n ≥ 200 ordens por fold (se não, inconclusivo — não aceita).
 
-**Refuta se:** a diferença troca de sinal em ≥ 40% dos folds, ou IC95 cruza
-zero, ou o placebo reproduz o efeito. Nesse caso H1 morre e não se reabre.
+**Refuta se:** Δ troca de sinal em ≥ 40% dos folds | IC95 (bootstrap de
+blocos) cruza zero | o placebo reproduz o efeito. Nesse caso H1 morre e não
+se reabre.
 
 ## O que H1 NÃO testa
 
@@ -79,6 +95,5 @@ zero, ou o placebo reproduz o efeito. Nesse caso H1 morre e não se reabre.
 ## Regra de parada
 
 Rodar **uma única vez** sobre o bloco novo, com o código como está. Se
-**Aceita**, vira baseline de execução (passa a ser a régua para o próximo
-estudo); se **Refuta**, fecha a família "execução condicionada a regime".
-Sem re-tentativa com limiares diferentes.
+**Aceita**, vira baseline de execução; se **Refuta**, fecha a família
+"execução condicionada a regime". Sem re-tentativa com limiares diferentes.
