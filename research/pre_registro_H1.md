@@ -70,20 +70,48 @@ regime frágil).
   destrói a ligação tempo→regime mas preserva a distribuição e a
   autocorrelação local. Se Δ sobreviver ao placebo, é artefato.
 
-## Critério de aceite (pré-definido)
+## Critério de aceite (pré-definido — um único critério, sem "ou")
+
+**Blocos fixos.** Os dias do bloco novo são ordenados por data e cortados em
+**5 blocos cronológicos iguais** (não escolhidos por resultado; o número de
+dias por bloco = `floor(N/5)`, dias ímpares no último). Em cada bloco,
+calcula-se `Δ_bloco = mediana(IS_B − IS_A | frágil) − mediana(IS_B − IS_A | grosso)`.
 
 **Aceita se, e só se, TODOS:**
-1. **Δ ≤ −0,5 pts/ponta** em **≥ 4/5** folds LODO (LODO sobre o bloco novo;
-   com vários folds de dias, ou em 5 blocos de dias, exigir ≥ 80% dos blocos
-   com Δ < 0);
-2. a média da diferença (Δ) ≤ −0,5 pts/ponta;
-3. sobrevive ao placebo de beta embaralhado/circular shift (o efeito cai
-   para < 20% do original);
-4. n ≥ 200 ordens por fold (se não, inconclusivo — não aceita).
+1. `Δ_bloco ≤ −0,5 pts/ponta` em **≥ 4 dos 5 blocos**;
+2. **IC95 bootstrap por dia** (reamostragem de dias inteiros, 10 000 réplicas,
+   semente fixa **`42`**) **inteiramente < 0** para o `Δ` pooled (mediana
+   pooled: mediana(IS_B−IS_A|frágil) − mediana(IS_B−IS_A|grosso), todas as
+   ordens do bloco novo);
+3. sobrevive ao placebo de beta por bloco/circular shift (deslocamento de
+   **30 min**, semente **`42`**): |Δ_placebo| < 0,2·|Δ_real|;
+4. `n ≥ 200` ordens por bloco (se não, bloco é ignorado; se < 4 blocos
+   válidos, **inconclusivo** — não aceita).
 
-**Refuta se:** Δ troca de sinal em ≥ 40% dos folds | IC95 (bootstrap de
-blocos) cruza zero | o placebo reproduz o efeito. Nesse caso H1 morre e não
-se reabre.
+**Métrica travada: MEDIANA** (não média) para `IS_A`, `IS_B` e `Δ` — robusta a
+cauda de preço; o IC95 usa o bootstrap por dia da mediana.
+
+**Refuta se:** Δ_bloco > 0 em ≥ 2 blocos | IC95 cruza zero | placebo
+reproduz o efeito (|Δ_placebo| ≥ 0,2·|Δ_real|). Nesse caso H1 morre e não se
+reabre.
+
+## Regra do gap (GAP_ALERTA_S = 3,0 s)
+
+- Qualquer ordem cujo **passado de 60 s** (janela do `beta_CKS`) cruze gap
+  `> 3,0 s` **é descartada** — não se calcula beta sobre janela quebrada.
+- Qualquer ordem cujo **futuro de execução** (`5 s + 100 ms` do fill/catch-up)
+  cruze gap `> 3,0 s` **é descartada**.
+- O `p70` do beta_CKS é calculado **apenas sobre barras/janelas válidas do
+  treino** (as que passaram nas duas travas acima).
+
+## Abate da fila `Q_frente` — só lado único válido
+
+- Só abatem fila os negócios com **`(flags & 96) IN (32, 64)`** (lado único
+  válido: 32 = BUY, 64 = SELL) e **do lado oposto** à ordem.
+- Ticks **neutros** (`96`, BUY|SELL simultâneos) e **sem lado** (`0`) **não
+  abatem fila** — não entram no cômputo de `Q_frente`.
+- Fill por **cruzamento de preço** (bid < p_ent p/ compra; ask > p_ent p/
+  venda) continua válido independentemente do flag.
 
 ## O que H1 NÃO testa
 
