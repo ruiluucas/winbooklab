@@ -639,3 +639,34 @@ Resultado das 9 frentes (LODO 4->1, +100 ms, custo 7,56/2,56, controle seme 42):
 ~200+ variantes direcionais em 5 dias: com essa contagem, 4/5 por poucos
 decimos e' sorte. NENHUMA frente direcional sobrevive. Sobrevivem:
 `acf1` (vol) e B>A (execucao). Plano: acumular 20-50 pregoes (H1 pre-registrada).
+
+## 21/12/2026 (12) — Missao multiagente (Fase 1+2): 14 hipoteses, 59 trials, auditor
+
+Pre-registro `research/hypotheses.md` (A1-A5, B1-B3, C1-C4, D1-D2; h in
+{5,15,30,60} s; custos 2,5/7,5). Harness unico `research/harness/`
+(LODO 5-fold, purga 300 s, t por cluster de dia, WCB, DSR/MinBTL/PBO,
+validado em 200 reps de ruido: P1 FP 2,5%, P2 0%, DSR 0/20).
+Agentes A/B/C/D + auditor adversarial; N global = 59 trials.
+
+RESULTADO: nenhum sobrevivente. Matriz agente x portao + veredito unico em
+`research/consolidado.md`. Veredito: "PREVISAO SEM EXPLORACAO" (e nao
+demonstrado para a maioria).
+- A1/A2 (OFI, MLOFI5): P1 falha (IC -0,037/-0,039, 0/5; e reversao).
+- A3 (deseq I): P1 passa (IC +0,0366, t 7,77, 5/5), P2 falha (extremo +0,12).
+- A4 (microprice): P1 passa (+0,0371), P2 falha (+0,15; colinear c/ A3, corr
+  0,989). Auditor: QUEBRADO (P2 artefato de escala + escada de posicao unica
+  derruba: n 65196->4231, t 1,17).
+- A5 beta_CKS: magnitude IC +0,234 mas nao direcao, nao paga custo.
+- B1 (fluxo): P1 passa h5/h15 (IC 0,029/0,014), P2 falha (liq -2,25);
+  B2 Hawkes IC<0; B3 filtro piora.
+- C: C1 fill q0 0,83<0,85; C2 C_SA plano (confirma Onda 1); C3/C4 liq -1,9..-2,8.
+- D: D1 IC +0,0515 5/5 mas extremo -2,0; D2 piora. BOCPD nao degenerou
+  desta vez (0% >0,5; p99 0,0086). CUSUM 3,5% alarmes.
+- P4: DSR 0,000 (N=59); sr0 2,339 vs sr por obs 0,031. MinBTL indefinido.
+- BUG do harness `_p2`: `max(liq_longo, liq_curto)` no quantil |sinal|>=p80
+  com r=sinal*alvo -> falso positivo em sinal de escala grande (contratos,
+  pts, binario). Correto seria sign(sinal)*alvo - custo. NAO consertado
+  (reportado por A, C e auditor). Corrigir antes do proximo bloco.
+- Descoberta A: mascara de lacuna critica — sem ela o 14/12 (parada 5453 s)
+  inflava IC do microprice de 0,03 para 0,68.
+Falta: acumular 20-50 pregoes; re-rodar com o mesmo pre-registro.
