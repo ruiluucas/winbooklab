@@ -64,6 +64,14 @@ RECONEXAO_ESPERA_TETO_S = 30.0
 
 COOLDOWN_REASSINAR_S = 30.0
 
+# Teto de espera continua por "MT5 ocupado" (timeout do gate, nao conexao
+# morta). Passado o teto: alerta explicito + reconexao coordenada (uma vez).
+TETO_OCUPADO_S = 30.0
+ESPERA_OCUPADO_S = 0.2
+# Cooldown entre tentativas de recuperacao: evita rajada de copy_ticks_range
+# (lock 40 s) durante um engasgo, que trava o book.
+COOLDOWN_RECUPERACAO_S = 60.0
+
 class _Leitor(threading.Thread):
 
     def __init__(self, nome, aplica, fonte, parar: threading.Event,
@@ -81,6 +89,8 @@ class _Leitor(threading.Thread):
         self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
         self._silencioso_junto = 0
         self._recuperar_no_proximo_poll = False
+        self._ocupado_desde = 0.0
+        self._ultima_recuperacao = 0.0
 
     def _reconectar(self):
         log.warning("[%s] %d falhas seguidas, reconectando (espera %.0fs)",
@@ -102,6 +112,8 @@ class _Leitor(threading.Thread):
         self._recuperar_no_proximo_poll = bool(callable(recupera))
 
     def _trata_falha(self, rotulo: str, e: Exception) -> bool:
+        if "ocupado" in str(e).lower():
+            return self._trata_ocupado()
         self.falhas += 1
         self._registra_erro(f"{rotulo}: {str(e)[:120]}")
         if self.falhas < FALHAS_PARA_RECONECTAR:
@@ -120,8 +132,35 @@ class _Leitor(threading.Thread):
                                      RECONEXAO_ESPERA_TETO_S)
         return True
 
+    def _trata_ocupado(self) -> bool:
+        """Lock do gate negado (nao e conexao morta): nao zera nem escala.
+
+        Espera curta e tenta de novo; so' escala para reconexao depois de
+        TETO_OCUPADO_S de espera continua (alerta explicito).
+        """
+        agora = time.monotonic()
+        if not self._ocupado_desde:
+            self._ocupado_desde = agora
+        decorrido = agora - self._ocupado_desde
+        if decorrido < TETO_OCUPADO_S:
+            self.parar_ev.wait(ESPERA_OCUPADO_S)
+            return True
+        log.error("[%s] MT5 ocupado por %.0fs (> %.0fs): reconexao "
+                  "coordenada", self.name, decorrido, TETO_OCUPADO_S)
+        self._ocupado_desde = 0.0
+        self.falhas += 1
+        self._registra_erro(f"{self.name}: ocupado {decorrido:.0f}s")
+        try:
+            self._reconectar()
+        except ErroDeFonte as e2:
+            self.aplica.estado.erros.append(str(e2)[:200])
+            del self.aplica.estado.erros[:-20]
+            return False
+        return True
+
     def _sucesso(self, prefixo: str = "") -> None:
         self.falhas = 0
+        self._ocupado_desde = 0.0
         self._espera_reconexao = RECONEXAO_ESPERA_BASE_S
         prefixo = prefixo or getattr(self, "rotulo", "")
         if not prefixo:
@@ -309,6 +348,10 @@ class ThreadTick(_Leitor):
         self.recuperacao.confirmar(agora)
 
     def _recupera_buraco(self) -> None:
+        agora_mono = time.monotonic()
+        if (agora_mono - self._ultima_recuperacao) < COOLDOWN_RECUPERACAO_S:
+            return
+        self._ultima_recuperacao = agora_mono
         try:
             agora = self._relogio_servidor()
             plano = self.recuperacao.planejar(agora)

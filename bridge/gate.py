@@ -32,6 +32,38 @@ _DONO: dict[int, int] = {}
 _POSSE_INI: dict[int, float] = {}
 _PRECLUSO: dict[int, float] = {}
 _ATIVO = [False]
+_DONO_NOME: dict[int, str] = {}
+
+def _stamp() -> str:
+    """Timestamp HH:MM:SS.mmm para o log do gate."""
+    import datetime as dt
+    return dt.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+
+
+def _marca_dono(ident: int, nome: str) -> None:
+    _DONO_NOME[ident] = nome
+
+
+def _dono_atual() -> tuple[str, float]:
+    """Nome do dono do lock e ha quantos segundos ele segura."""
+    dono = next(iter(_DONO), None)
+    if dono is None:
+        return "-", 0.0
+    posse = time.perf_counter() - _POSSE_INI.get(dono, time.perf_counter())
+    return _DONO_NOME.get(dono, "?"), posse
+
+
+def _log_precluido(nome: str, dono: int, posse: float) -> None:
+    dn = _DONO_NOME.get(dono, "?")
+    print(f"{_stamp()} >>> MT5 ocupado: {nome} precluido "
+          f"(dono {dn} ha {posse:.1f}s)", flush=True)
+
+
+def _log_desistiu(nome: str, limite: float) -> None:
+    dn, posse = _dono_atual()
+    print(f"{_stamp()} >>> MT5 ocupado: {nome} desistiu em "
+          f"{limite:.1f}s (dono {dn} ha {posse:.1f}s)", flush=True)
+
 
 _ESPERAS = [0, 0]
 
@@ -54,13 +86,15 @@ class Gate:
     def desligar(self) -> None:
         _ATIVO[0] = False
 
-    def _concede(self, eu: int) -> None:
+    def _concede(self, eu: int, nome: str = "") -> None:
         global _EM_USO
         _EM_USO = True
         _DONO[eu] = 1
         _POSSE_INI[eu] = time.perf_counter()
         _PRECLUSO.pop(eu, None)
         _ESPERAS[0] += 1
+        if nome:
+            _marca_dono(eu, nome)
 
     def soltar(self) -> None:
         global _EM_USO
@@ -78,7 +112,8 @@ class Gate:
             _EM_USO = False
             _COND.notify_all()
 
-    def obter(self, teto: float, nome: str, trabalho: bool = False) -> bool:
+    def obter(self, teto: float, nome: str,  # noqa: PLR0912 — gate unico
+              trabalho: bool = False) -> bool:
         global _CURTAS_EM_ESPERA
 
         eu = threading.get_ident()
@@ -89,7 +124,7 @@ class Gate:
         limite = max(0.0, float(teto))
         with _MUTEX:
             if not _EM_USO and not (trabalho and _CURTAS_EM_ESPERA):
-                self._concede(eu)
+                self._concede(eu, nome)
                 return True
 
             if trabalho and _DONO:
@@ -98,8 +133,7 @@ class Gate:
                 if posse > self.preclusao_s:
                     _PRECLUSO[dono] = time.perf_counter()
                     _ESPERAS[1] += 1
-                    print(f">>> MT5 ocupado: {nome} precluido (dono ha {posse:.1f}s)",
-                          flush=True)
+                    _log_precluido(nome, dono, posse)
                     return False
 
             tag = object()
@@ -119,11 +153,11 @@ class Gate:
                         if trabalho:
                             if (not _CURTAS_EM_ESPERA and _TRABALHOS
                                     and _TRABALHOS[0] is tag):
-                                self._concede(eu)
+                                self._concede(eu, nome)
                                 concedido = True
                                 return True
                         else:
-                            self._concede(eu)
+                            self._concede(eu, nome)
                             concedido = True
                             return True
                     _COND.wait(min(restante, 0.05))
@@ -137,8 +171,7 @@ class Gate:
                     _CURTAS_EM_ESPERA = max(0, _CURTAS_EM_ESPERA - 1)
                 if not concedido:
                     _ESPERAS[1] += 1
-                    print(f">>> MT5 ocupado: {nome} desistiu em {limite:.1f}s",
-                          flush=True)
+                    _log_desistiu(nome, limite)
                 _COND.notify_all()
         return False
 
