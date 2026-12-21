@@ -605,3 +605,37 @@ aceite = >=4/5 folds, media >=0,5 pts/ponta, sobrevive ao placebo do beta
 embaralhado, n>=200/fold. Refutacao = sinal troca em >=40% dos folds ou IC
 cruza zero ou placebo reproduz. Rodada unica sobre o bloco novo (20-50
 pregoes). Nao usa 08-14/12 para validar.
+
+## 21/12/2026 (11) — Onda 1: 9 frentes em paralelo (cache parquet compartilhado)
+
+Cache `research/cache/win_YYYYMMDD.parquet` (5 dias, 2 row groups: ticks e
+snapshots L2 com 20/19 linhas, gap_apos/gap_antes>3 s, lado_valido,
+nivel_ausente). Bug de layout ASK corrigido no gerador (offset col+10 escrevia
+ask_px em bid_qty); loader `research/cache_loader.py` byte-exato vs.
+`experimento_fora_da_caixa.Dia`. Commit `adeea24`.
+
+Resultado das 9 frentes (LODO 4->1, +100 ms, custo 7,56/2,56, controle seme 42):
+- A3 `acf1` -> RV: ΔMSE -2,6 a -3,6% (J60, 5/5 em h60) e -10,8 a -13,2%
+  (J180, 3/3). `beta_CKS`: J60 4-5/5, J180 PIORA (+7 a +16%). -> **acf1 TAKE
+  (vol, sizing); beta_CKS PASS**.
+- A4 execucao passiva B: B-A +6,67 pts/ordem em 5/5 (liq_B -4,16 vs
+  liq_A -10,82); +100 ms catch-up quase nao muda (<=0,1 pts); C_SA por
+  quartil de rajada (0,1 s e 1 s) PLANO -> sem evidencia.
+- A5 volume bars + beta/acf: 12 configs, bruto ~0..-12, liq_B max 3/5 ->
+  PASS.
+- A6 Volume Profile causal: liq_A -5..-35 pooled, alpha<=0 7/8 -> PASS.
+- A7 entropia + TE: so reversao com bruto+, n 17-185, t~1-2; TE fluxo->dmid
+  lag>15 s (0,034-0,206) -> PASS.
+- A8 PC2 + momentum: PC2 q ~+2..+3 liq_A (3/5, t<1); momentum liq_A -28..-40
+  (0-1/5) -> PASS.
+- A9 R(tau) + z-score: R(tau) reverte; z900 h600 pooled +65 mas 2 dias,
+  n=124 -> PASS.
+- A10 ML tabular (30/60 s, embargo): AUC 0,47-0,56 (IC cruza 0,5); decil
+  extremo liq_A -1,5..-24,2 -> PASS. Nota: .venv sem sklearn/lightgbm ->
+  reimplementado em numpy.
+- A11 relogios + sazonalidade: tick_300 e range_25 5,9x passivo, ACF1~0;
+  vol_500 < custo ativo -> PASS (relogio candidato, sem edge de timing).
+
+~200+ variantes direcionais em 5 dias: com essa contagem, 4/5 por poucos
+decimos e' sorte. NENHUMA frente direcional sobrevive. Sobrevivem:
+`acf1` (vol) e B>A (execucao). Plano: acumular 20-50 pregoes (H1 pre-registrada).
