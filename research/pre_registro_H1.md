@@ -95,8 +95,11 @@ são medidos em `t0 + 300 s` (o mesmo `h` em todos os blocos e no pooled).
    vetor de `beta_CKS` (semente **`42`**): |Δ_placebo| < 0,2·|Δ_real|. O
    embaralhamento por bloco/faixa horária não é placebo do critério (só
    diagnóstico exploratório);
-4. `n ≥ 200` ordens por bloco (se não, bloco é ignorado; se < 4 blocos
-   válidos, **inconclusivo** — não aceita).
+4. `n ≥ 200` **ordens válidas por bloco no total do bloco** (`frágil + grosso`
+   somados, não por braço do regime); se não, o bloco é ignorado e a regra
+   de 4 blocos válidos em 1 vale (se < 4 blocos válidos, **inconclusivo** —
+   não aceita). O `n` de cada braço é reportado, mas **não** é piso de
+   aprovação.
 
 **Métrica travada: MEDIANA** (não média) para `IS_A`, `IS_B` e `Δ` — robusta a
 cauda de preço; o IC95 usa o bootstrap por dia da mediana. Média aritmética
@@ -125,12 +128,32 @@ reabre.
 - **Posição única:** cada ordem é avaliada sob **1 vaga por vez** em `t + h`
   (`h = 300 s`); se já há posição aberta em `t`, a ordem é ignorada (escada
   de posição única obrigatória — sem sobreposição de ordens).
-- **Controle do regime contra `RV`:** o `p70` de `beta_CKS` é ortogonalizado
-  contra a **`RV` passada recente** (variância realizada da última janela
-  de 60 s, causal): decidir `frágil`/`grosso` no **resíduo** do `beta_CKS`
-  sobre `RV`, para que o regime não seja apenas um proxy de volatilidade
-  passada. Se o Δ sumir ao controlar por `RV`, o efeito é de vol, não de
-  regime.
+- **Controle do regime contra `RV` (especificação fechada):**
+  - **Janela da `RV`:** variância realizada do **retorno do mid na mesma
+    janela de 60 s** do `beta_CKS` (`RV_t = Σ(Δmid_i)²` sobre os ≈600
+    snapshots de `[t−60 s, t]`, causal), em **lags** `RV_{t−1}` e `RV_{t−2}`
+    (duas janelas anteriores, mesmo grid de 10 Hz) — nada de `RV` de lags
+    longos tipo HAR (o horizonte do regime é o mesmo de 60 s do `beta_CKS`).
+  - **Ajuste causal, dentro do treino de cada fold (LODO):** `beta_CKS` do
+    fold é regredido em `[1, RV_t, RV_{t−1}, RV_{t−2}]` por OLS **somente nas
+    janelas válidas do treino** (as que passaram nas travas de gap), e o
+    **resíduo** `ε_t = beta_t − beta_hat_t` é a variável de regime do fold
+    de teste (sem refit no teste, sem `RV` futura). O `p70` (do resíduo) é
+    recalculado no treino de cada fold, como o `p70` do `beta_CKS`.
+  - **Papel do corte:** o **corte primário `frágil`/`grosso`** usa o
+    **resíduo** `ε_t` (não o `beta_CKS` bruto) — é o que impede o regime de
+    ser proxy de vol. O `beta_CKS` bruto entra só como **controle
+    declarado**, reportado lado a lado (se o Δ só existir no bruto e sumir
+    no resíduo, o efeito é de vol passada, não de fragilidade). Nenhum `p70`
+    híbrido: ou resíduo (primário) ou bruto (controle), nunca os dois na
+    regra de aceite.
+  - Se o Δ no resíduo sumir ao controlar por `RV`, o efeito é de vol, não de
+    regime: refuta-se H1 como `frágil` (mas o bruto + `RV` fica registrado
+    como diagnóstico, fora da regra de aceite).
+
+- **Piso de amostra:** `n ≥ 200` é o total de ordens válidas do bloco
+  (`frágil + grosso`), **não** por braço do regime. O `n` por braço é só
+  reportado.
 
 ## Abate da fila `Q_frente` — só lado único válido
 
