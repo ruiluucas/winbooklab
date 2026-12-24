@@ -31,7 +31,8 @@ PY
   ss -ltn 2>/dev/null | grep ':18812' || echo "  18812 fechado"
   pgrep -fa terminal64.exe | head -2 || echo "  terminal64.exe ausente"
   echo "-- [5] linha de base: MT5 ocupado no ponte.log e uso de disco" | tee -a "$BASE_LOG"
-  OCUP=$(grep -c 'MT5 ocupado' "$RAIZ/logs/ponte.log" 2>/dev/null || echo 0)
+  OCUP=$(/usr/bin/grep -c 'MT5 ocupado' "$RAIZ/logs/ponte.log" 2>/dev/null || true)
+  OCUP=${OCUP:-0}
   echo "$OCUP" > "$RAIZ/logs/.base_ocupado_20261228"
   echo "  MT5 ocupado (baseline) = $OCUP"
   df -h / | tail -1
@@ -130,6 +131,7 @@ print("  rtt>0, commit>0, n =", cur.fetchone())
 PY
   echo "-- [5] delta MT5 ocupado vs baseline" | tee -a "$BASE_LOG"
   BASE=$(cat "$RAIZ/logs/.base_ocupado_20261228" 2>/dev/null || echo 0)
-  OCUP=$(grep -c 'MT5 ocupado' "$RAIZ/logs/ponte.log" 2>/dev/null || echo 0)
+  OCUP=$(/usr/bin/grep -c 'MT5 ocupado' "$RAIZ/logs/ponte.log" 2>/dev/null || true)
+  OCUP=${OCUP:-0}
   echo "  baseline=$BASE atual=$OCUP delta=$((OCUP - BASE))"
 fi
