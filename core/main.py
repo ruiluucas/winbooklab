@@ -7,13 +7,13 @@ import signal
 import sys
 import time
 
-_AQUI = os.path.dirname(os.path.abspath(__file__))
-if _AQUI not in sys.path:
-    sys.path.insert(0, _AQUI)
+_RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _RAIZ not in sys.path:
+    sys.path.insert(0, _RAIZ)
 
-from winbookcore.dominio.parametros import CONFIRMACAO_REAL
-from winbookcore.infra.config import Config
-from winbookcore.infra.wiring import montar
+from core.dominio.parametros import CONFIRMACAO_REAL
+from core.infra.config import Config
+from core.infra.wiring import montar
 
 log = logging.getLogger("core")
 
@@ -145,7 +145,7 @@ class Core:
         if app.publicador is not None:
             await app.publicador.iniciar_async()
 
-        from winbookcore.infra.watchdog import LIMITE_PADRAO_S, Watchdog
+        from core.infra.watchdog import LIMITE_PADRAO_S, Watchdog
         self.watchdog = Watchdog(
             limite_s=float(os.getenv("WBL_WATCHDOG_S",
                                      str(LIMITE_PADRAO_S))),

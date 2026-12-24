@@ -63,7 +63,7 @@ class ServidorSHM:
 
     def _publica(self, dado: dict) -> None:
         try:
-            from winbookcore.servidor_ws import _bytes_proto
+            from core.servidor_ws import _bytes_proto
             buf = _bytes_proto(dado)
         except Exception:
             log.exception("serializacao protobuf falhou")

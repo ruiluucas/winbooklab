@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from winbookcore.proto_gerado import winbook_pb2 as pb
+from core.proto_gerado import winbook_pb2 as pb
 
 VERSAO_SCHEMA = 1
 

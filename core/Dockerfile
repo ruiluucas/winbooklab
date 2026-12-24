@@ -14,7 +14,7 @@ RUN apt-get update \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY core/winbookcore ./winbookcore
+COPY core ./app/core
 COPY core/main.py ./main.py
 COPY core/sql ./sql
 

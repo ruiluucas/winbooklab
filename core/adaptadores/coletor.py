@@ -418,7 +418,7 @@ class Coletor:
                  filtro_sessao=None):
         self.simbolo = simbolo
         if filtro_sessao is None:
-            from winbookcore.adaptadores.filtro_sessao import FiltroDeSessao
+            from core.adaptadores.filtro_sessao import FiltroDeSessao
             filtro_sessao = FiltroDeSessao()
         self.filtro_sessao = filtro_sessao
         self.host, self.port = host, port

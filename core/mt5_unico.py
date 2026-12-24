@@ -373,6 +373,6 @@ if __name__ == "__main__":
         fd = fd_herdado_segura_o_lock(".")
         print(fd or "")
         raise SystemExit(0 if fd else 1)
-    print("uso: python -m winbookcore.mt5_unico {status|poda [--dry]|lock-segurado}",
+    print("uso: python -m core.mt5_unico {status|poda [--dry]|lock-segurado}",
           file=sys.stderr)
     raise SystemExit(2)

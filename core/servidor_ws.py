@@ -45,7 +45,7 @@ def _codec_do_caminho(caminho) -> str:
     return "protobuf"
 
 def _bytes_proto(dados: dict) -> bytes:
-    from winbookcore.proto_gerado.ponte_proto import bytes_de_estado
+    from core.proto_gerado.ponte_proto import bytes_de_estado
     return bytes_de_estado(dados, next(_SEQ), time.time_ns())
 
 def _para_bytes(obj) -> bytes:

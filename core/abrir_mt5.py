@@ -202,7 +202,7 @@ def vigiar_terminal(intervalo_s: float = 2.0) -> int:
 def fechar_mt5() -> int:
     env = dict(os.environ)
     env["WINEPREFIX"] = PREFIXO
-    subprocess.run(["pkill", "-f", "winbookcore.abrir_mt5 andaime"],
+    subprocess.run(["pkill", "-f", "core.abrir_mt5 andaime"],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(["pkill", "-f", "bridge/server.py"],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

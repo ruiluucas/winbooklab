@@ -217,7 +217,7 @@ class Gravador:
         self.ultimo_commit_ns = 0
         self._avisou_cheio = 0.0
         self._aberto = None
-        from winbookcore.versao import versao_coletor
+        from core.versao import versao_coletor
         self.versao = versao_coletor()
 
     def empurra_book(self, snap, simbolo=None):

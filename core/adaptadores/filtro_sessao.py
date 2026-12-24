@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 
-from winbookcore.dominio import calendario_sessao as C
+from core.dominio import calendario_sessao as C
 
 VAR_ABERTA = "WBL_FILTRO_SESSAO"
 

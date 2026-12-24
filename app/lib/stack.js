@@ -13,10 +13,10 @@ const PECAS = {
     dica: 'Terminal de negociação. Abre a janela no seu display.',
     script: 'python3',
 
-    subir: ['-m', 'winbookcore.abrir_mt5', 'subir'],
-    descer: ['-m', 'winbookcore.abrir_mt5', 'fechar'],
-    statusScript: ['-m', 'winbookcore.abrir_mt5', 'status'],
-    cwd: path.join(RAIZ, 'core'),
+    subir: ['-m', 'core.abrir_mt5', 'subir'],
+    descer: ['-m', 'core.abrir_mt5', 'fechar'],
+    statusScript: ['-m', 'core.abrir_mt5', 'status'],
+    cwd: RAIZ,
     porta: null,
 
     statusRotulo: /terminal:\s+rodando/,
@@ -25,7 +25,7 @@ const PECAS = {
     rotulo: 'Ponte RPyC',
     dica: 'Deixa o core ler o MT5. Precisa do MT5 vivo primeiro.',
     script: path.join(CASA, '.local/share/mt5/start_server.sh'),
-    cwd: path.join(RAIZ, 'core'),
+    cwd: RAIZ,
     subir: ['18812'],
     descer: null,
     statusScript: ['--status'],
@@ -37,10 +37,10 @@ const PECAS = {
     rotulo: 'Andaime',
     dica: 'Encaminha a ponte para a rede do compose. Opcional em network_mode host.',
     script: 'python3',
-    subir: ['-m', 'winbookcore.abrir_mt5', 'andaime'],
+    subir: ['-m', 'core.abrir_mt5', 'andaime'],
     descer: null,
     statusScript: null,
-    cwd: path.join(RAIZ, 'core'),
+    cwd: RAIZ,
 
     opcional: true,
     porta: 18813,
@@ -108,8 +108,8 @@ function rodar(script, args = [], timeoutMs = 180000, cwd = undefined, envExtra 
 function rodarServidor(script, args, porta, timeoutMs = 90000, cwd = undefined, envExtra = undefined) {
   return new Promise((resolve) => {
     const filho = spawn('python3',
-      ['-m', 'winbookcore.mt5_unico', 'bash', script, ...args],
-      { env: { ...ambiente(), ...(envExtra || {}) }, cwd: path.join(RAIZ, 'core'), detached: true, stdio: 'ignore' });
+      ['-m', 'core.mt5_unico', 'bash', script, ...args],
+      { env: { ...ambiente(), ...(envExtra || {}) }, cwd: RAIZ, detached: true, stdio: 'ignore' });
     filho.unref();
     let saida = '';
     const limite = Date.now() + timeoutMs;
@@ -181,7 +181,7 @@ function matarPonte() {
 
 function matarAndaime() {
   return new Promise((resolve) => {
-    execFile('pkill', ['-f', 'winbookcore.abrir_mt5 andaime'], (err) => {
+    execFile('pkill', ['-f', 'core.abrir_mt5 andaime'], (err) => {
       resolve({ ok: true, saida: err ? 'andaime já estava parado' : 'andaime encerrado' });
     });
   });
@@ -321,8 +321,8 @@ async function iniciarVigiaMt5() {
   if (_vigiaMt5 && _vigiaMt5.exitCode === null) return { ok: true, jaEstava: true };
   try {
     _vigiaMt5 = spawn('python3',
-      ['-m', 'winbookcore.abrir_mt5', 'vigiar'],
-      { cwd: path.join(RAIZ, 'core'), env: ambiente(),
+      ['-m', 'core.abrir_mt5', 'vigiar'],
+      { cwd: RAIZ, env: ambiente(),
         detached: true, stdio: 'ignore' });
     _vigiaMt5.unref();
     return { ok: true };

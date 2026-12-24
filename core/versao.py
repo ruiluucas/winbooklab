@@ -3,14 +3,14 @@ import hashlib
 from pathlib import Path
 
 _ARQUIVOS = (
-    "main.py",
-    "winbookcore/adaptadores/coletor.py",
-    "winbookcore/adaptadores/postgres.py",
-    "winbookcore/adaptadores/mt5.py",
-    "winbookcore/aplicacao/coletar_snapshot.py",
-    "winbookcore/banco.py",
-    "winbookcore/dominio/cursor_fita.py",
-    "winbookcore/mt5_cliente.py",
+    "core/main.py",
+    "core/adaptadores/coletor.py",
+    "core/adaptadores/postgres.py",
+    "core/adaptadores/mt5.py",
+    "core/aplicacao/coletar_snapshot.py",
+    "core/banco.py",
+    "core/dominio/cursor_fita.py",
+    "core/mt5_cliente.py",
 )
 
 _RAIZ = Path(__file__).resolve().parents[1]

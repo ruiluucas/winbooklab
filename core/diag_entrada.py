@@ -35,7 +35,7 @@ def avalia(d: dict, janela: list) -> tuple[str, dict]:
     return "entraria", {"borda": borda[0], "comp": comp, "vend": vend}
 
 async def roda(ws_url: str, segundos: float) -> None:
-    from winbookcore.cliente_ws import transmitir
+    from core.cliente_ws import transmitir
 
     contagem = Counter()
     exemplos = {}
