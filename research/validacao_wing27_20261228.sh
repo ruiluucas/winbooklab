@@ -15,7 +15,8 @@ echo "=== validacao WING27 28/12 — fase ${FASE} — $(date '+%F %T %Z') ===" |
 
 if [ "$FASE" = "pre" ]; then
   echo "-- [1] porta 8765 (ws só existe com WBL_CANAL=ws) e SHM" | tee -a "$BASE_LOG"
-  ss -ltnp 2>/dev/null | grep -E ':8765|:8766' || echo "  sem listener em :8765/:8766 (esperado com WBL_CANAL=shm)"
+  ss -ltnp 2>/dev/null | /usr/bin/grep -E ':8765|:8766' || echo "  sem listener em :8765/:8766 (esperado com WBL_CANAL=shm)"
+  echo "  NOTA: :8765 no host pode ser outro servico (ex.: controlador AC); ver processonos 'users:' acima — NAO e o core."
   ls -la /dev/shm/winbooklab 2>/dev/null || echo "  SHM /dev/shm/winbooklab ausente (core parado/ainda subindo)"
   echo "-- [2] config: Config().simbolo e WBL_SIMBOLO no ambiente/container" | tee -a "$BASE_LOG"
   PYTHONPATH="$RAIZ/core/python" "$PY" - <<'PY' 2>&1 | tee -a "$BASE_LOG"
@@ -25,7 +26,7 @@ print("  Config().simbolo =", c.simbolo, "| WBL_SIMBOLO env =", __import__("os")
 PY
   echo "-- [3] wbl-core env (WBL_SIMBOLO deve estar ausente ou = WING27)" | tee -a "$BASE_LOG"
   docker inspect wbl-core --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-    | grep -E 'WBL_SIMBOLO|WBL_ESTRATEGIA|WBL_CANAL' || echo "  (wbl-core nao esta rodando ou sem env)"
+    | /usr/bin/grep -E 'WBL_SIMBOLO|WBL_ESTRATEGIA|WBL_CANAL' || echo "  (wbl-core nao esta rodando ou sem env)"
   echo "-- [4] ponte :18812 e MT5 terminal" | tee -a "$BASE_LOG"
   ss -ltn 2>/dev/null | grep ':18812' || echo "  18812 fechado"
   pgrep -fa terminal64.exe | head -2 || echo "  terminal64.exe ausente"
@@ -40,7 +41,7 @@ fi
 
 if [ "$FASE" = "inicio" ]; then
   echo "-- [A] assinatura MT5/Wine no log do wbl-core" | tee -a "$BASE_LOG"
-  docker compose logs --since 10m core 2>&1 | grep -iE 'symbol_select|market_book_add|symbol|WING27|WINZ26|ponte ok' | tail -20 | tee -a "$BASE_LOG"
+  docker compose logs --since 10m core 2>&1 | /usr/bin/grep -iE 'symbol_select|market_book_add|symbol|WING27|WINZ26|ponte ok' | tail -20 | tee -a "$BASE_LOG"
   echo "-- [B] estado de coleta no canal (SHM protobuf / ws) — leitura" | tee -a "$BASE_LOG"
   PYTHONPATH="$RAIZ/core/python" "$PY" - <<'PY' 2>&1 | tee -a "$BASE_LOG"
 import os, struct, time
@@ -61,17 +62,31 @@ PY
   echo "-- [C] conexoes :18812 com a coleta rodando (esperado ~4, sem crescer)" | tee -a "$BASE_LOG"
   ss -tn 2>/dev/null | grep ':18812' | wc -l | sed 's/^/  conexoes 18812 = /'
   echo "-- [D] offset MT5 (so se a ponte permitir chamada RPyC)" | tee -a "$BASE_LOG"
+  echo "  NOTA: teto de 3 s pode falhar se o gate.py estiver ocupado (curta=5 s,"
+  echo "  trabalho=40 s) — falha aqui NAO significa queda da coleta; repetir 1x."
   "$PY" - <<'PY' 2>&1 | tee -a "$BASE_LOG"
-try:
-    import rpyc
-    c = rpyc.connect("127.0.0.1", 18812, config={"allow_public_attrs": False}, timeout=3)
+import socket, time
+for tentativa in (1, 2):
+    sock = None
     try:
-        print("  offset_mt5 =", c.root.offset_mt5())
+        from rpyc.core.stream import SocketStream
+        from rpyc.utils.factory import connect_stream
+        sock = socket.create_connection(("127.0.0.1", 18812), timeout=3)
+        conn = connect_stream(SocketStream(sock),
+                              config={"sync_request_timeout": 3,
+                                      "allow_public_attrs": False})
+        print(f"  tentativa {tentativa}: offset_mt5 =", conn.root.offset_mt5())
+        conn.close()
+        break
     except Exception as e:
-        print("  offset_mt5 falhou:", e)
-    c.close()
-except Exception as e:
-    print("  conectar ponte falhou:", e)
+        print(f"  tentativa {tentativa}: ponte/RPyC falhou:", type(e).__name__, e)
+        time.sleep(2)
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
 PY
 fi
 
