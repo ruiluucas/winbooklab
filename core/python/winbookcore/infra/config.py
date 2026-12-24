@@ -9,7 +9,7 @@ class Config(BaseSettings):
 
     model_config = SettingsConfigDict(extra="ignore", frozen=True)
 
-    simbolo: str = Field(default="WINZ26", alias="WBL_SIMBOLO")
+    simbolo: str = Field(default="WING27", alias="WBL_SIMBOLO")
 
     estrategia: str = Field(default="a9", alias="WBL_ESTRATEGIA")
     mt5_host: str = Field(default="mt5", alias="MT5_HOST")

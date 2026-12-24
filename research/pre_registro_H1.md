@@ -4,7 +4,8 @@
 
 Data do registro: 2026-12-21 (commits `d737d8e` / `2af244e`).
 Base: 5 pregões WINZ26 (08, 09, 10, 11, 14/12) — **usados só para desenhar a
-hipótese, não para validá-la**. A validação é no bloco novo (20–50 pregões).
+hipótese, não para validá-la**. A validação é no bloco novo (20–30 pregões
+de WING27; ver §Universo).
 
 ## Estado congelado do que já foi aceito
 
@@ -46,9 +47,12 @@ regime frágil).
 
 ## Desenho (fixo, sem tuning)
 
-- **Universo:** WINZ26, pregões novos, janela comum de cada bloco novo
-  (interseção real dos dias, impressa antes de qualquer cálculo); se houver
-  `09:52:38 → 15:59` disponível, usar.
+- **Universo:** **WING27** (vigente desde 17/12/2026; vence em 17/02/2027),
+  pregões novos, janela comum de cada bloco novo (interseção real dos dias,
+  impressa antes de qualquer cálculo). Os 5 dias de WINZ26 (08–14/12) **não**
+  entram aqui e não se misturam com WING27. Reserva de tamanho: **20–30
+  pregões**; 40–50 atravessam a rolagem para WINJ27 (17/02/2027) e exigem
+  bloco novo separado.
 - **Grade de ordens:** a cada 30 s, alternando compra/venda por `k % 2`.
 - **beta_CKS:** janela de **60 s** (≈600 snaps), causal; p70 **refit em cada
   fold de treino** (LODO 4→1 sobre o bloco novo), nunca calculado nos 5 dias
@@ -65,17 +69,21 @@ regime frágil).
 - **Métricas por fold OOS:** `n`, `IS_A`, `IS_B`, `B − A`, dentro de cada
   regime.
 - **Controle pareado:** mesma grade com sinal aleatório por horário.
-- **Placebo de regime:** beta_CKS **embaralhado por bloco/faixa horária**
-  (ou *circular shift* do vetor de beta por um deslocamento de ~30 min) —
-  destrói a ligação tempo→regime mas preserva a distribuição e a
-  autocorrelação local. Se Δ sobreviver ao placebo, é artefato.
+- **Placebo de regime (único do critério):** **circular shift de 30 min** do
+  vetor de `beta_CKS`, **semente `42`** (deslocamento fixo de 30 min; o
+  embaralhamento por bloco/faixa horária fica só como diagnóstico
+  exploratório, fora do critério). O circular shift destrói a ligação
+  tempo→regime mas preserva a distribuição e a autocorrelação local. Se Δ
+  sobreviver ao placebo, é artefato.
 
 ## Critério de aceite (pré-definido — um único critério, sem "ou")
 
 **Blocos fixos.** Os dias do bloco novo são ordenados por data e cortados em
 **5 blocos cronológicos iguais** (não escolhidos por resultado; o número de
 dias por bloco = `floor(N/5)`, dias ímpares no último). Em cada bloco,
-calcula-se `Δ_bloco = mediana(IS_B − IS_A | frágil) − mediana(IS_B − IS_A | grosso)`.
+calcula-se `Δ_bloco = mediana(IS_B − IS_A | frágil) − mediana(IS_B − IS_A | grosso)`
+com **horizonte primário fixo `h = 300 s`**: `IS_B` e `IS_A` de cada ordem
+são medidos em `t0 + 300 s` (o mesmo `h` em todos os blocos e no pooled).
 
 **Aceita se, e só se, TODOS:**
 1. `Δ_bloco ≤ −0,5 pts/ponta` em **≥ 4 dos 5 blocos**;
@@ -83,13 +91,16 @@ calcula-se `Δ_bloco = mediana(IS_B − IS_A | frágil) − mediana(IS_B − IS_
    semente fixa **`42`**) **inteiramente < 0** para o `Δ` pooled (mediana
    pooled: mediana(IS_B−IS_A|frágil) − mediana(IS_B−IS_A|grosso), todas as
    ordens do bloco novo);
-3. sobrevive ao placebo de beta por bloco/circular shift (deslocamento de
-   **30 min**, semente **`42`**): |Δ_placebo| < 0,2·|Δ_real|;
+3. sobrevive ao placebo **único** de regime — circular shift de 30 min do
+   vetor de `beta_CKS` (semente **`42`**): |Δ_placebo| < 0,2·|Δ_real|. O
+   embaralhamento por bloco/faixa horária não é placebo do critério (só
+   diagnóstico exploratório);
 4. `n ≥ 200` ordens por bloco (se não, bloco é ignorado; se < 4 blocos
    válidos, **inconclusivo** — não aceita).
 
 **Métrica travada: MEDIANA** (não média) para `IS_A`, `IS_B` e `Δ` — robusta a
-cauda de preço; o IC95 usa o bootstrap por dia da mediana.
+cauda de preço; o IC95 usa o bootstrap por dia da mediana. Média aritmética
+não entra em nenhuma regra de aceite nem de refuta.
 
 **Refuta se:** Δ_bloco > 0 em ≥ 2 blocos | IC95 cruza zero | placebo
 reproduz o efeito (|Δ_placebo| ≥ 0,2·|Δ_real|). Nesse caso H1 morre e não se
@@ -101,8 +112,25 @@ reabre.
   `> 3,0 s` **é descartada** — não se calcula beta sobre janela quebrada.
 - Qualquer ordem cujo **futuro de execução** (`5 s + 100 ms` do fill/catch-up)
   cruze gap `> 3,0 s` **é descartada**.
+- A invalidação é **por janela**, nos dois insumos: gap `> 3,0 s` no **livro
+  (snapshots)** ou **nos ticks** dentro de qualquer janela usada pela ordem
+  (`beta_CKS` 60 s passado, execução 5 s + 100 ms futuro, ou o `t0 + h`
+  primário `h = 300 s` para `IS_A`/`IS_B`) invalida a janela; gap exatamente
+  `3,0 s` é válido (`>` estrito, igual a `sanitizacao.GAP_ALERTA_S`).
 - O `p70` do beta_CKS é calculado **apenas sobre barras/janelas válidas do
-  treino** (as que passaram nas duas travas acima).
+  treino** (as que passaram nas travas acima).
+
+## Posição única e controle de regime
+
+- **Posição única:** cada ordem é avaliada sob **1 vaga por vez** em `t + h`
+  (`h = 300 s`); se já há posição aberta em `t`, a ordem é ignorada (escada
+  de posição única obrigatória — sem sobreposição de ordens).
+- **Controle do regime contra `RV`:** o `p70` de `beta_CKS` é ortogonalizado
+  contra a **`RV` passada recente** (variância realizada da última janela
+  de 60 s, causal): decidir `frágil`/`grosso` no **resíduo** do `beta_CKS`
+  sobre `RV`, para que o regime não seja apenas um proxy de volatilidade
+  passada. Se o Δ sumir ao controlar por `RV`, o efeito é de vol, não de
+  regime.
 
 ## Abate da fila `Q_frente` — só lado único válido
 
@@ -118,7 +146,8 @@ reabre.
 - Não testa direção (sinal) — só custo de execução condicionado a regime.
 - Não usa os 5 dias de 08–14/12 para validação; eles são só o desenho.
 - Não inclui `C` (microprice) nem outros filtros de timing — já refutados.
-- Não altera `core/` nem o coletor.
+- Não altera `core/` nem o coletor (a troca de símbolo default para WING27
+  é só config, sem lógica de captura).
 
 ## Regra de parada
 
@@ -126,14 +155,17 @@ Rodar **uma única vez** sobre o bloco novo, com o código como está. Se
 **Aceita**, vira baseline de execução; se **Refuta**, fecha a família
 "execução condicionada a regime". Sem re-tentativa com limiares diferentes.
 
-## Congelado em 21/12/2026 — bloco novo (20–50 pregões, SEPARADOS de 08–14/12)
+## Congelado em 21/12/2026 — bloco novo (20–30 pregões de WING27, SEPARADOS de 08–14/12)
 
 **Régua oficial do bloco novo (a partir de 21/12):**
 - Custos **2,56 (passivo) / 7,56 (ativo)** — alinhados a `sanitizacao.py`;
   o harness aceita 2,5/7,5 só para os trials antigos de fase 1.
 - **Horizontes do bloco novo: `{180, 300, 900}` s** (os horizontes
-  estendidos). `{5, 15, 30, 60}` s ficam apenas como **referência** (o que
-  já foi testado; não é o alvo do bloco).
+  estendidos). **Horizonte primário: `h = 300 s`** (o único que entra na
+  regra de aceite/refuta do `Δ_bloco` e do `Δ` pooled); `180 s` e `900 s`
+  são **secundários/descritivos**, fora da regra de aprovação. `{5, 15, 30,
+  60}` s ficam apenas como **referência** (o que já foi testado; não é o
+  alvo do bloco).
 - **Escada de posição única obrigatória** no harness: P1/P2 finais são os
   do subconjunto com 1 vaga (um trade aberto por vez em `t+h`); `n=65k`
   sobreposto não vale se na escada cair para `t<2`. O harness agora reporta
@@ -168,15 +200,27 @@ exaustão, etc. Só H1 (e, se o Rui aprovar, as extensões abaixo).
 
 ## Viabilidade de série sincronizada (IND/WDO) — só diagnóstico, sem tocar coleta
 
-- O coletor atual grava **um símbolo** (`WINZ26`) por sessão; a coleta está
-  congelada e não será alterada para o bloco novo.
+- O coletor atual grava **um símbolo** por sessão (`WBL_SIMBOLO`, default
+  `WING27`); a coleta está congelada e não será alterada para o bloco novo.
 - Um segundo ativo exigiria uma segunda instância do coletor ou um campo
   `symbol` com filtro no mesmo processo (mudança em `core/`, vedada agora).
-- Alternativa **sem tocar a coleta**: depois de acumular os 20–50 pregões do
+- Alternativa **sem tocar a coleta**: depois de acumular os 20–30 pregões do
   WIN, comparar com séries públicas do mesmo período (IND/FUT/IBOV diário do
   banco/BCB ou arquivo do MT5) — só para regime/contexto, não para sinal
   sincronizado de book (o L2 do IND não está no banco).
-- **Conclusão:** para o bloco novo, **um ativo só (WINZ26)**. A série
+- **Conclusão:** para o bloco novo, **um ativo só (`WING27`)**. A série
   sincronizada (IND/WDO) fica para uma rodada seguinte, com mudança de
   coletor aprovada pelo Rui.
+
+## Sessões atípicas do bloco WING27 — etiqueta separada
+
+- Sessões fora do padrão de horário **não** entram no mesmo baldes dos
+  pregões regulares: `28–30/12/2026` (entre festas de fim de ano, liquidez e
+  escala reduzidas) e `10/02/2027` (Quarta-feira de Cinzas, abertura às
+  13h). Cada uma é etiquetada (`atipica=1`, com o motivo no campo `nota`) e:
+  - fica **fora** da regra de aceite (não conta para `Δ_bloco`, `IC95` nem
+    `n ≥ 200` por bloco);
+  - é reportada **só como leitura descritiva**, `atipica` a parte.
+- O bloco cronológico de 5 partes é montado apenas sobre os pregões
+  regulares; as atípicas são listadas em tabela própria.
 

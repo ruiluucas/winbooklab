@@ -48,7 +48,7 @@ def _aceita_timeout(cliente) -> bool:
 class FonteMT5:
 
     def __init__(self, host: str | None = None, port: int | None = None,
-                 simbolo: str = "WINZ26", com_book: bool = False,
+                 simbolo: str = "WING27", com_book: bool = False,
                  cliente=None):
         base = _cliente_base()
         self._c = cliente or base(host, port, simbolo, com_book=com_book,

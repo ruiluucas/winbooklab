@@ -22,7 +22,7 @@ MAGIC_WINBOOKLAB = 20261118
 class GuardiaoDeRisco:
 
     def __init__(self, executor, limites: LimitesRisco | None = None,
-                 symbol: str = "WINZ26",
+                 symbol: str = "WING27",
                  magic: int = MAGIC_WINBOOKLAB,
                  escopo: str = "nosso",
                  intervalo_s: float = 1.0,

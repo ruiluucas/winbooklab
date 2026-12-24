@@ -17,7 +17,7 @@ from ..dominio.parametros import (
 
 class SessaoA9:
 
-    def __init__(self, simbolo: str = "WINZ26", modo: str = "paper",
+    def __init__(self, simbolo: str = "WING27", modo: str = "paper",
                  relogio=None, latencia_execucao_ms: int = 0,
                  filtro_confluencia: bool = False):
         self.simbolo = simbolo

@@ -29,7 +29,7 @@ class LeitorHistorico:
             with psycopg.connect(self.dsn, connect_timeout=5,
                                  autocommit=True) as cn:
                 with cn.cursor() as cur:
-                    cur.execute(sql, {"sym": simbolo or "WINZ26", "min": min_linhas})
+                    cur.execute(sql, {"sym": simbolo or "WING27", "min": min_linhas})
                     linhas = cur.fetchall()
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "dias": [], "msg": f"banco: {str(e)[:120]}"}
@@ -45,11 +45,11 @@ class LeitorHistorico:
 
         if dia:
             filtro = "b.ts >= %(de)s::date AND b.ts < (%(de)s::date + interval '1 day')"
-            params = {"sym": simbolo or "WINZ26", "de": dia, "balde": balde}
+            params = {"sym": simbolo or "WING27", "de": dia, "balde": balde}
         else:
             filtro = ("b.ts > (SELECT max(ts) FROM book WHERE symbol = %(sym)s)"
                       " - make_interval(hours => %(horas)s)")
-            params = {"sym": simbolo or "WINZ26", "horas": horas, "balde": balde}
+            params = {"sym": simbolo or "WING27", "horas": horas, "balde": balde}
 
         sql = f"""
         WITH mids AS (
@@ -78,7 +78,7 @@ class LeitorHistorico:
         except ImportError:
             return {"ok": False, "candles": [], "msg": "psycopg ausente"}
 
-        sym = simbolo or "WINZ26"
+        sym = simbolo or "WING27"
         params.setdefault("sym", sym)
         try:
             with psycopg.connect(self.dsn, connect_timeout=5,
