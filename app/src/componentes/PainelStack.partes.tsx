@@ -1,5 +1,3 @@
-
-
 import type { NomePeca, PecaEstado } from '../ipc/stack';
 
 export function mensagemDaSubida(

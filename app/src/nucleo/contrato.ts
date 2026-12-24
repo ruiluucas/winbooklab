@@ -1,5 +1,3 @@
-
-
 import type * as T from './tipos'
 import { ehObj, num, ponte, posicao, stats, texto } from './contrato-campos'
 import { ladder, trades, zonas } from './contrato-lista'

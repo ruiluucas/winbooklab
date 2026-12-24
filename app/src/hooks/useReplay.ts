@@ -1,5 +1,3 @@
-
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Bloco, Coluna, Indice, TradeA9 } from '../componentes/Replay.tipos';
 

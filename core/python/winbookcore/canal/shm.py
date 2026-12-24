@@ -1,27 +1,3 @@
-"""Canal por memoria compartilhada: o core escreve, o app le.
-
-O arquivo vive em /dev/shm, que o kernel mantem em RAM — ler dele nunca toca
-disco. Nao ha mmap nem addon nativo: o app faz pread no offset do slot, que e
-API estavel do Node.
-
-Layout do arquivo (little-endian):
-
-    cabecalho, 64 bytes
-        0   u32  versao do formato
-        4   u32  tamanho do slot
-        8   u32  numero de slots
-        12  u32  reservado
-        16  u64  sequencia do ultimo frame publicado
-        24  u64  reservado
-        32  32B  reservado
-
-    slots, n_slots * tamanho_slot
-        cada slot: [u64 sequencia][u32 tamanho][corpo protobuf...]
-
-O escritor so publica depois que o slot esta inteiro, atualizando a sequencia
-no cabecalho por ultimo. Quem le compara a sequencia do slot com a do
-cabecalho: se diferem, o frame estava sendo escrito e e descartado.
-"""
 from __future__ import annotations
 
 import logging
@@ -34,10 +10,9 @@ log = logging.getLogger("core.shm")
 
 VERSAO = 1
 CABECALHO = 64
-_PREFIXO_SLOT = struct.Struct("<QI")   # sequencia, tamanho
+_PREFIXO_SLOT = struct.Struct("<QI")
 CAB_SEQ = struct.Struct("<Q")
 CAB_SEQ_OFF = 16
-
 
 class CanalSHM:
     def __init__(self, nome: str = "winbooklab", n_slots: int = 8,
@@ -69,7 +44,7 @@ class CanalSHM:
         os.pwrite(self._fd, cab, 0)
 
     def publicar(self, corpo: bytes) -> bool:
-        """Grava um frame e publica. False se o corpo nao coube no slot."""
+        ""
         if self._fd < 0:
             return False
         limite = self.tamanho_slot - _PREFIXO_SLOT.size
@@ -81,8 +56,6 @@ class CanalSHM:
         slot = (self.sequencia - 1) % self.n_slots
         base = CABECALHO + slot * self.tamanho_slot
 
-        # cabecalho do slot primeiro, sequencia no cabecalho global por ultimo:
-        # quem le ve os dois diferentes enquanto o corpo nao esta inteiro.
         os.pwrite(self._fd, _PREFIXO_SLOT.pack(self.sequencia, len(corpo)), base)
         os.pwrite(self._fd, corpo, base + _PREFIXO_SLOT.size)
         os.pwrite(self._fd, CAB_SEQ.pack(self.sequencia), CAB_SEQ_OFF)

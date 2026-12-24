@@ -1,5 +1,3 @@
-
-
 import { useMercado } from '../hooks/useMercado';
 import type { Arquivo, Coleta } from '../nucleo/tipos';
 import type { MercadoState } from '../store/mercado';

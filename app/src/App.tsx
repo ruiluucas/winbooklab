@@ -1,5 +1,3 @@
-
-
 import { useCallback, useEffect, useState } from 'react';
 import { Titlebar } from './componentes/Titlebar';
 import { FaixaAviso } from './componentes/FaixaAviso';
@@ -14,7 +12,7 @@ import { useGrafico } from './store/grafico';
 
 const CHAVE = 'winbooklab.cfg2';
 const CHAVE_MODO = 'winbooklab.modo';
-/** v3: descarta a config v2, que tinha `ws`. */
+
 const CFG_VERSAO = 3;
 
 type Modo = 'ao-vivo' | 'replay';

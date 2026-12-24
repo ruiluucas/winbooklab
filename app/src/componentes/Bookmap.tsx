@@ -1,5 +1,3 @@
-
-
 import { useEffect, useRef } from 'react';
 import { useBookmap } from '../hooks/useBookmap';
 import { useCanvas } from '../hooks/useCanvas';

@@ -1,5 +1,3 @@
-
-
 import type { EstadoWS } from './tipos'
 import { ladder as normalizarLadder } from './contrato'
 import type { EntradaBuffer, Ring } from './buffer-anel'

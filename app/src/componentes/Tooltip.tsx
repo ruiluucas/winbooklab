@@ -1,5 +1,3 @@
-
-
 import { Info as InfoIcon } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 export { Tooltip, TooltipProvider } from './ui/tooltip';

@@ -1,5 +1,3 @@
-
-
 import { useEffect, useRef, useState } from 'react';
 import type { Candle } from '../nucleo/candles';
 import type { Comando } from '../nucleo/operacao';

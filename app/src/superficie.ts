@@ -1,5 +1,3 @@
-
-
 import { useStoreMercado } from './store/mercado';
 import { useConexao, enviar, type Comando } from './store/conexao';
 

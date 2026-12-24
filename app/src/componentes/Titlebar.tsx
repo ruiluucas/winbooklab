@@ -1,5 +1,3 @@
-
-
 import { useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { BarraOperacao } from './BarraOperacao';
@@ -83,8 +81,7 @@ export function Titlebar({ onConfig }: { onConfig: () => void }) {
         aberto={perguntaFechar}
         aoCancelar={() => setPerguntaFechar(false)}
         aoFecharTudo={() => {
-          // A limpeza roda no main e SÓ depois a janela fecha. Se o retorno não
-          // vier (preload antigo), cai no fecharCom e o before-quit assume.
+
           const p = janela.fecharTudo?.();
           if (p && typeof (p as Promise<unknown>).catch === 'function') {
             (p as Promise<unknown>).catch(() => janela.fecharCom?.('tudo'));

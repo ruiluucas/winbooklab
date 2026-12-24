@@ -44,7 +44,7 @@ def _token_da_query(path: str | bytes | None) -> str | None:
     if isinstance(path, (bytes, bytearray)):
         try:
             path = bytes(path).decode("latin-1")
-        except Exception:  # noqa: BLE001 — path corrompido é "sem token"
+        except Exception:
             return None
     try:
         q = parse_qs(urlparse(path).query)

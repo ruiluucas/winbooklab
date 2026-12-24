@@ -1,34 +1,13 @@
 @import 'tailwindcss';
 
-/* Design tokens migrados do :root do style.css vanilla.
-   Tailwind v4 lê @theme e gera as utilities (bg-panel, text-panel-dim, …);
-   os tokens que os componentes dos colegas referenciam estão todos aqui. */
 @theme {
-  /* SUPERFÍCIES — três níveis distinguíveis (04/12/2026, auditoria visual)
-   *
-   *   Antes: bg #0b0e14, panel #121722 (Δ só de azul), panel2 #161c29 —
-   *   a diferença entre painel e fundo era ~1,5% de luminância, e o operador
-   *   não separava visualmente um card do fundo em tela de brilho baixo.
-   *
-   *   MEDIDO com a formula de luminância relativa (WCAG):
-   *
-   *       contraste panel/bg    era 1,06  ->  1,11
-   *       contraste borda/painel era 1,24  ->  1,51
-   *       texto dim/painel      era 5,4   ->  6,28
-   *       texto principal       era 14,3  ->  14,97
-   *
-   *   A separação entre painéis por PREENCHIMENTO quase não muda num tema
-   *   escuro (é matemática: luminância baixa comprime as diferenças). Quem
-   *   separa de verdade é a BORDA — por isso ela é o token que mais sobe,
-   *   de #222b3d para #2d3854 (1,51 contra o painel). Não é a borda "forte
-   *   demais" que virava ruído: 1,5 é separação, 3,0 seria grade.
-   */
+
   --color-bg: #0a0d13;
   --color-panel: #131926;
   --color-panel2: #1a2132;
   --color-panel-border: #2d3854;
   --color-panel-txt: #e8edf7;
-  --color-panel-dim: #8f9bb3;   /* subiu de #8894ab: 4.5:1 sobre panel */
+  --color-panel-dim: #8f9bb3;
   --color-accent: #4f8cff;
   --color-ok: #2fbf71;
   --color-warn: #f0b429;
@@ -45,19 +24,6 @@ body,
   height: 100%;
 }
 
-/* ==================== scrollbar ====================
-   A padrão do Chromium (trilho cinza-claro, 15 px) destoa do tema escuro e come
-   largura da grade — foi ela que deu os 15 px de diferença entre
-   `innerWidth` e a largura útil nos testes. Aqui ela vira parte do desenho:
-
-   - trilho FUNDO: sem caixa, sem borda, só a pista;
-   - polegar discreto em repouso e visível no hover do app;
-   - `scrollbar-gutter: stable` reserva o espaço ANTES de precisar — sem isso o
-     layout dá um pulo de ~15 px quando a barra aparece (e criava o laço
-     barra-vertical-encolhe-viewport que já custou o "scroll sozinho").
-
-   As duas sintaxes convivem de propósito: `scrollbar-*` (padrão, Firefox/
-   Chromium novos) e `::-webkit-scrollbar` (Chromium/Electron, que é o caso). */
 html {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -76,8 +42,7 @@ html {
 *::-webkit-scrollbar-thumb {
   background: var(--color-panel-border);
   border-radius: 999px;
-  /* A borda transparente encolhe o polegar por dentro: ele fica mais fino que
-     a pista, sem precisar de `border` colorida. */
+
   border: 2px solid transparent;
   background-clip: padding-box;
 }
@@ -92,13 +57,10 @@ html {
   background-clip: padding-box;
 }
 
-/* Canto onde as duas barras se encontram: sem isso fica um quadrado branco. */
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-/* Dentro dos painéis (log, trades) a barra é passageira: reservar calha fixa
-   roubaria ~10 px de texto mesmo quando não há o que rolar. Só a raiz reserva. */
 pre, textarea, .sem-calha {
   scrollbar-gutter: auto;
 }
@@ -110,10 +72,7 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  /* `hidden` no eixo X: a grade é fluida e nada deve gerar rolagem horizontal.
-     Com `auto` nos dois eixos, uma barra horizontal de 5 px (que aparece por
-     arredondamento de sub-pixel) encolhia o viewport vertical e a barra
-     vertical entrava/saía em loop. `overflow-y: auto` continua valendo. */
+
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -122,16 +81,11 @@ body[data-conexao='desconectado'] {
   --estado-cor: var(--color-bad);
 }
 
-/* A titlebar é a alça de arrastar da janela frameless. */
 .arrasta {
   -webkit-app-region: drag;
   user-select: none;
 }
 
-/* Qualquer controle dentro dela precisa dizer que NÃO é alça.
-   Cinto e suspensório: além da classe, todo elemento interativo herda no-drag.
-   Sem isso, um <button> esquecido dentro da titlebar fica "colado" na janela e
-   o clique vira arrasto — o sintoma é "nada funciona" com tudo visível. */
 .nao-arrasta,
 .arrasta button,
 .arrasta input,

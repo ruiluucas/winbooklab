@@ -1,5 +1,3 @@
-
-
 import { TICK, geometria, mL, mT } from './Bookmap.geometria';
 import { pintarEixos, pintarLegenda, pintarOverlay } from './Bookmap.eixos';
 import { corDe, rgb, tetoDeCor } from './Bookmap.paleta';

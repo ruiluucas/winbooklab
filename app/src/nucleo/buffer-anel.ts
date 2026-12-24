@@ -1,5 +1,3 @@
-
-
 import type { Celula, VolAgressivo } from './tipos'
 import { ladder as normalizarLadder, num } from './contrato'
 

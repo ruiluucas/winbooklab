@@ -22,7 +22,7 @@ def semear_cobertura(persistencia, simbolo: str, agora_s: int,
                      janela_max_s: int = 3600) -> int | None:
     try:
         lido = persistencia.ler_cobertura(simbolo)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.warning("[cobertura] leitura no boot falhou: %s", str(e)[:120])
         return None
     if lido is None:
@@ -30,7 +30,7 @@ def semear_cobertura(persistencia, simbolo: str, agora_s: int,
         return None
     if lido > agora_s:
         log.error("[cobertura] registro no FUTURO (%ds a frente de agora): "
-                  "ignorado — semear assim faria tudo parecer coberto", 
+                  "ignorado — semear assim faria tudo parecer coberto",
                   lido - agora_s)
         return None
     atraso = agora_s - lido
@@ -64,12 +64,8 @@ RECONEXAO_ESPERA_TETO_S = 30.0
 
 COOLDOWN_REASSINAR_S = 30.0
 
-# Teto de espera continua por "MT5 ocupado" (timeout do gate, nao conexao
-# morta). Passado o teto: alerta explicito + reconexao coordenada (uma vez).
 TETO_OCUPADO_S = 30.0
 ESPERA_OCUPADO_S = 0.2
-# Cooldown entre tentativas de recuperacao: evita rajada de copy_ticks_range
-# (lock 40 s) durante um engasgo, que trava o book.
 COOLDOWN_RECUPERACAO_S = 60.0
 
 class _Leitor(threading.Thread):
@@ -104,7 +100,7 @@ class _Leitor(threading.Thread):
         if callable(recupera):
             try:
                 recupera()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("[%s] recuperar buraco falhou (%s): %s",
                             self.name, type(e).__name__, str(e)[:120])
                 self._registra_erro(
@@ -133,11 +129,6 @@ class _Leitor(threading.Thread):
         return True
 
     def _trata_ocupado(self) -> bool:
-        """Lock do gate negado (nao e conexao morta): nao zera nem escala.
-
-        Espera curta e tenta de novo; so' escala para reconexao depois de
-        TETO_OCUPADO_S de espera continua (alerta explicito).
-        """
         agora = time.monotonic()
         if not self._ocupado_desde:
             self._ocupado_desde = agora
@@ -200,7 +191,7 @@ class ThreadBook(_Leitor):
                 if not self._trata_falha("book", e):
                     return
                 continue
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.exception("[book] erro inesperado")
                 self.aplica.estado.erros.append(f"book inesperado: {str(e)[:120]}")
                 self.parar_ev.wait(1.0)
@@ -234,17 +225,17 @@ class ThreadTick(_Leitor):
         ler = getattr(self.fonte, "agora_servidor", None)
         if callable(ler):
             try:
-                t = int(ler() or 0)  # type: ignore[arg-type]
+                t = int(ler() or 0)
                 if t > 0:
                     return t
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         return int(time.time())
 
     def run(self):
         return self._run_janela()
 
-    def _run_janela(self):  # noqa: PLR0912, PLR0915
+    def _run_janela(self):
         try:
             if getattr(self, "cobertura", None) is not None \
                     and self.recuperacao.ultimo_coberto_s <= 0:
@@ -254,7 +245,7 @@ class ThreadTick(_Leitor):
                                                janela_max_s=self.janela_cobertura_s)
                     if semeado is not None:
                         self.recuperacao_pendente = True
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     log.warning("[cobertura] semear falhou: %s", str(e)[:120])
             while not self.parar_ev.is_set():
                 t0 = time.time_ns()
@@ -273,7 +264,7 @@ class ThreadTick(_Leitor):
                         self.recuperacao_pendente = False
                         try:
                             self._recupera_buraco()
-                        except Exception as e:  # noqa: BLE001
+                        except Exception as e:
                             log.warning("[tick] recuperacao de lacuna falhou: %s",
                                         str(e)[:120])
                             self._declara_buraco()
@@ -281,7 +272,7 @@ class ThreadTick(_Leitor):
                         self._recuperar_no_proximo_poll = False
                         try:
                             self._recupera_buraco()
-                        except Exception as e:  # noqa: BLE001
+                        except Exception as e:
                             log.warning("[tick] recuperacao pos-poll falhou: %s",
                                         str(e)[:120])
                     self.recuperacao.marcar_coberto(
@@ -291,7 +282,7 @@ class ThreadTick(_Leitor):
                         try:
                             self.cobertura.gravar_cobertura(self.simbolo, valor)
                             self.recuperacao.marcou_persistido(valor)
-                        except Exception as e:  # noqa: BLE001
+                        except Exception as e:
                             log.warning("[cobertura] gravar falhou: %s",
                                         str(e)[:120])
                     novos = self.cursor.novos(lote or [], agora_ns=t0)
@@ -311,7 +302,7 @@ class ThreadTick(_Leitor):
                     self.cursor.esquecer()
                     self.recuperacao_pendente = True
                     continue
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     log.exception("[tick] erro inesperado")
                     self.aplica.estado.erros.append(f"tick inesperado: {str(e)[:120]}")
                     self.parar_ev.wait(1.0)
@@ -321,7 +312,7 @@ class ThreadTick(_Leitor):
             if self.recuperacao.ultimo_coberto_s > 0:
                 try:
                     self._declara_buraco()
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     log.warning("[tick] declarar lacuna ao sair falhou: %s",
                                 str(e)[:100])
 
@@ -329,7 +320,7 @@ class ThreadTick(_Leitor):
         try:
             agora = self._relogio_servidor()
             plano = self.recuperacao.planejar(agora)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("[tick] planejar lacuna falhou: %s", str(e)[:120])
             return
 
@@ -355,7 +346,7 @@ class ThreadTick(_Leitor):
         try:
             agora = self._relogio_servidor()
             plano = self.recuperacao.planejar(agora)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("[tick] planejar recuperacao falhou: %s", str(e)[:120])
             return
 
@@ -391,11 +382,11 @@ class ThreadTick(_Leitor):
                 leitor = getattr(self.fonte, "ler_ticks_range", None)
                 lote: list = []
                 if callable(leitor):
-                    lote = list(leitor(intervalo.de_s, intervalo.ate_s) or [])  # type: ignore[arg-type]
+                    lote = list(leitor(intervalo.de_s, intervalo.ate_s) or [])
                 else:
                     lote = list(self.fonte.ler_ticks_janela(
                         intervalo.de_s, 0, count=LOTE_RECUPERACAO) or [])
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("[tick] recuperacao [%s,%s] falhou apos %.1fs: %s",
                             intervalo.de_s, intervalo.ate_s,
                             time.monotonic() - inicio, str(e)[:100])
@@ -475,7 +466,7 @@ class Coletor:
             try:
                 if leitor() is not None:
                     return True
-            except Exception:  # noqa: BLE001 — book vazio, não queda
+            except Exception:
                 pass
             if time.monotonic() - t0 >= limite_s:
                 return False
@@ -486,7 +477,7 @@ class Coletor:
             if f is not None:
                 try:
                     f.fechar()
-                except Exception:  # noqa: BLE001
+                except Exception:
                     pass
 
     def iniciar(self):
@@ -547,13 +538,13 @@ class Coletor:
 
         try:
             alvo.fechar()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         try:
             alvo.abrir()
             if qual == "book":
                 time.sleep(1.0)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return {"ok": False, "qual": qual, "msg": f"reabrir falhou: {e}"}
 
         novo_ev = threading.Event()

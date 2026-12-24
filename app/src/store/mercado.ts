@@ -1,5 +1,3 @@
-
-
 import { create } from 'zustand';
 import type { EstadoWS } from '../nucleo/tipos';
 import type { Candle } from '../nucleo/candles';

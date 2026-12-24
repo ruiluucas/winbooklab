@@ -1,7 +1,3 @@
-/** Cliente do canal core -> app via /dev/shm (fachada `window.tcp`).
- *  Host/porta ficam na assinatura porque o preload os aceita e ignora.
- */
-
 import type { EstadoConexao } from './politica'
 import { PoliticaReconexao } from './politica'
 
@@ -52,8 +48,7 @@ export class ClienteTcp {
   declare private _soltarFechou: (() => void) | null
 
   constructor(host: string, porta: number, token: string, op: OpcoesTcp = {}) {
-    // host/porta não são usados pelo canal por arquivo; ficam na assinatura
-    // porque quem cria o cliente os passa e não vale mudar a fábrica por isso
+
     this.host = host
     this.porta = porta
     this.token = token
@@ -94,7 +89,7 @@ export class ClienteTcp {
     this._soltar = ponte.aoReceber(({ tipo, corpo }) => {
       this.recebidas += 1
       if (tipo === 1) { this.onBinario?.(corpo); return }
-      if (tipo !== 5) { try { this.onTexto?.(DEC.decode(corpo)) } catch { /* */ } }
+      if (tipo !== 5) { try { this.onTexto?.(DEC.decode(corpo)) } catch {  } }
     })
 
     this._soltarFechou?.()
@@ -106,8 +101,6 @@ export class ClienteTcp {
 
     this._muda('conectando')
 
-    // Os argumentos de `abrir` não são usados pelo canal por arquivo; a
-    // assinatura é mantida porque o preload é o dono do transporte.
     const r = await ponte.abrir(this.host, this.porta, this.token)
     if (r.ok) {
       this.pol.reset()
@@ -131,8 +124,7 @@ export class ClienteTcp {
     const ponte = this._ponte()
     if (!ponte || this.estado !== 'conectado') return false
     const r = ponte.enviar(obj)
-    // O `enviar` do canal SHM devolve Promise (espera o ACK no `.rsp`); o
-    // tipo aceita os dois porque o TCP antigo respondia síncrono.
+
     if (r && typeof (r as Promise<unknown>).then === 'function') {
       void (r as Promise<{ ok: boolean; msg?: string }>).then((resp) => {
         if (resp && resp.ok) this.enviadas += 1

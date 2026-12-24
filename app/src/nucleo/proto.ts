@@ -1,10 +1,6 @@
-
-
 import type * as T from './tipos'
 import { winbook } from './gerado/winbook'
 
-// Código gerado de proto/winbook.proto (static-module, sem eval: a CSP
-// `script-src 'self'` bloqueia `new Function`).
 const Envelope = winbook.v1.Envelope
 
 export const VERSAO_SUPORTADA = 1
@@ -47,15 +43,14 @@ function optNum(v: unknown): number | null {
 }
 
 function campo(o: Record<string, unknown>, nome: string): unknown {
-  // O gerado expoe os campos em camelCase (latMed); a UI usa snake_case.
+
   if (nome in o) return o[nome]
   const camel = nome.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase())
   return o[camel]
 }
 
 function numDe(x: unknown): number {
-  // Campos uint64 do protobufjs chegam como Long ({low, high}), nao como
-  // number. Toda contagem do estado passa por aqui.
+
   if (typeof x === 'number') return Number.isFinite(x) ? x : 0
   if (typeof x === 'string' && x.trim() !== '') {
     const s = Number(x)
@@ -72,9 +67,7 @@ function numDe(x: unknown): number {
 function ehColeta(v: unknown): T.EstadoWS['coleta'] {
   if (!v || typeof v !== 'object') return null
   const c = v as Record<string, unknown>
-  // Contadores uint64 chegam como `Long` do protobufjs ({low, high}), nao
-  // como number. Devolver o objeto cru fazia o painel exibir "Long {...}"
-  // em vez do numero, entao tudo vira number aqui.
+
   const tick = numDe(campo(c, 'ticks')) || numDe(campo(c, 'n_tick'))
   const snap = numDe(campo(c, 'snapshots')) || numDe(campo(c, 'n_snap'))
   const temDado = tick > 0 || snap > 0 || numDe(campo(c, 'rtt_p50_ms')) > 0
@@ -113,8 +106,7 @@ function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
   const buffer = numDe(a.buffer)
   const decisoes = numDe(a.decisoes)
   const descartados = numDe(a.descartados)
-  // Cada valor do map também é uint64: chega como Long {low, high} do
-  // protobufjs. `Object.values` cru somava objetos e dava 36.327.107.580.
+
   const gravados: Record<string, number> = {}
   if (a.gravados && typeof a.gravados === 'object') {
     for (const [k, v] of Object.entries(a.gravados as Record<string, unknown>)) {
@@ -124,8 +116,7 @@ function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
   const conectado = a.conectado === true
   const temContador = buffer > 0 || decisoes > 0 || descartados > 0
     || Object.keys(gravados).length > 0 || conectado
-  // Vazio de verdade é "sem gravador". Antes o filtro olhava só linhas/mb/caminho
-  // (campos mortos) e jogava fora os contadores reais do gravador.
+
   if (linhas <= 0 && mb <= 0 && !caminho && !temContador) return null
   return {
     linhas,
@@ -141,8 +132,7 @@ function ehArquivo(v: unknown): T.EstadoWS['arquivo'] {
 }
 
 function ehMicro(v: unknown): T.EstadoWS['microestrutura'] {
-  // O percurso dict -> proto -> dict do core chega com `delta`/`ofi` zerados e
-  // sem poc_d1; aceita os dois nomes de campo e devolve só o que veio.
+
   if (!v || typeof v !== 'object') return null
   const m = v as Record<string, unknown>
   const daLeitura = (k: string): number | null => optNum(campo(m, k))

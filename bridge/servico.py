@@ -1,14 +1,3 @@
-"""Serviço RPyC: superfície exposta ao `core`.
-
-Regra de ouro: **toda** chamada que toca a API do MetaTrader5 passa por
-`@serializado`, porque duas threads na DLL do MT5 travam o terminal. A
-exceção é `agora_servidor`, que faz uma chamada curta sob o mesmo gate mas
-com tolerância a falha.
-
-Cada método devolve JSON em string. O `core` faz `json.loads` na ponta —
-devolver objeto Python faria o pickle transportar tipos do numpy e mudaria
-o contrato silenciosamente.
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -22,13 +11,7 @@ from .gate import serializado
 
 _CORES = {}
 
-
 class OffsetTerminal:
-    """Deslocamento entre o relógio local e o do servidor MT5.
-
-    Calculado a partir do tick mais recente e memorizado: chamar
-    `symbol_info_tick` em todo pedido de hora custaria uma ida ao MT5 por vez.
-    """
 
     def __init__(self) -> None:
         self._cache: int | None = None
@@ -45,7 +28,6 @@ class OffsetTerminal:
     def valor(self) -> int | None:
         return self._cache
 
-
 class MT5Service(rpyc.Service):
     offset = OffsetTerminal()
     conexoes = RegistroConexoes()
@@ -58,8 +40,6 @@ class MT5Service(rpyc.Service):
         self.conexoes.esquecer(conn)
         print(f">>> cliente saiu: {conn}", flush=True)
 
-    # ---------------------------------------------------------- introspecção
-
     def exposed_stats_conexoes(self) -> str:
         return plano(self.conexoes.resumo())
 
@@ -68,8 +48,6 @@ class MT5Service(rpyc.Service):
 
     def exposed_offset_mt5(self) -> int | None:
         return self.offset.valor
-
-    # ---------------------------------------------------------- ciclo de vida
 
     @serializado()
     def exposed_initialize(self) -> str:
@@ -113,8 +91,6 @@ class MT5Service(rpyc.Service):
             return bool(mt5.shutdown())
         except Exception:
             return False
-
-    # ---------------------------------------------------------- símbolo / book
 
     @serializado()
     def exposed_symbol_select(self, symbol: str, ativa: bool = True) -> bool:
@@ -162,8 +138,6 @@ class MT5Service(rpyc.Service):
         return plano({"connected": bool(info.connected), "path": info.path,
                       "company": info.company, "build": int(info.build or 0)})
 
-    # ---------------------------------------------------------- ordens
-
     @serializado("teto_trabalho_s")
     def exposed_order_send(self, request: dict) -> str:
         import MetaTrader5 as mt5
@@ -200,8 +174,6 @@ class MT5Service(rpyc.Service):
             return plano({"erro": f"history_deals_get levantou: {e}"})
         return conv.deals(ds, self._ultimo_erro(mt5) if ds is None else None)
 
-    # ---------------------------------------------------------- histórico
-
     @serializado()
     def exposed_copy_ticks_from(self, symbol: str, from_epoch_s: int,
                                 count: int, flags: int) -> str:
@@ -234,11 +206,9 @@ class MT5Service(rpyc.Service):
         return conv.rates(mt5.copy_rates_range(symbol, int(timeframe),
                                                int(de_epoch_s), int(ate_epoch_s)))
 
-    # ---------------------------------------------------------- relógio
-
     @serializado()
     def exposed_agora_servidor(self, symbol: str | None = None) -> int:
-        """Hora do servidor MT5 (epoch s), corrigida pelo offset observado."""
+        ""
         import time
 
         agora = int(time.time())
@@ -254,8 +224,6 @@ class MT5Service(rpyc.Service):
         if self.offset.valor is None:
             return agora
         return agora + self.offset.valor
-
-    # ---------------------------------------------------------- internos
 
     @staticmethod
     def _ultimo_erro(mt5) -> tuple[int, str]:

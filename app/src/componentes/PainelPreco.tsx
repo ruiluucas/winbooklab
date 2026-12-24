@@ -1,5 +1,3 @@
-
-
 import { useEffect, useMemo } from 'react';
 import { CandlestickChart } from 'lucide-react';
 import { CabecalhoPainel, Info, Painel } from './Tooltip';

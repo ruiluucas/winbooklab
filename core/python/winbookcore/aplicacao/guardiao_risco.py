@@ -61,7 +61,7 @@ class GuardiaoDeRisco:
         if callable(consulta):
             try:
                 posicoes = consulta()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.error("[risco] positions_get levantou: %s", e)
                 posicoes = None
 
@@ -109,7 +109,7 @@ class GuardiaoDeRisco:
         agora = time.time()
         try:
             deals = consulta(agora - 48 * 3600, agora + 3600)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.error("[risco] deals para perdas seguidas falharam: %s", e)
             return 0
         if deals is None:
@@ -133,7 +133,7 @@ class GuardiaoDeRisco:
             agora = time.time()
             try:
                 deals = consulta_neg(agora - 48 * 3600, agora + 3600)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.error("[risco] history_deals_get falhou: %s", e)
                 deals = None
             if deals is not None:
@@ -185,7 +185,7 @@ class GuardiaoDeRisco:
                 return None
             try:
                 return consulta()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return None
 
         log.error("[risco] EMERGENCIA: %s", motivo)

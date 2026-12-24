@@ -1,5 +1,3 @@
-
-
 import { colunasDaJanela, geometria, janela, mL } from './Bookmap.geometria';
 import type { Coluna } from './Bookmap.tipos';
 

@@ -162,11 +162,11 @@ def _cria_indices_unicos(cur) -> list[tuple[int, str]]:
             cur.execute("SAVEPOINT idx")
             cur.execute(cmd)
             cur.execute("RELEASE SAVEPOINT idx")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             falhas.append((i, str(e).splitlines()[0][:120]))
             try:
                 cur.execute("ROLLBACK TO SAVEPOINT idx")
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
     return falhas
 
@@ -188,7 +188,7 @@ def _ja_aplicado(cur, cmd: str) -> bool:
             "AND table_name = %s AND column_name = %s",
             (tabela, coluna))
         return cur.fetchone() is not None
-    except Exception:  # noqa: BLE001 — metadado falhou: roda o DDL
+    except Exception:
         return False
 
 def dsn() -> str:
@@ -298,7 +298,7 @@ class Gravador:
             cur_sc.execute("SET synchronous_commit = off")
             self.conn.commit()
             cur_sc.close()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.ultimo_erro = f"synchronous_commit off recusado: {str(e)[:120]}"
         cur = self.conn.cursor()
         falhas = []
@@ -310,11 +310,11 @@ class Gravador:
                     cur.execute("SAVEPOINT ddl")
                     cur.execute(cmd)
                     cur.execute("RELEASE SAVEPOINT ddl")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     falhas.append((i, str(e).splitlines()[0][:90]))
                     try:
                         cur.execute("ROLLBACK TO SAVEPOINT ddl")
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         self.conn.rollback()
                         break
             self.conn.commit()
@@ -348,7 +348,7 @@ class Gravador:
         try:
             if self.conn is not None:
                 self.conn.close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
         self.conn = None
 
@@ -361,13 +361,13 @@ class Gravador:
             pendente = len(self.arquivo)
         return arq, decs, pendente
 
-    def _grava(self, arq, decs):  # noqa: PLR0912
+    def _grava(self, arq, decs):
         if not arq and not decs:
             return 0
         if self.conn is None:
             try:
                 self._conecta()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.ultimo_erro = str(e)[:200]
                 if decs:
                     with self.lock:
@@ -396,7 +396,7 @@ class Gravador:
                 try:
                     self._grava_decisao(cur, ev)
                     cur.execute("RELEASE SAVEPOINT decisao")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     cur.execute("ROLLBACK TO SAVEPOINT decisao")
                     self.ultimo_erro = f"decisao descartada: {str(e)[:250]}"
                     log.error("decisao nao gravada (%s): %s",
@@ -409,12 +409,12 @@ class Gravador:
             self.gravados["decisao"] += len(decs)
             self.ultimo_erro = None
             return len(arq) + len(decs)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.ultimo_erro = str(e)[:300]
             log.error("gravar falhou: %s", self.ultimo_erro)
             try:
                 conn.rollback()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 self._derruba()
             if decs:
                 with self.lock:
@@ -478,14 +478,14 @@ class Gravador:
                     ult = agora
                     try:
                         self._conecta()
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:
                         self.ultimo_erro = str(e)[:200]
         arq, decs, _ = self._corta()
         if arq or decs:
             if self.conn is None:
                 try:
                     self._conecta()
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     self.ultimo_erro = str(e)[:200]
                     log.warning("drain final sem banco: %d linha(s) de arquivo "
                                 "nao gravada(s)", len(arq))
@@ -500,7 +500,7 @@ class Gravador:
             return self
         try:
             self._conecta()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.ultimo_erro = str(e)[:200]
             log.warning("banco indisponivel no start (segue em buffer): %s",
                         self.ultimo_erro)
@@ -561,6 +561,6 @@ def ler_mids_do_dia(dsn_url=None, simbolo=None, limite=200_000):
             return list(reversed(mids))
         finally:
             conn.close()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.warning("sem historico para aquecer: %s", str(e)[:150])
         return []

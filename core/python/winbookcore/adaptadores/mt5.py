@@ -37,7 +37,7 @@ def _cliente_base():
     return ClienteMT5
 
 def _aceita_timeout(cliente) -> bool:
-    import inspect  # noqa: PLC0415
+    import inspect
 
     try:
         params = inspect.signature(cliente.copy_ticks_from).parameters
@@ -61,19 +61,19 @@ class FonteMT5:
     def abrir(self) -> None:
         try:
             self._c.conectar()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroDeFonte(str(e)) from e
 
     def fechar(self) -> None:
         try:
             self._c.fechar()
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     def reconectar(self, parar=None) -> bool:
         try:
             return self._c.reconectar(parar=parar, teto=30.0, base=2.0)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return False
 
     def vivo(self) -> bool:
@@ -83,7 +83,7 @@ class FonteMT5:
         t0 = time.perf_counter_ns()
         try:
             r = self._c.book()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroDeFonte(str(e)) from e
         t1 = time.perf_counter_ns()
         if not r:
@@ -116,7 +116,7 @@ class FonteMT5:
                     linhas, desde_s, kwargs)
                 if sobrou:
                     saturou = True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroDeFonte(str(e)) from e
         finally:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
@@ -185,7 +185,7 @@ class FonteMT5:
             return []
         try:
             linhas = f(int(de_s), int(ate_s), flags=COPY_TICKS_TRADE)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroDeFonte(str(e)) from e
         if isinstance(linhas, dict):
             motivo = str(linhas.get("erro") or linhas)[:160]
@@ -210,7 +210,7 @@ class FonteMT5:
     def agora_servidor(self) -> int:
         try:
             agora = self._c.agora_servidor()
-        except Exception:  # noqa: BLE001
+        except Exception:
             return 0
         try:
             return int(agora or 0)
@@ -220,7 +220,7 @@ class FonteMT5:
     def posicoes(self, symbol: str | None = None) -> list[dict] | None:
         try:
             r = self._c.posicoes(symbol)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
         if isinstance(r, dict):
             return None
@@ -232,7 +232,7 @@ class FonteMT5:
                  symbol: str | None = None) -> list[dict] | None:
         try:
             r = self._c.negocios(de_epoch_s, ate_epoch_s, symbol)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
         if isinstance(r, dict):
             return None
@@ -261,7 +261,7 @@ class ExecutorMT5:
                     "comment": "MT5_ALLOW_TRADING != 1"}
         try:
             r = self._fonte._c.envia_ordem_crua(request)
-        except Exception as e:  # noqa: BLE001 — emergência não levanta
+        except Exception as e:
             return {"retcode": None, "comment": str(e)[:200]}
         if isinstance(r, dict):
             return r
@@ -296,7 +296,7 @@ class ExecutorMT5:
                                       volume_exec=volume_exec)
             motivo = f"retcode={retcode} {comentario}".strip()
             return ResultadoOrdem(etapa, False, motivo[:200])
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return ResultadoOrdem(etapa, False, str(e)[:200])
 
 def _numero_positivo(v) -> float | None:
@@ -307,4 +307,3 @@ def _numero_positivo(v) -> float | None:
     return f if f > 0 else None
 
 __all__ = ["FonteMT5", "ExecutorMT5", "BRT"]
-

@@ -121,14 +121,14 @@ class ClienteMT5:
         except ErroPonte:
             self._fecha_quieto()
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self._fecha_quieto()
             raise ErroPonte(f"conexao {self.host}:{self.port}: {e}") from e
 
         try:
             sock.settimeout(self.timeout)
             conn._config["sync_request_timeout"] = self.timeout
-        except Exception:  # noqa: BLE001 — socket já pode estar fechado
+        except Exception:
             pass
         self._conn, self._mt5 = conn, mt5
         self.ultimo_erro = None
@@ -149,7 +149,7 @@ class ClienteMT5:
                     mt5.market_book_add(self.simbolo)
         except ErroPonte:
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroPonte(f"mt5linux {self.host}:{self.port}: {e}") from e
         self._mt5 = mt5
         self._conn = getattr(mt5, "container", None)
@@ -161,7 +161,7 @@ class ClienteMT5:
         if mt5 is not None:
             try:
                 mt5.shutdown()
-            except Exception:  # noqa: BLE001 — ponte morta: nada a encerrar
+            except Exception:
                 pass
 
         conn = getattr(self, "_conn", None)
@@ -170,27 +170,21 @@ class ClienteMT5:
                 fn = getattr(conn, "close", None)
                 if callable(fn):
                     fn()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
-        # O socket CRU é a garantia: se conn.close() falhar (ou se a conexão
-        # nunca chegou a ser atribuída a self._conn), o fd vaza e a ponte
-        # acumula conexões zumbis que seguram o market_book_add. Medido:
-        # 16 abertas, 0 encerradas, e o book cai depois do 2º cliente.
         sock = getattr(self, "_sock", None)
         if sock is not None:
             try:
                 sock.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
-        # O rpyc guarda o stream separado do socket. Se connect_stream
-        # estourou antes de devolver `conn`, o stream segue dono do fd.
         stream = getattr(self, "_stream", None)
         if stream is not None:
             try:
                 stream.close()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
         self._conn = None
@@ -243,7 +237,7 @@ class ClienteMT5:
                 except (AttributeError, TypeError, KeyError):
                     pass
             r = alvo(*args)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroPonte(f"{nome}: {e}") from e
         return self._desembrulha(r)
 
@@ -345,7 +339,7 @@ class ClienteMT5:
             self.ultimo_rtt_ns = time.perf_counter_ns() - t0
         return saida
 
-    def _copy_ticks_duas_pontes(self, from_epoch_s: int, count: int,  # noqa: PLR0912
+    def _copy_ticks_duas_pontes(self, from_epoch_s: int, count: int,
                                 flags: int, timeout: float | None = None) -> list:
         if self._mt5 is None:
             raise ErroPonte("sem conexao")
@@ -371,13 +365,13 @@ class ClienteMT5:
                            int(flags))
             except TimeoutError:
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 raise ErroPonte(f"copy_ticks_from no Wine: {e}") from e
             return self._desembrulha(r) or []
         try:
             arr = self._mt5.copy_ticks_from(self.simbolo, int(from_epoch_s),
                                             int(count), int(flags))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroPonte(f"copy_ticks_from: {e}") from e
         if arr is None:
             return []
@@ -433,7 +427,7 @@ class ClienteMT5:
         try:
             self._conn.execute(self._CONV_FONTE)
             fn = self._conn.namespace["_wbl_ticks"]
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
         self._conv_fn = fn
         return fn
@@ -445,11 +439,11 @@ class ClienteMT5:
         try:
             if exposto is not None:
                 return self._desembrulha(exposto(self.simbolo))
-        except Exception:  # noqa: BLE001 — exposto existe mas falhou: cai no bruto
+        except Exception:
             pass
         try:
             return self._mt5.market_book_get(self.simbolo)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ErroPonte(f"market_book_get: {e}") from e
 
     def book(self):

@@ -64,7 +64,7 @@ def zerar(posicoes: list[dict], enviar, consultar, *,
                 continue
             try:
                 resp = enviar(req) or {}
-            except Exception as e:  # noqa: BLE001 — emergência não levanta
+            except Exception as e:
                 r.erros.append(f"ticket {p.get('ticket')}: envio levantou {e}")
                 continue
             rc = int(resp.get("retcode", -1) or -1)

@@ -1,12 +1,10 @@
-
-
 export interface PonteJanela {
   min: () => void;
   max: () => void;
   close: () => void;
 
   fecharCom?: (modo: 'tudo' | 'app') => void;
-  /** Deruba a stack inteira antes de fechar; devolve o que cada peça respondeu. */
+
   fecharTudo?: () => Promise<unknown>;
   isMax: () => Promise<boolean>;
   onState: (cb: (maximizada: boolean) => void) => () => void;

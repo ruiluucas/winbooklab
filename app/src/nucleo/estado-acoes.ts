@@ -1,5 +1,3 @@
-
-
 import { AgregadorCandles } from './candles'
 import { BufferColunas, type Coluna } from './buffer'
 import { SUJO_TUDO, type EstadoLocal, type Sujo } from './estado-tipos'

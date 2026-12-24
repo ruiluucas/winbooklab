@@ -1,5 +1,3 @@
-
-
 import { useCallback, useEffect, useRef } from 'react';
 import { desenho } from '../superficie';
 

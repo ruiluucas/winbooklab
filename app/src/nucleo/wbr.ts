@@ -1,14 +1,4 @@
-/** Leitor do formato `.wbr` (winbook replay binário).
- *
- * O arquivo é lido como `ArrayBuffer` e as seções são VIEWS tipadas sobre
- * ele — nenhum parse de texto. Um dia de 08/12 (23.346 snapshots, 466.920
- * células) vira 4,2 MB de buffer em vez de 10,2 MB de JSON para parsear.
- *
- * O layout está documentado em `core/python/winbookcore/replay/formato.py`.
- * Se mudar lá, mude aqui; os dois lados têm teste de contrato.
- */
-
-export const MAGIC = 0x5752424b;   // "WRBK"
+export const MAGIC = 0x5752424b;
 export const VERSAO = 1;
 
 const HEADER_BYTES = 72;
@@ -72,7 +62,6 @@ export function lerWbr(buffer: ArrayBuffer): ReplayWbr {
 
   const dv = new DataView(buffer);
 
-  // HEADER (offsets fixos — ver formato.py)
   const magic = dv.getUint32(0, true);
   const versao = dv.getUint16(4, true);
   if (magic !== MAGIC) throw new Error(`wbr: magic ${magic.toString(16)}`);
@@ -91,7 +80,6 @@ export function lerWbr(buffer: ArrayBuffer): ReplayWbr {
   const offTrade = dv.getUint32(56, true);
   const offPerfil = dv.getUint32(60, true);
 
-  // SNAPSHOTS: views por campo (stride 28)
   const snapshots: SnapshotWbr[] = new Array(nSnap);
   const contagem = new Uint16Array(nSnap);
   for (let i = 0; i < nSnap; i += 1) {
@@ -106,7 +94,6 @@ export function lerWbr(buffer: ArrayBuffer): ReplayWbr {
     contagem[i] = dv.getUint16(p + 16, true);
   }
 
-  // CELULAS: 8 B cada — u16 lado, u16 volume, i32 preco10
   let pos = offCel;
   for (let i = 0; i < nSnap; i += 1) {
     const n = contagem[i];
@@ -127,7 +114,6 @@ export function lerWbr(buffer: ArrayBuffer): ReplayWbr {
     );
   }
 
-  // TRADES: 44 B fixo + u32 tamanho + motivo UTF-8
   const trades: TradeWbr[] = [];
   pos = offTrade;
   const dec = new TextDecoder('utf-8');
@@ -152,7 +138,6 @@ export function lerWbr(buffer: ArrayBuffer): ReplayWbr {
     trades.push(t);
   }
 
-  // PERFIL: 16 B fixo + array i32 de hvn + array i32 de lvn
   const perfil: PerfilWbr[] = [];
   pos = offPerfil;
   for (let i = 0; i < nPerfil; i += 1) {

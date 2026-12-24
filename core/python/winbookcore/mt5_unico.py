@@ -37,7 +37,7 @@ class regiao_exclusiva:
         self._dono = False
 
     def __enter__(self):
-        global _PROFUNDIDADE, _FD                                     # noqa: PLW0603
+        global _PROFUNDIDADE, _FD
         _RLOCK.acquire()
         if _PROFUNDIDADE > 0:
             _PROFUNDIDADE += 1
@@ -57,11 +57,11 @@ class regiao_exclusiva:
         return self
 
     def __exit__(self, *_exc):
-        global _PROFUNDIDADE                                             # noqa: PLW0603
+        global _PROFUNDIDADE
         _PROFUNDIDADE -= 1
         if self._dono:
             try:
-                fcntl.flock(_FD, fcntl.LOCK_UN)   # type: ignore[arg-type]
+                fcntl.flock(_FD, fcntl.LOCK_UN)
             finally:
                 _RLOCK.release()
         else:

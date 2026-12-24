@@ -1,5 +1,3 @@
-
-
 import { AgregadorCandles, type Candle } from '../nucleo/candles';
 import { BufferColunas, deEstado, type Coluna } from '../nucleo/buffer';
 import type { EstadoWS } from '../nucleo/tipos';

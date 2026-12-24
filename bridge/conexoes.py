@@ -1,10 +1,3 @@
-"""Introspecção de sockets das conexões RPyC abertas.
-
-Serve ao `stats_conexoes`: quantas conexões vivas, há quanto tempo, e quantos
-bytes estão parados no buffer de recepção (sinal de cliente morto que não
-fechou o socket). Tolera diferença de versão do rpyc: o caminho até o socket
-muda (`_channel.stream.sock` numa, `_channel.sock` noutra).
-"""
 from __future__ import annotations
 
 import array
@@ -16,7 +9,6 @@ _CAMINHOS_ATE_SOCKET = (
     ("_channel", "stream", "socket"),
     ("_channel", "sock"),
 )
-
 
 def socket_de(conn):
     for caminho in _CAMINHOS_ATE_SOCKET:
@@ -30,7 +22,6 @@ def socket_de(conn):
             return obj
     return None
 
-
 def fd_de(sock) -> int | None:
     if sock is None or not hasattr(sock, "fileno"):
         return None
@@ -39,7 +30,6 @@ def fd_de(sock) -> int | None:
     except (OSError, ValueError):
         return None
     return fd if fd >= 0 else None
-
 
 def bytes_pendentes(sock) -> int:
     """Quanto há no buffer de recepção do kernel (FIONREAD)."""
@@ -55,13 +45,11 @@ def bytes_pendentes(sock) -> int:
     except (OSError, ValueError, AttributeError):
         return 0
 
-
 def agora() -> float:
     return time.time()
 
-
 class RegistroConexoes:
-    """Conta e rastreia as conexões abertas por fd."""
+    ""
 
     def __init__(self) -> None:
         self._aceitas = 0

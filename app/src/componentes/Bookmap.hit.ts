@@ -1,5 +1,3 @@
-
-
 import { LADO_BID } from '../nucleo/tipos';
 import { TICK, geometria, mL, mT } from './Bookmap.geometria';
 import type { Coluna, Hit } from './Bookmap.tipos';

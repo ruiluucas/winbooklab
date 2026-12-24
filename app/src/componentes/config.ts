@@ -1,4 +1,3 @@
-
 export interface ConfigApp {
   bm: number;
 
@@ -48,4 +47,3 @@ export const MEMORIAS: Opcao[] = [
   { valor: '2000', rotulo: '2.000' },
   { valor: '5000', rotulo: '5.000' },
 ];
-

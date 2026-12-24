@@ -1,5 +1,3 @@
-
-
 import { useState } from 'react';
 import { Tooltip } from './Tooltip';
 import { enviar } from '../store/conexao';

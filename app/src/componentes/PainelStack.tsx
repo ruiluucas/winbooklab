@@ -1,5 +1,3 @@
-
-
 import { useCallback, useEffect, useState } from 'react';
 import { stackApi, type EstadoStack, type NomePeca, type Resposta } from '../ipc/stack';
 import { Painel } from './Tooltip';

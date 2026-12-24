@@ -20,7 +20,7 @@ class EstrategiaBase(Protocol):
     def estado_replay(self) -> dict:
         ...
 
-class EstrategiaNula:  # noqa: PLW1641
+class EstrategiaNula:
 
     nome = "nula"
     capacidade_execucao: bool | None = None

@@ -1,5 +1,3 @@
-
-
 export type EstadoOperacao = 'parado' | 'ligando' | 'ligado' | 'falhou' | 'desconhecido'
 
 export const VALIDADE_MS = 2500

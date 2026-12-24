@@ -133,11 +133,6 @@ class RastreadorMicroestrutura:
         return passo
 
     def _expira_fluxo(self) -> None:
-        """Guarda 2 janelas: a base anterior sai da faixa [t-2W, t-W).
-
-        Manter só W obrigava a base a ser capturada no instante em que
-        algo expirava — um snapshot arbitrário de dentro da janela.
-        """
         corte = self._ts_ultimo - 2.0 * self.janela_fluxo_s
         while self._fluxo and self._fluxo[0][0] < corte:
             self._fluxo.popleft()
@@ -145,7 +140,7 @@ class RastreadorMicroestrutura:
             self._mids.popleft()
 
     def _volumes(self) -> tuple[float, float, float, float]:
-        """Volumes da janela atual [t-W, t] e da anterior [t-2W, t-W)."""
+        ""
         ts = self._ts_ultimo
         ini_atual = ts - self.janela_fluxo_s
         ini_ant = ts - 2.0 * self.janela_fluxo_s
@@ -166,11 +161,6 @@ class RastreadorMicroestrutura:
         return vc, vv, vc_ant, vv_ant
 
     def _varredura_mid_anterior(self) -> float:
-        """Variação do mid na faixa [t-2W, t-W): o impulso prévio.
-
-        Sem uma amostra de mid dentro da faixa, devolve 0: ausência de
-        evidência de impulso não é impulso.
-        """
         ts = self._ts_ultimo
         ini_ant = ts - 2.0 * self.janela_fluxo_s
         ini_atual = ts - self.janela_fluxo_s
@@ -227,11 +217,6 @@ class RastreadorMicroestrutura:
         self._ultimo_p_bid, self._ultimo_p_ask = p_bid, p_ask
 
     def _preco_ini_e_fim(self, snap: Snapshot) -> tuple[float, float]:
-        """Mid no início e no fim da janela — não preço de trade.
-
-        `_fluxo[0][3]` é o `last` do tick mais antigo: carrega bid-ask
-        bounce de ±2,5 pts e não reflete o livro que os gatilhos leem.
-        """
         mid_fim = snap.mid
         mid_ini = self._mid_ini_janela
         if mid_ini is None:
@@ -240,11 +225,6 @@ class RastreadorMicroestrutura:
 
     @staticmethod
     def _topo_livro(snap: Snapshot) -> tuple[float, float, float, float]:
-        """Melhor nível apenas: fila e preço do topo do bid e do ask.
-
-        Somar os 10 níveis do ladder devolvia a profundidade inteira do
-        livro, incompatível com p_bid/p_ask (que são do topo).
-        """
         q_bid = q_ask = p_bid = p_ask = 0.0
         for lado, preco, vol in snap.ladder:
             ilado = int(lado)

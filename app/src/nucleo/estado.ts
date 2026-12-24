@@ -1,5 +1,3 @@
-
-
 import { envelope } from './contrato'
 import { derivar } from './operacao'
 import { SUJO_TUDO, type EstadoLocal, type ResultadoAplicar, type Sujo } from './estado-tipos'

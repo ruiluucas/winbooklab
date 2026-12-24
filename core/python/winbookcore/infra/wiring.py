@@ -155,7 +155,7 @@ class Aplicacao:
                     perdas_consecutivas=getattr(
                         self.sessao, "perdas_consecutivas", 0),
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.error("[risco] avaliacao falhou: %s", e)
 
         evento = self.decidir.executar()
@@ -197,7 +197,7 @@ def montar(config: Config, *, com_banco: bool = True,
 
     estado = EstadoDeMercado(config.simbolo)
     if config.estrategia == "nenhuma":
-        from ..estrategias.base import EstrategiaNula  # noqa: PLC0415
+        from ..estrategias.base import EstrategiaNula
 
         sessao = EstrategiaNula()
     elif config.estrategia == "a9":
@@ -237,7 +237,7 @@ def montar(config: Config, *, com_banco: bool = True,
 
     try:
         sessao.capacidade_execucao = executor.capacidade()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.warning("[wiring] capacidade do executor indisponivel: %s", e)
         sessao.capacidade_execucao = None
 

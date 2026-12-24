@@ -1,5 +1,3 @@
-
-
 import { LADO_BID } from '../nucleo/tipos';
 import type { Coluna } from './Bookmap.tipos';
 

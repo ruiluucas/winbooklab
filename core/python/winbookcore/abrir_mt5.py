@@ -11,10 +11,7 @@ TERMINAL = os.getenv(
     "MT5_TERMINAL",
     os.path.join(PREFIXO, "drive_c/Program Files/MetaTrader 5/terminal64.exe"))
 WINE = os.getenv("MT5_WINE", "wine")
-PONTE = os.getenv("MT5_PONTE",
-                  os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-                      os.path.dirname(os.path.abspath(__file__))))),
-                      "scripts", "start_server.sh"))
+PONTE = os.getenv("MT5_PONTE", os.path.expanduser("~/.local/share/mt5/start_server.sh"))
 PORTA_PONTE = int(os.getenv("MT5_PORTA_PONTE", "18812"))
 HOST_GATEWAY = os.getenv("WBL_HOST_GATEWAY", "172.25.0.1")
 PORTA_ANDAIME = int(os.getenv("WBL_PORTA_ANDAIME", "18813"))
@@ -164,7 +161,7 @@ def abrir_ponte(espera_s: float = 30.0) -> int:
 def vigiar_terminal(intervalo_s: float = 2.0) -> int:
     env = dict(os.environ)
     env["WINEPREFIX"] = PREFIXO
-    log = lambda m: print(f"[vigia {time.strftime('%H:%M:%S')}] {m}", flush=True)  # noqa: E731
+    log = lambda m: print(f"[vigia {time.strftime('%H:%M:%S')}] {m}", flush=True)
     vivia = terminal_rodando()
     if not vivia:
         log("terminal ainda nao subiu; esperando ate 120s")

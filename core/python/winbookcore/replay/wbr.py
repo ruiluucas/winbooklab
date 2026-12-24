@@ -1,11 +1,3 @@
-"""Escrita e leitura do `.wbr` (formato binário do replay).
-
-`escrever` monta o arquivo em memória e grava atômico (tmp + rename): um
-replay em geração não pode aparecer pela metade para quem estiver lendo.
-
-`ler` existe para o próprio core conferir o que gravou — o app lê com o
-decoder TypeScript, mas o teste de ida-e-volta roda aqui.
-"""
 from __future__ import annotations
 
 import os
@@ -16,14 +8,13 @@ from .formato import (CELULA, HEADER, MAGIC, SNAPSHOT, VERSAO, PontoPerfil,
                       Replay, Snapshot, Trade)
 
 _MOTIVO_MAX = 24
-_TRADE = struct.Struct("<iiiiiqqII")   # 5*i + 2*q + 2*I = 20+16+8 = 44
+_TRADE = struct.Struct("<iiiiiqqII")
 assert _TRADE.size == 44, _TRADE.size
-_PERFIL = struct.Struct("<qihh")       # 8+4+2+2 = 16
+_PERFIL = struct.Struct("<qihh")
 assert _PERFIL.size == 16, _PERFIL.size
 
-
 def escrever(replay: Replay, destino: str | Path) -> int:
-    """Grava o replay e devolve o tamanho do arquivo em bytes."""
+    ""
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
 
@@ -34,8 +25,6 @@ def escrever(replay: Replay, destino: str | Path) -> int:
     off_snap = HEADER.size
     off_cel = off_snap + SNAPSHOT.size * len(replay.snapshots)
     off_trade = off_cel + CELULA.size * n_celulas
-    # Cada trade = struct fixo + 4 bytes de tamanho + motivo UTF-8 truncado.
-    # O offset do perfil PRECISA contar o motivo, senão a seção sai deslocada.
     tam_trades = sum(_TRADE.size + 4 + len(t.motivo.encode("utf-8")[:_MOTIVO_MAX])
                      for t in replay.trades)
     off_perfil = off_trade + tam_trades
@@ -82,9 +71,8 @@ def escrever(replay: Replay, destino: str | Path) -> int:
     os.replace(tmp, destino)
     return len(blob)
 
-
 def ler(caminho: str | Path) -> Replay:
-    """Lê um `.wbr` de volta. Usado no teste de ida-e-volta."""
+    ""
     dados = Path(caminho).read_bytes()
     if len(dados) < HEADER.size:
         raise ValueError("arquivo menor que o header")

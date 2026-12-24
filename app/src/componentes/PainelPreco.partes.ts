@@ -1,5 +1,3 @@
-
-
 import type { Candle } from '../nucleo/candles';
 
 export function temVolumeDesenhavel(

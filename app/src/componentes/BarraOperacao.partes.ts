@@ -1,5 +1,3 @@
-
-
 import type { EstadoOperacao, Operacao } from '../nucleo/operacao';
 import type { MercadoState } from '../store/mercado';
 

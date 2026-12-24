@@ -1,18 +1,3 @@
-"""Serialização de acesso ao MT5: um lock global com posse por thread.
-
-O MT5 não é thread-safe. Duas chamadas simultâneas na DLL travam o terminal
-ou devolvem dado errado. Este módulo garante que só uma thread entra por vez,
-com três propriedades que o lock cru não dá:
-
-- **reentrância**: a mesma thread que já tem a posse pode entrar de novo.
-- **prioridade curta**: chamadas rápidas (leitura) furam a fila de trabalhos
-  longos (histórico), para não ficarem presas atrás de uma varredura.
-- **preclusão**: se o dono está com o lock há mais de `PRECLUSAO_S` e um
-  trabalho pede a vez, o dono é precluído — o trabalho desiste em vez de
-  travar o servidor inteiro.
-
-Prefixo `_` nos nomes internos: são detalhe de implementação, não contrato.
-"""
 from __future__ import annotations
 
 import collections
@@ -35,41 +20,35 @@ _ATIVO = [False]
 _DONO_NOME: dict[int, str] = {}
 
 def _stamp() -> str:
-    """Timestamp HH:MM:SS.mmm para o log do gate."""
+    ""
     import datetime as dt
     return dt.datetime.now().strftime("%H:%M:%S.%f")[:-3]
-
 
 def _marca_dono(ident: int, nome: str) -> None:
     _DONO_NOME[ident] = nome
 
-
 def _dono_atual() -> tuple[str, float]:
-    """Nome do dono do lock e ha quantos segundos ele segura."""
+    ""
     dono = next(iter(_DONO), None)
     if dono is None:
         return "-", 0.0
     posse = time.perf_counter() - _POSSE_INI.get(dono, time.perf_counter())
     return _DONO_NOME.get(dono, "?"), posse
 
-
 def _log_precluido(nome: str, dono: int, posse: float) -> None:
     dn = _DONO_NOME.get(dono, "?")
     print(f"{_stamp()} >>> MT5 ocupado: {nome} precluido "
           f"(dono {dn} ha {posse:.1f}s)", flush=True)
-
 
 def _log_desistiu(nome: str, limite: float) -> None:
     dn, posse = _dono_atual()
     print(f"{_stamp()} >>> MT5 ocupado: {nome} desistiu em "
           f"{limite:.1f}s (dono {dn} ha {posse:.1f}s)", flush=True)
 
-
 _ESPERAS = [0, 0]
 
-
 class Gate:
-    """Serializa o acesso ao MT5 entre threads."""
+    ""
 
     def __init__(self) -> None:
         self.teto_espera_s = TETO_ESPERA_S
@@ -113,7 +92,7 @@ class Gate:
             _EM_USO = False
             _COND.notify_all()
 
-    def obter(self, teto: float, nome: str,  # noqa: PLR0912 — gate unico
+    def obter(self, teto: float, nome: str,
               trabalho: bool = False) -> bool:
         global _CURTAS_EM_ESPERA
 
@@ -179,16 +158,9 @@ class Gate:
     def contadores(self) -> dict:
         return {"concedidas": _ESPERAS[0], "recusadas": _ESPERAS[1]}
 
-
 gate = Gate()
 
-
 def serializado(teto_attr: str = "teto_espera_s"):
-    """Decorator: executa o método com a posse do gate.
-
-    `teto_attr` é o nome do atributo em `gate` que define o tempo máximo de
-    espera. Nomes contendo "trabalho" marcam a chamada como trabalho longo.
-    """
 
     def _decora(fn):
         import functools

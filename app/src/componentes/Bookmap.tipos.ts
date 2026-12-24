@@ -1,5 +1,3 @@
-
-
 import type { LadoMT5 } from '../nucleo/tipos';
 
 export interface Coluna {

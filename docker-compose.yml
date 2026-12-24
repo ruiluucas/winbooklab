@@ -61,9 +61,6 @@ services:
       MT5_ALLOW_TRADING: ${MT5_ALLOW_TRADING:-0}
       WBL_ESTRATEGIA: ${WBL_ESTRATEGIA:-nenhuma}
       WBL_WS_HOST: ${WBL_WS_HOST:-127.0.0.1}
-      # CANAL CORE->APP por /dev/shm (10/12/2026). O TCP 8766 saiu; `ws`
-      # só existe para vite dev/preview. `/dev/shm` é montado do host
-      # acima, então core e app enxergam o mesmo arquivo.
       WBL_CANAL: ${WBL_CANAL:-shm}
       WBL_SHM: ${WBL_SHM:-winbooklab}
       WBL_WS_TOKEN: ${WBL_WS_TOKEN:-}

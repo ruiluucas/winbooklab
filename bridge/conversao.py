@@ -1,10 +1,3 @@
-"""Conversão dos retornos do MetaTrader5 para tipos JSON-serializáveis.
-
-A API do MT5 devolve `numpy.recarray` (ticks/rates), `namedtuple` (positions,
-deals) ou `None` com `last_error()` preenchido. Estes conversores normalizam
-tudo em listas de dicts, descartando linha malformada em vez de perder o lote
-inteiro — uma recarray com uma linha ruim não pode zerar a resposta.
-"""
 from __future__ import annotations
 
 from .erros import plano, plano_erro
@@ -16,9 +9,8 @@ COPY_TICKS_TRADE = 2
 _CAMPOS_TICK = ("time", "bid", "ask", "last", "volume", "time_msc", "flags",
                 "volume_real")
 
-
 def ticks(bruto) -> str:
-    """numpy.recarray de ticks -> JSON de tuplas posicionais."""
+    ""
     if bruto is None:
         return plano([])
     try:
@@ -45,9 +37,8 @@ def ticks(bruto) -> str:
             continue
     return plano(saida)
 
-
 def rates(bruto) -> str:
-    """numpy.recarray de candles -> JSON. `real_volume` pode não existir."""
+    ""
     if bruto is None:
         return plano([])
 
@@ -66,7 +57,6 @@ def rates(bruto) -> str:
         "real_volume": int(r["real_volume"]) if tem_real else 0,
         "spread": int(r["spread"]),
     } for r in bruto])
-
 
 def posicoes(bruto, erro: tuple[int, str] | None = None) -> str:
     if bruto is None:
@@ -87,7 +77,6 @@ def posicoes(bruto, erro: tuple[int, str] | None = None) -> str:
         "comment": str(getattr(p, "comment", "") or ""),
     } for p in bruto])
 
-
 def deals(bruto, erro: tuple[int, str] | None = None) -> str:
     if bruto is None:
         codigo, msg = erro or (0, "history_deals_get devolveu None")
@@ -107,7 +96,6 @@ def deals(bruto, erro: tuple[int, str] | None = None) -> str:
         "comment": str(getattr(d, "comment", "") or ""),
     } for d in bruto])
 
-
 def ordem(resultado, erro: tuple[int, str] | None = None) -> str:
     if resultado is None:
         codigo, msg = erro or (-1, "order_send devolveu None")
@@ -120,7 +108,6 @@ def ordem(resultado, erro: tuple[int, str] | None = None) -> str:
         "price": float(getattr(resultado, "price", 0.0) or 0.0),
         "comment": str(getattr(resultado, "comment", "") or ""),
     })
-
 
 def simbolo(info) -> str | None:
     if info is None:
@@ -151,7 +138,6 @@ def simbolo(info) -> str | None:
         "expiration_time": int(getattr(info, "expiration_time", 0) or 0),
     })
 
-
 def tick(t) -> str | None:
     if t is None:
         return None
@@ -166,9 +152,8 @@ def tick(t) -> str | None:
         "volume_real": float(getattr(t, "volume_real", 0.0) or 0.0),
     })
 
-
 def livro(bruto) -> str:
-    """market_book_get -> lista de (tipo, preco, volume)."""
+    ""
     if bruto is None:
         return plano([])
     saida = []

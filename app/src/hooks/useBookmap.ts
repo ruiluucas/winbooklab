@@ -1,5 +1,3 @@
-
-
 import { useCallback, useEffect, useRef } from 'react';
 import { colunasDaJanela, geometria, janela } from '../componentes/Bookmap.geometria';
 import { aplicarZoom, fracDoCursor } from '../componentes/Bookmap.zoom';

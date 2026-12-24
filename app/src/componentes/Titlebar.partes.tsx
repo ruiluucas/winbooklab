@@ -1,5 +1,3 @@
-
-
 import { Cable, Activity, Minus, Square, Copy, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Ponto } from './Badge';

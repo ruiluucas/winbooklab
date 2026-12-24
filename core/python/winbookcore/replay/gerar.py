@@ -1,22 +1,3 @@
-"""Gera um replay de um dia a partir do banco.
-
-Fluxo: `book` (ladder por snapshot, ~100 ms) + `trade` -> `.wbr`.
-
-O QUE O BANCO TEM E O REPLAY PRECISA
-    `book` guarda o ladder completo por snapshot: (ts, symbol, lado, nivel,
-    preco, volume). Um dia de 08/12 tem 4.628.880 linhas. O replay NÃO é
-    isso — é uma linha do tempo de ~1 snapshot/s, o suficiente para o
-    bookmap desenhar a coluna. Reduzir de 4,6M para ~23k snapshots é a
-    diferença entre 56 MB no banco e 1,5 MB no arquivo.
-
-DECIMAIS
-    `book.preco` é double (166500.0). O formato grava int em pontos × 10,
-    mesma convenção do WebSocket (`Nivel.preco`), então o app recebe o
-    mesmo tipo nos dois caminhos.
-
-USO
-    python -m winbookcore.replay.gerar --dia 2026-12-08 --saida app/data/replay/20261208.wbr
-"""
 from __future__ import annotations
 
 import argparse
@@ -26,12 +7,9 @@ import sys
 
 from .formato import PontoPerfil, Replay, Snapshot, Trade
 
-# Um snapshot por segundo é o que o bookmap desenha; 100 ms encheria o
-# arquivo sem ganho visual e multiplicaria a memória do app por 10.
 INTERVALO_S = 1.0
 
 MAX_NIVEIS = 10
-
 
 def _dsn() -> str:
     dsn = os.environ.get("DSN")
@@ -42,16 +20,14 @@ def _dsn() -> str:
     return (f"host=127.0.0.1 port={porta} dbname=mercado "
             f"user=postgres password={senha}")
 
-
 def _decimos(preco: float) -> int:
-    """Pontos × 10, como no contrato do WebSocket."""
+    ""
     return int(round(float(preco) * 10))
-
 
 def carregar(dia: str, dsn: str | None = None,
              intervalo_s: float = INTERVALO_S,
              symbol: str | None = None) -> Replay:
-    """Lê o banco e monta o Replay do dia (YYYY-MM-DD)."""
+    ""
     import psycopg
 
     dsn = dsn or _dsn()
@@ -67,10 +43,6 @@ def carregar(dia: str, dsn: str | None = None,
         filtro_sym = " AND symbol = %s" if symbol else ""
         params_sym = (symbol,) if symbol else ()
 
-        # ---- book reduzido: o último snapshot de cada janela de INTERVALO_S
-        # date_bin + uma marca por (janela, symbol) e depois TODAS as linhas
-        # daquele ts. O row_number tem de particionar pela chave do snapshot
-        # (ts, symbol), não pela janela — senão só uma célula do ladder sobra.
         cur.execute(f"""
             WITH base AS (
                 SELECT ts, symbol, lado, nivel, preco, volume,
@@ -90,9 +62,6 @@ def carregar(dia: str, dsn: str | None = None,
             ORDER BY b.ts, b.lado, b.nivel
         """, (intervalo_s, inicio, fim, *params_sym))
 
-        # ATENÇÃO: o nível não é 0..9 para os dois lados. Medido no banco
-        # (08/12): bid = nível 0..9, ask = nível 10..19. Filtrar `nivel >= 10`
-        # jogaria TODOS os asks fora e o mid sairia NaN.
         atuais: dict[tuple, Snapshot] = {}
         ordem: list[tuple] = []
         por_lado: dict[tuple, dict[int, int]] = {}
@@ -116,7 +85,6 @@ def carregar(dia: str, dsn: str | None = None,
 
         replay.snapshots = [atuais[k] for k in ordem]
 
-        # ---- trade do dia
         cur.execute(f"""
             SELECT aberto_em, fechado_em, direcao, entrada, saida,
                    bruto, liq, motivo, duracao_s, id
@@ -143,7 +111,6 @@ def carregar(dia: str, dsn: str | None = None,
     _preencher_mid(replay)
     return replay
 
-
 def _preencher_mid(replay: Replay) -> None:
     """mid = (melhor bid + melhor ask) / 2, em pontos (não décimos)."""
     for sn in replay.snapshots:
@@ -156,7 +123,6 @@ def _preencher_mid(replay: Replay) -> None:
         melhor_bid = max(b[1] for b in bids)
         melhor_ask = min(a[1] for a in asks)
         sn.mid = (melhor_bid + melhor_ask) / 20.0
-
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Gera .wbr a partir do banco.")
@@ -185,7 +151,6 @@ def main(argv: list[str] | None = None) -> int:
           f"{dt.datetime.fromtimestamp(ts0):%H:%M} - "
           f"{dt.datetime.fromtimestamp(ts1):%H:%M}")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

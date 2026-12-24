@@ -58,7 +58,7 @@ async def tentar_conectar(
 ) -> BaseException | None:
     try:
         transport, _ = await _abrir(url, timeout_s, headers)
-    except Exception as e:  # noqa: BLE001 — a recusa É o dado
+    except Exception as e:
         return e
     transport.disconnect()
     return None

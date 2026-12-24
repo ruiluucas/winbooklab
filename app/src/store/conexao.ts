@@ -1,5 +1,3 @@
-
-
 import { create } from 'zustand';
 import type { Comando } from '../nucleo/operacao';
 
@@ -80,7 +78,6 @@ export const useConexao = create<ConexaoState>()((set, get) => ({
   limparLog: () => set({ log: [] }),
 }));
 
-/** Publica no `.cmd`; a Promise do ACK é descartada. */
 export function enviar(cmd: Comando): boolean {
   const ponte = (globalThis as unknown as {
     tcp?: { enviar(obj: unknown): boolean | Promise<unknown> };

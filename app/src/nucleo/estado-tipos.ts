@@ -1,5 +1,3 @@
-
-
 import type { EstadoWS, Posicao, Stats, Trade, Zona } from './tipos'
 import { AgregadorCandles } from './candles'
 import { BufferColunas } from './buffer'

@@ -1,5 +1,3 @@
-
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMercado, useMercadoComVersao } from '../hooks/useMercado';
 import { GrupoPainel, Painel as PainelRes, AlcaPainel } from './ui/resizable';

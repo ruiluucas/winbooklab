@@ -1,4 +1,3 @@
-
 export type Lado = 1 | 2;
 
 const finito = (n: unknown): boolean =>

@@ -183,7 +183,7 @@ class SessionProfile(_Acumulador):
             return True
         return False
 
-    def resumo(self) -> Resumo:  # type: ignore[override]
+    def resumo(self) -> Resumo:
         r = super().resumo()
         if self.perfil_d1 is not None:
             pass

@@ -23,17 +23,17 @@ class ZigZagIncremental:
         self._n += 1
         ext = self._ext
         if self._tend > 0:
-            if v > ext:  # type: ignore[operator]
+            if v > ext:
                 self._ext = v
-            elif ext - v >= self.limiar:  # type: ignore[operator]
-                self._pivos.append(ext)  # type: ignore[arg-type]
+            elif ext - v >= self.limiar:
+                self._pivos.append(ext)
                 self._tend = -1
                 self._ext = v
         else:
-            if v < ext:  # type: ignore[operator]
+            if v < ext:
                 self._ext = v
-            elif v - ext >= self.limiar:  # type: ignore[operator]
-                self._pivos.append(ext)  # type: ignore[arg-type]
+            elif v - ext >= self.limiar:
+                self._pivos.append(ext)
                 self._tend = 1
                 self._ext = v
 

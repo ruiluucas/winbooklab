@@ -31,7 +31,7 @@ class LeitorHistorico:
                 with cn.cursor() as cur:
                     cur.execute(sql, {"sym": simbolo or "WING27", "min": min_linhas})
                     linhas = cur.fetchall()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return {"ok": False, "dias": [], "msg": f"banco: {str(e)[:120]}"}
         return {"ok": True, "dias": [{"dia": str(d), "linhas": n} for d, n in linhas]}
 
@@ -86,7 +86,7 @@ class LeitorHistorico:
                 with cn.cursor() as cur:
                     cur.execute(sql, params)
                     linhas = cur.fetchall()
-        except Exception as e:  # noqa: BLE001 — banco fora não pode derrubar o app
+        except Exception as e:
             return {"ok": False, "candles": [], "msg": f"banco: {str(e)[:120]}"}
 
         if not linhas:

@@ -66,7 +66,7 @@ class _Cliente(WSListener):
     def on_ws_connected(self, transport):
         try:
             self.peer = transport.underlying_transport.get_extra_info("peername")
-        except Exception:  # noqa: BLE001 — log nunca derruba conexão
+        except Exception:
             self.peer = None
         self.servidor.clientes.add(transport)
         if self.codec == "protobuf":
@@ -111,13 +111,9 @@ class ServidorWS:
     def _manda_estado(self, transport) -> None:
         try:
             dado = self.provedor()
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.exception("provedor de estado falhou")
             return
-        # O PRIMEIRO frame tem de respeitar o codec pedido. Antes mandava
-        # sempre TEXT+JSON: o cliente protobuf recebia um JSON, e a partir
-        # do 2o frame recebia binario -- o app fazia JSON.parse em bytes e
-        # registrava "frame ilegivel do core" a cada push.
         if transport in self._proto:
             self._manda_frame_proto(dado, [transport])
             return
@@ -126,7 +122,7 @@ class ServidorWS:
     def _manda_raw(self, transport, obj) -> None:
         try:
             transport.send(WSMsgType.TEXT, _para_bytes(obj))
-        except Exception:  # noqa: BLE001
+        except Exception:
             self.erros_envio += 1
 
     def _distribui(self, dados: dict) -> None:
@@ -144,7 +140,7 @@ class ServidorWS:
             return
         try:
             buf = _bytes_proto(dados)
-        except Exception:  # noqa: BLE001 — nunca derrubar o push inteiro
+        except Exception:
             log.exception("serializacao protobuf falhou; caindo para JSON")
             self._manda_frame(envelope_estado(dados), destinos)
             return
@@ -153,7 +149,7 @@ class ServidorWS:
             try:
                 transport.send(WSMsgType.BINARY, buf)
                 self.enviados += 1
-            except Exception:  # noqa: BLE001
+            except Exception:
                 self.erros_envio += 1
                 mortos.append(transport)
         for transport in mortos:
@@ -167,7 +163,7 @@ class ServidorWS:
             try:
                 transport.send(WSMsgType.TEXT, dado)
                 self.enviados += 1
-            except Exception:  # noqa: BLE001
+            except Exception:
                 self.erros_envio += 1
                 mortos.append(transport)
         for transport in mortos:
@@ -189,7 +185,7 @@ class ServidorWS:
             return
         try:
             r = await asyncio.to_thread(self.tratar_cmd, msg)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.exception("comando falhou: %s", msg)
             r = {"ok": False, "msg": f"erro: {str(e)[:120]}"}
         self._manda_raw(transport, {"tipo": "ack", "cmd": cmd, **(r or {})})
@@ -200,7 +196,7 @@ class ServidorWS:
             if self.clientes:
                 try:
                     dados = await asyncio.to_thread(self.provedor)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.exception("provedor de estado falhou")
                     dados = None
                 if dados is not None:
@@ -245,20 +241,20 @@ class ServidorWS:
             self._tarefa_push.cancel()
             try:
                 await self._tarefa_push
-            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            except (asyncio.CancelledError, Exception):
                 pass
             self._tarefa_push = None
         for transport in list(self.clientes):
             try:
                 transport.disconnect(graceful=False)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         self.clientes.clear()
         if self._servidor is not None:
             self._servidor.close()
             try:
                 await self._servidor.wait_closed()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             self._servidor = None
         log.info("WebSocket parado (enviados=%d erros=%d)",

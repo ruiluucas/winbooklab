@@ -1,5 +1,3 @@
-
-
 import type { Microestrutura } from '../nucleo/tipos';
 
 export interface FaixaPreco {

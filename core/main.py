@@ -12,9 +12,9 @@ _PY = os.path.join(_AQUI, "python")
 if _PY not in sys.path:
     sys.path.insert(0, _PY)
 
-from winbookcore.dominio.parametros import CONFIRMACAO_REAL  # noqa: E402
-from winbookcore.infra.config import Config  # noqa: E402
-from winbookcore.infra.wiring import montar  # noqa: E402
+from winbookcore.dominio.parametros import CONFIRMACAO_REAL
+from winbookcore.infra.config import Config
+from winbookcore.infra.wiring import montar
 
 log = logging.getLogger("core")
 
@@ -131,7 +131,7 @@ class Core:
                   atraso_s)
         try:
             self.app.ultimo_travamento_s = atraso_s
-        except Exception:  # noqa: BLE001 — vigia nunca derruba o vigiado
+        except Exception:
             pass
 
     async def rodar(self):
@@ -216,7 +216,7 @@ class Core:
                     app.estado.registra_degradado(qual)
                     try:
                         await asyncio.to_thread(app.ponta.reassinar, qual)
-                    except Exception:  # noqa: BLE001 — reassinar é best-effort
+                    except Exception:
                         log.exception("reassinar %s falhou", qual)
                     continue
             if app.guardiao is not None:
@@ -227,7 +227,7 @@ class Core:
                         perdas_consecutivas=getattr(
                             s, "perdas_consecutivas", 0),
                     )
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.exception("avaliacao de risco falhou")
 
             if self.estado.n_snap == 0:

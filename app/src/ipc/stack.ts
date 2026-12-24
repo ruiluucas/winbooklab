@@ -1,5 +1,3 @@
-
-
 export type NomePeca = 'mt5' | 'ponte' | 'andaime' | 'core' | 'db';
 
 export interface PecaEstado {

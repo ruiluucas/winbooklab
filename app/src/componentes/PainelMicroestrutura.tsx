@@ -1,5 +1,3 @@
-
-
 import { useMercado } from '../hooks/useMercado';
 import type { Microestrutura } from '../nucleo/tipos';
 import type { MercadoState } from '../store/mercado';

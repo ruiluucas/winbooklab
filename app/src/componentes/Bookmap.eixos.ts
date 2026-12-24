@@ -1,5 +1,3 @@
-
-
 import { LADO_ASK, LADO_BID } from '../nucleo/tipos';
 import { mL, mB, mT, TICK } from './Bookmap.geometria';
 import { corDe, rgb } from './Bookmap.paleta';

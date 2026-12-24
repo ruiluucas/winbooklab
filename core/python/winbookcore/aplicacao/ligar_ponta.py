@@ -63,7 +63,7 @@ class LigarPonta:
         s.ponte_erro = None
         try:
             self.ponta.prepara()
-        except Exception as e:  # noqa: BLE001 — ponte fora é situação normal
+        except Exception as e:
             s.ponte = "desligada"
             s.ponte_erro = _tipo(e)
             return {"ok": False, "msg": f"ponte fora: {s.ponte_erro}"}
@@ -87,7 +87,7 @@ class LigarPonta:
         if self.ponta is not None and s.ponte != "desligada":
             try:
                 self.ponta.parar()
-            except Exception as e:  # noqa: BLE001 — fechar não pode levantar
+            except Exception as e:
                 s.ponte_erro = f"ao fechar: {_tipo(e)}"
             s.ponte = "desligada"
         return {"ok": True,
@@ -110,7 +110,7 @@ class LigarPonta:
                     "msg": f"{type(self.ponta).__name__} nao suporta reassinar"}
         try:
             return fn(qual)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return {"ok": False, "qual": qual, "msg": str(e)[:200]}
 
     def pedir_reabrir(self) -> None:
@@ -181,7 +181,7 @@ class LigarPonta:
             return
         try:
             mids = self.provedor()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logging.getLogger(__name__).warning(
                 "aquecimento sem historico: %s", _tipo(e))
             return

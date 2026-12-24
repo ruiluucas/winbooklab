@@ -1,5 +1,3 @@
-
-
 import { useEffect } from 'react';
 import { PoliticaReconexao, type EstadoConexao } from '../nucleo/reconexao';
 import { ClienteTcp } from '../nucleo/cliente-tcp';
@@ -56,15 +54,8 @@ function processarBinario(buf: ArrayBuffer | Uint8Array): void {
 
 export function gapsDeSequenciaObservados(): number { return gapsDeSequencia; }
 
-/** O canal é /dev/shm: host/porta não existem mais (10/12/2026).
- *
- * O `ClienteTcp` guarda `host`/`porta`/`token` porque a fachada do preload
- * os aceita, mas o preload ignora os três — quem lê o arquivo é
- * `leitor-shm.js`, com o nome vindo de `WBL_SHM`.
- */
 const PORTA_LEGADO = 0;
 
-/** Rótulo do log e do modal. */
 export const ROTULO_CANAL = 'canal: /dev/shm';
 
 export function conectar(): void {

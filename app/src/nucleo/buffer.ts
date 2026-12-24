@@ -1,5 +1,3 @@
-
-
 import type { Coluna, EntradaBuffer } from './buffer-anel'
 import { inserir } from './buffer-anel'
 import { faixaPrecos } from './buffer-faixa'

@@ -1,5 +1,3 @@
-
-
 import type { LucideIcon } from 'lucide-react';
 
 export type TomVazio = 'neutro' | 'warn' | 'bad' | 'ok';

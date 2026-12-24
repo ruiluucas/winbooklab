@@ -1,18 +1,3 @@
-#!/usr/bin/env python3
-"""Ponte RPyC entre o core (Linux) e o MetaTrader5 (Wine).
-
-Ponto de entrada. A implementação mora nos módulos ao lado:
-
-    gate.py        serialização do acesso à DLL do MT5 (lock com preclusão)
-    servico.py     a superfície RPyC exposta ao core
-    conversao.py   retorno do MT5 -> JSON
-    conexoes.py    introspecção dos sockets abertos
-    erros.py       respostas de erro padronizadas
-
-Rodar dentro do Wine (`scripts/start_server.sh` faz isso). Em Linux puro o
-módulo `MetaTrader5` não existe e as chamadas devolvem erro em JSON — o
-servidor ainda sobe, o que mantém o healthcheck utilizável.
-"""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
-    import patch_wine_mt5  # noqa: F401  — side effect: hook de IAT da IPC
+    import patch_wine_mt5
 except ImportError:
     pass
 
@@ -37,13 +22,7 @@ except ImportError:
 from bridge.gate import gate
 from bridge.servico import MT5Service
 
-
 class _ConnectionComDreno(Connection):
-    """Connection que fecha a conexão quando o servidor devolveu 'ocupado'.
-
-    O cliente RPyC recebe a string de erro e a conexão é derrubada no mesmo
-    ciclo, em vez de ficar esperando um próximo frame que nunca vem.
-    """
 
     def serve(self, timeout=1, wait_for_lock=True, waiting=lambda: True):
         timeout = Timeout(timeout)
@@ -80,7 +59,6 @@ class _ConnectionComDreno(Connection):
             return True
         return False
 
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Ponte RPyC MT5 (roda no Wine).")
     ap.add_argument("-p", "--port", type=int, default=18812,
@@ -115,7 +93,6 @@ def main(argv: list[str] | None = None) -> int:
         server.close()
     return 0
 
-
 def _avisa_boot() -> None:
     try:
         import MetaTrader5 as mt5
@@ -125,7 +102,6 @@ def _avisa_boot() -> None:
               flush=True)
     except Exception as e:
         print(f">>> MetaTrader5 indisponivel no boot: {e}", flush=True)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

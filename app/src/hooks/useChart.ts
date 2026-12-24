@@ -1,13 +1,3 @@
-/** Grafico de candles em canvas 2D, sem biblioteca.
- *
- * O componente so precisa
- * de `ref` e `aplicar(lista)`, entao o resto e estado interno daqui: escala de
- * preco, escala de tempo, eixos, volume, crosshair e zoom na roda do mouse.
- *
- * Todo frame recalcula a escala e limpa o canvas, entao nao acumula residuo
- * entre atualizacoes.
- */
-
 import { useCallback, useEffect, useRef } from 'react'
 import type { Candle } from '../nucleo/candles'
 
@@ -41,7 +31,6 @@ const diaMes = (t: number): string =>
     day: '2-digit', month: '2-digit', timeZone: FUSO,
   })
 
-/** Passo "redondo" (1/2/5 x 10^n) para as linhas de preco. */
 function passoBom(alcance: number, alvos: number): number {
   if (!(alcance > 0)) return 1
   const bruto = alcance / Math.max(1, alvos)
@@ -110,7 +99,6 @@ export function useChart(): ChartHandle {
       MARGEM.topo + (1 - (p - precoMin) / (precoMax - precoMin)) * alturaPreco
     const xDe = (i: number) => (i - inicio) * passoX + passoX / 2
 
-    // grade e eixo de preco
     ctx.strokeStyle = COR.grade
     ctx.lineWidth = 1
     ctx.font = FONTE
@@ -125,7 +113,6 @@ export function useChart(): ChartHandle {
       ctx.fillText(p.toFixed(1), larguraUtil + 6, y)
     }
 
-    // volume
     if (temVol) {
       let maxV = 1
       for (const c of lista) if ((c.volume ?? 0) > maxV) maxV = c.volume as number
@@ -139,7 +126,6 @@ export function useChart(): ChartHandle {
       }
     }
 
-    // candles
     for (let i = inicio; i < lista.length; i++) {
       const c = lista[i]
       const cor = c.close >= c.open ? COR.alta : COR.baixa
@@ -159,7 +145,6 @@ export function useChart(): ChartHandle {
       ctx.fillRect(x - velaL / 2, topo, velaL, alturaCorpo)
     }
 
-    // eixo de tempo
     const visiveisN = lista.length - inicio
     const salto = Math.max(1, Math.ceil(visiveisN / 8))
     ctx.fillStyle = COR.texto
@@ -173,7 +158,6 @@ export function useChart(): ChartHandle {
       ctx.fillText(rotulo, x, alto - MARGEM.baixo + 5)
     }
 
-    // crosshair
     const m = mouseRef.current
     if (m && m.x <= larguraUtil) {
       ctx.save()

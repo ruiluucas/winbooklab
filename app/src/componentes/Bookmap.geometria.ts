@@ -1,5 +1,3 @@
-
-
 import type { Coluna } from './Bookmap.tipos';
 
 export const mL = 8;
@@ -84,4 +82,3 @@ export function faixaSimples(cols: Coluna[]): { pMin: number; pMax: number } {
   if (!(lo < hi)) { lo -= 10; hi += 10; }
   return { pMin: Math.floor(lo / TICK) * TICK, pMax: Math.ceil(hi / TICK) * TICK };
 }
-

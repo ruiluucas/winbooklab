@@ -1,5 +1,3 @@
-
-
 import type * as T from './tipos'
 import { LADO_ASK, LADO_BID } from './tipos'
 

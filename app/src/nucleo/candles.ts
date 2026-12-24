@@ -1,5 +1,3 @@
-
-
 export interface Candle {
   time: number
 

@@ -1,20 +1,5 @@
 'use strict';
 
-/** Le a memoria compartilhada que o core escreve em /dev/shm.
- *
- * Sem mmap e sem addon nativo: o arquivo ja esta em RAM porque vive em
- * /dev/shm, entao `fs.readSync` num offset e leitura de memoria. A API e
- * estavel do Node e nao depende do ABI do Electron.
- *
- * Layout descrito em core/python/winbookcore/canal/shm.py.
- *
- * REINICIO DO CORE (10/12/2026)
- *   O core recria o arquivo a cada arranque e a sequencia volta a 1. Sem
- *   tratar isso, o leitor veria `seqGlobal < ultimaSeq`, diria "nada novo"
- *   para sempre e a tela congelaria contra um core novo. Por isso o
- *   `seqGlobal < ultimaSeq` abaixo zera o contador e relê do início.
- */
-
 const fs = require('node:fs');
 
 const CABECALHO = 64;
@@ -65,12 +50,11 @@ class LeitorSHM {
 
   fechar() {
     if (this.fd >= 0) {
-      try { fs.closeSync(this.fd); } catch { /* */ }
+      try { fs.closeSync(this.fd); } catch {  }
       this.fd = -1;
     }
   }
 
-  /** Ultimo frame completo, ou null se nada novo / frame em escrita. */
   ler() {
     if (this.fd < 0) return null;
     const cab = Buffer.alloc(CABECALHO);
@@ -84,7 +68,7 @@ class LeitorSHM {
     if (!seqGlobal) return null;
     if (seqGlobal === this.ultimaSeq) return null;
     if (seqGlobal < this.ultimaSeq) {
-      // core reiniciou: anel novo, sequencias recomeçam em 1
+
       this.reinicios += 1;
       this.ultimaSeq = 0;
     }
@@ -102,7 +86,6 @@ class LeitorSHM {
     const seqSlot = Number(pre.readBigUInt64LE(0));
     const tamanho = pre.readUInt32LE(8);
 
-    // Sequencias diferentes = o escritor esta no meio do slot.
     if (seqSlot !== seqGlobal || tamanho === 0 || tamanho > this.tamanhoSlot - 12) {
       this.descartados += 1;
       return null;

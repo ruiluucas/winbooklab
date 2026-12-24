@@ -1,5 +1,3 @@
-
-
 export type EstadoConexao = 'conectando' | 'conectado' | 'desconectado'
 
 export class PoliticaReconexao {

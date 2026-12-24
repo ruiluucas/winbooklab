@@ -43,18 +43,18 @@ def utilizavel(snap: Snapshot | None) -> bool:
 def microprice(snap: Snapshot | None) -> float | None:
     if not utilizavel(snap):
         return None
-    _, q_bid, _, q_ask = _topo(snap)  # type: ignore[arg-type]
+    _, q_bid, _, q_ask = _topo(snap)
     soma = q_bid + q_ask
     if soma <= 0:
-        return (snap.bid + snap.ask) / 2.0  # type: ignore[union-attr]
+        return (snap.bid + snap.ask) / 2.0
     i = q_bid / soma
-    return i * snap.ask + (1.0 - i) * snap.bid  # type: ignore[union-attr]
+    return i * snap.ask + (1.0 - i) * snap.bid
 
 def book_skew(snap: Snapshot | None) -> float | None:
     if not utilizavel(snap):
         return None
     q_bid = q_ask = 0.0
-    for lado, _, vol in snap.ladder:  # type: ignore[union-attr]
+    for lado, _, vol in snap.ladder:
         if lado == LADO_BID:
             q_bid += float(vol)
         elif lado == LADO_ASK:
@@ -67,7 +67,7 @@ def book_skew(snap: Snapshot | None) -> float | None:
 def profundidade_l1(snap: Snapshot | None) -> float:
     if not utilizavel(snap):
         return 0.0
-    _, q_bid, _, q_ask = _topo(snap)  # type: ignore[arg-type]
+    _, q_bid, _, q_ask = _topo(snap)
     return (q_bid + q_ask) / 2.0
 
 def ofi_normalizado(ofi_bruto: float, profundidade_media: float) -> float:
@@ -84,8 +84,8 @@ def recomposicao_por_lado(anterior: Snapshot | None,
                           atual: Snapshot | None) -> tuple[float, float]:
     if not utilizavel(anterior) or not utilizavel(atual):
         return 0.0, 0.0
-    pb0, qb0, pa0, qa0 = _topo(anterior)  # type: ignore[arg-type]
-    pb1, qb1, pa1, qa1 = _topo(atual)     # type: ignore[arg-type]
+    pb0, qb0, pa0, qa0 = _topo(anterior)
+    pb1, qb1, pa1, qa1 = _topo(atual)
     rec_b = max(0.0, qb1 - qb0) if pb1 == pb0 else 0.0
     rec_a = max(0.0, qa1 - qa0) if pa1 == pa0 else 0.0
     return rec_b, rec_a
@@ -93,8 +93,8 @@ def recomposicao_por_lado(anterior: Snapshot | None,
 def ofi(anterior: Snapshot | None, atual: Snapshot | None) -> float:
     if not utilizavel(anterior) or not utilizavel(atual):
         return 0.0
-    pb0, qb0, pa0, qa0 = _topo(anterior)  # type: ignore[arg-type]
-    pb1, qb1, pa1, qa1 = _topo(atual)     # type: ignore[arg-type]
+    pb0, qb0, pa0, qa0 = _topo(anterior)
+    pb1, qb1, pa1, qa1 = _topo(atual)
 
     if pb1 > pb0:
         dw_b = qb1
@@ -131,9 +131,9 @@ class OfiRolante:
             return 0.0
         passo = ofi(self._anterior, snap)
         rec = recomposicao_passiva(self._anterior, snap)
-        prof = profundidade_l1(snap)  # type: ignore[arg-type]
+        prof = profundidade_l1(snap)
         self._anterior = snap
-        t = float(ts if ts is not None else snap.ts.timestamp())  # type: ignore[union-attr]
+        t = float(ts if ts is not None else snap.ts.timestamp())
         self._t_fila.append(t)
         self._v_fila.append(passo)
         self._t_prof.append(t)
@@ -213,12 +213,6 @@ class LeituraFluxo:
 
 def absorcao(leitura: LeituraFluxo, dist_zona: float,
              tol: float = TOLERANCIA_ZONA) -> str | None:
-    """Absorção ancorada ao nível de preço da janela.
-
-    Sem âncora de preço, `q_ask >= q_ask_antes` compara filas de preços
-    diferentes depois de um tick e dispara em rompimento. Exigir o preço
-    fixo no topo e o mid parado (ou contra) evita ler ruptura como defesa.
-    """
     if dist_zona > tol:
         return None
     delta_mid = leitura.preco_fim - leitura.preco_ini
@@ -244,7 +238,7 @@ def absorcao(leitura: LeituraFluxo, dist_zona: float,
 def exaustao(leitura: LeituraFluxo, dist_zona: float,
              agressao_antes: float, tol: float = TOLERANCIA_ZONA
              ) -> str | None:
-    """`agressao_antes` tem de ser a base do MESMO lado que agora domina."""
+    ""
     if dist_zona > tol:
         return None
     agora = leitura.vol_compra + leitura.vol_venda

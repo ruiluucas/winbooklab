@@ -1,5 +1,3 @@
-
-
 import type * as T from './tipos'
 import { ehObj, lado, num } from './contrato-campos'
 

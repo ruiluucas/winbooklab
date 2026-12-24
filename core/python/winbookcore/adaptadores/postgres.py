@@ -115,7 +115,7 @@ class CoberturaPostgres:
                     linha = cur.fetchone()
             self.ultimo_erro = None
             return int(linha[0]) if linha else None
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.ultimo_erro = str(e)[:200]
             return None
 
@@ -134,7 +134,7 @@ class CoberturaPostgres:
                         (symbol, int(ultimo_s)))
             self.ultimo_erro = None
             self.gravacoes += 1
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.ultimo_erro = str(e)[:200]
             self._tem_tabela = False
 

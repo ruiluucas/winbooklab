@@ -1,5 +1,3 @@
-
-
 import { BellRing, RefreshCw, TriangleAlert, Unplug } from 'lucide-react';
 import { useMercado } from '../hooks/useMercado';
 import { useConexao } from '../store/conexao';
@@ -18,14 +16,12 @@ export function derivarAviso(
   conexao: string,
   ponte: boolean,
   ponteErro: string | null,
-  /** `_url` fica por compatibilidade; não é citado. */
+
   _url = '',
   semDadoS: number | null = null,
 ): Aviso {
   if (conexao === 'desconectado') {
-    // O canal não é mais uma porta: é o anel em /dev/shm. Citar ws://<porta>
-    // aqui manda a pessoa caçar um servidor WebSocket que não existe, e o
-    // botão "usar 8765" reabre a mesma coisa que já falhou.
+
     return { oculto: false, texto: 'core desconectado — o canal é /dev/shm (anel do core); tentando de novo',
              ruim: true, tom: 'bad', icone: 'pluge' };
   }

@@ -1,5 +1,3 @@
-
-
 import type { Coluna } from '../componentes/Bookmap.tipos';
 
 export type { Coluna };

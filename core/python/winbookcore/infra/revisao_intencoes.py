@@ -13,7 +13,7 @@ def _revisa_intencoes_pendentes(app) -> list:
 
     try:
         pendentes = diario.pendentes()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.error("[boot] nao consegui ler intencoes pendentes: %s", e)
         return []
     executor = getattr(decidir, "executor", None)
@@ -22,7 +22,7 @@ def _revisa_intencoes_pendentes(app) -> list:
     if callable(consulta):
         try:
             abertas = consulta()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.error("[boot] positions_get falhou na revisao: %s", e)
             abertas = None
 
@@ -79,7 +79,7 @@ def _revisa_intencoes_pendentes(app) -> list:
                            erro="reinicio com intencao sem desfecho; "
                                  "corretora sem posicao aberta")
                 diario.atualizar(p)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.error("[boot] nao consegui atualizar %s: %s", p.id, e)
     sessao.ultimo_erro = (
         f"BOOT: {len(pendentes)} ordem(ns) sem desfecho; corretora sem "

@@ -63,7 +63,7 @@ class Watchdog:
             if self.ao_travar is not None:
                 try:
                     self.ao_travar(atraso)
-                except Exception:  # noqa: BLE001 — watchdog nunca derruba nada
+                except Exception:
                     log.exception("watchdog: callback falhou")
 
     def iniciar(self) -> "Watchdog":

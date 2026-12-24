@@ -1,5 +1,3 @@
-
-
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmap } from '../componentes/Bookmap';
 import type { FaixaVisivel } from '../componentes/Bookmap';

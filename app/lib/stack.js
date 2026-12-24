@@ -1,5 +1,3 @@
-
-
 'use strict';
 
 const { execFile, spawn } = require('child_process');
@@ -26,7 +24,8 @@ const PECAS = {
   ponte: {
     rotulo: 'Ponte RPyC',
     dica: 'Deixa o core ler o MT5. Precisa do MT5 vivo primeiro.',
-    script: path.join(RAIZ, 'scripts/start_server.sh'),
+    script: path.join(CASA, '.local/share/mt5/start_server.sh'),
+    cwd: path.join(RAIZ, 'core/python'),
     subir: ['18812'],
     descer: null,
     statusScript: ['--status'],
@@ -206,8 +205,6 @@ function matarWine() {
   });
 }
 
-/** Sonda do core pelo anel em /dev/shm: frame novo conta como no ar. */
-/** Anel do core: WBL_SHM_PATH sobrescreve (teste). */
 function caminhoShm() {
   if (process.env.WBL_SHM_PATH) return process.env.WBL_SHM_PATH;
   return `/dev/shm/${process.env.WBL_SHM || 'winbooklab'}`;
@@ -215,7 +212,6 @@ function caminhoShm() {
 
 const IDADE_MAX_SHM_MS = Number(process.env.WBL_SHM_IDADE_MAX_MS) || 15000;
 
-/** mtime parado = core parado. */
 function idadeShmMs(caminho) {
   try {
     return Date.now() - require('fs').statSync(caminho).mtimeMs;
@@ -245,7 +241,6 @@ async function sondaCore(timeoutMs = 3000) {
   return null;
 }
 
-/** Extrai os poucos campos que o painel mostra. */
 let _gerado = null;
 async function carregarGerado() {
   if (!_gerado) {
@@ -293,8 +288,6 @@ async function estado() {
     out[nome] = { rotulo: p.rotulo, dica: p.dica, noAr, detalhe, porta: p.porta, degradada: false };
   }
 
-  // Sem `PECAS.core.porta`, o SHM deixaria de ser checado.: sem a chave o SHM deixaria
-  // de ser checado.
   if (!PECAS.core.porta || !(await portaAberta(PECAS.core.porta))) {
     const caminho = caminhoShm();
     const idade = idadeShmMs(caminho);
@@ -350,7 +343,7 @@ async function subir(nome) {
     const vivo = p.statusRotulo ? p.statusRotulo.test(s.saida) : s.ok;
     if (vivo) return { ok: true, saida: `${p.rotulo} já no ar`, jaEstava: true };
   }
-  // O core pode estar no ar sem porta.
+
   if (nome === 'core') {
     const caminho = caminhoShm();
     if (idadeShmMs(caminho) <= IDADE_MAX_SHM_MS) {
@@ -377,7 +370,7 @@ async function subir(nome) {
     return { ok: abriu, saida: abriu ? `${p.rotulo} no ar` : `${p.rotulo} não abriu a porta` };
   }
   if (nome === 'core') {
-    // Espera o canal, não a porta.
+
     const caminho = caminhoShm();
     const limite = Date.now() + 30000;
     while (Date.now() < limite) {

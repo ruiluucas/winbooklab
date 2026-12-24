@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react';
 import type { TradeA9 } from './Replay.tipos';
 import { mL, mR, mT, geometria } from './Bookmap.geometria';

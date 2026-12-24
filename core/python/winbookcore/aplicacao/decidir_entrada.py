@@ -71,7 +71,7 @@ class DecidirEntrada:
         try:
             it.transita(estado, agora=time.time(), **campos)
             self.diario.atualizar(it)
-        except OSError as e:  # noqa: BLE001
+        except OSError as e:
             log.error("[ordem] nao consegui gravar desfecho da intencao %s: %s",
                       it.id, e)
 
@@ -103,7 +103,7 @@ class DecidirEntrada:
         if intencao is not None:
             try:
                 self.diario.registrar(intencao)
-            except OSError as e:  # noqa: BLE001 — disco cheio/readonly
+            except OSError as e:
                 self.sessao.ultimo_erro = (
                     f"ordem {etapa}: NAO ENVIADA, diario indisponivel "
                     f"({str(e)[:80]}). Sem registro nao ha como reconciliar.")
@@ -129,12 +129,12 @@ class DecidirEntrada:
             try:
                 r = executor.enviar(etapa, direcao, VOLUME_POR_TRADE,
                                     preco, self.sessao.simbolo)
-            except Exception as e2:  # noqa: BLE001
+            except Exception as e2:
                 self._fecha_intencao(intencao, "indeterminada",
                                      erro=str(e2)[:120])
                 self._reconcilia(etapa, evento, None, str(e2)[:120])
                 return
-        except Exception as e:  # noqa: BLE001 — ordem nunca derruba o sinal
+        except Exception as e:
             self._fecha_intencao(intencao, "indeterminada", erro=str(e)[:120])
             self._reconcilia(etapa, evento, None, str(e)[:120])
             return
@@ -260,7 +260,7 @@ class DecidirEntrada:
 
         try:
             abertas = consulta()
-        except Exception:  # noqa: BLE001 — a consulta pode não existir/não responder
+        except Exception:
             abertas = None
         if abertas is None:
             sessao.estado_indeterminado = {

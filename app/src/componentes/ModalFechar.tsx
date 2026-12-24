@@ -16,9 +16,6 @@ export interface ModalFecharProps {
   aoFecharSoApp: () => void;
 }
 
-/** Uma escolha só: o card decide o QUE desligar, o botão do rodapé decide SE
- *  desliga. Antes cada card tinha um botão gêmeo no rodapé ("Fechar tudo"
- *  aparecia duas vezes), o que pedia a mesma decisão duas vezes. */
 export function ModalFechar({ aberto, aoCancelar, aoFecharTudo, aoFecharSoApp }: ModalFecharProps) {
   const [como, setComo] = useState<Como>('tudo');
   const [busy, setBusy] = useState<Como | null>(null);

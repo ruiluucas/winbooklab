@@ -1,5 +1,3 @@
-
-
 import { useRef, useState } from 'react';
 import { Play, Square } from 'lucide-react';
 import { Tooltip } from './Tooltip';
