@@ -16,7 +16,7 @@ const PECAS = {
     subir: ['-m', 'winbookcore.abrir_mt5', 'subir'],
     descer: ['-m', 'winbookcore.abrir_mt5', 'fechar'],
     statusScript: ['-m', 'winbookcore.abrir_mt5', 'status'],
-    cwd: path.join(RAIZ, 'core/python'),
+    cwd: path.join(RAIZ, 'core'),
     porta: null,
 
     statusRotulo: /terminal:\s+rodando/,
@@ -25,7 +25,7 @@ const PECAS = {
     rotulo: 'Ponte RPyC',
     dica: 'Deixa o core ler o MT5. Precisa do MT5 vivo primeiro.',
     script: path.join(CASA, '.local/share/mt5/start_server.sh'),
-    cwd: path.join(RAIZ, 'core/python'),
+    cwd: path.join(RAIZ, 'core'),
     subir: ['18812'],
     descer: null,
     statusScript: ['--status'],
@@ -40,7 +40,7 @@ const PECAS = {
     subir: ['-m', 'winbookcore.abrir_mt5', 'andaime'],
     descer: null,
     statusScript: null,
-    cwd: path.join(RAIZ, 'core/python'),
+    cwd: path.join(RAIZ, 'core'),
 
     opcional: true,
     porta: 18813,
@@ -109,7 +109,7 @@ function rodarServidor(script, args, porta, timeoutMs = 90000, cwd = undefined, 
   return new Promise((resolve) => {
     const filho = spawn('python3',
       ['-m', 'winbookcore.mt5_unico', 'bash', script, ...args],
-      { env: { ...ambiente(), ...(envExtra || {}) }, cwd: path.join(RAIZ, 'core/python'), detached: true, stdio: 'ignore' });
+      { env: { ...ambiente(), ...(envExtra || {}) }, cwd: path.join(RAIZ, 'core'), detached: true, stdio: 'ignore' });
     filho.unref();
     let saida = '';
     const limite = Date.now() + timeoutMs;
@@ -322,7 +322,7 @@ async function iniciarVigiaMt5() {
   try {
     _vigiaMt5 = spawn('python3',
       ['-m', 'winbookcore.abrir_mt5', 'vigiar'],
-      { cwd: path.join(RAIZ, 'core/python'), env: ambiente(),
+      { cwd: path.join(RAIZ, 'core'), env: ambiente(),
         detached: true, stdio: 'ignore' });
     _vigiaMt5.unref();
     return { ok: true };

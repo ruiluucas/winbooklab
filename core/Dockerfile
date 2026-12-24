@@ -3,7 +3,7 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
-    PYTHONPATH=/app/python
+    PYTHONPATH=/app
 
 WORKDIR /app
 
@@ -14,7 +14,7 @@ RUN apt-get update \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY core/python ./python
+COPY core/winbookcore ./winbookcore
 COPY core/main.py ./main.py
 COPY core/sql ./sql
 

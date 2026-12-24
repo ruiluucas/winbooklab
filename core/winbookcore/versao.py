@@ -4,16 +4,16 @@ from pathlib import Path
 
 _ARQUIVOS = (
     "main.py",
-    "python/winbookcore/adaptadores/coletor.py",
-    "python/winbookcore/adaptadores/postgres.py",
-    "python/winbookcore/adaptadores/mt5.py",
-    "python/winbookcore/aplicacao/coletar_snapshot.py",
-    "python/winbookcore/banco.py",
-    "python/winbookcore/dominio/cursor_fita.py",
-    "python/winbookcore/mt5_cliente.py",
+    "winbookcore/adaptadores/coletor.py",
+    "winbookcore/adaptadores/postgres.py",
+    "winbookcore/adaptadores/mt5.py",
+    "winbookcore/aplicacao/coletar_snapshot.py",
+    "winbookcore/banco.py",
+    "winbookcore/dominio/cursor_fita.py",
+    "winbookcore/mt5_cliente.py",
 )
 
-_RAIZ = Path(__file__).resolve().parents[2]
+_RAIZ = Path(__file__).resolve().parents[1]
 
 @functools.lru_cache(maxsize=1)
 def versao_coletor() -> str:

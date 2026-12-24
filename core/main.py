@@ -8,9 +8,8 @@ import sys
 import time
 
 _AQUI = os.path.dirname(os.path.abspath(__file__))
-_PY = os.path.join(_AQUI, "python")
-if _PY not in sys.path:
-    sys.path.insert(0, _PY)
+if _AQUI not in sys.path:
+    sys.path.insert(0, _AQUI)
 
 from winbookcore.dominio.parametros import CONFIRMACAO_REAL
 from winbookcore.infra.config import Config
