@@ -131,9 +131,11 @@ reabre.
 - **Controle do regime contra `RV` (especificação fechada):**
   - **Janela da `RV`:** variância realizada do **retorno do mid na mesma
     janela de 60 s** do `beta_CKS` (`RV_t = Σ(Δmid_i)²` sobre os ≈600
-    snapshots de `[t−60 s, t]`, causal), em **lags** `RV_{t−1}` e `RV_{t−2}`
-    (duas janelas anteriores, mesmo grid de 10 Hz) — nada de `RV` de lags
-    longos tipo HAR (o horizonte do regime é o mesmo de 60 s do `beta_CKS`).
+    snapshots de `[t−60 s, t]`, em **pts²**, causal). Os lags são **blocos
+    inteiros anteriores de 60 s**: `RV_{t−1}` = janela `[t−120 s, t−60 s]`
+    e `RV_{t−2}` = janela `[t−180 s, t−120 s]` — **não** os 2 snapshots
+    imediatamente anteriores (`−100 ms`). Nada de `RV` de lags longos tipo
+    HAR (o horizonte do regime é o mesmo de 60 s do `beta_CKS`).
   - **Ajuste causal, dentro do treino de cada fold (LODO):** `beta_CKS` do
     fold é regredido em `[1, RV_t, RV_{t−1}, RV_{t−2}]` por OLS **somente nas
     janelas válidas do treino** (as que passaram nas travas de gap), e o
@@ -154,6 +156,13 @@ reabre.
 - **Piso de amostra:** `n ≥ 200` é o total de ordens válidas do bloco
   (`frágil + grosso`), **não** por braço do regime. O `n` por braço é só
   reportado.
+ 
+**Nota de execução (não é regra de aceite, não altera o corte):** `RV` é
+variância em **pts²** (não desvio `√Σdmid²` em pts). Na hora de rodar, checar
+o `R²` do OLS e a alavancagem (influência) dos pontos — picos da abertura
+podem puxar o ajuste linear; se o `R²` for baixo ou houver outlier de
+alavancagem, registrar o diagnóstico e reportar o Δ também sem os 5 min
+iniciais como leitura descritiva, **sem mudar o corte primário**.
 
 ## Abate da fila `Q_frente` — só lado único válido
 
