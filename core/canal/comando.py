@@ -33,6 +33,8 @@ class CanalArquivo:
         self.sequencia = 0
         self.publicados = 0
         self.descartados = 0
+        self.saltos = 0
+        self.reinicios = 0
         self.erro: str | None = None
         self._fd = -1
 
@@ -94,8 +96,11 @@ class CanalArquivo:
         slot = (self.sequencia - 1) % self.n_slots
         base = CABECALHO + slot * self.tamanho_slot
         try:
-            os.pwrite(self._fd, _PREFIXO_SLOT.pack(self.sequencia, len(corpo)), base)
+            os.pwrite(self._fd,
+                      _PREFIXO_SLOT.pack(self.sequencia | 1, 0xFFFFFFFF), base)
             os.pwrite(self._fd, corpo, base + _PREFIXO_SLOT.size)
+            os.pwrite(self._fd,
+                      _PREFIXO_SLOT.pack(self.sequencia, len(corpo)), base)
             os.pwrite(self._fd, _CAB_SEQ.pack(self.sequencia), CAB_SEQ_OFF)
         except OSError as e:
             self.erro = str(e)
@@ -104,9 +109,69 @@ class CanalArquivo:
         self.publicados += 1
         return True
 
-    def ler(self) -> bytes | None:
-        if self._fd < 0:
+    def _seq_global(self) -> int:
+        try:
+            g = _CAB_SEQ.unpack(os.pread(self._fd, 8, CAB_SEQ_OFF))[0]
+        except OSError:
+            return 0
+        return int(g)
+
+    def _le_pre_slot(self, base: int) -> tuple[int, int] | None:
+        try:
+            pre = os.pread(self._fd, _PREFIXO_SLOT.size, base)
+        except OSError as e:
+            self.erro = str(e)
             return None
+        if len(pre) < _PREFIXO_SLOT.size:
+            return None
+        return _PREFIXO_SLOT.unpack(pre)
+
+    def _slot_valido(self, seq_slot: int, tamanho: int, seq_global: int) -> bool:
+        if seq_slot != seq_global or tamanho == 0:
+            return False
+        return tamanho <= self.tamanho_slot - _PREFIXO_SLOT.size
+
+    def _tenta_ler(self) -> bytes | bool | None:
+        cab = self._le_cabecalho()
+        if cab is None:
+            return None
+        (tam_slot, n_slots, seq_global) = cab
+        if tam_slot:
+            self.tamanho_slot = tam_slot
+        if n_slots:
+            self.n_slots = n_slots
+        if not seq_global or seq_global == self.sequencia:
+            return None
+        if seq_global < self.sequencia:
+            self.reinicios += 1
+            self.sequencia = 0
+        base = CABECALHO + ((seq_global - 1) % self.n_slots) * self.tamanho_slot
+        pre = self._le_pre_slot(base)
+        if pre is None:
+            return None
+        seq_slot, tamanho = pre
+        if not self._slot_valido(seq_slot, tamanho, seq_global):
+            return False
+        try:
+            corpo = os.pread(self._fd, tamanho, base + _PREFIXO_SLOT.size)
+        except OSError as e:
+            self.erro = str(e)
+            return None
+        if len(corpo) < tamanho:
+            return False
+        if self._seq_global() != seq_global or not self._prepos_valido(base, seq_global, tamanho):
+            return False
+        if self.sequencia > 0 and seq_global > self.sequencia + 1:
+            self.saltos += seq_global - self.sequencia - 1
+        return corpo
+
+    def _prepos_valido(self, base: int, seq_global: int, tamanho: int) -> bool:
+        pre2 = self._le_pre_slot(base)
+        if pre2 is None:
+            return False
+        return pre2[0] == seq_global and pre2[1] == tamanho
+
+    def _le_cabecalho(self) -> tuple[int, int, int] | None:
         try:
             cab = os.pread(self._fd, CABECALHO, 0)
         except OSError as e:
@@ -115,34 +180,18 @@ class CanalArquivo:
         if len(cab) < _CAB_C.size:
             return None
         _v, tam_slot, n_slots, _r, seq_global, _r2 = _CAB_C.unpack_from(cab, 0)
-        if tam_slot:
-            self.tamanho_slot = tam_slot
-        if n_slots:
-            self.n_slots = n_slots
-        if not seq_global or seq_global == self.sequencia:
+        return tam_slot, n_slots, seq_global
+
+    def ler(self) -> bytes | None:
+        if self._fd < 0:
             return None
-        slot = (seq_global - 1) % self.n_slots
-        base = CABECALHO + slot * self.tamanho_slot
-        try:
-            pre = os.pread(self._fd, _PREFIXO_SLOT.size, base)
-        except OSError as e:
-            self.erro = str(e)
-            return None
-        if len(pre) < _PREFIXO_SLOT.size:
-            return None
-        seq_slot, tamanho = _PREFIXO_SLOT.unpack(pre)
-        if seq_slot != seq_global or tamanho == 0 \
-                or tamanho > self.tamanho_slot - _PREFIXO_SLOT.size:
-            self.descartados += 1
-            return None
-        try:
-            corpo = os.pread(self._fd, tamanho, base + _PREFIXO_SLOT.size)
-        except OSError as e:
-            self.erro = str(e)
-            return None
-        if len(corpo) < tamanho:
-            return None
-        return corpo
+        for _ in range(3):
+            r = self._tenta_ler()
+            if r is False:
+                self.descartados += 1
+                continue
+            return r
+        return None
 
     def consumir(self) -> None:
         ""
@@ -157,7 +206,8 @@ class CanalArquivo:
     def stats(self) -> dict:
         return {"lado": self.lado, "caminho": str(self.caminho),
                 "aberto": self.aberto, "publicados": self.publicados,
-                "descartados": self.descartados, "erro": self.erro}
+                "descartados": self.descartados, "saltos": self.saltos,
+                "reinicios": self.reinicios, "erro": self.erro}
 
 class CanalComando:
 

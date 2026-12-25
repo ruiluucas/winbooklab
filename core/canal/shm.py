@@ -56,8 +56,11 @@ class CanalSHM:
         slot = (self.sequencia - 1) % self.n_slots
         base = CABECALHO + slot * self.tamanho_slot
 
-        os.pwrite(self._fd, _PREFIXO_SLOT.pack(self.sequencia, len(corpo)), base)
+        os.pwrite(self._fd,
+                  _PREFIXO_SLOT.pack(self.sequencia | 1, 0xFFFFFFFF), base)
         os.pwrite(self._fd, corpo, base + _PREFIXO_SLOT.size)
+        os.pwrite(self._fd,
+                  _PREFIXO_SLOT.pack(self.sequencia, len(corpo)), base)
         os.pwrite(self._fd, CAB_SEQ.pack(self.sequencia), CAB_SEQ_OFF)
 
         self.publicados += 1

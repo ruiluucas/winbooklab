@@ -59,12 +59,15 @@ class EscritorCanal {
     const slot = (this.seq - 1) % this.nSlots;
     const base = CABECALHO + slot * this.tamanhoSlot;
     const pre = Buffer.alloc(12);
-    pre.writeBigUInt64LE(BigInt(this.seq), 0);
-    pre.writeUInt32LE(corpo.length, 8);
+    pre.writeBigUInt64LE(BigInt(this.seq | 1), 0);
+    pre.writeUInt32LE(0xFFFFFFFF, 8);
+    const preFinal = Buffer.alloc(12);
+    preFinal.writeBigUInt64LE(BigInt(this.seq), 0);
+    preFinal.writeUInt32LE(corpo.length, 8);
     try {
-
       fs.writeSync(this.fd, pre, 0, 12, base);
       fs.writeSync(this.fd, corpo, 0, corpo.length, base + 12);
+      fs.writeSync(this.fd, preFinal, 0, 12, base);
       const seqBuf = Buffer.alloc(8);
       seqBuf.writeBigUInt64LE(BigInt(this.seq), 0);
       fs.writeSync(this.fd, seqBuf, 0, 8, OFF_SEQ);
@@ -102,6 +105,18 @@ class LeitorCanal extends EscritorCanal {
   }
 
   ler() {
+    for (let tent = 0; tent < 3; tent += 1) {
+      const r = this._tentaLer();
+      if (r === false) {
+        this.descartados += 1;
+        continue;
+      }
+      return r;
+    }
+    return null;
+  }
+
+  _tentaLer() {
     if (this.fd < 0) return null;
 
     const cab = Buffer.alloc(CABECALHO);
@@ -128,7 +143,7 @@ class LeitorCanal extends EscritorCanal {
     const seqSlot = Number(pre.readBigUInt64LE(0));
     const tamanho = pre.readUInt32LE(8);
     if (seqSlot !== seqGlobal || !tamanho || tamanho > this.tamanhoSlot - 12) {
-      return null;
+      return false;
     }
     const corpo = Buffer.alloc(tamanho);
     try {
@@ -137,6 +152,23 @@ class LeitorCanal extends EscritorCanal {
       this.erro = String(e.message || e);
       return null;
     }
+    const cab2 = Buffer.alloc(CABECALHO);
+    try {
+      fs.readSync(this.fd, cab2, 0, CABECALHO, 0);
+    } catch (e) {
+      this.erro = String(e.message || e);
+      return null;
+    }
+    if (Number(cab2.readBigUInt64LE(OFF_SEQ)) !== seqGlobal) return false;
+    const pre2 = Buffer.alloc(12);
+    try {
+      fs.readSync(this.fd, pre2, 0, 12, base);
+    } catch (e) {
+      this.erro = String(e.message || e);
+      return null;
+    }
+    if (Number(pre2.readBigUInt64LE(0)) !== seqGlobal
+        || pre2.readUInt32LE(8) !== tamanho) return false;
     this.seq = seqGlobal;
     return JSON.parse(corpo.toString('utf8'));
   }

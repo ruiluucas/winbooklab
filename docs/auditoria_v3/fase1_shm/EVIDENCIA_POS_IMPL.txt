@@ -1,0 +1,13 @@
+Fase 1 implementada (core/canal/comando.py, core/canal/shm.py, app/leitor-shm.js,
+app/canal-comando.js). Gate do usuario: 2 xfail WBL-003/004 viram passed.
+
+- Leitor Python (CanalArquivo.ler): revalida seq global pos-copia + prefixo do
+  slot pos-copia (seq_slot e tamanho), com ate 3 tentativas; conta `saltos`
+  (seq puladas) e `descartados` (tentativa rasgada); `reinicios` se G < ultima.
+- Leitor Node (LeitorSHM.ler e LeitorCanal.ler): mesmo protocolo.
+- Escritor (CanalSHM.publicar, CanalArquivo.publicar, canal-comando.js publicar):
+  marca "em escrita" (seq|1, len=0xFFFFFFFF) antes do corpo, depois prefixo
+  final (seq, len), depois CAB_SEQ (commit).
+
+pytest docs/auditoria_v3/fase1_shm -> 14 passed
+node shm_model_test.js -> todos os checks node OK

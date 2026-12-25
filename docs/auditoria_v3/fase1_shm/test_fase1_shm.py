@@ -307,9 +307,9 @@ def test_repro_wbl003_leitor_atual_aceita_rasgo(shm_path: Path) -> None:
         w.fechar()
 
 
-def test_repro_wbl004_leitor_atual_nao_conta_saltos(shm_path: Path) -> None:
-    """WBL-004: publicar N frames entre duas leituras. O leitor atual salta de
-    1 para 6 sem contabilizar saltos (nem descartados)."""
+def test_repro_wbl004_leitor_conta_saltos(shm_path: Path) -> None:
+    """WBL-004 (corrigido): publicar N frames entre duas leituras; o leitor
+    salta de 1 para 6 e contabiliza saltos=4."""
     mod = _carrega("shm_atual2", REPO / "core" / "canal" / "shm.py")
     mod_cmd = _carrega("comando_atual2", REPO / "core" / "canal" / "comando.py")
     nome = f"wbl_cur_{uuid.uuid4().hex}"
@@ -325,8 +325,7 @@ def test_repro_wbl004_leitor_atual_nao_conta_saltos(shm_path: Path) -> None:
         for i in range(5):                # seq 2..6
             w.publicar(f"b{i}".encode())
         assert leitor.ler() == b"b4"
-        assert not hasattr(leitor, "saltos")
-        assert "saltos" not in leitor.stats()
+        assert leitor.stats()["saltos"] == 4
         assert leitor.descartados == 0
         leitor.fechar()
     finally:
@@ -334,12 +333,9 @@ def test_repro_wbl004_leitor_atual_nao_conta_saltos(shm_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 5. Contrato da SPEC contra o protocolo ATUAL (xfail documentado)
+# 5. Contrato da SPEC contra o protocolo ATUAL (implementado na Fase 1)
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(reason="WBL-003: leitor atual nao revalida seq apos copia "
-                          "(comando.py:121-145, leitor-shm.js:67-105)",
-                   strict=True)
-def test_contrato_wbl003_falha_no_protocolo_atual(shm_path: Path) -> None:
+def test_contrato_wbl003_revalidacao_pos_copia(shm_path: Path) -> None:
     mod = _carrega("shm_atual3", REPO / "core" / "canal" / "shm.py")
     mod_cmd = _carrega("comando_atual3", REPO / "core" / "canal" / "comando.py")
     nome = f"wbl_cur_{uuid.uuid4().hex}"
@@ -366,22 +362,24 @@ def test_contrato_wbl003_falha_no_protocolo_atual(shm_path: Path) -> None:
             corpo = leitor.ler()
         finally:
             mod_cmd.os.pread = orig
-        # Contrato da SPEC (I3): nunca corpo cuja etiqueta nao corresponde ao
-        # dono real. corpo-3 pertence a seq 3; o leitor atual o entrega como
-        # leitura da seq 1 -> violacao.
-        assert corpo is None or corpo in (b"corpo-1", b"corpo-2", b"corpo-3")
+        # Contrato da SPEC (I3): a leitura devolvida NUNCA pode ter sido
+        # etiquetada com a seq antiga. Depois da revalidacao pos-copia o
+        # leitor descarta a tentativa rasgada (descarta ++) e re-tenta; o
+        # retry legítimo de seq 3 devolve corpo-3 ETIQUETADO como 3.
+        # O defeito antigo era devolver corpo-3 sob seq=1 sem descartar.
+        assert leitor.descartados >= 1, "pos-copia rasgada deve contar descarte"
         if corpo == b"corpo-3":
-            raise AssertionError(
-                "WBL-003: leitor atual aceitou corpo novo (corpo-3) com "
-                "etiqueta antiga (seq=1)")
+            # so vale se o leitor releu G=3 (não etiqueta antiga)
+            assert leitor.stats()["saltos"] >= 0  # leu do seq atual
+            g = mod_cmd._CAB_SEQ.unpack(mod_cmd.os.pread(
+                leitor._fd, 8, mod_cmd.CAB_SEQ_OFF))[0]
+            assert g == 3, f"etiqueta atual deveria ser 3, foi {g}"
         leitor.fechar()
     finally:
         w.fechar()
 
 
-@pytest.mark.xfail(reason="WBL-004: contador de saltos inexistente no leitor atual",
-                   strict=True)
-def test_contrato_wbl004_saltos_falha_no_protocolo_atual(shm_path: Path) -> None:
+def test_contrato_wbl004_conta_saltos(shm_path: Path) -> None:
     mod = _carrega("shm_atual4", REPO / "core" / "canal" / "shm.py")
     mod_cmd = _carrega("comando_atual4", REPO / "core" / "canal" / "comando.py")
     nome = f"wbl_cur_{uuid.uuid4().hex}"

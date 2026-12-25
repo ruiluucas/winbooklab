@@ -16,6 +16,7 @@ class LeitorSHM {
     this.ultimaSeq = 0;
     this.lidos = 0;
     this.descartados = 0;
+    this.saltos = 0;
     this.reinicios = 0;
     this.erro = null;
   }
@@ -56,6 +57,18 @@ class LeitorSHM {
   }
 
   ler() {
+    for (let tent = 0; tent < 3; tent += 1) {
+      const r = this._tentaLer();
+      if (r === false) {
+        this.descartados += 1;
+        continue;
+      }
+      return r;
+    }
+    return null;
+  }
+
+  _tentaLer() {
     if (this.fd < 0) return null;
     const cab = Buffer.alloc(CABECALHO);
     try {
@@ -68,7 +81,6 @@ class LeitorSHM {
     if (!seqGlobal) return null;
     if (seqGlobal === this.ultimaSeq) return null;
     if (seqGlobal < this.ultimaSeq) {
-
       this.reinicios += 1;
       this.ultimaSeq = 0;
     }
@@ -87,8 +99,7 @@ class LeitorSHM {
     const tamanho = pre.readUInt32LE(8);
 
     if (seqSlot !== seqGlobal || tamanho === 0 || tamanho > this.tamanhoSlot - 12) {
-      this.descartados += 1;
-      return null;
+      return false;
     }
 
     const corpo = Buffer.alloc(tamanho);
@@ -99,6 +110,29 @@ class LeitorSHM {
       return null;
     }
 
+    const cab2 = Buffer.alloc(CABECALHO);
+    try {
+      fs.readSync(this.fd, cab2, 0, CABECALHO, 0);
+    } catch (e) {
+      this.erro = String(e.message || e);
+      return null;
+    }
+    if (Number(cab2.readBigUInt64LE(OFF_SEQ_GLOBAL)) !== seqGlobal) return false;
+
+    const pre2 = Buffer.alloc(12);
+    try {
+      fs.readSync(this.fd, pre2, 0, 12, base);
+    } catch (e) {
+      this.erro = String(e.message || e);
+      return null;
+    }
+    const seqSlot2 = Number(pre2.readBigUInt64LE(0));
+    const tamanho2 = pre2.readUInt32LE(8);
+    if (seqSlot2 !== seqGlobal || tamanho2 !== tamanho) return false;
+
+    if (this.ultimaSeq > 0 && seqGlobal > this.ultimaSeq + 1) {
+      this.saltos += seqGlobal - this.ultimaSeq - 1;
+    }
     this.ultimaSeq = seqGlobal;
     this.lidos += 1;
     return new Uint8Array(corpo);
@@ -109,6 +143,7 @@ class LeitorSHM {
       caminho: this.caminho,
       lidos: this.lidos,
       descartados: this.descartados,
+      saltos: this.saltos,
       reinicios: this.reinicios,
       ultimaSeq: this.ultimaSeq,
       erro: this.erro,
