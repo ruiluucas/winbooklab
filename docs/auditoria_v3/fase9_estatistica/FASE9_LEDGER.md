@@ -93,3 +93,12 @@ Regras (leak-safe):
   (linhas lidas e validadas, não presumidas). Sem isso, o N do ledger hoje é **610**.
 - Reafirmação v3: `N` menor → PBO **computável mas exploratório** (não "invalido" e não "robusto");
   separar (a) calcular, (b) suficiente, (c) confiança; nunca N<16 → n/a.
+
+## Débito histórico declarado (verificação 2026-12-25)
+
+`research/paralelo_10/` (incl. `runs_manifest_10.jsonl`, +452 trials → `N_global = 1.062`) foi
+verificado **inexistente** no disco (busca em `/home/rui`), em `.gitignore` (só há a linha
+`research/*.json`) e em qualquer commit/objeto do histórico git (`git rev-list --all` +
+`ls-tree`). Fica como **débito histórico declarado**: a rodada terminou sem commit e o artefato se
+perdeu; `N_global = 1.062` não é usável hoje — o N válido é **610** (`4af135a`). Se o arquivo
+reaparecer, só somar após contagem verificada (`610 + 452 = 1062`).

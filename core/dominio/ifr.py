@@ -163,8 +163,9 @@ class AgregadorIFR:
                 or self._minuto is None or not self._fechados:
             return self._ifr
         n = float(self._periodo)
-        media_g = self._media_g * (n - 1) / n
-        media_p = self._media_p * (n - 1) / n
+        delta = self._fecha - self._fechados[-1].fecha
+        media_g = (self._media_g * (n - 1) + (delta if delta > 0 else 0.0)) / n
+        media_p = (self._media_p * (n - 1) + (-delta if delta < 0 else 0.0)) / n
         return _ifr_de(media_g, media_p)
 
     def estado_replay(self) -> dict:
@@ -190,12 +191,11 @@ def _lado_do_candle(abre: float, fecha: float) -> int:
 
 def _ganho_perda(fechados: list[_Fechado], i: int) -> tuple[float, float]:
     c = fechados[i]
-    forca = abs(c.fecha - fechados[i - 1].fecha)
-    lado = _lado_do_candle(c.abre, c.fecha)
-    if lado > 0:
-        return forca, 0.0
-    if lado < 0:
-        return 0.0, forca
+    delta = c.fecha - fechados[i - 1].fecha
+    if delta > 0:
+        return delta, 0.0
+    if delta < 0:
+        return 0.0, -delta
     return 0.0, 0.0
 
 def _ifr_de(media_g: float, media_p: float) -> float | None:
@@ -211,8 +211,10 @@ def _ifr_de(media_g: float, media_p: float) -> float | None:
 def bloqueia_por_ifr(direcao: int, ifr: float | None,
                      sobrecompra: float = 70.0,
                      sobrevenda: float = 30.0) -> bool:
-    if ifr is None or not direcao:
+    if not direcao:
         return False
+    if ifr is None:
+        return True
     if direcao > 0:
         return ifr > sobrecompra
     return ifr < sobrevenda

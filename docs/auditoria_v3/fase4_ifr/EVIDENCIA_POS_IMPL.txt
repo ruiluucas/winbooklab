@@ -1,0 +1,15 @@
+Fase 4 implementada (core/dominio/ifr.py, core/aplicacao/sessao.py).
+
+- `_ganho_perda`: usa sinal de close-to-close (delta = fecha - fecha[i-1]),
+  nao o corpo do candle (_lado_do_candle). Wilder.
+- `ifr_atual`: incorpora a variacao do close corrente como passo extra de RMA
+  (mesma formula de `ref_wilder_rsi_provisorio`).
+- `bloqueia_por_ifr`: fail-closed — `ifr is None` e `direcao != 0` -> True.
+  `direcao == 0` continua False (sem direcao nao ha entrada para bloquear).
+- `bloqueia_por_ifr_estado`: idem (agregador None -> True com direcao).
+
+Gate do usuario:
+- V-B repo = 34.419551934826885 (Wilder) — antes 50.0
+- ifr_atual = 35.135135135135144 (Wilder close-to-close provisorio)
+- 4 xfail WBL-006..008 -> passed
+pytest docs/auditoria_v3/fase4_ifr -> 19 passed (0 xfail)

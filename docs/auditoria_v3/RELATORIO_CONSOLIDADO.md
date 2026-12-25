@@ -92,6 +92,6 @@ como estava; o número do nível do ladder (0..N−1) é a numeração que exist
 - **Fase 0/8/9:** `821e5d4^` porque `821e5d4` é o commit que apaga os testes (parent `fba84f9` os
   contém); backup externo do artefato de mutação em `fase8_mutacao/backup_mutcheck/` (cópia,
   sem rodar mutação; sha256 de `risco.py` = `a4ec4a3f…` = `core/dominio/risco.py`); **`runs_manifest_10.jsonl`
-  (+452, N_global=1.062) NÃO existe neste repo** — nenhum commit/objeto tem `paralelo_10`; fica
-  registrado como **fonte prevista** do Stage 0 ledger (só somar após contagem verificada; o que
-  existe é `4af135a` com 610 linhas/16 manifestos).
+  (+452, N_global=1.062) NÃO existe neste repo** — nenhum commit/objeto/disco tem `paralelo_10`;
+  fica como **débito histórico declarado** do Stage 0 ledger (a rodada terminou sem commit;
+  `N_global` válido hoje é 610; só somar 452 após contagem verificada).

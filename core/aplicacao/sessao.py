@@ -483,8 +483,10 @@ class SessaoA9:
 
 def bloqueia_por_ifr_estado(direcao: int, agregador, sobrecompra: float,
                              sobrevenda: float) -> bool:
-    if agregador is None:
+    if not direcao:
         return False
+    if agregador is None:
+        return True
     ifr = agregador.ifr_atual()
     return bloqueia_por_ifr(direcao, ifr, sobrecompra, sobrevenda)
 
