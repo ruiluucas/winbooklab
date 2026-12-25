@@ -1,0 +1,39 @@
+=== FASE 4 — EVIDENCIA (oraculo Wilder V-A/V-B, ifr_atual, gate) ===
+python: 3.12.16
+
+-- V-A (28.40297) ---------------------------------------------------
+serie: [100+i for i in range(15)] + [114-(i-14) for i in range(15)] + [100]*15
+      = 15 subidas 100..114, 15 descidas 128..114, 15 flats em 100 (len=45)
+NOTA: o texto do doc v3 escreveu '15 descidas 114..100 (114-k, k=1..15)'; essa
+      serie da 37.695238483242946, NAO 28.40297. A serie real e 114-(i-14) i=0..14.
+  repo.ifr_fechado():   28.40297256293212
+  oraculo (Wilder):     28.40297256293212
+  doc v3 V_A_DOC:       28.40297256293212
+  MATCH: True
+
+-- V-B (34.41955) ---------------------------------------------------
+serie: [100..113] + [113, 90] (1 tick/min, abre==fecha)
+  repo.ifr_fechado():   50.0   (media_g=0.0 media_p=0.0)
+  oraculo (Wilder):     34.419551934826885
+  DIVERGENCIA: True  (WBL-006)
+
+-- WBL-006 _ganho_perda ----------------------------------------------
+  _lado_do_candle(10.0, 10.0) = 0
+  _ganho_perda([Fechado(0,0,11.0), Fechado(1,10.0,10.0)], 1) = (0.0, 0.0)
+  Wilder close-to-close daria (0.0, 1.0) (delta close=-1.0).
+
+-- WBL-007 ifr_atual -------------------------------------------------
+  ifr_atual() antes do close corrente cair:  100.0
+  ifr_atual() depois (close 117->90):       100.0
+  ifr_fechado() no mesmo ponto:             100.0
+  DIVERGENCIA: atual nao muda (so reescala as medias) -> WBL-007
+  espec. ref_wilder_rsi_provisorio(close provisorio 90.0) = 35.135135135135144
+
+-- WBL-008 gate com ifr None ----------------------------------------
+  bloqueia_por_ifr(1, None)  = False   (spec v3: True, fail-closed com filtro)
+  bloqueia_por_ifr(-1, None) = False
+  bloqueia_por_ifr(1, 75.0)  = True   (sobrecompra 70)
+  bloqueia_por_ifr(-1, 20.0) = True   (sobrevenda 30)
+  FILTRO_IFR default = False ; IFR_SOBRECOMPRA=70.0 ; IFR_SOBREVENDA=30.0
+
+=== pytest docs/auditoria_v3/fase4_ifr ===

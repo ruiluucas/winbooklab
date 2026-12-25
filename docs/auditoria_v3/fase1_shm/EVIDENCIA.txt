@@ -1,0 +1,51 @@
+=== Fase 1 -- SPEC_SHM.md + teste concorrente Python+Node ===
+data: 2026-12-25T19:46:26-03:00
+HEAD: 5d52821
+python: Python 3.12.16
+node: v26.15.0
+
+--- pytest (env -u PYTHONPATH .venv/bin/python -m pytest docs/auditoria_v3/fase1_shm/test_fase1_shm.py -q) ---
+............xx                                                           [100%]
+12 passed, 2 xfailed in 1.07s
+pytest_exit=0
+
+--- pytest -rxX (xfail/defeito) ---
+............xx                                                           [100%]
+=========================== short test summary info ============================
+XFAIL docs/auditoria_v3/fase1_shm/test_fase1_shm.py::test_contrato_wbl003_falha_no_protocolo_atual - WBL-003: leitor atual nao revalida seq apos copia (comando.py:121-145, leitor-shm.js:67-105)
+XFAIL docs/auditoria_v3/fase1_shm/test_fase1_shm.py::test_contrato_wbl004_saltos_falha_no_protocolo_atual - WBL-004: contador de saltos inexistente no leitor atual
+12 passed, 2 xfailed in 1.09s
+
+--- node shm_model_test.js ---
+ok abrir
+ok latest-value
+ok le mais recente
+ok saltos contados
+ok sem descartes
+ok nada novo
+ok abrir2
+ok leitura2
+ok seq_slot divergente descarta
+todos os checks node OK
+node_exit=0
+
+--- ruff check docs/auditoria_v3/fase1_shm/ ---
+All checks passed!
+ruff_exit=0
+
+--- arquivos ---
+-rw-r--r-- 1 rui rui 15285 25 dez 19:45 docs/SPEC_SHM.md
+
+docs/auditoria_v3/fase1_shm/:
+total 48
+drwxr-xr-x 1 rui rui   256 25 dez 19:46 .
+drwxr-xr-x 1 rui rui   284 25 dez 19:44 ..
+-rw-r--r-- 1 rui rui  1281 25 dez 19:46 EVIDENCIA.txt
+-rw-r--r-- 1 rui rui  1167 25 dez 19:46 gerar_evidencia.sh
+-rw-r--r-- 1 rui rui  1123 25 dez 19:41 node_worker.js
+-rw-r--r-- 1 rui rui  1687 25 dez 19:41 node_writer.js
+drwxr-xr-x 1 rui rui   136 25 dez 19:46 __pycache__
+-rw-r--r-- 1 rui rui  3293 25 dez 19:42 shm_model.js
+-rw-r--r-- 1 rui rui  6534 25 dez 19:46 shm_model.py
+-rw-r--r-- 1 rui rui  3474 25 dez 19:45 shm_model_test.js
+-rw-r--r-- 1 rui rui 14760 25 dez 19:45 test_fase1_shm.py

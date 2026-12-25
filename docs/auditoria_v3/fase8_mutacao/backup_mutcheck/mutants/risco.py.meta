@@ -1,0 +1,1752 @@
+{
+    "exit_code_by_key": {
+        "risco.x__fmt__mutmut_1": 1,
+        "risco.x__fmt__mutmut_2": 1,
+        "risco.x__fmt__mutmut_3": 1,
+        "risco.x__fmt__mutmut_4": 1,
+        "risco.x_pode_operar__mutmut_1": 1,
+        "risco.x_pode_operar__mutmut_2": 1,
+        "risco.x_pode_operar__mutmut_3": 1,
+        "risco.x_pode_operar__mutmut_4": 1,
+        "risco.x_pode_operar__mutmut_5": 1,
+        "risco.x_pode_operar__mutmut_6": 1,
+        "risco.x_pode_operar__mutmut_7": 1,
+        "risco.x_pode_operar__mutmut_8": 1,
+        "risco.x_pode_operar__mutmut_9": 1,
+        "risco.x_pode_operar__mutmut_10": 1,
+        "risco.x_pode_operar__mutmut_11": 0,
+        "risco.x_pode_operar__mutmut_12": 0,
+        "risco.x_pode_operar__mutmut_13": 1,
+        "risco.x_pode_operar__mutmut_14": 1,
+        "risco.x_pode_operar__mutmut_15": 0,
+        "risco.x_pode_operar__mutmut_16": 0,
+        "risco.x_pode_operar__mutmut_17": 1,
+        "risco.x_pode_operar__mutmut_18": 1,
+        "risco.x_pode_operar__mutmut_19": 0,
+        "risco.x_pode_operar__mutmut_20": 0,
+        "risco.x_pode_operar__mutmut_21": 0,
+        "risco.x_pode_operar__mutmut_22": 0,
+        "risco.x_pode_operar__mutmut_23": 0,
+        "risco.x_pode_operar__mutmut_24": 0,
+        "risco.x_pode_operar__mutmut_25": 1,
+        "risco.x_pode_operar__mutmut_26": 1,
+        "risco.x_pode_operar__mutmut_27": 1,
+        "risco.x_pode_operar__mutmut_28": 1,
+        "risco.x_pode_operar__mutmut_29": 0,
+        "risco.x_pode_operar__mutmut_30": 0,
+        "risco.x_pode_operar__mutmut_31": 1,
+        "risco.x_pode_operar__mutmut_32": 1,
+        "risco.x_pode_operar__mutmut_33": 0,
+        "risco.x_pode_operar__mutmut_34": 0,
+        "risco.x_pode_operar__mutmut_35": 1,
+        "risco.x_pode_operar__mutmut_36": 1,
+        "risco.x_pode_operar__mutmut_37": 0,
+        "risco.x_pode_operar__mutmut_38": 0,
+        "risco.x_pode_operar__mutmut_39": 0,
+        "risco.x_pode_operar__mutmut_40": 0,
+        "risco.x_pode_operar__mutmut_41": 0,
+        "risco.x_pode_operar__mutmut_42": 0,
+        "risco.x_pode_operar__mutmut_43": 1,
+        "risco.x_pode_operar__mutmut_44": 1,
+        "risco.x_pode_operar__mutmut_45": 1,
+        "risco.x_pode_operar__mutmut_46": 1,
+        "risco.x_pode_operar__mutmut_47": 1,
+        "risco.x_pode_operar__mutmut_48": 1,
+        "risco.x_pode_operar__mutmut_49": 1,
+        "risco.x_pode_operar__mutmut_50": 1,
+        "risco.x_pode_operar__mutmut_51": 1,
+        "risco.x_pode_operar__mutmut_52": 1,
+        "risco.x_pode_operar__mutmut_53": 0,
+        "risco.x_pode_operar__mutmut_54": 0,
+        "risco.x_pode_operar__mutmut_55": 1,
+        "risco.x_pode_operar__mutmut_56": 1,
+        "risco.x_pode_operar__mutmut_57": 0,
+        "risco.x_pode_operar__mutmut_58": 0,
+        "risco.x_pode_operar__mutmut_59": 1,
+        "risco.x_pode_operar__mutmut_60": 1,
+        "risco.x_pode_operar__mutmut_61": 0,
+        "risco.x_pode_operar__mutmut_62": 0,
+        "risco.x_pode_operar__mutmut_63": 1,
+        "risco.x_pode_operar__mutmut_64": 0,
+        "risco.x_pode_operar__mutmut_65": 1,
+        "risco.x_pode_operar__mutmut_66": 1,
+        "risco.x_pode_operar__mutmut_67": 1,
+        "risco.x_pode_operar__mutmut_68": 1,
+        "risco.x_pode_operar__mutmut_69": 1,
+        "risco.x_pode_operar__mutmut_70": 1,
+        "risco.x_pode_operar__mutmut_71": 1,
+        "risco.x_pode_operar__mutmut_72": 1,
+        "risco.x_pode_operar__mutmut_73": 1,
+        "risco.x_pode_operar__mutmut_74": 0,
+        "risco.x_pode_operar__mutmut_75": 0,
+        "risco.x_pode_operar__mutmut_76": 1,
+        "risco.x_pode_operar__mutmut_77": 1,
+        "risco.x_pode_operar__mutmut_78": 0,
+        "risco.x_pode_operar__mutmut_79": 0,
+        "risco.x_pode_operar__mutmut_80": 1,
+        "risco.x_pode_operar__mutmut_81": 1,
+        "risco.x_pode_operar__mutmut_82": 0,
+        "risco.x_pode_operar__mutmut_83": 0,
+        "risco.x_pode_operar__mutmut_84": 0,
+        "risco.x_pode_operar__mutmut_85": 1,
+        "risco.x_pode_operar__mutmut_86": 1,
+        "risco.x_pode_operar__mutmut_87": 0,
+        "risco.x_pode_operar__mutmut_88": 0,
+        "risco.x_pode_operar__mutmut_89": 0,
+        "risco.x_pode_operar__mutmut_90": 0,
+        "risco.x_pode_operar__mutmut_91": 0,
+        "risco.x_pode_operar__mutmut_92": 0,
+        "risco.x_pode_operar__mutmut_93": 0,
+        "risco.x_pode_operar__mutmut_94": 0,
+        "risco.x_pode_operar__mutmut_95": 0,
+        "risco.x_pode_operar__mutmut_96": 0,
+        "risco.x_pode_operar__mutmut_97": 0,
+        "risco.x_pode_operar__mutmut_98": 0,
+        "risco.x_pode_operar__mutmut_99": 0,
+        "risco.x_pode_operar__mutmut_100": 0,
+        "risco.x_pode_operar__mutmut_101": 0,
+        "risco.x_pode_operar__mutmut_102": 1,
+        "risco.x_pode_operar__mutmut_103": 1,
+        "risco.x_pode_operar__mutmut_104": 1,
+        "risco.x_pode_operar__mutmut_105": 1,
+        "risco.x_pode_operar__mutmut_106": 1,
+        "risco.x_pode_operar__mutmut_107": 0,
+        "risco.x_pode_operar__mutmut_108": 0,
+        "risco.x_pode_operar__mutmut_109": 1,
+        "risco.x_pode_operar__mutmut_110": 1,
+        "risco.x_pode_operar__mutmut_111": 0,
+        "risco.x_pode_operar__mutmut_112": 0,
+        "risco.x_pode_operar__mutmut_113": 1,
+        "risco.x_pode_operar__mutmut_114": 1,
+        "risco.x_pode_operar__mutmut_115": 0,
+        "risco.x_pode_operar__mutmut_116": 0,
+        "risco.x_pode_operar__mutmut_117": 0,
+        "risco.x_pode_operar__mutmut_118": 1,
+        "risco.x_pode_operar__mutmut_119": 1,
+        "risco.x_pode_operar__mutmut_120": 1,
+        "risco.x_pode_operar__mutmut_121": 1,
+        "risco.x_pode_operar__mutmut_122": 1,
+        "risco.x_pode_operar__mutmut_123": 1,
+        "risco.x_pode_operar__mutmut_124": 1,
+        "risco.x_pode_operar__mutmut_125": 0,
+        "risco.x_pode_operar__mutmut_126": 0,
+        "risco.x_pode_operar__mutmut_127": 1,
+        "risco.x_pode_operar__mutmut_128": 1,
+        "risco.x_pode_operar__mutmut_129": 0,
+        "risco.x_pode_operar__mutmut_130": 0,
+        "risco.x_pode_operar__mutmut_131": 1,
+        "risco.x_pode_operar__mutmut_132": 1,
+        "risco.x_pode_operar__mutmut_133": 0,
+        "risco.x_pode_operar__mutmut_134": 1,
+        "risco.x_pode_operar__mutmut_135": 1,
+        "risco.x_deve_fechar_posicao__mutmut_1": 0,
+        "risco.x_deve_fechar_posicao__mutmut_2": 1,
+        "risco.x_deve_fechar_posicao__mutmut_3": 1,
+        "risco.x_deve_fechar_posicao__mutmut_4": 0,
+        "risco.x_deve_fechar_posicao__mutmut_5": 0,
+        "risco.x_deve_fechar_posicao__mutmut_6": 0,
+        "risco.x_deve_fechar_posicao__mutmut_7": 0,
+        "risco.x_deve_fechar_posicao__mutmut_8": 0,
+        "risco.x_deve_fechar_posicao__mutmut_9": 0,
+        "risco.x_deve_fechar_posicao__mutmut_10": 0,
+        "risco.x_deve_fechar_posicao__mutmut_11": 0,
+        "risco.x_deve_fechar_posicao__mutmut_12": 1,
+        "risco.x_deve_fechar_posicao__mutmut_13": 1,
+        "risco.x_deve_fechar_posicao__mutmut_14": 1,
+        "risco.x_deve_fechar_posicao__mutmut_15": 1,
+        "risco.x_deve_fechar_posicao__mutmut_16": 1,
+        "risco.x_deve_fechar_posicao__mutmut_17": 1,
+        "risco.x_deve_fechar_posicao__mutmut_18": 1,
+        "risco.x_deve_fechar_posicao__mutmut_19": 1,
+        "risco.x_deve_fechar_posicao__mutmut_20": 0,
+        "risco.x_deve_fechar_posicao__mutmut_21": 1,
+        "risco.x_deve_fechar_posicao__mutmut_22": 0,
+        "risco.x_deve_fechar_posicao__mutmut_23": 1,
+        "risco.x_deve_fechar_posicao__mutmut_24": 0,
+        "risco.x_deve_fechar_posicao__mutmut_25": 1,
+        "risco.x_deve_fechar_posicao__mutmut_26": 0,
+        "risco.x_deve_fechar_posicao__mutmut_27": 1,
+        "risco.x_deve_fechar_posicao__mutmut_28": 0,
+        "risco.x_deve_fechar_posicao__mutmut_29": 1,
+        "risco.x_deve_fechar_posicao__mutmut_30": 1,
+        "risco.x_deve_fechar_posicao__mutmut_31": 0,
+        "risco.x_deve_fechar_posicao__mutmut_32": 0,
+        "risco.x_deve_fechar_posicao__mutmut_33": 1,
+        "risco.x_deve_fechar_posicao__mutmut_34": 1,
+        "risco.x_deve_fechar_posicao__mutmut_35": 1
+    },
+    "hash_by_function_name": {
+        "x__fmt": "3ad7b358af36",
+        "x_pode_operar": "7dd0c6c9529f",
+        "x_deve_fechar_posicao": "505ed4c8235a"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "risco.x_deve_fechar_posicao__mutmut_1": 0.058553,
+        "risco.x_deve_fechar_posicao__mutmut_4": 0.069715,
+        "risco.x_deve_fechar_posicao__mutmut_3": 0.066312,
+        "risco.x_deve_fechar_posicao__mutmut_2": 0.061542,
+        "risco.x_deve_fechar_posicao__mutmut_5": 0.094606,
+        "risco.x_deve_fechar_posicao__mutmut_6": 0.07145,
+        "risco.x_deve_fechar_posicao__mutmut_7": 0.074447,
+        "risco.x_deve_fechar_posicao__mutmut_8": 0.077774,
+        "risco.x_deve_fechar_posicao__mutmut_9": 0.053276,
+        "risco.x_deve_fechar_posicao__mutmut_10": 0.057297,
+        "risco.x_deve_fechar_posicao__mutmut_11": 0.057019,
+        "risco.x_deve_fechar_posicao__mutmut_12": 0.061718,
+        "risco.x_deve_fechar_posicao__mutmut_13": 0.065878,
+        "risco.x_deve_fechar_posicao__mutmut_14": 0.069643,
+        "risco.x_deve_fechar_posicao__mutmut_15": 0.067577,
+        "risco.x_deve_fechar_posicao__mutmut_16": 0.062707,
+        "risco.x_deve_fechar_posicao__mutmut_17": 0.056066,
+        "risco.x_deve_fechar_posicao__mutmut_18": 0.063176,
+        "risco.x_deve_fechar_posicao__mutmut_19": 0.062332,
+        "risco.x_deve_fechar_posicao__mutmut_20": 0.059853,
+        "risco.x_deve_fechar_posicao__mutmut_21": 0.058013,
+        "risco.x_deve_fechar_posicao__mutmut_22": 0.059852,
+        "risco.x_deve_fechar_posicao__mutmut_23": 0.075309,
+        "risco.x_deve_fechar_posicao__mutmut_24": 0.058365,
+        "risco.x_deve_fechar_posicao__mutmut_25": 0.073219,
+        "risco.x_deve_fechar_posicao__mutmut_26": 0.063839,
+        "risco.x_deve_fechar_posicao__mutmut_27": 0.063864,
+        "risco.x_deve_fechar_posicao__mutmut_28": 0.060974,
+        "risco.x_deve_fechar_posicao__mutmut_29": 0.090824,
+        "risco.x_deve_fechar_posicao__mutmut_31": 0.059409,
+        "risco.x_deve_fechar_posicao__mutmut_30": 0.088055,
+        "risco.x_deve_fechar_posicao__mutmut_32": 0.07472,
+        "risco.x_deve_fechar_posicao__mutmut_34": 0.079526,
+        "risco.x_deve_fechar_posicao__mutmut_35": 0.082798,
+        "risco.x__fmt__mutmut_1": 0.082874,
+        "risco.x_deve_fechar_posicao__mutmut_33": 0.076562,
+        "risco.x__fmt__mutmut_2": 0.064095,
+        "risco.x__fmt__mutmut_3": 0.063304,
+        "risco.x__fmt__mutmut_4": 0.070655,
+        "risco.x_pode_operar__mutmut_2": 0.064882,
+        "risco.x_pode_operar__mutmut_1": 0.068512,
+        "risco.x_pode_operar__mutmut_3": 0.068508,
+        "risco.x_pode_operar__mutmut_4": 0.068899,
+        "risco.x_pode_operar__mutmut_5": 0.06502,
+        "risco.x_pode_operar__mutmut_6": 0.072301,
+        "risco.x_pode_operar__mutmut_8": 0.063037,
+        "risco.x_pode_operar__mutmut_7": 0.072268,
+        "risco.x_pode_operar__mutmut_9": 0.075326,
+        "risco.x_pode_operar__mutmut_10": 0.062958,
+        "risco.x_pode_operar__mutmut_11": 0.069457,
+        "risco.x_pode_operar__mutmut_12": 0.069531,
+        "risco.x_pode_operar__mutmut_13": 0.070043,
+        "risco.x_pode_operar__mutmut_15": 0.100582,
+        "risco.x_pode_operar__mutmut_16": 0.067802,
+        "risco.x_pode_operar__mutmut_17": 0.091082,
+        "risco.x_pode_operar__mutmut_14": 0.066193,
+        "risco.x_pode_operar__mutmut_18": 0.06081,
+        "risco.x_pode_operar__mutmut_19": 0.090948,
+        "risco.x_pode_operar__mutmut_20": 0.073889,
+        "risco.x_pode_operar__mutmut_22": 0.072686,
+        "risco.x_pode_operar__mutmut_21": 0.079867,
+        "risco.x_pode_operar__mutmut_23": 0.072263,
+        "risco.x_pode_operar__mutmut_24": 0.071226,
+        "risco.x_pode_operar__mutmut_25": 0.069453,
+        "risco.x_pode_operar__mutmut_26": 0.066739,
+        "risco.x_pode_operar__mutmut_28": 0.065354,
+        "risco.x_pode_operar__mutmut_27": 0.064876,
+        "risco.x_pode_operar__mutmut_29": 0.088563,
+        "risco.x_pode_operar__mutmut_30": 0.069747,
+        "risco.x_pode_operar__mutmut_31": 0.079777,
+        "risco.x_pode_operar__mutmut_32": 0.069314,
+        "risco.x_pode_operar__mutmut_33": 0.070436,
+        "risco.x_pode_operar__mutmut_35": 0.063462,
+        "risco.x_pode_operar__mutmut_36": 0.08061,
+        "risco.x_pode_operar__mutmut_34": 0.078735,
+        "risco.x_pode_operar__mutmut_37": 0.065612,
+        "risco.x_pode_operar__mutmut_38": 0.068072,
+        "risco.x_pode_operar__mutmut_39": 0.071221,
+        "risco.x_pode_operar__mutmut_40": 0.08302,
+        "risco.x_pode_operar__mutmut_41": 0.068264,
+        "risco.x_pode_operar__mutmut_42": 0.075438,
+        "risco.x_pode_operar__mutmut_44": 0.070537,
+        "risco.x_pode_operar__mutmut_43": 0.075926,
+        "risco.x_pode_operar__mutmut_45": 0.072337,
+        "risco.x_pode_operar__mutmut_46": 0.069404,
+        "risco.x_pode_operar__mutmut_47": 0.067842,
+        "risco.x_pode_operar__mutmut_48": 0.077292,
+        "risco.x_pode_operar__mutmut_49": 0.092446,
+        "risco.x_pode_operar__mutmut_50": 0.092549,
+        "risco.x_pode_operar__mutmut_51": 0.071642,
+        "risco.x_pode_operar__mutmut_52": 0.087256,
+        "risco.x_pode_operar__mutmut_53": 0.085939,
+        "risco.x_pode_operar__mutmut_54": 0.08701,
+        "risco.x_pode_operar__mutmut_55": 0.070492,
+        "risco.x_pode_operar__mutmut_56": 0.088676,
+        "risco.x_pode_operar__mutmut_57": 0.085223,
+        "risco.x_pode_operar__mutmut_58": 0.109235,
+        "risco.x_pode_operar__mutmut_60": 0.084171,
+        "risco.x_pode_operar__mutmut_61": 0.089618,
+        "risco.x_pode_operar__mutmut_59": 0.080453,
+        "risco.x_pode_operar__mutmut_63": 0.089545,
+        "risco.x_pode_operar__mutmut_62": 0.08991,
+        "risco.x_pode_operar__mutmut_64": 0.075962,
+        "risco.x_pode_operar__mutmut_65": 0.07378,
+        "risco.x_pode_operar__mutmut_66": 0.069234,
+        "risco.x_pode_operar__mutmut_67": 0.091554,
+        "risco.x_pode_operar__mutmut_68": 0.089111,
+        "risco.x_pode_operar__mutmut_69": 0.071612,
+        "risco.x_pode_operar__mutmut_70": 0.088198,
+        "risco.x_pode_operar__mutmut_71": 0.083725,
+        "risco.x_pode_operar__mutmut_72": 0.069397,
+        "risco.x_pode_operar__mutmut_73": 0.069042,
+        "risco.x_pode_operar__mutmut_74": 0.070731,
+        "risco.x_pode_operar__mutmut_75": 0.067521,
+        "risco.x_pode_operar__mutmut_76": 0.072726,
+        "risco.x_pode_operar__mutmut_77": 0.087514,
+        "risco.x_pode_operar__mutmut_78": 0.081379,
+        "risco.x_pode_operar__mutmut_79": 0.063207,
+        "risco.x_pode_operar__mutmut_80": 0.073472,
+        "risco.x_pode_operar__mutmut_81": 0.070322,
+        "risco.x_pode_operar__mutmut_83": 0.069726,
+        "risco.x_pode_operar__mutmut_84": 0.068337,
+        "risco.x_pode_operar__mutmut_82": 0.069595,
+        "risco.x_pode_operar__mutmut_85": 0.07616,
+        "risco.x_pode_operar__mutmut_86": 0.062804,
+        "risco.x_pode_operar__mutmut_87": 0.071179,
+        "risco.x_pode_operar__mutmut_89": 0.080493,
+        "risco.x_pode_operar__mutmut_88": 0.075356,
+        "risco.x_pode_operar__mutmut_91": 0.070429,
+        "risco.x_pode_operar__mutmut_92": 0.06689,
+        "risco.x_pode_operar__mutmut_90": 0.067452,
+        "risco.x_pode_operar__mutmut_93": 0.065119,
+        "risco.x_pode_operar__mutmut_94": 0.077748,
+        "risco.x_pode_operar__mutmut_95": 0.071613,
+        "risco.x_pode_operar__mutmut_96": 0.075503,
+        "risco.x_pode_operar__mutmut_97": 0.072885,
+        "risco.x_pode_operar__mutmut_98": 0.075525,
+        "risco.x_pode_operar__mutmut_99": 0.082614,
+        "risco.x_pode_operar__mutmut_100": 0.070336,
+        "risco.x_pode_operar__mutmut_101": 0.070972,
+        "risco.x_pode_operar__mutmut_102": 0.081233,
+        "risco.x_pode_operar__mutmut_103": 0.070006,
+        "risco.x_pode_operar__mutmut_104": 0.07097,
+        "risco.x_pode_operar__mutmut_106": 0.066797,
+        "risco.x_pode_operar__mutmut_105": 0.079394,
+        "risco.x_pode_operar__mutmut_107": 0.078663,
+        "risco.x_pode_operar__mutmut_108": 0.062907,
+        "risco.x_pode_operar__mutmut_109": 0.068978,
+        "risco.x_pode_operar__mutmut_110": 0.084941,
+        "risco.x_pode_operar__mutmut_112": 0.072541,
+        "risco.x_pode_operar__mutmut_111": 0.066784,
+        "risco.x_pode_operar__mutmut_115": 0.076342,
+        "risco.x_pode_operar__mutmut_114": 0.073636,
+        "risco.x_pode_operar__mutmut_113": 0.072046,
+        "risco.x_pode_operar__mutmut_116": 0.107873,
+        "risco.x_pode_operar__mutmut_118": 0.066519,
+        "risco.x_pode_operar__mutmut_117": 0.07092,
+        "risco.x_pode_operar__mutmut_119": 0.070479,
+        "risco.x_pode_operar__mutmut_120": 0.080148,
+        "risco.x_pode_operar__mutmut_121": 0.063259,
+        "risco.x_pode_operar__mutmut_122": 0.099759,
+        "risco.x_pode_operar__mutmut_124": 0.074857,
+        "risco.x_pode_operar__mutmut_123": 0.067085,
+        "risco.x_pode_operar__mutmut_125": 0.072817,
+        "risco.x_pode_operar__mutmut_127": 0.080097,
+        "risco.x_pode_operar__mutmut_126": 0.077105,
+        "risco.x_pode_operar__mutmut_128": 0.080234,
+        "risco.x_pode_operar__mutmut_130": 0.079467,
+        "risco.x_pode_operar__mutmut_131": 0.074749,
+        "risco.x_pode_operar__mutmut_132": 0.068169,
+        "risco.x_pode_operar__mutmut_133": 0.077836,
+        "risco.x_pode_operar__mutmut_129": 0.087059,
+        "risco.x_pode_operar__mutmut_134": 0.065862,
+        "risco.x_pode_operar__mutmut_135": 0.05663
+    },
+    "estimated_durations_by_key": {
+        "risco.x_deve_fechar_posicao__mutmut_1": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_2": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_3": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_4": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_5": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_6": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_7": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_8": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_9": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_10": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_11": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_12": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_13": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_14": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_15": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_16": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_17": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_18": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_19": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_20": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_21": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_22": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_23": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_24": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_25": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_26": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_27": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_28": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_29": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_30": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_31": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_32": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_33": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_34": 0.00021891399956075475,
+        "risco.x_deve_fechar_posicao__mutmut_35": 0.00021891399956075475,
+        "risco.x__fmt__mutmut_1": 0.00041616399903432466,
+        "risco.x__fmt__mutmut_2": 0.00041616399903432466,
+        "risco.x__fmt__mutmut_3": 0.00041616399903432466,
+        "risco.x__fmt__mutmut_4": 0.00041616399903432466,
+        "risco.x_pode_operar__mutmut_1": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_2": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_3": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_4": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_5": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_6": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_7": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_8": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_9": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_10": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_11": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_12": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_13": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_14": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_15": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_16": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_17": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_18": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_19": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_20": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_21": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_22": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_23": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_24": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_25": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_26": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_27": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_28": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_29": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_30": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_31": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_32": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_33": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_34": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_35": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_36": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_37": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_38": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_39": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_40": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_41": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_42": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_43": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_44": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_45": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_46": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_47": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_48": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_49": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_50": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_51": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_52": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_53": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_54": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_55": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_56": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_57": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_58": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_59": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_60": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_61": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_62": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_63": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_64": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_65": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_66": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_67": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_68": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_69": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_70": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_71": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_72": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_73": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_74": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_75": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_76": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_77": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_78": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_79": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_80": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_81": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_82": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_83": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_84": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_85": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_86": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_87": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_88": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_89": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_90": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_91": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_92": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_93": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_94": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_95": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_96": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_97": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_98": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_99": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_100": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_101": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_102": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_103": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_104": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_105": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_106": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_107": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_108": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_109": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_110": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_111": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_112": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_113": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_114": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_115": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_116": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_117": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_118": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_119": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_120": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_121": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_122": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_123": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_124": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_125": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_126": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_127": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_128": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_129": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_130": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_131": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_132": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_133": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_134": 0.001042048999806866,
+        "risco.x_pode_operar__mutmut_135": 0.001042048999806866
+    },
+    "source_span_by_key": {
+        "risco.x__fmt__mutmut_1": [
+            40,
+            11,
+            40,
+            41
+        ],
+        "risco.x__fmt__mutmut_2": [
+            40,
+            11,
+            40,
+            41
+        ],
+        "risco.x__fmt__mutmut_3": [
+            40,
+            11,
+            40,
+            14
+        ],
+        "risco.x__fmt__mutmut_4": [
+            40,
+            20,
+            40,
+            22
+        ],
+        "risco.x_pode_operar__mutmut_1": [
+            43,
+            4,
+            43,
+            26
+        ],
+        "risco.x_pode_operar__mutmut_2": [
+            45,
+            14,
+            45,
+            33
+        ],
+        "risco.x_pode_operar__mutmut_3": [
+            46,
+            8,
+            46,
+            41
+        ],
+        "risco.x_pode_operar__mutmut_4": [
+            46,
+            22,
+            46,
+            40
+        ],
+        "risco.x_pode_operar__mutmut_5": [
+            46,
+            22,
+            46,
+            40
+        ],
+        "risco.x_pode_operar__mutmut_6": [
+            47,
+            29,
+            47,
+            31
+        ],
+        "risco.x_pode_operar__mutmut_7": [
+            48,
+            8,
+            48,
+            41
+        ],
+        "risco.x_pode_operar__mutmut_8": [
+            48,
+            22,
+            48,
+            40
+        ],
+        "risco.x_pode_operar__mutmut_9": [
+            48,
+            22,
+            48,
+            40
+        ],
+        "risco.x_pode_operar__mutmut_10": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_11": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_12": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_13": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_14": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_15": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_16": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_17": [
+            51,
+            15,
+            57,
+            9
+        ],
+        "risco.x_pode_operar__mutmut_18": [
+            52,
+            22,
+            52,
+            27
+        ],
+        "risco.x_pode_operar__mutmut_19": [
+            53,
+            19,
+            53,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_20": [
+            53,
+            19,
+            53,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_21": [
+            53,
+            19,
+            53,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_22": [
+            54,
+            19,
+            54,
+            76
+        ],
+        "risco.x_pode_operar__mutmut_23": [
+            54,
+            19,
+            54,
+            76
+        ],
+        "risco.x_pode_operar__mutmut_24": [
+            55,
+            18,
+            55,
+            23
+        ],
+        "risco.x_pode_operar__mutmut_25": [
+            60,
+            8,
+            60,
+            44
+        ],
+        "risco.x_pode_operar__mutmut_26": [
+            60,
+            22,
+            60,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_27": [
+            60,
+            22,
+            60,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_28": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_29": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_30": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_31": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_32": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_33": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_34": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_35": [
+            61,
+            15,
+            65,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_36": [
+            62,
+            22,
+            62,
+            27
+        ],
+        "risco.x_pode_operar__mutmut_37": [
+            63,
+            19,
+            63,
+            73
+        ],
+        "risco.x_pode_operar__mutmut_38": [
+            63,
+            19,
+            63,
+            73
+        ],
+        "risco.x_pode_operar__mutmut_39": [
+            63,
+            19,
+            63,
+            73
+        ],
+        "risco.x_pode_operar__mutmut_40": [
+            64,
+            19,
+            64,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_41": [
+            64,
+            19,
+            64,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_42": [
+            65,
+            18,
+            65,
+            23
+        ],
+        "risco.x_pode_operar__mutmut_43": [
+            67,
+            7,
+            67,
+            72
+        ],
+        "risco.x_pode_operar__mutmut_44": [
+            67,
+            25,
+            67,
+            31
+        ],
+        "risco.x_pode_operar__mutmut_45": [
+            67,
+            61,
+            67,
+            67
+        ],
+        "risco.x_pode_operar__mutmut_46": [
+            68,
+            30,
+            68,
+            57
+        ],
+        "risco.x_pode_operar__mutmut_47": [
+            68,
+            34,
+            68,
+            57
+        ],
+        "risco.x_pode_operar__mutmut_48": [
+            68,
+            35,
+            68,
+            57
+        ],
+        "risco.x_pode_operar__mutmut_49": [
+            69,
+            12,
+            69,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_50": [
+            69,
+            26,
+            69,
+            37
+        ],
+        "risco.x_pode_operar__mutmut_51": [
+            69,
+            26,
+            69,
+            37
+        ],
+        "risco.x_pode_operar__mutmut_52": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_53": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_54": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_55": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_56": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_57": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_58": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_59": [
+            70,
+            19,
+            74,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_60": [
+            71,
+            26,
+            71,
+            31
+        ],
+        "risco.x_pode_operar__mutmut_61": [
+            72,
+            39,
+            72,
+            64
+        ],
+        "risco.x_pode_operar__mutmut_62": [
+            73,
+            47,
+            73,
+            75
+        ],
+        "risco.x_pode_operar__mutmut_63": [
+            73,
+            52,
+            73,
+            74
+        ],
+        "risco.x_pode_operar__mutmut_64": [
+            74,
+            22,
+            74,
+            26
+        ],
+        "risco.x_pode_operar__mutmut_65": [
+            76,
+            8,
+            78,
+            67
+        ],
+        "risco.x_pode_operar__mutmut_66": [
+            76,
+            8,
+            77,
+            49
+        ],
+        "risco.x_pode_operar__mutmut_67": [
+            76,
+            36,
+            76,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_68": [
+            77,
+            38,
+            77,
+            44
+        ],
+        "risco.x_pode_operar__mutmut_69": [
+            78,
+            37,
+            78,
+            67
+        ],
+        "risco.x_pode_operar__mutmut_70": [
+            79,
+            8,
+            79,
+            34
+        ],
+        "risco.x_pode_operar__mutmut_71": [
+            79,
+            22,
+            79,
+            33
+        ],
+        "risco.x_pode_operar__mutmut_72": [
+            79,
+            22,
+            79,
+            33
+        ],
+        "risco.x_pode_operar__mutmut_73": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_74": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_75": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_76": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_77": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_78": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_79": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_80": [
+            80,
+            15,
+            84,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_81": [
+            81,
+            22,
+            81,
+            27
+        ],
+        "risco.x_pode_operar__mutmut_82": [
+            82,
+            32,
+            82,
+            59
+        ],
+        "risco.x_pode_operar__mutmut_83": [
+            83,
+            32,
+            83,
+            65
+        ],
+        "risco.x_pode_operar__mutmut_84": [
+            84,
+            18,
+            84,
+            22
+        ],
+        "risco.x_pode_operar__mutmut_85": [
+            86,
+            28,
+            86,
+            34
+        ],
+        "risco.x_pode_operar__mutmut_86": [
+            87,
+            26,
+            87,
+            28
+        ],
+        "risco.x_pode_operar__mutmut_87": [
+            88,
+            12,
+            88,
+            41
+        ],
+        "risco.x_pode_operar__mutmut_88": [
+            88,
+            26,
+            88,
+            40
+        ],
+        "risco.x_pode_operar__mutmut_89": [
+            88,
+            26,
+            88,
+            40
+        ],
+        "risco.x_pode_operar__mutmut_90": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_91": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_92": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_93": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_94": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_95": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_96": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_97": [
+            89,
+            19,
+            92,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_98": [
+            90,
+            26,
+            90,
+            31
+        ],
+        "risco.x_pode_operar__mutmut_99": [
+            91,
+            23,
+            91,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_100": [
+            91,
+            23,
+            91,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_101": [
+            92,
+            22,
+            92,
+            27
+        ],
+        "risco.x_pode_operar__mutmut_102": [
+            93,
+            25,
+            93,
+            48
+        ],
+        "risco.x_pode_operar__mutmut_103": [
+            94,
+            12,
+            94,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_104": [
+            94,
+            26,
+            94,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_105": [
+            94,
+            26,
+            94,
+            38
+        ],
+        "risco.x_pode_operar__mutmut_106": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_107": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_108": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_109": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_110": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_111": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_112": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_113": [
+            95,
+            19,
+            99,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_114": [
+            96,
+            26,
+            96,
+            31
+        ],
+        "risco.x_pode_operar__mutmut_115": [
+            97,
+            46,
+            97,
+            66
+        ],
+        "risco.x_pode_operar__mutmut_116": [
+            98,
+            34,
+            98,
+            60
+        ],
+        "risco.x_pode_operar__mutmut_117": [
+            99,
+            22,
+            99,
+            27
+        ],
+        "risco.x_pode_operar__mutmut_118": [
+            101,
+            8,
+            102,
+            68
+        ],
+        "risco.x_pode_operar__mutmut_119": [
+            101,
+            36,
+            101,
+            42
+        ],
+        "risco.x_pode_operar__mutmut_120": [
+            102,
+            37,
+            102,
+            68
+        ],
+        "risco.x_pode_operar__mutmut_121": [
+            103,
+            8,
+            103,
+            44
+        ],
+        "risco.x_pode_operar__mutmut_122": [
+            103,
+            22,
+            103,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_123": [
+            103,
+            22,
+            103,
+            43
+        ],
+        "risco.x_pode_operar__mutmut_124": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_125": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_126": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_127": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_128": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_129": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_130": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_131": [
+            104,
+            15,
+            108,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_132": [
+            105,
+            22,
+            105,
+            27
+        ],
+        "risco.x_pode_operar__mutmut_133": [
+            108,
+            18,
+            108,
+            23
+        ],
+        "risco.x_pode_operar__mutmut_134": [
+            110,
+            11,
+            110,
+            34
+        ],
+        "risco.x_pode_operar__mutmut_135": [
+            110,
+            29,
+            110,
+            33
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_1": [
+            114,
+            7,
+            114,
+            68
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_2": [
+            114,
+            14,
+            114,
+            33
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_3": [
+            114,
+            61,
+            114,
+            63
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_4": [
+            115,
+            15,
+            116,
+            72
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_5": [
+            115,
+            15,
+            116,
+            72
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_6": [
+            115,
+            15,
+            116,
+            72
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_7": [
+            115,
+            15,
+            116,
+            72
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_8": [
+            115,
+            33,
+            115,
+            37
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_9": [
+            116,
+            30,
+            116,
+            71
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_10": [
+            116,
+            30,
+            116,
+            71
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_11": [
+            116,
+            30,
+            116,
+            71
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_12": [
+            118,
+            4,
+            118,
+            32
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_13": [
+            119,
+            12,
+            119,
+            14
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_14": [
+            120,
+            15,
+            120,
+            38
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_15": [
+            120,
+            33,
+            120,
+            37
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_16": [
+            121,
+            30,
+            121,
+            44
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_17": [
+            121,
+            34,
+            121,
+            44
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_18": [
+            121,
+            35,
+            121,
+            44
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_19": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_20": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_21": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_22": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_23": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_24": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_25": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_26": [
+            122,
+            15,
+            125,
+            50
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_27": [
+            123,
+            22,
+            123,
+            27
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_28": [
+            123,
+            35,
+            123,
+            39
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_29": [
+            123,
+            49,
+            123,
+            64
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_30": [
+            123,
+            49,
+            123,
+            64
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_31": [
+            124,
+            34,
+            124,
+            63
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_32": [
+            125,
+            31,
+            125,
+            46
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_33": [
+            125,
+            36,
+            125,
+            45
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_34": [
+            126,
+            11,
+            126,
+            34
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_35": [
+            126,
+            29,
+            126,
+            33
+        ]
+    },
+    "removed_span_by_key": {
+        "risco.x_pode_operar__mutmut_1": [
+            43,
+            24,
+            43,
+            26
+        ],
+        "risco.x_pode_operar__mutmut_11": [
+            53,
+            12,
+            54,
+            76
+        ],
+        "risco.x_pode_operar__mutmut_15": [
+            53,
+            12,
+            54,
+            76
+        ],
+        "risco.x_pode_operar__mutmut_29": [
+            63,
+            12,
+            64,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_33": [
+            63,
+            12,
+            64,
+            39
+        ],
+        "risco.x_pode_operar__mutmut_48": [
+            68,
+            39,
+            68,
+            56
+        ],
+        "risco.x_pode_operar__mutmut_53": [
+            72,
+            16,
+            73,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_57": [
+            72,
+            16,
+            73,
+            77
+        ],
+        "risco.x_pode_operar__mutmut_61": [
+            72,
+            44,
+            72,
+            63
+        ],
+        "risco.x_pode_operar__mutmut_62": [
+            73,
+            52,
+            73,
+            74
+        ],
+        "risco.x_pode_operar__mutmut_63": [
+            73,
+            56,
+            73,
+            73
+        ],
+        "risco.x_pode_operar__mutmut_74": [
+            82,
+            12,
+            83,
+            67
+        ],
+        "risco.x_pode_operar__mutmut_78": [
+            82,
+            12,
+            83,
+            67
+        ],
+        "risco.x_pode_operar__mutmut_82": [
+            82,
+            37,
+            82,
+            58
+        ],
+        "risco.x_pode_operar__mutmut_83": [
+            83,
+            37,
+            83,
+            64
+        ],
+        "risco.x_pode_operar__mutmut_107": [
+            97,
+            16,
+            98,
+            64
+        ],
+        "risco.x_pode_operar__mutmut_111": [
+            97,
+            16,
+            98,
+            64
+        ],
+        "risco.x_pode_operar__mutmut_115": [
+            97,
+            51,
+            97,
+            65
+        ],
+        "risco.x_pode_operar__mutmut_116": [
+            98,
+            39,
+            98,
+            59
+        ],
+        "risco.x_pode_operar__mutmut_125": [
+            106,
+            12,
+            107,
+            72
+        ],
+        "risco.x_pode_operar__mutmut_129": [
+            106,
+            12,
+            107,
+            72
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_12": [
+            118,
+            11,
+            118,
+            32
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_21": [
+            123,
+            41,
+            123,
+            65
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_22": [
+            124,
+            12,
+            125,
+            49
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_25": [
+            123,
+            41,
+            123,
+            65
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_26": [
+            124,
+            12,
+            125,
+            49
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_31": [
+            124,
+            39,
+            124,
+            62
+        ],
+        "risco.x_deve_fechar_posicao__mutmut_32": [
+            125,
+            36,
+            125,
+            45
+        ]
+    }
+}

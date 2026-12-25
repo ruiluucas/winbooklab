@@ -1,0 +1,4 @@
+[tool.mutmut]
+source_paths = ["risco.py"]
+tests_dir = ["."]
+pytest_add_cli_args_test_selection = ["test_risco.py"]

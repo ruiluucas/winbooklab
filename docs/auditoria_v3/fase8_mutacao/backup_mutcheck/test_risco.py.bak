@@ -1,0 +1,145 @@
+from risco import (
+    FONTE_CORRETORA,
+    FONTE_INDISPONIVEL,
+    Decisao,
+    LimitesRisco,
+    RetratoRisco,
+    deve_fechar_posicao,
+    pode_operar,
+)
+
+
+def _ok(**kw):
+    """Baseline: allowed, broker source, non-None PnL."""
+    base = dict(
+        resultado_dia_pts=0.0,
+        resultado_posicao_pts=0.0,
+        exposicao_contratos=0.0,
+        perdas_consecutivas=0,
+        idade_dado_s=0.5,
+        fonte=FONTE_CORRETORA,
+    )
+    base.update(kw)
+    return RetratoRisco(**base)
+
+
+def test_allowed_baseline():
+    assert pode_operar(_ok(), LimitesRisco()).permitido is True
+
+
+# --- the boundary cases the comparators depend on ---
+
+def test_daily_loss_exactly_at_limit_blocks():
+    lim = LimitesRisco(perda_dia_pts=300.0)
+    r = _ok(resultado_dia_pts=-300.0)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "perda_dia" in d.regras
+
+
+def test_daily_loss_just_inside_limit_allows():
+    lim = LimitesRisco(perda_dia_pts=300.0)
+    r = _ok(resultado_dia_pts=-299.99)
+    assert pode_operar(r, lim).permitido is True
+
+
+def test_exposure_exactly_at_cap_allows():
+    lim = LimitesRisco(exposicao_max_contratos=4.0)
+    r = _ok(exposicao_contratos=4.0)
+    assert pode_operar(r, lim).permitido is True
+
+
+def test_exposure_over_cap_blocks():
+    lim = LimitesRisco(exposicao_max_contratos=4.0)
+    r = _ok(exposicao_contratos=4.5)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "exposicao" in d.regras
+
+
+def test_data_age_exactly_at_max_allows():
+    lim = LimitesRisco(idade_dado_max_s=2.0)
+    r = _ok(idade_dado_s=2.0)
+    assert pode_operar(r, lim).permitido is True
+
+
+def test_data_age_over_max_blocks():
+    lim = LimitesRisco(idade_dado_max_s=2.0)
+    r = _ok(idade_dado_s=2.1)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "dado_velho" in d.regras
+
+
+def test_consecutive_losses_exactly_at_cap_blocks():
+    lim = LimitesRisco(perdas_consecutivas_max=3)
+    r = _ok(perdas_consecutivas=3)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "perdas_consecutivas" in d.regras
+
+
+def test_consecutive_losses_below_cap_allows():
+    lim = LimitesRisco(perdas_consecutivas_max=3)
+    r = _ok(perdas_consecutivas=2)
+    assert pode_operar(r, lim).permitido is True
+
+
+def test_source_unavailable_fails_closed():
+    lim = LimitesRisco()
+    r = _ok(fonte=FONTE_INDISPONIVEL)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "pnl_indisponivel" in d.regras
+
+
+def test_pnl_none_fails_closed():
+    lim = LimitesRisco()
+    r = _ok(resultado_dia_pts=None)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "pnl_indisponivel" in d.regras
+
+
+def test_indeterminate_blocks():
+    lim = LimitesRisco()
+    r = _ok(tem_indeterminada=True)
+    d = pode_operar(r, lim)
+    assert d.permitido is False
+    assert "ordem_indeterminada" in d.regras
+
+
+def test_close_position_at_limit():
+    lim = LimitesRisco(perda_posicao_pts=120.0)
+    r = _ok(resultado_posicao_pts=-120.0)
+    d = deve_fechar_posicao(r, lim)
+    assert d.permitido is False
+    assert "perda_posicao" in d.regras
+
+
+def test_close_position_inside_limit_allows():
+    lim = LimitesRisco(perda_posicao_pts=120.0)
+    r = _ok(resultado_posicao_pts=-119.99)
+    assert deve_fechar_posicao(r, lim).permitido is True
+
+
+# --- gaps the mutation run exposed (see brief §8) ---
+
+def test_fmt_none_is_question_mark():
+    from risco import _fmt
+    assert _fmt(None) == "?"
+    assert _fmt(1.5) == "1.5"
+
+
+def test_perda_dia_guard_needs_both_not_none():
+    # the `and` between lim.perda_dia_pts is not None and r.resultado_dia_pts is not None
+    lim = LimitesRisco(perda_dia_pts=None)
+    r = _ok(resultado_dia_pts=-1000.0)
+    assert pode_operar(r, lim).permitido is True
+
+
+def test_close_position_teto_none_allows():
+    lim = LimitesRisco(perda_posicao_pts=None)
+    r = _ok(resultado_posicao_pts=-999.0)
+    d = deve_fechar_posicao(r, lim)
+    assert d.permitido is True

@@ -1,0 +1,76 @@
+{
+    "tests_by_mangled_function_name": {
+        "risco.x_pode_operar": [
+            "test_risco.py::test_daily_loss_just_inside_limit_allows",
+            "test_risco.py::test_daily_loss_exactly_at_limit_blocks",
+            "test_risco.py::test_data_age_exactly_at_max_allows",
+            "test_risco.py::test_allowed_baseline",
+            "test_risco.py::test_pnl_none_fails_closed",
+            "test_risco.py::test_indeterminate_blocks",
+            "test_risco.py::test_exposure_exactly_at_cap_allows",
+            "test_risco.py::test_consecutive_losses_exactly_at_cap_blocks",
+            "test_risco.py::test_data_age_over_max_blocks",
+            "test_risco.py::test_source_unavailable_fails_closed",
+            "test_risco.py::test_consecutive_losses_below_cap_allows",
+            "test_risco.py::test_perda_dia_guard_needs_both_not_none",
+            "test_risco.py::test_exposure_over_cap_blocks"
+        ],
+        "risco.x__fmt": [
+            "test_risco.py::test_daily_loss_exactly_at_limit_blocks",
+            "test_risco.py::test_close_position_at_limit",
+            "test_risco.py::test_data_age_over_max_blocks",
+            "test_risco.py::test_fmt_none_is_question_mark",
+            "test_risco.py::test_exposure_over_cap_blocks"
+        ],
+        "risco.x_deve_fechar_posicao": [
+            "test_risco.py::test_close_position_at_limit",
+            "test_risco.py::test_close_position_teto_none_allows",
+            "test_risco.py::test_close_position_inside_limit_allows"
+        ]
+    },
+    "duration_by_test": {
+        "test_risco.py::test_daily_loss_just_inside_limit_allows": 0.00014072400153963827,
+        "test_risco.py::test_daily_loss_exactly_at_limit_blocks": 0.0001085680014512036,
+        "test_risco.py::test_data_age_exactly_at_max_allows": 7.18079973012209e-05,
+        "test_risco.py::test_close_position_at_limit": 8.036999861360528e-05,
+        "test_risco.py::test_pnl_none_fails_closed": 7.020299744908698e-05,
+        "test_risco.py::test_indeterminate_blocks": 6.893400131957605e-05,
+        "test_risco.py::test_exposure_exactly_at_cap_allows": 7.48169986763969e-05,
+        "test_risco.py::test_consecutive_losses_exactly_at_cap_blocks": 7.129000005079433e-05,
+        "test_risco.py::test_source_unavailable_fails_closed": 7.238300167955458e-05,
+        "test_risco.py::test_fmt_none_is_question_mark": 6.951500108698383e-05,
+        "test_risco.py::test_consecutive_losses_below_cap_allows": 7.022700083325617e-05,
+        "test_risco.py::test_close_position_teto_none_allows": 6.96360002621077e-05,
+        "test_risco.py::test_allowed_baseline": 6.734300040989183e-05,
+        "test_risco.py::test_close_position_inside_limit_allows": 6.890800068504177e-05,
+        "test_risco.py::test_data_age_over_max_blocks": 8.167499981936999e-05,
+        "test_risco.py::test_perda_dia_guard_needs_both_not_none": 6.804100121371448e-05,
+        "test_risco.py::test_exposure_over_cap_blocks": 7.603599806316197e-05
+    },
+    "stats_time": 0.25645030699999993,
+    "function_hashes": {
+        "risco.x__fmt": "3ad7b358af36",
+        "risco.x_pode_operar": "7dd0c6c9529f",
+        "risco.x_deve_fechar_posicao": "505ed4c8235a"
+    },
+    "function_dependencies": {
+        "risco.x__fmt": [
+            "risco.x_deve_fechar_posicao",
+            "risco.x_pode_operar"
+        ]
+    },
+    "config_fingerprint": {
+        "test_execution": "2e38e77b22c3",
+        "test_selection": "72fcaf701ae6",
+        "timeout": "d3052321fdc3",
+        "type_check": "2e38e77b22c3",
+        "mutant_generation": "2e38e77b22c3"
+    },
+    "watched_file_hashes": {
+        "pyproject.toml": "2b86045ea20e"
+    },
+    "git_commit": null,
+    "test_file_hashes": {
+        "test_risco.py": "c70e9753c420"
+    }
+}
